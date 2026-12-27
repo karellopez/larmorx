@@ -147,3 +147,90 @@ def test_the_cases_of_a_record():
     (row,) = record_cases.speed_rows(late, {"1": "the quick call", "2": "the full call"}, steps)
     assert row["label"] == "the full call, a"
     assert not row["clean_room"]
+
+
+def sheet(height) -> tuple[np.ndarray, np.ndarray]:
+    """A sheet of 41 x 41 vertices, 1 mm apart, at ``height(x)``, its faces upwards."""
+    n = 41
+    i, j = (a.ravel() for a in np.meshgrid(np.arange(n), np.arange(n), indexing="ij"))
+    xyz = np.stack([i, j, height(i.astype(np.float64))], 1).astype(np.float32)
+    k = np.arange(n * n).reshape(n, n)
+    a, b, c, d = k[:-1, :-1].ravel(), k[1:, :-1].ravel(), k[1:, 1:].ravel(), k[:-1, 1:].ravel()
+    return xyz, np.concatenate([np.stack([a, b, c], 1), np.stack([a, c, d], 1)]).astype(np.int32)
+
+
+def test_what_lies_in_a_fold():
+    flat, faces = sheet(lambda x: 0 * x)
+    assert not surface.in_folds(flat, faces).any()
+    # a trench 6 mm wide and 12 deep in a plain, a vertex a millimetre along its profile: the walls look at
+    # each other, its floor and the plain look up
+    left = [(x, 0) for x in range(10)] + [(10, -z) for z in range(12)]
+    profile = np.array([*left, *((10 + x, -12) for x in range(7)), *((26 - x, z) for x, z in left[::-1])])  # fmt: skip
+    n, m = len(profile), 20
+    xyz = np.array([(x, y, z) for x, z in profile for y in range(m)], dtype=np.float32)
+    k = np.arange(n * m).reshape(n, m)
+    a, b, c, d = k[:-1, :-1].ravel(), k[1:, :-1].ravel(), k[1:, 1:].ravel(), k[:-1, 1:].ravel()
+    faces = np.concatenate([np.stack([a, b, c], 1), np.stack([a, c, d], 1)]).astype(np.int32)
+    inside = surface.in_folds(xyz, faces)
+    x, z = xyz[:, 0], xyz[:, 2]
+    assert inside[np.isin(x, (10, 16)) & (z < -2) & (z > -10)].all()
+    assert not inside[z == 0].any()
+    assert not inside[(z == -12) & (x > 11) & (x < 15)].any()
+
+
+def test_angles_and_distances():
+    flat, faces = sheet(lambda x: 0 * x)
+    assert surface.tilt(flat, faces).max() < 0.05
+    roof, _ = sheet(
+        lambda x: -np.abs(x - 20)
+    )  # two slopes of 45 degrees: a right angle at the ridge
+    t = surface.tilt(roof, faces)
+    ridge = roof[:, 0] == 20
+    assert t[ridge].min() > 20
+    assert t[np.abs(roof[:, 0] - 20) > 1].max() < 0.05
+    assert surface.stretch(flat, 2 * flat, faces) == pytest.approx(2.0)
+
+
+def test_a_view_from_near_keeps_its_vertex_and_a_paint_stands_in(tmp_path):
+    ctx = core.Context(repo=tmp_path, site=tmp_path, cache=tmp_path)
+    xyz, faces = ball()
+    rot = surface.camera("lh", "lateral")
+    at = int(np.argmin(xyz[:, 0]))
+    colour = np.where(np.arange(len(xyz))[:, None] == at, [[1.0, 0, 0]], [[0, 0, 1.0]])
+    red = [
+        (surface.picture(xyz.astype(np.float64), faces, colour, rot, 64, True, z, at)[..., 0] > 128).sum()
+        for z in (1.0, 4.0)
+    ]  # fmt: skip
+    assert red[1] > 4 * red[0]
+    s = surface.Surface(ctx, "lh", faces)
+    s.shape("own", "Its own", None, ball=True)
+    s.paint("folds", "Folds", xyz[:, 0], 50.0, "folds")
+    s.paint("depth", "Depth", None, 5.0, "folds", instead="folds", ends=("shallow", "deep"))
+    s.add("in", "input", "the input", "", {"position": xyz})
+    s.add("fs", "original", "FreeSurfer", "", {"position": 2 * xyz, "depth": xyz[:, 1]})
+    assert s.paints[1]["else"] == "folds"
+    # the input has no depth: painted with the folds
+    assert s.poster("in", "own", "depth", rot) == s.poster("in", "own", "folds", rot)
+    assert s.poster("fs", "own", "depth", rot) != s.poster("fs", "own", "folds", rot)
+
+
+def test_a_correction_is_not_an_open_difference():
+    steps = [
+        {"run": "a-classic", "step": s, "mode": m, "verdict": v}
+        for s, m, v in (("1-p", "reproduce", "reproduced"), ("1-p", "fix", "differs"),
+                        ("2-p", "reproduce", "differs"), ("2-p", "fix", "reproduced"))
+    ]  # fmt: skip
+    what = {"": ("a call", "p"), "a-classic/2": ("another", "p -x")}
+    one, two = record_cases.recorded(steps, what, corrected="FS-1")
+    assert (one["verdict"], two["verdict"]) == ("d13", "open")
+    assert "FS-1" in one["reason"]
+    assert (one["command"], two["command"]) == ("p", "p -x")
+    assert record_cases.recorded(steps, what)[0]["verdict"] == "open"
+
+
+def test_a_probe_s_log_as_cases():
+    log = "a: SAME (exit 0, 2 files); notices []\nb: SAME (exit 1, 0 files)\nc: port only, exit 0, 3 files\nd: DIFFERS: lines\nCHECK-PASS\n"
+    args = {"a": ["-n", "1"], "b": ["/tmp/x/in"], "c": [], "d": ["y" * 80]}
+    got = record_cases.check_log(log, args, "p", "small", "no answer")
+    assert [c["verdict"] for c in got] == ["bit-identical", "both-reject", "divergence", "open"]
+    assert [c["command"] for c in got] == ["p -n 1", "p in", "p", "p yyyyyyyy…(80 letters)"]

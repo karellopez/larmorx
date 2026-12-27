@@ -109,6 +109,8 @@ pub struct Settings {
     pub by_subjects: bool,
     /// The first option given whose method is not made yet.
     pub later: Option<String>,
+    /// `-normpd`.
+    pub second: bool,
 }
 
 impl Default for Settings {
@@ -175,6 +177,7 @@ impl Default for Settings {
             surfaces: None,
             by_subjects: false,
             later: None,
+            second: false,
         }
     }
 }
@@ -708,7 +711,7 @@ fn option(
             "relabeling wm and wmsa in postprocessing".into()
         }
         "NORMPD" => {
-            later = true;
+            s.second = true;
             "normalizing PD image (2nd input) to GCA means[1]".into()
         }
         "BIGVENTRICLES" => {

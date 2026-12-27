@@ -56,7 +56,6 @@ from larmorx_validation import oracle_cache  # noqa: E402
 from larmorx_validation.freesurfer import files as fsfiles  # noqa: E402
 from larmorx_validation.freesurfer_unit import FS_HOME, freesurfer_env  # noqa: E402
 from larmorx_validation.oracle_cache.store import workspace  # noqa: E402
-from larmorx_validation.parity.freesurfer_words import refuse  # noqa: E402
 
 #: The defects (``larmorx_core::defects``) whose cases are counted, not compared: FreeSurfer reads
 #: or writes memory it does not own there (voxels outside the volumes).
@@ -65,12 +64,12 @@ NOT_COMPARABLE = frozenset({"FS-52", "FS-53", "FS-1236"})
 POLICY = oracle_cache.Policy(
     threads=1, family="freesurfer", formats="freesurfer", volatile=(r"TimeStamp: \S+",)
 )
-#: Why a case in a folder that cannot be written is never served from the cache.
-LOCKED = "a folder that cannot be written: the cache's key does not hold it"
-STAMP = re.compile(r"(TimeStamp|PlatformVersion): \S+")
+STAMP = re.compile(r"TimeStamp: \S+")
+SYSTEM = re.compile(r"PlatformVersion: \S+")
 TIMING = re.compile(r"^(auto filling took) .* minutes$", re.M)
-#: Never a diagnostic setting on the official program (an option or the variables).
-DIAG_ARG = re.compile(r"^--?diag", re.I)
+#: Never a diagnostic setting on the official program (an option or the variables), nor an option that names a
+#: voxel to watch (`-debug_voxel`; 2026-12-24: any option of debugging may print the licence file).
+DIAG_ARG = re.compile(r"^--?(diag|debug)", re.I)
 DIAG_ENV = re.compile(r"^(DIAG|diag)")
 N = 32
 #: The recorded heads (``oracles/freesurfer-8.2.0/runs/<run>/``) for ``--heads``.
@@ -279,6 +278,7 @@ SHORT = [
     ["-sa-fix-acj", "aseg.presurf.mgz", "255", "255"],
     ["-sa-fix-acj", "aseg.presurf.mgz", "255", "255", "wm.seg.mgz"],
     ["-keep-hailvcp"], ["-keep-hailvcp", "5"],
+    ["-debug_voxel"], ["-debug_voxel", "1", "2"],
     ["-wmsa"],
 ]  # fmt: skip
 
@@ -346,6 +346,8 @@ def cases() -> list[Case]:
         Case(["-keep-hailvcp", "-5", "-6", *IO]),
         Case(["-wmsa", "wmsa.mgz", *IO]),
         Case(["-wmsa", "missing.mgz", *IO]),
+        Case(["-debug_voxel", "9", "20", "12", *IO]),
+        Case(["-debug_voxel", "22", "20", "12", *IO]),
         # the types and extents
         Case(IO, folder="u8"),
         Case(["-keep-in", *IO], folder="u8"),
@@ -400,7 +402,10 @@ def heads(ws: Path) -> tuple[Path, list[Case]]:
 def mask(text: str, port: bool, folder: Path) -> str:
     """The messages without what differs between the sides: the time (``--all-info``'s report
     and the timing line), the case's folder, the candidate's notices."""
-    text = STAMP.sub(r"\1: <now>", text)
+    text = STAMP.sub("TimeStamp: <time>", text)
+    text = SYSTEM.sub(
+        "PlatformVersion: <kernel>", text
+    )  # a kept run may be older than the last update
     text = TIMING.sub(r"\1 <time> minutes", text)
     text = text.replace(str(folder), "<folder>")
     if port:
@@ -469,13 +474,13 @@ def run_case(
         e.update(case.env)
         if side == "official":
             given = sorted(p for p in d.rglob("*") if p.is_file())
-            refuse(case.args, e)
             done = oracle_cache.run(
                 ["mri_edit_wm_with_aseg", *case.args],
                 env=e,
                 cwd=d,
                 outputs=[d],
-                policy=POLICY.but_never(LOCKED if case.readonly else ""),
+                # nothing can be put back into a read-only folder: that case always runs
+                policy=POLICY.but_never("a read-only folder" if case.readonly else ""),
                 timeout=1800,
                 runner=runner,
                 inputs=given,
@@ -566,6 +571,12 @@ def run(
         todo += [(1000 + i, c, hsrc) for i, c in enumerate(hcases)]
     keep = {int(x) for x in only.split(",")} if only else None
     todo = [t for t in todo if keep is None or t[0] in keep]
+    watch = [i for i, c, _s in todo if any(DIAG_ARG.match(a) for a in c.args)]
+    if watch:  # their numbers stay theirs, so that a case is the same one in every log
+        print(
+            f"cases {', '.join(map(str, watch))}: an option of debugging, never given to the official program: left out"
+        )
+        todo = [t for t in todo if t[0] not in watch]
     ctx = fsfiles.Context(any_directory=True)
     verdicts: Counter = Counter()
     rows = []

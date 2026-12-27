@@ -404,7 +404,20 @@ impl<'a> Image<'a> {
         } else if self.syntax.is_jpeg_2000() {
             codecs::jpeg2000(self, stream, length)?
         } else if self.syntax.is_jpeg_ls() {
-            codecs::jpeg_ls(self, stream, length)?
+            let (out, apart) = codecs::jpeg_ls(self, stream, length)?;
+            if apart {
+                self.remarks.push((
+                    &defects::ITK_173,
+                    if self.fix {
+                        "has JPEG-LS frames that hold each colour by itself: put together; ITK takes \
+                         them for colours side by side"
+                    } else {
+                        "has JPEG-LS frames that hold each colour by itself, taken for colours side \
+                         by side, as ITK does it"
+                    },
+                ));
+            }
+            out
         } else {
             return Err(codecs::Failure::Broken);
         };

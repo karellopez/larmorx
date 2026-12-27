@@ -83,7 +83,7 @@ keeps nowhere, and says that no seed is set; by default larmorx draws none and d
 ## Defects of FreeSurfer's `mri_edit_wm_with_aseg`
 
 - **FS-1237**: under the hippocampus, of four neighbours to turn on, the one at the next column is mistaken for the one at
-  the column before. The neighbour itself: 1 to 10 voxels of a recorded head.
+  the column before. The neighbour itself: 1 to 19 voxels of a recorded head.
 - **FS-1238**: `-keep-hailvcp` does not take its two values from the command line, so that it cannot be used. Taken.
 - **FS-1239**: an option without all its values crashes it. An error and the help, exit status 1.
 - **FS-1240**: an output that cannot be written: exit status 0. Exit status 1.

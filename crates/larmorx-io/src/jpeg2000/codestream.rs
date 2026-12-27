@@ -71,8 +71,10 @@ pub(super) struct Codestream {
     pub size: Size,
     pub main: Tile,
     pub tiles: Vec<Tile>,
-    /// A marker follows the last tile-part.
+    /// The end marker follows the last tile-part.
     pub ended: bool,
+    /// Two other bytes do, and nothing after them.
+    pub nearly_ended: bool,
     /// Some tile stands in several parts; the main header holds the packet headers.
     pub split: bool,
     pub packed: bool,
@@ -472,7 +474,8 @@ pub(super) fn read(b: &[u8]) -> Result<Codestream> {
         t.seen = true;
         at = at.max(end);
     }
-    out.ended = word(at).is_some();
+    out.ended = word(at) == Some(0xffd9);
+    out.nearly_ended = !out.ended && b.len() == at + 2;
     out.packed = packed.is_some();
     Ok(out)
 }

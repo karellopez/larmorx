@@ -197,9 +197,12 @@ cases `components/*`). *larmorx:* a scalar image multiplies every component by d
   has one voxel is wrong above radius 0 too: `ImageMath 4 out GD a 3` on a 1x7x4x6 image writes
   99 at two voxels where the maximum over ITK's ball (offsets within 3.5 voxels) is 97
   (`ants-image-math:20261025:1541`, computed by brute force over the ball); larmorx gives the
-  true value in both modes (`reproduce` does not yet give ITK's).
+  true value, and ITK's with `reproduce` since 2026-12-25 (why it happens:
+  [ants-morphology.md](ants-morphology.md#the-moving-histogram-and-its-place)).
 - **ANTS-163:** ImageMath `Normalize` and `TruncateImageIntensity` with a mask of another size
-  read it outside its buffer; larmorx refuses (as before), now naming the defect.
+  read it outside its buffer; larmorx refuses (as before), now naming the defect. (Since 2026-12-25: `Normalize` never reads the mask
+  outside it. It walks over mask and image together in memory order until the mask ends: `reproduce` does so, and a mask of one volume
+  is taken for a series by default too.)
 - **ANTS-161:** ResampleImage's refusal of a Gaussian sigma or alpha of 0 or less now names the
   defect.
 - **ANTS-162:** ResampleImage's and ResampleImageBySpacing's output grid is checked against the

@@ -25,6 +25,8 @@ It has **a clean room** too (`crates/larmorx-fs-atlas`, Apache-2.0), in `pip ins
 
 Its volumes are FreeSurfer's voxel for voxel: recon-all's step on the six recorded heads, and every option on small heads and on
 real ones; by default it differs only where a defect below is corrected. The volumes are the same for any number of threads.
+By default the logarithms, exponentials and powers are rounded correctly; the C library's are not always, so the last digit of a printed number can differ
+from FreeSurfer's (GLIBC-07; `reproduce` gives FreeSurfer's). No run tells of it.
 
 **Speed.** recon-all's step, whole program, first estimates on a busy machine: 5.2 s on one thread, 3.1 on four, 2.6 on eight.
 FreeSurfer's takes 36 s in recon-all's log, whatever the number of threads. It holds about 520 MiB (FreeSurfer: 690).

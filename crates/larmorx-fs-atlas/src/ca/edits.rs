@@ -84,9 +84,7 @@ pub fn grey_and_white(f: &Field<'_>, labels: &mut [u16]) -> [u64; 2] {
                 if pw <= 0.0 || pg <= 0.0 {
                     continue;
                 }
-                let v = f64::from(f.image[o]);
-                let far = |c: usize| (v - f.forms[c].mean).abs();
-                if far(white) <= far(grey) {
+                if f.far(white, o) <= f.far(grey, o) {
                     if f64::from(pg) < SURE && *label != s.white {
                         *label = s.white;
                         n[1] += 1;
@@ -288,7 +286,7 @@ fn hippocampus_in(look: &Look<'_, '_>, labels: &mut [u16]) -> u64 {
                         let at = [node / (ny * nz), (node / nz) % ny, node % nz];
                         crate::model::nearest_class(f.atlas, at, l)
                     })
-                    .map_or(0.0, |c| f.forms[c].density(f64::from(f.image[v])))
+                    .map_or(0.0, |c| f.plain_density(c, v))
             };
             let near = |a: usize, way: isize| look.steps(&before, o, a, way, 2, &[s.white]) <= 2;
             let above = before[look.off(o, 1, -1)] == s.white;

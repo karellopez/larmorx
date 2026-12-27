@@ -2209,6 +2209,61 @@ def test_mri_ca_normalize_clean_room_needs_no_more_memory_than_freesurfer(tmp_pa
     )
 
 
+def test_mri_nu_correct_clean_room_needs_no_more_memory_than_freesurfer(tmp_path):
+    """FreeSurfer's ``mri_nu_correct.mni`` on a recorded head as recon-all calls it for ``nu.mgz``, on one thread, against
+    its clean room through the Python entry point on eight (2026-12-25)."""
+    suite = pytest.importorskip("larmorx_validation.parity.freesurfer_nu_correct")
+    if why := suite.available():
+        pytest.skip(why)
+    if not Path("/usr/bin/time").is_file():
+        pytest.skip("/usr/bin/time was not found")
+    head = next(h for h in suite.recorded() if "ds000005-sub-01-classic/" in str(h))
+    argv = [
+        "--i",
+        "orig.mgz",
+        "--o",
+        "nu.mgz",
+        "--uchar",
+        "transforms/talairach.xfm",
+        "--n",
+        "2",
+        "--ants-n4",
+    ]
+
+    def fresh(d: Path):
+        def reset() -> None:
+            shutil.rmtree(d, ignore_errors=True)
+            (d / "transforms").mkdir(parents=True)
+            for name in ("orig.mgz", "transforms/talairach.xfm"):
+                shutil.copyfile(head / "mri" / name, d / name)
+
+        reset()
+        return reset
+
+    o_dir, l_dir = tmp_path / "freesurfer", tmp_path / "larmorx"
+    fresh(o_dir)
+    code, fs_mib, _ = _original_peak_of([suite.PROGRAM, *argv], o_dir)
+    assert code == 0
+    cmd = [
+        sys.executable,
+        "-m",
+        "larmorx",
+        "--implementation",
+        "clean-room",
+        "--n-threads",
+        "8",
+        "freesurfer",
+        suite.PROGRAM,
+        *argv,
+    ]
+    code, mib, entry, _ = larmorx_peak(cmd, dict(os.environ), l_dir, fs_mib, fresh(l_dir))
+    assert code == 0
+    print(f"mri_nu_correct.mni: larmorx {mib:.1f} MiB, FreeSurfer {fs_mib:.1f}")
+    assert mib <= allowance(fs_mib, entry), (
+        f"mri_nu_correct.mni: larmorx {mib:.0f} MiB, FreeSurfer {fs_mib:.0f} MiB, the entry point {entry:.1f} MiB"
+    )
+
+
 @pytest.mark.parametrize("atlas", ["aparc", "aparc.a2009s"])
 def test_mris_ca_label_clean_room_needs_no_more_memory_than_freesurfer(tmp_path, atlas):
     """FreeSurfer's ``mris_ca_label`` on a recorded head as recon-all calls it, on one thread, against its clean room
@@ -6919,6 +6974,50 @@ FS_WRITERS_CASES = [
 ]
 
 
+def _made_heads(mgh, folder: Path) -> np.ndarray:
+    """Heads of 256³ voxels made of planes: ``bytes.mgz``, ``few.mgz`` (nearly empty) and ``sides.mgz``
+    (two hemispheres and the corpus callosum between them, ``int``); the intensities returned."""
+    far = np.abs(np.arange(256) - 128)
+    data = np.minimum.outer(np.minimum.outer(220 - far, 220 - far), 220 - far) // 2
+    mgh.write(folder / "bytes.mgz", mgh.mgh(np.where(data > 60, data, 0), kind=mgh.UCHAR))
+    mgh.write(folder / "few.mgz", mgh.mgh(np.where(data > 98, data, 0), kind=mgh.UCHAR))
+    sides = np.where(np.arange(256)[:, None, None] < 128, 41, 2)
+    sides = np.where(abs(np.arange(256) - 128)[:, None, None] < 3, 251, sides)
+    mgh.write(folder / "sides.mgz", mgh.mgh(np.where(data > 60, sides, 0), kind=mgh.INT))
+    return data
+
+
+#: Replicas on made heads that keep most of FreeSurfer's stages small: what a replica holds at full size and FreeSurfer
+#: does not shows here, not on a real head (2026-12-25).
+FS_REPLICAS_ON_MADE_HEADS = [
+    ("mri_segment", "-noauto -thicken 0 few.mgz out.mgz"),
+    ("mri_fill", "-segmentation sides.mgz bytes.mgz out.mgz"),
+]
+
+
+@pytest.mark.parametrize(("program", "line"), FS_REPLICAS_ON_MADE_HEADS)
+def test_replicas_on_made_heads_need_no_more_memory_than_freesurfer(tmp_path, program, line):
+    suite = pytest.importorskip("larmorx_validation.parity.freesurfer_make_uchar")
+    if why := suite.available():
+        pytest.skip(why)
+    lx = _freesurfer_replica()
+    if lx is None:
+        pytest.skip("the larmorx-freesurfer program is not built (crates-freesurfer)")
+    if not Path("/usr/bin/time").is_file():
+        pytest.skip("/usr/bin/time was not found")
+    from larmorx_validation.freesurfer_unit import freesurfer_env
+
+    _made_heads(suite.mgh, tmp_path)
+    call = [program, *line.split()]
+    code, theirs, _ = _original_peak_of(call, tmp_path)
+    env = {"PATH": "/usr/bin:/bin", "LC_ALL": "C", "OMP_NUM_THREADS": "1", **freesurfer_env()}
+    cmd = [str(lx), "--n-threads", "1", "--upstream-defects", "reproduce", "freesurfer", *call]
+    mine_code, mib = _peak(cmd, env, tmp_path)
+    assert code == mine_code == 0
+    print(f"{program} (replica) {line}: larmorx {mib:.1f} MiB, FreeSurfer {theirs:.1f}")
+    assert mib <= allowance(theirs), f"{mib:.1f} MiB, FreeSurfer {theirs:.1f}"
+
+
 @pytest.mark.parametrize(("program", "line"), FS_WRITERS_CASES)
 def test_freesurfer_writers_clean_rooms_need_no_more_memory_than_freesurfer(
     tmp_path, program, line
@@ -6930,15 +7029,9 @@ def test_freesurfer_writers_clean_rooms_need_no_more_memory_than_freesurfer(
         pytest.skip(why)
     if not Path("/usr/bin/time").is_file():
         pytest.skip("/usr/bin/time was not found")
-    far = np.abs(np.arange(256) - 128)
-    data = np.minimum.outer(np.minimum.outer(220 - far, 220 - far), 220 - far) // 2
+    data = _made_heads(suite.mgh, tmp_path)
     mgh = suite.mgh
-    mgh.write(tmp_path / "bytes.mgz", mgh.mgh(np.where(data > 60, data, 0), kind=mgh.UCHAR))
-    mgh.write(tmp_path / "few.mgz", mgh.mgh(np.where(data > 98, data, 0), kind=mgh.UCHAR))
     mgh.write(tmp_path / "float.mgh", mgh.mgh(data * 0.75))
-    sides = np.where(np.arange(256)[:, None, None] < 128, 41, 2)
-    sides = np.where(abs(np.arange(256) - 128)[:, None, None] < 3, 251, sides)
-    mgh.write(tmp_path / "sides.mgz", mgh.mgh(np.where(data > 60, sides, 0), kind=mgh.INT))
     columns = np.arange(256)[:, None, None] + np.arange(256)[None, :, None] % 3
     meets = np.where(columns > 128, 2, 41)
     mgh.write(tmp_path / "meets.mgz", mgh.mgh(np.where(data > 60, meets, 0), kind=mgh.INT))

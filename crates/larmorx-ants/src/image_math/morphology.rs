@@ -11,9 +11,7 @@ use larmorx_core::parallel;
 use larmorx_image::components::{connected_components, relabel_components};
 use larmorx_image::itk_math::almost_equal_f32;
 use larmorx_image::morphology::{
-    binary_closing, binary_dilate, binary_erode, binary_opening, grayscale_closing,
-    grayscale_closing_owned, grayscale_dilate, grayscale_dilate_owned, grayscale_erode,
-    grayscale_erode_owned, grayscale_opening, grayscale_opening_owned,
+    GrayscaleFilter, binary_closing, binary_dilate, binary_erode, binary_opening, grayscale,
 };
 use larmorx_image::{FilterError, VolumeRef, strides};
 use larmorx_io::nifti::itk::ItkGeometry;
@@ -177,10 +175,19 @@ pub fn morphological(
         }
         Morphology::BinaryOpen => binary_opening(input, radius, value, 0.0, n_threads)?,
         Morphology::BinaryClose => binary_closing(input, radius, value, n_threads)?,
-        Morphology::GrayscaleErode => grayscale_erode(input, radius, n_threads)?,
-        Morphology::GrayscaleDilate => grayscale_dilate(input, radius, n_threads)?,
-        Morphology::GrayscaleOpen => grayscale_opening(input, radius, n_threads)?,
-        Morphology::GrayscaleClose => grayscale_closing(input, radius, n_threads)?,
+        Morphology::GrayscaleErode
+        | Morphology::GrayscaleDilate
+        | Morphology::GrayscaleOpen
+        | Morphology::GrayscaleClose => {
+            return grayscale_morphological_owned(
+                input.data.to_vec(),
+                input.size,
+                operation,
+                radius,
+                n_threads,
+                mode,
+            );
+        }
     };
     Ok((out, notices.into_vec()))
 }
@@ -188,22 +195,54 @@ pub fn morphological(
 /// A grayscale operation (`GD`, `GE`, `GO`, `GC`) of an image given whole: its buffer becomes
 /// the output, so the operation needs two images of memory, as ITK's filters (random testing,
 /// 2026-10-25: GE needed 2.4 times ANTs' peak). The same values as [`morphological`].
+///
+/// ITK's moving histogram, which it takes for radius 0 and in four dimensions, gives wrong values on
+/// images one voxel wide (ITK-95) and loses count of NaN (ITK-170): each named where the values are
+/// others than the extremes over the ball, which [`UpstreamDefects::Fix`] gives.
 pub fn grayscale_morphological_owned(
     data: Vec<f32>,
     size: &[usize],
     operation: Morphology,
     radius: usize,
     n_threads: usize,
-) -> Result<Vec<f32>, FilterError> {
-    match operation {
-        Morphology::GrayscaleErode => grayscale_erode_owned(data, size, radius, n_threads),
-        Morphology::GrayscaleDilate => grayscale_dilate_owned(data, size, radius, n_threads),
-        Morphology::GrayscaleOpen => grayscale_opening_owned(data, size, radius, n_threads),
-        Morphology::GrayscaleClose => grayscale_closing_owned(data, size, radius, n_threads),
-        _ => Err(FilterError::Invalid(
-            "a binary operation needs the input image after it".into(),
-        )),
+    mode: UpstreamDefects,
+) -> Result<(Vec<f32>, Vec<Notice>), FilterError> {
+    let filter = match operation {
+        Morphology::GrayscaleErode => GrayscaleFilter::Erode,
+        Morphology::GrayscaleDilate => GrayscaleFilter::Dilate,
+        Morphology::GrayscaleOpen => GrayscaleFilter::Open,
+        Morphology::GrayscaleClose => GrayscaleFilter::Close,
+        _ => {
+            return Err(FilterError::Invalid(
+                "a binary operation needs the input image after it".into(),
+            ));
+        }
+    };
+    let result = grayscale(data, size, filter, radius, n_threads, !mode.fix())?;
+    let mut notices = Notices::new(mode);
+    if result.differing > 0 {
+        let n = result.differing;
+        for (there, defect, why) in [
+            (
+                result.lost_lines,
+                &defects::ITK_95,
+                "at the start of a line on an image this narrow",
+            ),
+            (result.nan, &defects::ITK_170, "after NaN"),
+        ] {
+            if there {
+                notices.add(
+                    defect,
+                    if mode.fix() {
+                        format!("{n} voxel(s) hold the extreme value over the ball; ITK's moving histogram gives those of another place {why}")
+                    } else {
+                        format!("{n} voxel(s) hold what ITK's moving histogram gives {why}, not the extreme value over the ball")
+                    },
+                );
+            }
+        }
     }
+    Ok((result.data, notices.into_vec()))
 }
 
 /// The radius ANTs uses for ImageMath's float argument: `static_cast<unsigned long>(rad)`,
@@ -307,8 +346,12 @@ pub fn fill_holes(
             .filter(|&l| ants_fill[l] != fixed_fill[l])
             .count();
         // Named where the correction changes a decision, or where ANTs' own decision depends
-        // on memory outside the image.
-        if changed > 0 || ants.outside_memory > 0 {
+        // on memory outside the image: with nothing but object there it would be another.
+        let by_memory = (2..=objects).any(|l| {
+            let most = ants.object[l] + ants.beyond[l];
+            (most as f32 / ants.total[l] as f32 > hole_param) != ants_fill[l]
+        });
+        if changed > 0 || by_memory {
             let decisions = if changed > 0 {
                 format!("; the correction changes the decision for {changed} hole(s)")
             } else {
@@ -362,6 +405,8 @@ pub fn float_labels(n: usize) -> Vec<f32> {
 struct EdgeCounts {
     object: Vec<u64>,
     total: Vec<u64>,
+    /// The reads outside the image's memory, by component.
+    beyond: Vec<u64>,
     outside_image: u64,
     outside_memory: u64,
 }
@@ -383,6 +428,7 @@ fn edge_counts(
     let n = object.len() as isize;
     let mut object_edge = vec![0u64; objects + 1];
     let mut total_edge = vec![0u64; objects + 1];
+    let mut beyond = vec![0u64; objects + 1];
     let (mut outside_image, mut outside_memory) = (0u64, 0u64);
     let relabelled = |i: usize| map[labels[i] as usize] as usize;
     let count = 3usize.pow(d as u32);
@@ -422,6 +468,7 @@ fn edge_counts(
             if linear < 0 || linear >= n {
                 // Outside the image's memory: undefined in ANTs, background here.
                 outside_memory += 1;
+                beyond[lab] += 1;
                 continue;
             }
             if object[linear as usize] {
@@ -432,6 +479,7 @@ fn edge_counts(
     EdgeCounts {
         object: object_edge,
         total: total_edge,
+        beyond,
         outside_image,
         outside_memory,
     }
@@ -761,12 +809,11 @@ mod tests {
             notices[0].detail.contains("8 of those reads land outside"),
             "{notices:?}"
         );
-        // Where both decide alike, the outputs agree, but ANTs' reads outside its memory are
-        // still named.
+        // Where the hole is filled whatever the memory holds, nothing is named.
         let (a, _) = fill_holes(v, 0.5, 1, UpstreamDefects::Fix).unwrap();
         let (b, notices) = fill_holes(v, 0.5, 1, UpstreamDefects::Reproduce).unwrap();
         assert_eq!(a, b);
-        assert_eq!(notices.len(), 1);
+        assert!(notices.is_empty(), "{notices:?}");
         // A hole on the middle slice's x face reads only inside the memory (other rows):
         // named only where the decision changes.
         let mut data = vec![0.0f32; 7 * 7 * 3];

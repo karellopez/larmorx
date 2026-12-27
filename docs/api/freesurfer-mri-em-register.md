@@ -34,6 +34,9 @@ program ([the record](../validation/freesurfer-mri-em-register-clean-room.md)). 
 transforms FreeSurfer tries, and where two are nearly equally likely it rounds as FreeSurfer does. The
 result is the same at any thread count and on every processor.
 
+By default larmorx's logarithms, exponentials and powers are rounded correctly; the C library's are not always, so the last digit of
+a printed number can differ from FreeSurfer's (GLIBC-07; `--upstream-defects reproduce` gives FreeSurfer's). No run tells of it.
+
 ## `mri_em_register`
 
 ### Python (`mri_em_register`)

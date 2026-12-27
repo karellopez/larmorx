@@ -269,6 +269,36 @@ impl Atlas {
         (a..b).find(|&c| self.class_label[c] == label)
     }
 
+    /// The place of input `f`'s variance among a class's covariances.
+    pub fn variance_of(&self, f: usize) -> usize {
+        (0..f).map(|r| self.ninputs - r).sum()
+    }
+
+    /// Runs `work` on the atlas as if input `f` were its only one; the means it leaves are that input's.
+    pub fn with_input<T>(&mut self, f: usize, work: impl FnOnce(&mut Atlas) -> T) -> T {
+        if self.ninputs == 1 {
+            return work(self);
+        }
+        let (n, ncov) = (self.ninputs, self.ncov());
+        let own = self.variance_of(f);
+        let one = |v: &[f32], every: usize, at: usize| -> Vec<f32> {
+            v.iter().skip(at).step_by(every).copied().collect()
+        };
+        let mean = one(&self.class_mean, n, f);
+        let var = one(&self.class_cov, ncov, own);
+        let means = std::mem::replace(&mut self.class_mean, mean);
+        let covs = std::mem::replace(&mut self.class_cov, var);
+        self.ninputs = 1;
+        let out = work(self);
+        self.ninputs = n;
+        self.class_cov = covs;
+        let new = std::mem::replace(&mut self.class_mean, means);
+        for (m, v) in self.class_mean.chunks_exact_mut(n).zip(new) {
+            m[f] = v;
+        }
+        out
+    }
+
     /// The covariance count per class.
     pub fn ncov(&self) -> usize {
         self.ninputs * (self.ninputs + 1) / 2

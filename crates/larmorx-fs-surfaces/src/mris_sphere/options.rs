@@ -54,6 +54,8 @@ pub(crate) struct Options {
     pub dt: f64,
     /// The step an adaptive one starts from again (`-b` times `-dt`).
     pub base_dt: f64,
+    /// The log, and a snapshot after so many steps (`-w`).
+    pub every: Option<i32>,
     /// Only told (`-s`).
     pub scale: f64,
     pub momentum: f64,
@@ -74,8 +76,8 @@ pub(crate) struct Options {
     pub transform: Option<[Vec<u8>; 2]>,
     /// The radius that gives the sphere the surface's area.
     pub own_radius: bool,
-    /// The first option given that this program does not do yet.
-    pub missing: Option<String>,
+    /// More messages (`-debug`).
+    pub shown: bool,
     /// Nothing written, nothing inflated.
     pub load: bool,
     /// The base of the log's and the snapshots' names.
@@ -103,6 +105,7 @@ impl Default for Options {
             way: Way::Line,
             dt: 0.05,
             base_dt: 0.05,
+            every: None,
             scale: 1.0,
             momentum: 0.9,
             increase: 1.01,
@@ -118,7 +121,7 @@ impl Default for Options {
             disturb: 0.0,
             transform: None,
             own_radius: false,
-            missing: None,
+            shown: false,
             load: false,
             base: None,
             passes: 1,
@@ -481,7 +484,8 @@ pub(crate) fn parse<'a>(
                 said = "computing area-matching target radius".into();
             }
             "debug" => {
-                o.missing.get_or_insert("-debug".into());
+                o.shown = true;
+                p.gdiag |= larmorx_fs_core::mri::geom::DIAG_SHOW;
                 said = "enabling DIAG_SHOW for debug".into();
             }
             "vnum" | "distances" => {
@@ -544,8 +548,8 @@ pub(crate) fn parse<'a>(
                 Some(b'V') => p.gdiag_no = w.int(p)?,
                 Some(b'L') => o.load = true,
                 Some(b'W') => {
-                    o.missing.get_or_insert("-w".into());
                     let n = sscanf_i32(w.value(p)?).unwrap_or(1000);
+                    o.every = Some(n);
                     said = format!("using write iterations = {n}");
                 }
                 Some(b'I') => {

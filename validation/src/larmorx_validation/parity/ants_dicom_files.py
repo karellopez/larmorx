@@ -29,7 +29,9 @@ SYNTAXES = {
     "jpeg12": "1.2.840.10008.1.2.4.51",
     "lossless": "1.2.840.10008.1.2.4.70",
     "lossless14": "1.2.840.10008.1.2.4.57",
+    "progressive": "1.2.840.10008.1.2.4.55",
     "jpegls": "1.2.840.10008.1.2.4.80",
+    "jpeglsnear": "1.2.840.10008.1.2.4.81",
     "j2k": "1.2.840.10008.1.2.4.90",
     "j2klossy": "1.2.840.10008.1.2.4.91",
 }
@@ -45,6 +47,8 @@ def _names(text: str) -> list[str]:
 
 #: The files of one value a voxel that ANTs reads.
 GREY = _names("""
+ls_12 ls_16 ls_8 ls_even ls_frames ls_near ls_noise ls_other_size ls_signed ls_split
+jpeg12_progressive jpeg12_progressive_noise jpeg12_progressive_restarts
 at_cr at_dx at_ge3d at_hardcopy at_none at_none_ot at_pet at_photo at_rtimage at_sc
 at_sc_scanned at_two at_us at_us_regions at_us_retired at_xa axes_long axes_none axes_oblique
 axes_rounded axes_skew axes_zero bare_explicit bare_implicit big bits bits_rest ct ct_signed cut
@@ -68,6 +72,7 @@ unknown_explicit unknown_sequence ushifted vr16 wrong_group_length
 
 #: The files of three or four values a voxel.
 COLOURS = _names("""
+ls_rgb0 ls_rgb0_frames ls_rgb1 ls_rgb1_frames ls_rgb2 ls_rgb2_frames
 argb ict ict_planar jpeg_lossy_rgb0 jpeg_lossy_rgb1 jpeg_lossy_rgb2 jpeg_lossy_ybr0
 jpeg_lossy_ybr1 jpeg_lossy_ybr2 jpeg_lossy_ybr4220 jpeg_lossy_ybr4221 jpeg_lossy_ybr4222
 jpeg_rgb jpeg_rgb_ids jpeg_rgb_scans jpeg_ybr no_colour_rgb palette palette16 palette8
@@ -77,6 +82,7 @@ ybr_planar
 
 #: The files ANTs refuses, or crashes on.
 REFUSED = _names("""
+ls_cut
 at_unknown at_waveform ct_positive cut_header i12_padded i24in32 jpeg_cut jpeg_frames_split
 jpeg_missing jpeg_split no_bits no_syntax nopreamble_explicit nopreamble_implicit rle_broken
 rle_missing u12_padded u24in32 u64
@@ -899,7 +905,54 @@ def _wavelets(f: _Files) -> None:
                 [e.encode([f.u12.astype("i4")], e.Options(bits=16, levels=1, headers="PPM", style=e.BYPASS))], "j2k")  # fmt: skip
 
 
+def _newer(f: _Files) -> None:
+    """JPEG-LS, without loss and nearly so, of colours in each of the three orders, in one fragment, in
+    several, a frame each; and progressive JPEG of 12 bits."""
+    from larmorx_validation.parity import ants_jpeg_files as j
+    from larmorx_validation.parity.ants_tiff_files import picture
+
+    big = (SIZE[0] * 3, SIZE[1] * 3)
+    shape = big[::-1]
+    smooth = picture(shape).astype("u1")
+    noise = f.rng.integers(0, 256, shape).astype("u1")
+    size = {"size": big}
+    eight = {"bits": (8, 8, 7, 0)} | size
+    whole = {"bits": (16, 12, 11, 0)} | size
+    twelve = (smooth.astype("<u2") * 16 + noise % 16).astype("<u2")
+    f.fragments("ls_8", image(None, **eight), [j.lossless(smooth[..., None], 8)], "jpegls")
+    f.fragments("ls_noise", image(None, **eight), [j.lossless(noise[..., None], 8)], "jpegls")
+    f.fragments(
+        "ls_even", image(None, **eight), [j.lossless(smooth[..., None] // 100, 8)], "jpegls"
+    )
+    stream = j.lossless(twelve[..., None], 12)
+    f.fragments("ls_12", image(None, **whole), [stream], "jpegls")
+    f.fragments("ls_split", image(None, **whole), [stream[:60], stream[60:]], "jpegls")
+    f.fragments("ls_cut", image(None, **whole), [stream[:-30]], "jpegls")
+    f.fragments("ls_16", image(None, **size), [j.lossless(twelve[..., None] * 15, 16)], "jpegls")
+    f.fragments(
+        "ls_near", image(None, **eight), [j.lossless(smooth[..., None], 8, near=3)], "jpeglsnear"
+    )
+    signed = ((twelve.astype("i4") - 2048) & 0xFFF)[..., None]
+    f.fragments(
+        "ls_signed", image(None, bits=(16, 12, 11, 1), **size), [j.lossless(signed, 12)], "jpegls"
+    )
+    colours = np.stack([smooth, smooth[::-1], smooth[:, ::-1]], -1)
+    three = {"samples": 3, "colour": "RGB"} | eight
+    for way in (0, 1, 2):
+        f.fragments(
+            f"ls_rgb{way}", image(None, **three), [j.lossless(colours, 8, together=way)], "jpegls"
+        )
+        frames = [j.lossless(np.roll(colours, k, 0), 8, together=way) for k in range(2)]
+        f.fragments(f"ls_rgb{way}_frames", image(None, frames=2, **three), frames, "jpegls")
+    frames = [j.lossless(np.roll(twelve, k, 0)[..., None], 12) for k in range(3)]
+    f.fragments("ls_frames", image(None, frames=3, **whole), frames, "jpegls")
+    f.fragments("ls_other_size", image(None, size=(6, 5), bits=(16, 12, 11, 0)), [stream], "jpegls")
+    for name, x, restart in (("", twelve, 0), ("_noise", noise * np.uint16(16), 0), ("_restarts", twelve, 2)):  # fmt: skip
+        made = j.progressive12(x, restart=restart)
+        f.fragments(f"jpeg12_progressive{name}", image(None, **whole), [made], "progressive")
+
+
 def build(folder: Path) -> None:
     f = _Files(folder)
-    for part in (_ways, _types, _colours, _places, _texts, _runs, _jpegs, _wavelets):
+    for part in (_ways, _types, _colours, _places, _texts, _runs, _jpegs, _wavelets, _newer):
         part(f)

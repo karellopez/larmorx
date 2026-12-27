@@ -1,0 +1,196 @@
+{
+ "defect": "ANTS-07",
+ "description": "oldPropagateLabelsThroughMask with a mask of another size",
+ "expect": "pass",
+ "found": {
+  "detail": "both succeed: ANTs exit 0: ; larmorx exit 1: larmorx: upstream defect ANTS-07 (ImageMath, MultiplyImages) reproduced: '/tmp/lx-difftest-inputs_yb2f4wfg/run/034025912b45877e/a.nii' is [32, 9, 20], the first image [29, 26, 1]: an error; ANTs reads it at the other's indices, or outside its voxels [LARM",
+  "n": 10216,
+  "seed": "50505",
+  "shrink_moves": [],
+  "signature": [
+   "both succeed"
+  ]
+ },
+ "id": "old-propagate-another-size",
+ "implementations": [
+  "port"
+ ],
+ "reason": "reproduce refused what ANTs answers",
+ "recipe": {
+  "extra": {},
+  "features": {
+   "content": "sparse",
+   "corner0": 39,
+   "corner1": 57,
+   "corner2": 20,
+   "crop source": "templateflow/tpl-MNI152NLin2009cAsym/tpl-MNI152NLin2009cAsym_res-02_desc-fMRIPrep_boldref.nii.gz",
+   "crop stride": 2,
+   "dimension": 3,
+   "dtype": "int32",
+   "extreme": false,
+   "operand on another grid": true,
+   "operation": "oldPropagateLabelsThroughMask",
+   "orientation": "axes+oblique",
+   "origin0": -46.25,
+   "origin1": 41.75,
+   "origin2": 40.5,
+   "qfac": 1,
+   "qform_code": 2,
+   "range": "plain",
+   "sform": "same",
+   "sform_code": 2,
+   "shape": "29x26x1",
+   "spacing0": 0.8,
+   "spacing1": 3.0,
+   "spacing2": 2.5,
+   "sparse": 0.05,
+   "stop": 4,
+   "suffix": ".nii.gz",
+   "units": "unknown"
+  },
+  "groups": [
+   {
+    "args": [
+     "3"
+    ],
+    "name": "dimension",
+    "optional": false
+   },
+   {
+    "args": [
+     "{out}"
+    ],
+    "name": "output",
+    "optional": false
+   },
+   {
+    "args": [
+     "oldPropagateLabelsThroughMask"
+    ],
+    "name": "operation",
+    "optional": false
+   },
+   {
+    "args": [
+     "{in:a}"
+    ],
+    "name": "image",
+    "optional": false
+   },
+   {
+    "args": [
+     "{in:labels}",
+     "50",
+     "2"
+    ],
+    "name": "operands",
+    "optional": false
+   }
+  ],
+  "inputs": {
+   "a": {
+    "content": {
+     "corner": [
+      39,
+      57,
+      20
+     ],
+     "seed": 706454410,
+     "source": "templateflow/tpl-MNI152NLin2009cAsym/tpl-MNI152NLin2009cAsym_res-02_desc-fMRIPrep_boldref.nii.gz",
+     "stride": 2,
+     "type": "crop"
+    },
+    "dtype": "float32",
+    "geometry": {
+     "origin": [
+      -51.75,
+      27.75,
+      -18.25
+     ],
+     "qfac": 1,
+     "qform_code": 1,
+     "quaternion": [
+      1,
+      0,
+      0,
+      0
+     ],
+     "sform": "same",
+     "sform_code": 1,
+     "spacing": [
+      4.0,
+      3.0,
+      1.5
+     ],
+     "units": "mm"
+    },
+    "scaling": null,
+    "shape": [
+     32,
+     9,
+     20
+    ],
+    "suffix": ".nii",
+    "values": {
+     "offset": 0.0,
+     "scale": 1.0
+    }
+   },
+   "labels": {
+    "content": {
+     "fraction": 0.05,
+     "seed": 1256214596,
+     "type": "sparse"
+    },
+    "dtype": "int32",
+    "geometry": {
+     "origin": [
+      -46.25,
+      41.75,
+      40.5
+     ],
+     "qfac": 1,
+     "qform_code": 2,
+     "quaternion": [
+      31,
+      -25,
+      -29,
+      23
+     ],
+     "sform": "same",
+     "sform_code": 2,
+     "spacing": [
+      0.8,
+      0.8,
+      0.8
+     ],
+     "units": "unknown"
+    },
+    "scaling": null,
+    "shape": [
+     29,
+     26,
+     1
+    ],
+    "suffix": ".nii.gz",
+    "values": {
+     "offset": 0.0,
+     "scale": 1.0
+    }
+   }
+  },
+  "n": 10216,
+  "options": [
+   "dimension 3",
+   "oldPropagateLabelsThroughMask",
+   "oldPropagateLabelsThroughMask (3 operands)"
+  ],
+  "seed": "50505",
+  "tool": "ants-image-math"
+ },
+ "rule": "A",
+ "status": "register",
+ "suite": "ants-image-math",
+ "tier": "smoke",
+ "tool": "ants-image-math"
+}

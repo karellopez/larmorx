@@ -32,7 +32,10 @@ pub fn take_means(lobe: &mut Atlas, whole: &Atlas) {
                 let from = whole.node_index(there(x, 0), there(y, 1), there(z, 2));
                 for c in lobe.class_start[n] as usize..lobe.class_start[n + 1] as usize {
                     if let Some(k) = whole.class_of(from, lobe.class_label[c]) {
-                        lobe.class_mean[c] = whole.class_mean[k];
+                        let (n, of) = (lobe.ninputs, whole.ninputs);
+                        for i in 0..n.min(of) {
+                            lobe.class_mean[c * n + i] = whole.class_mean[k * of + i];
+                        }
                     }
                 }
             }
@@ -65,12 +68,11 @@ fn likeliest(f: &Field<'_>, o: usize) -> Option<u16> {
     if p == NONE {
         return None;
     }
-    let v = f64::from(f.image[o]);
     let mut best = (f64::NEG_INFINITY, None);
     for e in f.listed(p) {
         let class = f.table.class[e];
         if class != NO_CLASS {
-            let log = f.forms[class as usize].log_density(v);
+            let log = f.log_density(class as usize, o);
             if log > best.0 {
                 best = (log, Some(f.atlas.prior_label[e]));
             }

@@ -89,7 +89,7 @@ impl Shape {
             if self.is_ripped(v) {
                 continue;
             }
-            let from = onto(three(&self.at[v]));
+            let from = three(&self.at[v]);
             let step: [f32; 3] = std::array::from_fn(|k| E::narrow(E::mul64(E::wide(own[k]), by)));
             let to = |q: f32| onto(std::array::from_fn(|k| E::add(from[k], E::mul(q, step[k]))));
             let mut part = 0;
@@ -125,20 +125,17 @@ impl Shape {
     }
 }
 
-/// A place moved along its ray onto the sphere of 100 mm. (FreeSurfer rounds it in some other way: its energies differ from ours by
-/// 1e-7 of themselves after the first such step.)
+/// A place moved along its ray onto the sphere of 100 mm (§152.1): twice, the second time from the rounded first.
 fn onto(q: [f32; 3]) -> [f32; 3] {
-    let c = q.map(E::wide);
-    let far = E::sqrt64(E::add64(
-        E::add64(E::mul64(c[0], c[0]), E::mul64(c[1], c[1])),
-        E::mul64(c[2], c[2]),
-    ));
-    let d = if far.abs() < f64::from(f32::EPSILON) {
-        0.0
-    } else {
-        E::sub64(1.0, E::div64(100.0, far))
+    let once = |q: [f32; 3]| {
+        let far = E::sqrt(E::add(
+            E::add(E::mul(q[0], q[0]), E::mul(q[1], q[1])),
+            E::mul(q[2], q[2]),
+        ));
+        let by = E::div64(100.0, E::wide(far));
+        q.map(|c| E::narrow(E::mul64(E::wide(c), by)))
     };
-    c.map(|c| E::narrow(E::sub64(c, E::mul64(d, c))))
+    once(once(q))
 }
 
 /// A triangle's area, negative where the origin lies on its outer side.

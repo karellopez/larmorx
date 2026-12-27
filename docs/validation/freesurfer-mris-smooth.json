@@ -3,8 +3,8 @@
  "upstream": "FreeSurfer 8.2.0",
  "status": "experimental",
  "queue": "3.4-15 (mris_smooth, the whole program)",
- "commit": "a139526a8874",
- "date": "2026-12-16",
+ "commit": "547ea127f",
+ "date": "2026-12-25",
  "platform": "Linux x86_64",
  "open_probe": {
   "cases": 44,
@@ -141,6 +141,34 @@
    "exit": 0
   },
   {
+   "run": "ds000256-sub-CTS203-classic-t2pial",
+   "step": "0032-mris_smooth",
+   "mode": "reproduce",
+   "verdict": "reproduced",
+   "exit": 0
+  },
+  {
+   "run": "ds000256-sub-CTS203-classic-t2pial",
+   "step": "0033-mris_smooth",
+   "mode": "reproduce",
+   "verdict": "reproduced",
+   "exit": 0
+  },
+  {
+   "run": "ds000256-sub-CTS203-classic-t2pial",
+   "step": "0053-mris_smooth",
+   "mode": "reproduce",
+   "verdict": "reproduced",
+   "exit": 0
+  },
+  {
+   "run": "ds000256-sub-CTS203-classic-t2pial",
+   "step": "0054-mris_smooth",
+   "mode": "reproduce",
+   "verdict": "reproduced",
+   "exit": 0
+  },
+  {
    "run": "ds002422-sub-02-classic",
    "step": "0031-mris_smooth",
    "mode": "reproduce",
@@ -472,6 +500,34 @@
   {
    "run": "ds000228-sub-pixar008-v8",
    "step": "0056-mris_smooth",
+   "mode": "fix",
+   "verdict": "reproduced",
+   "exit": 0
+  },
+  {
+   "run": "ds000256-sub-CTS203-classic-t2pial",
+   "step": "0032-mris_smooth",
+   "mode": "fix",
+   "verdict": "reproduced",
+   "exit": 0
+  },
+  {
+   "run": "ds000256-sub-CTS203-classic-t2pial",
+   "step": "0033-mris_smooth",
+   "mode": "fix",
+   "verdict": "reproduced",
+   "exit": 0
+  },
+  {
+   "run": "ds000256-sub-CTS203-classic-t2pial",
+   "step": "0053-mris_smooth",
+   "mode": "fix",
+   "verdict": "reproduced",
+   "exit": 0
+  },
+  {
+   "run": "ds000256-sub-CTS203-classic-t2pial",
+   "step": "0054-mris_smooth",
    "mode": "fix",
    "verdict": "reproduced",
    "exit": 0
@@ -709,69 +765,992 @@
   {
    "case": "nofix",
    "mode": "reproduce",
-   "larmorx_mib": 207.9,
+   "larmorx_mib": 177.0,
    "freesurfer_mib": 184.0
   },
   {
    "case": "nofix",
    "mode": "fix",
-   "larmorx_mib": 207.8,
+   "larmorx_mib": 177.5,
    "freesurfer_mib": 184.0
   },
   {
    "case": "preaparc",
    "mode": "reproduce",
-   "larmorx_mib": 208.0,
+   "larmorx_mib": 177.5,
    "freesurfer_mib": 184.1
   },
   {
    "case": "preaparc",
    "mode": "fix",
-   "larmorx_mib": 208.0,
+   "larmorx_mib": 177.3,
    "freesurfer_mib": 184.1
   }
  ],
  "speed": [
   {
    "head": "ds000005-sub-01-classic",
+   "step": "0031-mris_smooth",
    "threads": {
     "1": {
      "runs": 3,
-     "official_s": 8.4,
-     "port_s": 6.66
+     "official_s": 3.26,
+     "port_s": 2.18,
+     "clean_s": 0.18
     },
     "4": {
      "runs": 3,
-     "official_s": 6.87,
-     "port_s": 5.48
-    },
-    "8": {
-     "runs": 3,
-     "official_s": 9.04,
-     "port_s": 7.65
+     "official_s": 3.35,
+     "port_s": 1.77,
+     "clean_s": 0.16
     }
-   }
+   },
+   "clean_room": true,
+   "label": "the first call, left, ds000005-sub-01"
+  },
+  {
+   "head": "ds000005-sub-01-classic",
+   "step": "0052-mris_smooth",
+   "threads": {
+    "1": {
+     "runs": 3,
+     "official_s": 3.82,
+     "port_s": 2.06,
+     "clean_s": 0.16
+    },
+    "4": {
+     "runs": 3,
+     "official_s": 3.33,
+     "port_s": 1.6,
+     "clean_s": 0.22
+    }
+   },
+   "clean_room": true,
+   "label": "the second call, left, ds000005-sub-01"
   },
   {
    "head": "ds000228-sub-pixar008-classic",
+   "step": "0031-mris_smooth",
    "threads": {
     "1": {
      "runs": 3,
-     "official_s": 7.9,
-     "port_s": 6.25
+     "official_s": 3.49,
+     "port_s": 1.95,
+     "clean_s": 0.18
     },
     "4": {
      "runs": 3,
-     "official_s": 8.07,
-     "port_s": 6.12
-    },
-    "8": {
-     "runs": 3,
-     "official_s": 7.19,
-     "port_s": 5.43
+     "official_s": 3.11,
+     "port_s": 1.6,
+     "clean_s": 0.17
     }
-   }
+   },
+   "clean_room": true,
+   "label": "the first call, left, ds000228-sub-pixar008"
+  },
+  {
+   "head": "ds000228-sub-pixar008-classic",
+   "step": "0052-mris_smooth",
+   "threads": {
+    "1": {
+     "runs": 3,
+     "official_s": 4.68,
+     "port_s": 2.59,
+     "clean_s": 0.23
+    },
+    "4": {
+     "runs": 3,
+     "official_s": 3.48,
+     "port_s": 1.68,
+     "clean_s": 0.22
+    }
+   },
+   "clean_room": true,
+   "label": "the second call, left, ds000228-sub-pixar008"
   }
  ],
- "memory_speed_measured": "the replays, the probes, the memory and the speed with the replica built from 573dbbde (the program's code as at this commit)"
+ "speed_note": "FreeSurfer, the replica and the clean room in turns, beside other work (load 40 to 80): a first estimate.",
+ "cases": [
+  {
+   "id": "ds000005-sub-01-classic/0031-mris_smooth",
+   "category": "recon-all",
+   "description": "recon-all's first call: the surface as it was cut out of the voxels",
+   "command": "mris_smooth -nw -seed 1234 ?h.orig.nofix ?h.smoothwm.nofix",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "2/2",
+   "reason": "the recorded file's values and header, every byte but the command line it keeps, and the exit status, in `reproduce` and in `fix`"
+  },
+  {
+   "id": "ds000005-sub-01-classic/0032-mris_smooth",
+   "category": "recon-all",
+   "description": "recon-all's first call: the surface as it was cut out of the voxels",
+   "command": "mris_smooth -nw -seed 1234 ?h.orig.nofix ?h.smoothwm.nofix",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "2/2",
+   "reason": "the recorded file's values and header, every byte but the command line it keeps, and the exit status, in `reproduce` and in `fix`"
+  },
+  {
+   "id": "ds000005-sub-01-classic/0052-mris_smooth",
+   "category": "recon-all",
+   "description": "recon-all's second call: the white surface, smoothed a little",
+   "command": "mris_smooth -n 3 -nw -seed 1234 ?h.white.preaparc ?h.smoothwm",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "2/2",
+   "reason": "the recorded file's values and header, every byte but the command line it keeps, and the exit status, in `reproduce` and in `fix`"
+  },
+  {
+   "id": "ds000005-sub-01-classic/0053-mris_smooth",
+   "category": "recon-all",
+   "description": "recon-all's second call: the white surface, smoothed a little",
+   "command": "mris_smooth -n 3 -nw -seed 1234 ?h.white.preaparc ?h.smoothwm",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "2/2",
+   "reason": "the recorded file's values and header, every byte but the command line it keeps, and the exit status, in `reproduce` and in `fix`"
+  },
+  {
+   "id": "ds000005-sub-01-v8/0034-mris_smooth",
+   "category": "recon-all",
+   "description": "recon-all's first call: the surface as it was cut out of the voxels",
+   "command": "mris_smooth -nw -seed 1234 ?h.orig.nofix ?h.smoothwm.nofix",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "2/2",
+   "reason": "the recorded file's values and header, every byte but the command line it keeps, and the exit status, in `reproduce` and in `fix`"
+  },
+  {
+   "id": "ds000005-sub-01-v8/0035-mris_smooth",
+   "category": "recon-all",
+   "description": "recon-all's first call: the surface as it was cut out of the voxels",
+   "command": "mris_smooth -nw -seed 1234 ?h.orig.nofix ?h.smoothwm.nofix",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "2/2",
+   "reason": "the recorded file's values and header, every byte but the command line it keeps, and the exit status, in `reproduce` and in `fix`"
+  },
+  {
+   "id": "ds000005-sub-01-v8/0055-mris_smooth",
+   "category": "recon-all",
+   "description": "recon-all's second call: the white surface, smoothed a little",
+   "command": "mris_smooth -n 3 -nw -seed 1234 ?h.white.preaparc ?h.smoothwm",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "2/2",
+   "reason": "the recorded file's values and header, every byte but the command line it keeps, and the exit status, in `reproduce` and in `fix`"
+  },
+  {
+   "id": "ds000005-sub-01-v8/0056-mris_smooth",
+   "category": "recon-all",
+   "description": "recon-all's second call: the white surface, smoothed a little",
+   "command": "mris_smooth -n 3 -nw -seed 1234 ?h.white.preaparc ?h.smoothwm",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "2/2",
+   "reason": "the recorded file's values and header, every byte but the command line it keeps, and the exit status, in `reproduce` and in `fix`"
+  },
+  {
+   "id": "ds000228-sub-pixar008-classic/0031-mris_smooth",
+   "category": "recon-all",
+   "description": "recon-all's first call: the surface as it was cut out of the voxels",
+   "command": "mris_smooth -nw -seed 1234 ?h.orig.nofix ?h.smoothwm.nofix",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "2/2",
+   "reason": "the recorded file's values and header, every byte but the command line it keeps, and the exit status, in `reproduce` and in `fix`"
+  },
+  {
+   "id": "ds000228-sub-pixar008-classic/0032-mris_smooth",
+   "category": "recon-all",
+   "description": "recon-all's first call: the surface as it was cut out of the voxels",
+   "command": "mris_smooth -nw -seed 1234 ?h.orig.nofix ?h.smoothwm.nofix",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "2/2",
+   "reason": "the recorded file's values and header, every byte but the command line it keeps, and the exit status, in `reproduce` and in `fix`"
+  },
+  {
+   "id": "ds000228-sub-pixar008-classic/0052-mris_smooth",
+   "category": "recon-all",
+   "description": "recon-all's second call: the white surface, smoothed a little",
+   "command": "mris_smooth -n 3 -nw -seed 1234 ?h.white.preaparc ?h.smoothwm",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "2/2",
+   "reason": "the recorded file's values and header, every byte but the command line it keeps, and the exit status, in `reproduce` and in `fix`"
+  },
+  {
+   "id": "ds000228-sub-pixar008-classic/0053-mris_smooth",
+   "category": "recon-all",
+   "description": "recon-all's second call: the white surface, smoothed a little",
+   "command": "mris_smooth -n 3 -nw -seed 1234 ?h.white.preaparc ?h.smoothwm",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "2/2",
+   "reason": "the recorded file's values and header, every byte but the command line it keeps, and the exit status, in `reproduce` and in `fix`"
+  },
+  {
+   "id": "ds000228-sub-pixar008-v8/0034-mris_smooth",
+   "category": "recon-all",
+   "description": "recon-all's first call: the surface as it was cut out of the voxels",
+   "command": "mris_smooth -nw -seed 1234 ?h.orig.nofix ?h.smoothwm.nofix",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "2/2",
+   "reason": "the recorded file's values and header, every byte but the command line it keeps, and the exit status, in `reproduce` and in `fix`"
+  },
+  {
+   "id": "ds000228-sub-pixar008-v8/0035-mris_smooth",
+   "category": "recon-all",
+   "description": "recon-all's first call: the surface as it was cut out of the voxels",
+   "command": "mris_smooth -nw -seed 1234 ?h.orig.nofix ?h.smoothwm.nofix",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "2/2",
+   "reason": "the recorded file's values and header, every byte but the command line it keeps, and the exit status, in `reproduce` and in `fix`"
+  },
+  {
+   "id": "ds000228-sub-pixar008-v8/0055-mris_smooth",
+   "category": "recon-all",
+   "description": "recon-all's second call: the white surface, smoothed a little",
+   "command": "mris_smooth -n 3 -nw -seed 1234 ?h.white.preaparc ?h.smoothwm",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "2/2",
+   "reason": "the recorded file's values and header, every byte but the command line it keeps, and the exit status, in `reproduce` and in `fix`"
+  },
+  {
+   "id": "ds000228-sub-pixar008-v8/0056-mris_smooth",
+   "category": "recon-all",
+   "description": "recon-all's second call: the white surface, smoothed a little",
+   "command": "mris_smooth -n 3 -nw -seed 1234 ?h.white.preaparc ?h.smoothwm",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "2/2",
+   "reason": "the recorded file's values and header, every byte but the command line it keeps, and the exit status, in `reproduce` and in `fix`"
+  },
+  {
+   "id": "ds000256-sub-CTS203-classic-t2pial/0032-mris_smooth",
+   "category": "recon-all",
+   "description": "recon-all's first call: the surface as it was cut out of the voxels",
+   "command": "mris_smooth -nw -seed 1234 ?h.orig.nofix ?h.smoothwm.nofix",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "2/2",
+   "reason": "the recorded file's values and header, every byte but the command line it keeps, and the exit status, in `reproduce` and in `fix`"
+  },
+  {
+   "id": "ds000256-sub-CTS203-classic-t2pial/0033-mris_smooth",
+   "category": "recon-all",
+   "description": "recon-all's first call: the surface as it was cut out of the voxels",
+   "command": "mris_smooth -nw -seed 1234 ?h.orig.nofix ?h.smoothwm.nofix",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "2/2",
+   "reason": "the recorded file's values and header, every byte but the command line it keeps, and the exit status, in `reproduce` and in `fix`"
+  },
+  {
+   "id": "ds000256-sub-CTS203-classic-t2pial/0053-mris_smooth",
+   "category": "recon-all",
+   "description": "recon-all's second call: the white surface, smoothed a little",
+   "command": "mris_smooth -n 3 -nw -seed 1234 ?h.white.preaparc ?h.smoothwm",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "2/2",
+   "reason": "the recorded file's values and header, every byte but the command line it keeps, and the exit status, in `reproduce` and in `fix`"
+  },
+  {
+   "id": "ds000256-sub-CTS203-classic-t2pial/0054-mris_smooth",
+   "category": "recon-all",
+   "description": "recon-all's second call: the white surface, smoothed a little",
+   "command": "mris_smooth -n 3 -nw -seed 1234 ?h.white.preaparc ?h.smoothwm",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "2/2",
+   "reason": "the recorded file's values and header, every byte but the command line it keeps, and the exit status, in `reproduce` and in `fix`"
+  },
+  {
+   "id": "ds002422-sub-02-classic/0031-mris_smooth",
+   "category": "recon-all",
+   "description": "recon-all's first call: the surface as it was cut out of the voxels",
+   "command": "mris_smooth -nw -seed 1234 ?h.orig.nofix ?h.smoothwm.nofix",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "2/2",
+   "reason": "the recorded file's values and header, every byte but the command line it keeps, and the exit status, in `reproduce` and in `fix`"
+  },
+  {
+   "id": "ds002422-sub-02-classic/0032-mris_smooth",
+   "category": "recon-all",
+   "description": "recon-all's first call: the surface as it was cut out of the voxels",
+   "command": "mris_smooth -nw -seed 1234 ?h.orig.nofix ?h.smoothwm.nofix",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "2/2",
+   "reason": "the recorded file's values and header, every byte but the command line it keeps, and the exit status, in `reproduce` and in `fix`"
+  },
+  {
+   "id": "ds002422-sub-02-classic/0052-mris_smooth",
+   "category": "recon-all",
+   "description": "recon-all's second call: the white surface, smoothed a little",
+   "command": "mris_smooth -n 3 -nw -seed 1234 ?h.white.preaparc ?h.smoothwm",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "2/2",
+   "reason": "the recorded file's values and header, every byte but the command line it keeps, and the exit status, in `reproduce` and in `fix`"
+  },
+  {
+   "id": "ds002422-sub-02-classic/0053-mris_smooth",
+   "category": "recon-all",
+   "description": "recon-all's second call: the white surface, smoothed a little",
+   "command": "mris_smooth -n 3 -nw -seed 1234 ?h.white.preaparc ?h.smoothwm",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "2/2",
+   "reason": "the recorded file's values and header, every byte but the command line it keeps, and the exit status, in `reproduce` and in `fix`"
+  },
+  {
+   "id": "ds002422-sub-02-v8/0034-mris_smooth",
+   "category": "recon-all",
+   "description": "recon-all's first call: the surface as it was cut out of the voxels",
+   "command": "mris_smooth -nw -seed 1234 ?h.orig.nofix ?h.smoothwm.nofix",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "2/2",
+   "reason": "the recorded file's values and header, every byte but the command line it keeps, and the exit status, in `reproduce` and in `fix`"
+  },
+  {
+   "id": "ds002422-sub-02-v8/0035-mris_smooth",
+   "category": "recon-all",
+   "description": "recon-all's first call: the surface as it was cut out of the voxels",
+   "command": "mris_smooth -nw -seed 1234 ?h.orig.nofix ?h.smoothwm.nofix",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "2/2",
+   "reason": "the recorded file's values and header, every byte but the command line it keeps, and the exit status, in `reproduce` and in `fix`"
+  },
+  {
+   "id": "ds002422-sub-02-v8/0055-mris_smooth",
+   "category": "recon-all",
+   "description": "recon-all's second call: the white surface, smoothed a little",
+   "command": "mris_smooth -n 3 -nw -seed 1234 ?h.white.preaparc ?h.smoothwm",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "2/2",
+   "reason": "the recorded file's values and header, every byte but the command line it keeps, and the exit status, in `reproduce` and in `fix`"
+  },
+  {
+   "id": "ds002422-sub-02-v8/0056-mris_smooth",
+   "category": "recon-all",
+   "description": "recon-all's second call: the white surface, smoothed a little",
+   "command": "mris_smooth -n 3 -nw -seed 1234 ?h.white.preaparc ?h.smoothwm",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "2/2",
+   "reason": "the recorded file's values and header, every byte but the command line it keeps, and the exit status, in `reproduce` and in `fix`"
+  },
+  {
+   "id": "ds004173-sub-603309-classic/0031-mris_smooth",
+   "category": "recon-all",
+   "description": "recon-all's first call: the surface as it was cut out of the voxels",
+   "command": "mris_smooth -nw -seed 1234 ?h.orig.nofix ?h.smoothwm.nofix",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "2/2",
+   "reason": "the recorded file's values and header, every byte but the command line it keeps, and the exit status, in `reproduce` and in `fix`"
+  },
+  {
+   "id": "ds004173-sub-603309-classic/0032-mris_smooth",
+   "category": "recon-all",
+   "description": "recon-all's first call: the surface as it was cut out of the voxels",
+   "command": "mris_smooth -nw -seed 1234 ?h.orig.nofix ?h.smoothwm.nofix",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "2/2",
+   "reason": "the recorded file's values and header, every byte but the command line it keeps, and the exit status, in `reproduce` and in `fix`"
+  },
+  {
+   "id": "ds004173-sub-603309-classic/0052-mris_smooth",
+   "category": "recon-all",
+   "description": "recon-all's second call: the white surface, smoothed a little",
+   "command": "mris_smooth -n 3 -nw -seed 1234 ?h.white.preaparc ?h.smoothwm",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "2/2",
+   "reason": "the recorded file's values and header, every byte but the command line it keeps, and the exit status, in `reproduce` and in `fix`"
+  },
+  {
+   "id": "ds004173-sub-603309-classic/0053-mris_smooth",
+   "category": "recon-all",
+   "description": "recon-all's second call: the white surface, smoothed a little",
+   "command": "mris_smooth -n 3 -nw -seed 1234 ?h.white.preaparc ?h.smoothwm",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "2/2",
+   "reason": "the recorded file's values and header, every byte but the command line it keeps, and the exit status, in `reproduce` and in `fix`"
+  },
+  {
+   "id": "ds004173-sub-603309-v8/0034-mris_smooth",
+   "category": "recon-all",
+   "description": "recon-all's first call: the surface as it was cut out of the voxels",
+   "command": "mris_smooth -nw -seed 1234 ?h.orig.nofix ?h.smoothwm.nofix",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "2/2",
+   "reason": "the recorded file's values and header, every byte but the command line it keeps, and the exit status, in `reproduce` and in `fix`"
+  },
+  {
+   "id": "ds004173-sub-603309-v8/0035-mris_smooth",
+   "category": "recon-all",
+   "description": "recon-all's first call: the surface as it was cut out of the voxels",
+   "command": "mris_smooth -nw -seed 1234 ?h.orig.nofix ?h.smoothwm.nofix",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "2/2",
+   "reason": "the recorded file's values and header, every byte but the command line it keeps, and the exit status, in `reproduce` and in `fix`"
+  },
+  {
+   "id": "ds004173-sub-603309-v8/0055-mris_smooth",
+   "category": "recon-all",
+   "description": "recon-all's second call: the white surface, smoothed a little",
+   "command": "mris_smooth -n 3 -nw -seed 1234 ?h.white.preaparc ?h.smoothwm",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "2/2",
+   "reason": "the recorded file's values and header, every byte but the command line it keeps, and the exit status, in `reproduce` and in `fix`"
+  },
+  {
+   "id": "ds004173-sub-603309-v8/0056-mris_smooth",
+   "category": "recon-all",
+   "description": "recon-all's second call: the white surface, smoothed a little",
+   "command": "mris_smooth -n 3 -nw -seed 1234 ?h.white.preaparc ?h.smoothwm",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "2/2",
+   "reason": "the recorded file's values and header, every byte but the command line it keeps, and the exit status, in `reproduce` and in `fix`"
+  },
+  {
+   "id": "ds005003-sub-RS001-classic/0031-mris_smooth",
+   "category": "recon-all",
+   "description": "recon-all's first call: the surface as it was cut out of the voxels",
+   "command": "mris_smooth -nw -seed 1234 ?h.orig.nofix ?h.smoothwm.nofix",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "2/2",
+   "reason": "the recorded file's values and header, every byte but the command line it keeps, and the exit status, in `reproduce` and in `fix`"
+  },
+  {
+   "id": "ds005003-sub-RS001-classic/0032-mris_smooth",
+   "category": "recon-all",
+   "description": "recon-all's first call: the surface as it was cut out of the voxels",
+   "command": "mris_smooth -nw -seed 1234 ?h.orig.nofix ?h.smoothwm.nofix",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "2/2",
+   "reason": "the recorded file's values and header, every byte but the command line it keeps, and the exit status, in `reproduce` and in `fix`"
+  },
+  {
+   "id": "ds005003-sub-RS001-classic/0052-mris_smooth",
+   "category": "recon-all",
+   "description": "recon-all's second call: the white surface, smoothed a little",
+   "command": "mris_smooth -n 3 -nw -seed 1234 ?h.white.preaparc ?h.smoothwm",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "2/2",
+   "reason": "the recorded file's values and header, every byte but the command line it keeps, and the exit status, in `reproduce` and in `fix`"
+  },
+  {
+   "id": "ds005003-sub-RS001-classic/0053-mris_smooth",
+   "category": "recon-all",
+   "description": "recon-all's second call: the white surface, smoothed a little",
+   "command": "mris_smooth -n 3 -nw -seed 1234 ?h.white.preaparc ?h.smoothwm",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "2/2",
+   "reason": "the recorded file's values and header, every byte but the command line it keeps, and the exit status, in `reproduce` and in `fix`"
+  },
+  {
+   "id": "ds005003-sub-RS001-v8/0034-mris_smooth",
+   "category": "recon-all",
+   "description": "recon-all's first call: the surface as it was cut out of the voxels",
+   "command": "mris_smooth -nw -seed 1234 ?h.orig.nofix ?h.smoothwm.nofix",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "2/2",
+   "reason": "the recorded file's values and header, every byte but the command line it keeps, and the exit status, in `reproduce` and in `fix`"
+  },
+  {
+   "id": "ds005003-sub-RS001-v8/0035-mris_smooth",
+   "category": "recon-all",
+   "description": "recon-all's first call: the surface as it was cut out of the voxels",
+   "command": "mris_smooth -nw -seed 1234 ?h.orig.nofix ?h.smoothwm.nofix",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "2/2",
+   "reason": "the recorded file's values and header, every byte but the command line it keeps, and the exit status, in `reproduce` and in `fix`"
+  },
+  {
+   "id": "ds005003-sub-RS001-v8/0055-mris_smooth",
+   "category": "recon-all",
+   "description": "recon-all's second call: the white surface, smoothed a little",
+   "command": "mris_smooth -n 3 -nw -seed 1234 ?h.white.preaparc ?h.smoothwm",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "2/2",
+   "reason": "the recorded file's values and header, every byte but the command line it keeps, and the exit status, in `reproduce` and in `fix`"
+  },
+  {
+   "id": "ds005003-sub-RS001-v8/0056-mris_smooth",
+   "category": "recon-all",
+   "description": "recon-all's second call: the white surface, smoothed a little",
+   "command": "mris_smooth -n 3 -nw -seed 1234 ?h.white.preaparc ?h.smoothwm",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "2/2",
+   "reason": "the recorded file's values and header, every byte but the command line it keeps, and the exit status, in `reproduce` and in `fix`"
+  },
+  {
+   "id": "ds005454-sub-16-classic/0031-mris_smooth",
+   "category": "recon-all",
+   "description": "recon-all's first call: the surface as it was cut out of the voxels",
+   "command": "mris_smooth -nw -seed 1234 ?h.orig.nofix ?h.smoothwm.nofix",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "2/2",
+   "reason": "the recorded file's values and header, every byte but the command line it keeps, and the exit status, in `reproduce` and in `fix`"
+  },
+  {
+   "id": "ds005454-sub-16-classic/0032-mris_smooth",
+   "category": "recon-all",
+   "description": "recon-all's first call: the surface as it was cut out of the voxels",
+   "command": "mris_smooth -nw -seed 1234 ?h.orig.nofix ?h.smoothwm.nofix",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "2/2",
+   "reason": "the recorded file's values and header, every byte but the command line it keeps, and the exit status, in `reproduce` and in `fix`"
+  },
+  {
+   "id": "ds005454-sub-16-classic/0052-mris_smooth",
+   "category": "recon-all",
+   "description": "recon-all's second call: the white surface, smoothed a little",
+   "command": "mris_smooth -n 3 -nw -seed 1234 ?h.white.preaparc ?h.smoothwm",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "2/2",
+   "reason": "the recorded file's values and header, every byte but the command line it keeps, and the exit status, in `reproduce` and in `fix`"
+  },
+  {
+   "id": "ds005454-sub-16-classic/0053-mris_smooth",
+   "category": "recon-all",
+   "description": "recon-all's second call: the white surface, smoothed a little",
+   "command": "mris_smooth -n 3 -nw -seed 1234 ?h.white.preaparc ?h.smoothwm",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "2/2",
+   "reason": "the recorded file's values and header, every byte but the command line it keeps, and the exit status, in `reproduce` and in `fix`"
+  },
+  {
+   "id": "ds005454-sub-16-v8/0034-mris_smooth",
+   "category": "recon-all",
+   "description": "recon-all's first call: the surface as it was cut out of the voxels",
+   "command": "mris_smooth -nw -seed 1234 ?h.orig.nofix ?h.smoothwm.nofix",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "2/2",
+   "reason": "the recorded file's values and header, every byte but the command line it keeps, and the exit status, in `reproduce` and in `fix`"
+  },
+  {
+   "id": "ds005454-sub-16-v8/0035-mris_smooth",
+   "category": "recon-all",
+   "description": "recon-all's first call: the surface as it was cut out of the voxels",
+   "command": "mris_smooth -nw -seed 1234 ?h.orig.nofix ?h.smoothwm.nofix",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "2/2",
+   "reason": "the recorded file's values and header, every byte but the command line it keeps, and the exit status, in `reproduce` and in `fix`"
+  },
+  {
+   "id": "ds005454-sub-16-v8/0055-mris_smooth",
+   "category": "recon-all",
+   "description": "recon-all's second call: the white surface, smoothed a little",
+   "command": "mris_smooth -n 3 -nw -seed 1234 ?h.white.preaparc ?h.smoothwm",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "2/2",
+   "reason": "the recorded file's values and header, every byte but the command line it keeps, and the exit status, in `reproduce` and in `fix`"
+  },
+  {
+   "id": "ds005454-sub-16-v8/0056-mris_smooth",
+   "category": "recon-all",
+   "description": "recon-all's second call: the white surface, smoothed a little",
+   "command": "mris_smooth -n 3 -nw -seed 1234 ?h.white.preaparc ?h.smoothwm",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "2/2",
+   "reason": "the recorded file's values and header, every byte but the command line it keeps, and the exit status, in `reproduce` and in `fix`"
+  },
+  {
+   "id": "options/recon1",
+   "category": "options",
+   "description": "a small cortical surface (10,242 vertices)",
+   "command": "mris_smooth -nw -seed 1234 lh.in lh.out",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status and lines and the 1 file it writes, every one, in `reproduce`"
+  },
+  {
+   "id": "options/recon2",
+   "category": "options",
+   "description": "a small cortical surface (10,242 vertices)",
+   "command": "mris_smooth -n 3 -nw -seed 1234 lh.in lh.out",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status and lines and the 1 file it writes, every one, in `reproduce`"
+  },
+  {
+   "id": "options/default",
+   "category": "options",
+   "description": "a small cortical surface (10,242 vertices)",
+   "command": "mris_smooth lh.in lh.out",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status and lines and the 3 files it writes, every one, in `reproduce`"
+  },
+  {
+   "id": "options/navgs",
+   "category": "options",
+   "description": "a small cortical surface (10,242 vertices)",
+   "command": "mris_smooth -a 3 -normalize -n 2 lh.in lh.out",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status and lines and the 3 files it writes, every one, in `reproduce`"
+  },
+  {
+   "id": "options/names",
+   "category": "options",
+   "description": "a small cortical surface (10,242 vertices)",
+   "command": "mris_smooth -c mycurv -b myarea -n 2 lh.in lh.out",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status and lines and the 3 files it writes, every one, in `reproduce`"
+  },
+  {
+   "id": "options/rescale",
+   "category": "options",
+   "description": "a small cortical surface (10,242 vertices)",
+   "command": "mris_smooth -r -n 2 -nw lh.in lh.out",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status and lines and the 1 file it writes, every one, in `reproduce`"
+  },
+  {
+   "id": "options/nbrs1",
+   "category": "options",
+   "description": "a small cortical surface (10,242 vertices)",
+   "command": "mris_smooth -nbrs 1 -n 2 lh.in lh.out",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status and lines and the 3 files it writes, every one, in `reproduce`"
+  },
+  {
+   "id": "options/nbrs3",
+   "category": "options",
+   "description": "a small cortical surface (10,242 vertices)",
+   "command": "mris_smooth -nbrs 3 -n 2 -nw lh.in lh.out",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status and lines and the 1 file it writes, every one, in `reproduce`"
+  },
+  {
+   "id": "options/nbrs4",
+   "category": "options",
+   "description": "a small cortical surface (10,242 vertices)",
+   "command": "mris_smooth -nbrs 4 lh.in lh.out",
+   "outcome": "both-error",
+   "verdict": "both-reject",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status and lines (it writes no file), every one, in `reproduce`"
+  },
+  {
+   "id": "options/nbrs0",
+   "category": "options",
+   "description": "a small cortical surface (10,242 vertices)",
+   "command": "mris_smooth -nbrs 0 lh.in lh.out",
+   "outcome": "both-error",
+   "verdict": "both-reject",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status and lines (it writes no file), every one, in `reproduce`"
+  },
+  {
+   "id": "options/misc",
+   "category": "options",
+   "description": "a small cortical surface (10,242 vertices)",
+   "command": "mris_smooth -area -m 0.5 -d 3 -p 2 -n 1 -nw lh.in lh.out",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status and lines and the 1 file it writes, every one, in `reproduce`"
+  },
+  {
+   "id": "options/n0",
+   "category": "options",
+   "description": "a small cortical surface (10,242 vertices)",
+   "command": "mris_smooth -n 0 -a 0 lh.in lh.out",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status and lines and the 3 files it writes, every one, in `reproduce`"
+  },
+  {
+   "id": "options/rh",
+   "category": "options",
+   "description": "a small cortical surface (10,242 vertices)",
+   "command": "mris_smooth -n 2 rh.in rh.out",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status and lines and the 3 files it writes, every one, in `reproduce`"
+  },
+  {
+   "id": "options/nohemi",
+   "category": "options",
+   "description": "a small cortical surface (10,242 vertices)",
+   "command": "mris_smooth -n 2 surf.in surf.out",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status and lines and the 3 files it writes, every one, in `reproduce`"
+  },
+  {
+   "id": "options/gt",
+   "category": "options",
+   "description": "a small cortical surface (10,242 vertices)",
+   "command": "mris_smooth -gt 0.9 -d 2 -p 2 lh.in lh.out",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status and lines and the 1 file it writes, every one, in `reproduce`"
+  },
+  {
+   "id": "options/gt-high",
+   "category": "options",
+   "description": "a small cortical surface (10,242 vertices)",
+   "command": "mris_smooth -gt 2 lh.in lh.out",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status and lines and the 1 file it writes, every one, in `reproduce`"
+  },
+  {
+   "id": "options/g2",
+   "category": "options",
+   "description": "a small cortical surface (10,242 vertices)",
+   "command": "mris_smooth -g 20 2 -n 1 -nw lh.in lh.out",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status and lines and the 1 file it writes, every one, in `reproduce`"
+  },
+  {
+   "id": "options/g4",
+   "category": "options",
+   "description": "a small cortical surface (10,242 vertices)",
+   "command": "mris_smooth -g 20 4 -n 1 -m 0.5 lh.in lh.out",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status and lines and the 3 files it writes, every one, in `reproduce`"
+  },
+  {
+   "id": "options/g3",
+   "category": "options",
+   "description": "a small cortical surface (10,242 vertices)",
+   "command": "mris_smooth -g 20 3 -n 1 -nw lh.in lh.out",
+   "outcome": "expected-divergence",
+   "verdict": "divergence",
+   "checks": "0/0",
+   "reason": "a call that FreeSurfer never ends (FS-1137): there is no answer to compare"
+  },
+  {
+   "id": "options/noargs",
+   "category": "options",
+   "description": "a small cortical surface (10,242 vertices)",
+   "command": "mris_smooth",
+   "outcome": "both-error",
+   "verdict": "both-reject",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status and lines (it writes no file), every one, in `reproduce`"
+  },
+  {
+   "id": "options/onearg",
+   "category": "options",
+   "description": "a small cortical surface (10,242 vertices)",
+   "command": "mris_smooth lh.in",
+   "outcome": "both-error",
+   "verdict": "both-reject",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status and lines (it writes no file), every one, in `reproduce`"
+  },
+  {
+   "id": "options/help",
+   "category": "options",
+   "description": "a small cortical surface (10,242 vertices)",
+   "command": "mris_smooth --help",
+   "outcome": "both-error",
+   "verdict": "both-reject",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status and lines (it writes no file), every one, in `reproduce`"
+  },
+  {
+   "id": "options/usage",
+   "category": "options",
+   "description": "a small cortical surface (10,242 vertices)",
+   "command": "mris_smooth -u lh.in lh.out",
+   "outcome": "both-error",
+   "verdict": "both-reject",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status and lines (it writes no file), every one, in `reproduce`"
+  },
+  {
+   "id": "options/question",
+   "category": "options",
+   "description": "a small cortical surface (10,242 vertices)",
+   "command": "mris_smooth -?",
+   "outcome": "both-error",
+   "verdict": "both-reject",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status and lines (it writes no file), every one, in `reproduce`"
+  },
+  {
+   "id": "options/version",
+   "category": "options",
+   "description": "a small cortical surface (10,242 vertices)",
+   "command": "mris_smooth --version",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status and lines (it writes no file), every one, in `reproduce`"
+  },
+  {
+   "id": "options/version2",
+   "category": "options",
+   "description": "a small cortical surface (10,242 vertices)",
+   "command": "mris_smooth --version lh.in lh.out",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status and lines and the 3 files it writes, every one, in `reproduce`"
+  },
+  {
+   "id": "options/pversion",
+   "category": "options",
+   "description": "a small cortical surface (10,242 vertices)",
+   "command": "mris_smooth -n 2 --version lh.in lh.out",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status and lines and the 3 files it writes, every one, in `reproduce`"
+  },
+  {
+   "id": "options/unknown",
+   "category": "options",
+   "description": "a small cortical surface (10,242 vertices)",
+   "command": "mris_smooth -z lh.in lh.out",
+   "outcome": "both-error",
+   "verdict": "both-reject",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status and lines (it writes no file), every one, in `reproduce`"
+  },
+  {
+   "id": "options/dash",
+   "category": "options",
+   "description": "a small cortical surface (10,242 vertices)",
+   "command": "mris_smooth - lh.in lh.out",
+   "outcome": "both-error",
+   "verdict": "both-reject",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status and lines (it writes no file), every one, in `reproduce`"
+  },
+  {
+   "id": "options/missing",
+   "category": "options",
+   "description": "a small cortical surface (10,242 vertices)",
+   "command": "mris_smooth -n",
+   "outcome": "both-error",
+   "verdict": "both-reject",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status and lines (it writes no file), every one, in `reproduce`"
+  },
+  {
+   "id": "options/missing2",
+   "category": "options",
+   "description": "a small cortical surface (10,242 vertices)",
+   "command": "mris_smooth -g 20",
+   "outcome": "both-error",
+   "verdict": "both-reject",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status and lines (it writes no file), every one, in `reproduce`"
+  },
+  {
+   "id": "options/missing3",
+   "category": "options",
+   "description": "a small cortical surface (10,242 vertices)",
+   "command": "mris_smooth -gt 0.9 -area -n",
+   "outcome": "both-error",
+   "verdict": "both-reject",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status and lines (it writes no file), every one, in `reproduce`"
+  },
+  {
+   "id": "options/longb",
+   "category": "options",
+   "description": "a small cortical surface (10,242 vertices)",
+   "command": "mris_smooth -area -b cccccccc\u2026(1100 letters) lh.in lh.out",
+   "outcome": "both-error",
+   "verdict": "both-reject",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status and lines (it writes no file), every one, in `reproduce`"
+  },
+  {
+   "id": "options/noinput",
+   "category": "options",
+   "description": "a small cortical surface (10,242 vertices)",
+   "command": "mris_smooth nosuch.in lh.out",
+   "outcome": "both-error",
+   "verdict": "both-reject",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status and lines (it writes no file), every one, in `reproduce`"
+  },
+  {
+   "id": "options/longc",
+   "category": "options",
+   "description": "a small cortical surface (10,242 vertices)",
+   "command": "mris_smooth -c cccccccc\u2026(1100 letters) -nw lh.in lh.out",
+   "outcome": "both-error",
+   "verdict": "both-reject",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status and lines (it writes no file), every one, in `reproduce`"
+  },
+  {
+   "id": "options/trunc",
+   "category": "options",
+   "description": "a small cortical surface (10,242 vertices)",
+   "command": "mris_smooth -c yyyyyyyy\u2026(1021 letters) -nw lh.in lh.out",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status and lines and the 1 file it writes, every one, in `reproduce`"
+  }
+ ],
+ "memory_speed_measured": ""
 }

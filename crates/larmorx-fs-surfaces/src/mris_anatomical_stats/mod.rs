@@ -6,7 +6,7 @@ use std::io::Write;
 use std::sync::{Arc, Mutex};
 use std::time::Instant;
 
-use larmorx_core::defects::{FS_1636, FS_1637, FS_1639, FS_1641, FS_1642};
+use larmorx_core::defects::{FS_1636, FS_1637, FS_1639, FS_1640, FS_1641, FS_1642};
 use larmorx_fs_atlas::cortex::files::Annotation;
 use larmorx_fs_core::files::path_of;
 use larmorx_fs_core::io::{CFile, ftype};
@@ -28,6 +28,7 @@ mod table;
 use crate::mris_curvature::fit::curvatures;
 use crate::mris_curvature::lists::Lists;
 use crate::mris_curvature::{average, text};
+use crate::mris_sphere::options::too_long;
 use measures::{Cortex, Measures, measure};
 use options::{Options, parse, shown};
 
@@ -56,6 +57,9 @@ pub(crate) fn program(p: &mut Process, argv: &[Vec<u8>]) -> Result<i32, Stop> {
         p.error_exit(codes::BAD_PARM, t)?;
         return Ok(252);
     };
+    if o.subjects.is_none() && subjects.len() >= options::ROOM {
+        too_long(p, &FS_1640)?;
+    }
     let run = Run {
         o: &o,
         argv,

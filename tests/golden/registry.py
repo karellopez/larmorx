@@ -12814,7 +12814,8 @@ def _fs_lines(ctx: Context, tool: str, lines: Sequence[str], hide: str = "") -> 
                 name.encode(), b"<dir>"
             )
         b = re.sub(rf"(?m)^({hide}).*$".encode(), rb"\1 *", b) if hide else b
-        # (`uname`'s line begins with the system's name)
+        # (`date`'s line begins with the day of the week, `uname`'s with the system's name)
+        b = re.sub(rb"(?m)^(?:Mon|Tue|Wed|Thu|Fri|Sat|Sun)  \*$", b"<day> *", b)
         return re.sub(rb"(?m)^(Linux|Darwin|Windows_NT)  \*$", b"<system> *", b)
 
     with _fs_files(ctx):

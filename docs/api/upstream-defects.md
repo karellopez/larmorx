@@ -467,6 +467,15 @@ nothing. Where one touched the result, the notice says so and promises no other 
 | FS-1435 | FreeSurfer `mri_ca_label` | `larmorx freesurfer mri_ca_label` | `-wmsa`: the white matter gets the caudate's covariance | its own |
 | FS-1436 | FreeSurfer `mri_ca_label` | `larmorx freesurfer mri_ca_label` | `-wmsa`: a voxel outside the atlas surrounded by white matter: a crash | it keeps its label |
 | FS-2191 | FreeSurfer `mri_ca_label` | `larmorx freesurfer mri_ca_label` | `-wmsa_probs`: the prior of one hypointensity label alone | the sum over all of them |
+| FS-2320 | FreeSurfer `mri_ca_register` | `larmorx freesurfer mri_ca_register` | `-T2MASK`, `-AMASK`: a T2 image that cannot be read is told as `(null)` | its name |
+| FS-2321 | FreeSurfer `mri_ca_register` | `larmorx freesurfer mri_ca_register` | `-cross-sequence-new` with an earlier morph (`-L`, `-X`): no voxel of any tissue is found, two error lines for each voxel, the atlas unchanged | the voxels sorted by the morph |
+| FS-2322 | FreeSurfer `mri_ca_register` | `larmorx freesurfer mri_ca_register` | `-TWM` without `-T`: a crash | the control points used |
+| FS-2323 | FreeSurfer `mri_ca_register` | `larmorx freesurfer mri_ca_register` | `-TL`: the temporal lobes' registration is thrown away; with an earlier morph that morph is lost and the registration starts where the lobes' ended | the earlier morph kept (the lobes' result still does not count) |
+| FS-2324 | FreeSurfer `mri_ca_register` | `larmorx freesurfer mri_ca_register` | `-NOBRIGHT`: a crash on every head | a message, exit status 1 |
+| FS-2325 | FreeSurfer `mri_ca_register` | `larmorx freesurfer mri_ca_register` | `-INSERT` with an atlas of several images: a covariance without an inverse, `singular covariance matrix!` | each image varies by itself |
+| FS-2326 | FreeSurfer `mri_ca_register` | `larmorx freesurfer mri_ca_register` | an output whose name is no morph's: the whole registration runs, nothing is written, status 0 | refused at once |
+| FS-2327 | FreeSurfer `mri_ca_register` | `larmorx freesurfer mri_ca_register` | `-LIKELIHOOD`: near a first face of the image a node takes another place's slope, near a last face none | the slope at the node |
+| FS-2328 | FreeSurfer `mri_ca_register` | `larmorx freesurfer mri_ca_register` | an atlas that holds the image's derivatives: they are not made, the first image alone counts; a crash with several images | refused with a message |
 | FS-2190 | FreeSurfer `mri_ca_label` | `larmorx freesurfer mri_ca_label` | `-gsmooth`: the atlas's prior points lose their training counts | kept |
 | FS-2192 | FreeSurfer `mri_ca_label` | `larmorx freesurfer mri_ca_label` | `-mri`: the head's own intensity where the atlas has no class of the likeliest label | 0 |
 | FS-1352 | FreeSurfer `mri_ca_label` | `larmorx freesurfer mri_ca_label` | `-renormalize_iter`, `-cross-sequence` with an atlas without a label above 100 (recon-all's): a crash | every label is looked at |

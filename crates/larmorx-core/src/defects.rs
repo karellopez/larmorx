@@ -5243,6 +5243,24 @@ defects! {
         "mris_sphere whose output surface cannot be written (a folder that is not there) prints the writer's messages, then its usual last lines (mris_sphere done), and ends with status 0: a script goes on without the file; larmorx prints the same lines and ends with status 1 by default (reproduce: status 0)";
     FS_1752 = "FS-1752", "FreeSurfer", true,
         "mris_register whose curvature file cannot be read (?h.sulc missing) says so, writes no surface and ends with status 0: a script goes on without the registration; larmorx prints the same message and ends with status 1 by default (reproduce: status 0)";
+    FS_2320 = "FS-2320", "FreeSurfer", true,
+        "mri_ca_register names the volume of -mask, or (null) without one, where the volume of -T2MASK or -AMASK cannot be read";
+    FS_2321 = "FS-2321", "FreeSurfer", true,
+        "mri_ca_register -cross-sequence-new with -L or -X asks the earlier morph where each voxel lies in the atlas before its inverse was made: an error a voxel (100 million lines on a head), and every scale stays 1";
+    FS_2322 = "FS-2322", "FreeSurfer", true,
+        "mri_ca_register -TWM with points but without -T (with -L or -X too, so in recon-all's longitudinal call) crashes where it looks for the points in the atlas";
+    FS_2323 = "FS-2323", "FreeSurfer", true,
+        "mri_ca_register -TL registers the atlas of the temporal lobe first and throws the result away: the whole brain's registration starts from the affine transform as without it";
+    FS_2324 = "FS-2324", "FreeSurfer", true,
+        "mri_ca_register -NOBRIGHT crashes once the atlas is read, whatever the image";
+    FS_2325 = "FS-2325", "FreeSurfer", true,
+        "mri_ca_register -INSERT with an atlas of several images gives the structure a covariance of 25 in every place, which has no inverse: the registration ends with 'singular covariance matrix!'";
+    FS_2326 = "FS-2326", "FreeSurfer", true,
+        "mri_ca_register with an output name that is no morph's (no .m3z, .m3d, .mgz, .mgh, .nii or .nii.gz at its end) runs the whole registration, writes nothing and ends with status 0";
+    FS_2327 = "FS-2327", "FreeSurfer", true,
+        "mri_ca_register -LIKELIHOOD takes the slope at a node near a first face of the image from another place, and none near a last face (its window of blurred voxels is moved inside the image, or not made)";
+    FS_2328 = "FS-2328", "FreeSurfer", true,
+        "mri_ca_register with an atlas that holds the image's derivatives does not make them: it registers with the first image's values alone, or crashes with several images";
     FS_2335 = "FS-2335", "FreeSurfer", true,
         "mris_register -sreg with a file that cannot be read ends without a message of its own, writes no surface and ends with status 0; larmorx names the file and ends with status 1 by default (reproduce: status 0)";
     FS_2336 = "FS-2336", "FreeSurfer", true,

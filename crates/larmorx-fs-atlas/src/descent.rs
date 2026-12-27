@@ -7,12 +7,15 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, OnceLock};
 use std::time::Instant;
 
+use larmorx_core::defects::FS_2327;
 use larmorx_fs_core::Process;
 use larmorx_fs_core::clib::printf::sprintf_f64;
 use rayon::prelude::*;
 
 use crate::reg::dot;
 
+use crate::careg::slopes::Slopes;
+use crate::careg::terms::Extra;
 use crate::image::{Image, blur};
 use crate::reg::{D3, Energy, P3, Reg, Weights, along};
 
@@ -59,6 +62,14 @@ pub struct RegSettings {
     pub scale_smoothness: Option<i32>,
     /// The input's voxel type (`crate::mgh::kind`): the type each blur is stored in (§4.5 step 3).
     pub input_kind: i32,
+    /// `-uncompress`: the share of its first volume that a cell is freed below.
+    pub uncompress: Option<f64>,
+    /// The terms recon-all gives no weight.
+    pub extra: Extra,
+    /// `-RELABEL_AVGS`: the averages from which the image decides the nodes' labels, and `-RELABEL`: from a
+    /// registration's start on.
+    pub relabel_averages: i32,
+    pub relabel_first: bool,
 }
 
 /// The weights of a level.
@@ -70,6 +81,7 @@ fn weights(s: &RegSettings, l_smoothness: f64) -> Weights {
         l_label: s.l_label,
         exp_k: s.exp_k,
         max_grad: s.max_grad,
+        extra: s.extra,
     }
 }
 
@@ -79,7 +91,7 @@ impl Reg<'_> {
     /// hundredth while the best is a round's first candidate, then the refinement and the
     /// parabola's vertex; 0 when nothing lowers the RMS. With the size, the energy found there (its
     /// smoothness from the line's sums).
-    fn searched_step(
+    pub(crate) fn searched_step(
         &mut self,
         g: &[D3],
         w: &Weights,
@@ -255,6 +267,7 @@ impl Reg<'_> {
             l_label: 0.0,
             exp_k: w.exp_k,
             max_grad: w.max_grad,
+            extra: Extra::default(),
         };
         let mut neg = self.negative_count(&self.pos);
         let rms_at = |reg: &mut Self| {
@@ -360,7 +373,7 @@ impl Reg<'_> {
         let [_, ny, nz] = self.dims;
         (0..self.pos.len()).rev().find(|&i| {
             let (a1, a2) = self.node_volumes(&self.pos, i / (ny * nz), (i / nz) % ny, i % nz);
-            crate::reg::is_negative(a1, a2, self.a1o[i], self.a2o[i])
+            self.counts(i) && crate::reg::is_negative(a1, a2, self.a1o[i], self.a2o[i])
         })
     }
 
@@ -397,6 +410,9 @@ impl Reg<'_> {
         self.clear_label_nodes();
         self.label_energy = 0.0;
         self.label_dist = s.label_dist;
+        if let Some(ratio) = s.uncompress {
+            self.uncompress(p, w, ratio, None);
+        }
         let pd = crate::prof::start();
         let pt = crate::prof::start();
         let pos = std::mem::take(&mut self.pos);
@@ -411,6 +427,9 @@ impl Reg<'_> {
             p,
             format!("GCAMRegisterLevel(): init RMS {}", f("%g", rms_last)),
         );
+        if self.stops_at_several_likelihoods(p, w) {
+            return;
+        }
         let base = ((averages.max(0) as f64).sqrt() + 1.0) * s.dt;
         let n = self.pos.len();
         let both = s.integration == 0;
@@ -560,6 +579,12 @@ impl Reg<'_> {
                     "---------- unfolding failed - restoring original position --------------------",
                 );
                 copy_par(&mut self.pos, &saved);
+            }
+            if let Some(ratio) = s.uncompress
+                && self.compressed(ratio) > 0
+            {
+                self.uncompress(p, w, ratio, Some(&mut last));
+                after = None;
             }
             crate::prof::add(8, pt);
             let pt = crate::prof::start();
@@ -863,12 +888,12 @@ fn parabola_fit(pairs: &[(f64, f64)], pseudo_inverse_first: bool) -> Option<(f32
 /// morph: its positions at registration 4's last level, before the reset) with the weights of
 /// the level of averages 1, then after the reset, then at the file's current positions; printed
 /// on standard error, and the program ends.
-pub fn eval_diagnostic(reg: &mut Reg, s: &RegSettings) {
+pub fn eval_diagnostic(p: &mut Process, reg: &mut Reg, s: &RegSettings) {
     let Some(v) = crate::diag::switch("LARMORX_CAREG_EVAL") else {
         return;
     };
-    let Some(m) = crate::invert::read_morph(v.to_string_lossy().as_bytes(), &Default::default())
-    else {
+    let name = v.to_string_lossy();
+    let Ok(Some(m)) = crate::invert::read_morph(p, name.as_bytes(), &Default::default()) else {
         eprintln!("eval: the morph does not read");
         std::process::exit(2);
     };
@@ -953,12 +978,15 @@ pub fn unsupported_ushort(p: &mut Process) {
 }
 
 /// One registration (§4.5): levels of averages, two blurs each, a descent at each.
-pub fn register(reg: &mut Reg, p: &mut Process, image: &Image, s: &RegSettings) {
+pub fn register(reg: &mut Reg, p: &mut Process, image: &Image, s: &mut RegSettings) {
     let t0 = Instant::now();
     let pr = crate::prof::start();
     line(p, "Starting GCAMregister()");
-    p.flush();
-    p.put_err(b"label assignment complete, 0 changed (0.00%)\n");
+    if s.relabel_first && s.averages <= s.relabel_averages {
+        reg.labels_of_the_image(p);
+    } else {
+        reg.labels_of_the_atlas(p);
+    }
     let npasses = if s.scale_smoothness.is_some() { 2 } else { 1 };
     let scaled = s.scale_smoothness.is_none_or(|k| k != 0);
     line(p, format!("npasses = {npasses}, nlevels = {}", s.levels));
@@ -973,10 +1001,14 @@ pub fn register(reg: &mut Reg, p: &mut Process, image: &Image, s: &RegSettings) 
             line(p, "enabling zero nodes");
         }
         register_pass(reg, p, image, s, pass, base, scaled);
+        if reg.failed.is_some() {
+            return;
+        }
         if !scaled && pass + 1 < npasses {
-            // FS-1484's pass: the smoothness (and elastic) weight divided by 4 (the distance
-            // weight's 16 not reached: `-DIST` is refused)
+            // the smoothness weight for this registration alone; FS-1484: the distance's by 16 for all that
+            // follow too
             base /= 4.0;
+            s.extra.distance /= 16.0;
         }
     }
     line(
@@ -1033,16 +1065,22 @@ fn register_pass(
                     f("%g", sigma)
                 ),
             );
-            let mut wl = format!("l_jacobian={} ", f("%2.2f", s.l_jacobian));
-            if s.l_label != 0.0 {
-                wl.push_str(&format!("l_label={} ", f("%2.2f", s.l_label)));
-            }
-            wl.push_str(&format!(
-                "l_log_likelihood={} l_smoothness={} ",
-                f("%2.2f", s.l_ll),
-                f("%2.2f", l_s)
-            ));
-            line(p, wl);
+            // (a weight of 0 is not named)
+            let named = [
+                ("map", s.extra.map),
+                ("jacobian", s.l_jacobian),
+                ("label", s.l_label),
+                ("dist", s.extra.distance),
+                ("log_likelihood", s.l_ll),
+                ("smoothness", l_s),
+                ("area", s.extra.area),
+            ];
+            let weights: String = named
+                .iter()
+                .filter(|(_, w)| *w != 0.0)
+                .map(|(name, w)| format!("l_{name}={} ", f("%2.2f", *w)))
+                .collect();
+            line(p, weights);
             let kind = match s.integration {
                 1 => 1,
                 2 => 0,
@@ -1051,7 +1089,7 @@ fn register_pass(
             line(
                 p,
                 format!(
-                    "tol={}, dt={}, exp_k={}, momentum={}, levels={}, niter={}, lbl_dist={}, avgs={a}, sigma={},type={kind}, relabel=0, neg={}",
+                    "tol={}, dt={}, exp_k={}, momentum={}, levels={}, niter={}, lbl_dist={}, avgs={a}, sigma={},type={kind}, relabel={}, neg={}",
                     f("%2.2e", s.tol),
                     f("%2.2e", s.dt),
                     f("%2.1f", s.exp_k),
@@ -1060,6 +1098,7 @@ fn register_pass(
                     s.niterations,
                     f("%2.2f", s.label_dist),
                     f("%2.1f", sigma),
+                    i32::from(a <= s.relabel_averages),
                     match s.noneg {
                         r if r > 0 => "no",
                         0 => "yes",
@@ -1068,9 +1107,13 @@ fn register_pass(
                 ),
             );
             line(p, "");
+            if a <= s.relabel_averages && level + 1 < s.levels {
+                reg.labels_of_the_image(p);
+            }
             if sigma.abs() < 1e-15 {
                 // `-S 0`: no blur and no line; the descent reads the input itself
                 reg.blurred = Arc::new(image.clone().for_sampling());
+                reg.blurred_more = reg.more.iter().map(|m| Arc::new(m.clone())).collect();
             } else {
                 line(
                     p,
@@ -1080,6 +1123,15 @@ fn register_pass(
                     ),
                 );
                 reg.blurred = blur_input(p, image, sigma, s.input_kind, &mut reg.blurs);
+                if !(s.input_kind == crate::mgh::kind::USHRT && p.mode().reproduce()) {
+                    let more = reg.more.iter();
+                    let blurred = more.map(|m| Arc::new(blur(m, sigma, s.input_kind)));
+                    reg.blurred_more = blurred.collect();
+                }
+            }
+            if s.extra.likelihood != 0.0 {
+                p.note(&FS_2327, "-LIKELIHOOD near the faces of the image");
+                reg.slopes = Slopes::new(sigma, p.mode().reproduce());
             }
             if let Some(n) =
                 crate::diag::text("LARMORX_CAREG_BENCH").and_then(|v| v.parse::<usize>().ok())
@@ -1088,7 +1140,13 @@ fn register_pass(
                 reg.bench(&w, a, n);
                 std::process::exit(0);
             }
+            if reg.stops_at_a_singular_class(p) {
+                return;
+            }
             reg.descent(p, s, &w, a);
+            if reg.failed.is_some() {
+                return;
+            }
             sigma /= 4.0;
             sub += 1;
             // at most as many sub-levels as the schedule has levels (§4.5 step 3, relay 34)
@@ -1352,6 +1410,7 @@ mod tests {
         let (o1, o2) = (reg.a1o.clone(), reg.a2o.clone());
         assert!(o1.iter().chain(&o2).all(|&v| v.is_nan() || v == 8.0));
         let w = Weights {
+            extra: Default::default(),
             l_ll: 0.0,
             l_jacobian: 1.0,
             l_smoothness: 0.0,
@@ -1522,6 +1581,7 @@ mod fold_tests {
             Box::new(Buf::default()),
         );
         let w = Weights {
+            extra: Default::default(),
             l_ll: 0.2,
             l_jacobian: 1.0,
             l_smoothness: 2.0,

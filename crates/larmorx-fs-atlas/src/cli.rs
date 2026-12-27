@@ -10,6 +10,8 @@ use larmorx_fs_core::mri::volume::Mri;
 use larmorx_fs_core::volume::ltaread::{FileSystem, Found, TransformInputs};
 use larmorx_fs_core::{Process, Stop};
 
+use crate::careg::terms::Extra;
+use crate::em::cli::Insertion;
 use crate::mgh::Place;
 use crate::names::label_name;
 
@@ -92,14 +94,62 @@ pub struct Settings {
     pub unsupported: Vec<String>,
     /// `-DIAG`'s file (made and left empty).
     pub diag: Option<Vec<u8>>,
-    /// `-INSERT`'s count.
-    pub insertions: i32,
+    /// `-INSERT`: structures put into the atlas.
+    pub insertions: Vec<Insertion>,
+    /// `-GSMOOTH`: the atlas smoothed by so many millimetres.
+    pub smooth_atlas: Option<f64>,
+    /// `-RENORM`, `-EXAMPLE` and `-FLASH_PARMS`: files that give the atlas its intensities.
+    pub renormalize: Option<Vec<u8>>,
+    pub example: Option<[Vec<u8>; 2]>,
+    pub tissue_file: Option<Vec<u8>>,
+    /// `-FLASH`; `-TR`, `-TE` (ms) and `-ALPHA` (degrees).
+    pub flash: bool,
+    pub sequence: [Option<f64>; 3],
+    /// `-T2MASK` and `-AMASK`.
+    pub t2_mask: Option<T2Mask>,
+    /// `-histo-norm`.
+    pub by_subjects: bool,
+    /// `-cross-sequence`, `-cross-sequence-new`, `-RENORM_MAP`: the atlas by the input's histograms.
+    pub by_label: bool,
+    pub by_tissue: bool,
+    /// `-L`'s morph and transform, or `-X`'s morph.
+    pub from_morph: Option<(Vec<u8>, Option<Vec<u8>>)>,
+    /// The weights of `-MAP`, `-DIST`, `-area` and `-LIKELIHOOD`.
+    pub extra: Extra,
+    /// `-RELABEL` and `-RELABEL_AVGS`.
+    pub relabel: bool,
+    pub relabel_averages: i32,
+    /// `-TL`: an atlas of the temporal lobe, registered first.
+    pub temporal_lobe: Option<Vec<u8>>,
+    /// `-NOBRIGHT`.
+    pub no_bright: bool,
+    /// `-align`: the renormalisation by structure alignment before the registration; `-no-re-init`: without a new
+    /// start after it; `-secondpassrenorm`, `-read_lta`.
+    pub align_before: bool,
+    pub same_start: bool,
+    pub second_pass: bool,
+    pub read_transforms: bool,
+    /// `-TWM`: points in the temporal lobe's white matter.
+    pub temporal_points: Option<Vec<u8>>,
+    /// `-WM`: a first registration.
+    pub white_first: bool,
+    /// `-uncompress`, and `-rthresh`'s share of its first volume that a cell is freed below.
+    pub uncompress: bool,
+    pub least_ratio: f64,
     /// `-ri`'s files.
     pub intensity_files: Vec<Vec<u8>>,
     /// `-invert-and-save`'s morph and inverse.
     pub invert_and_save: Option<(Vec<u8>, Vec<u8>)>,
     /// The names after the options (inputs, atlas, output).
     pub names: Vec<Vec<u8>>,
+}
+
+/// `-T2MASK`'s volume and least value, with `-AMASK`'s segmentation.
+#[derive(Clone, Debug)]
+pub struct T2Mask {
+    pub segmentation: Option<Vec<u8>>,
+    pub image: Vec<u8>,
+    pub least: f64,
 }
 
 impl Default for Settings {
@@ -142,7 +192,31 @@ impl Default for Settings {
             vector_field: None,
             unsupported: Vec::new(),
             diag: None,
-            insertions: 0,
+            insertions: Vec::new(),
+            smooth_atlas: None,
+            renormalize: None,
+            example: None,
+            tissue_file: None,
+            flash: false,
+            sequence: [None; 3],
+            t2_mask: None,
+            by_subjects: false,
+            by_label: false,
+            by_tissue: false,
+            from_morph: None,
+            extra: Extra::default(),
+            relabel: false,
+            relabel_averages: -1,
+            temporal_lobe: None,
+            no_bright: false,
+            align_before: false,
+            same_start: false,
+            second_pass: false,
+            read_transforms: false,
+            temporal_points: None,
+            white_first: false,
+            uncompress: false,
+            least_ratio: 0.1,
             intensity_files: Vec::new(),
             invert_and_save: None,
             names: Vec::new(),
@@ -230,7 +304,7 @@ pub fn parse(p: &mut Process, argv: &[Vec<u8>], place: &Place) -> Parsed {
             "dist" | "distance" => {
                 let v = atof(&num!());
                 out(p, format!("l_dist = {}", f("%2.2f", v)));
-                s.unsupported.push(opt.clone());
+                s.extra.distance = v;
             }
             "gsmooth" => {
                 let v = atof(&num!());
@@ -241,7 +315,7 @@ pub fn parse(p: &mut Process, argv: &[Vec<u8>], place: &Place) -> Parsed {
                         f("%2.2f", v)
                     ),
                 );
-                s.unsupported.push(opt.clone());
+                s.smooth_atlas = Some(v);
             }
             "regularize" => {
                 s.regularize = atof(&num!());
@@ -262,7 +336,7 @@ pub fn parse(p: &mut Process, argv: &[Vec<u8>], place: &Place) -> Parsed {
                         shown(&v)
                     ),
                 );
-                s.unsupported.push(opt.clone());
+                s.temporal_points = Some(v.unwrap_or_else(|| b"(null)".to_vec()));
             }
             "max_grad" => {
                 let v = atof(&num!());
@@ -325,7 +399,7 @@ pub fn parse(p: &mut Process, argv: &[Vec<u8>], place: &Place) -> Parsed {
             }
             "nobright" => {
                 out(p, "removing bright non-brain structures...".into());
-                s.unsupported.push(opt.clone());
+                s.no_bright = true;
             }
             "bigventricles" => {
                 out(p, "handling expanded ventricles...".into());
@@ -334,19 +408,19 @@ pub fn parse(p: &mut Process, argv: &[Vec<u8>], place: &Place) -> Parsed {
             "nobigventricles" => out(p, "not handling expanded ventricles...".into()),
             "uncompress" => {
                 out(p, "parms.uncompress=1...".into());
-                s.unsupported.push(opt.clone());
+                s.uncompress = true;
             }
             "secondpassrenorm" => {
                 out(p, "performing 2nd-pass renormalization...".into());
-                s.unsupported.push(opt.clone());
+                s.second_pass = true;
             }
             "renorm_map" | "renormalize_map" => {
                 out(p, "renormalizing GCA to MAP estimate of means".into());
-                s.unsupported.push(opt.clone());
+                s.by_label = true;
             }
             "read_lta" => {
                 out(p, "reading LTA from <base-name>.lta".into());
-                s.unsupported.push(opt.clone());
+                s.read_transforms = true;
             }
             "smooth" | "smoothness" => {
                 let v = atof(&num!());
@@ -391,9 +465,12 @@ pub fn parse(p: &mut Process, argv: &[Vec<u8>], place: &Place) -> Parsed {
                     o => o,
                 };
                 let not = if s.noneg == 1 { "not" } else { "" };
+                let rule = s.noneg;
                 out(
                     p,
-                    format!("{not} allowing temporary folds during numerical minimization ({v})"),
+                    format!(
+                        "{not} allowing temporary folds during numerical minimization ({rule})"
+                    ),
                 );
             }
             "isize" | "image_size" => {
@@ -402,7 +479,7 @@ pub fn parse(p: &mut Process, argv: &[Vec<u8>], place: &Place) -> Parsed {
             }
             "wm" => {
                 out(p, "registering white matter in initial pass...".into());
-                s.unsupported.push(opt.clone());
+                s.white_first = true;
             }
             "tl" => {
                 let v = kept!();
@@ -410,18 +487,17 @@ pub fn parse(p: &mut Process, argv: &[Vec<u8>], place: &Place) -> Parsed {
                     p,
                     format!("reading temporal lobe atlas from {}...", shown(&v)),
                 );
-                s.unsupported.push(opt.clone());
+                s.temporal_lobe = Some(v.unwrap_or_else(|| b"(null)".to_vec()));
             }
             "relabel" => {
                 let v = atoi(&num!());
                 let not = if v != 0 { "" } else { "not " };
                 out(p, format!("{not}relabeling nodes with MAP estimates"));
-                if v != 0 {
-                    s.unsupported.push(opt.clone());
-                }
+                s.relabel = v != 0;
             }
             "relabel_avgs" => {
                 let v = atoi(&num!());
+                s.relabel_averages = v;
                 out(
                     p,
                     format!("relabeling nodes with MAP estimates at avgs={v}"),
@@ -449,8 +525,13 @@ pub fn parse(p: &mut Process, argv: &[Vec<u8>], place: &Place) -> Parsed {
                 for x in v.iter_mut() {
                     *x = atoi(&num!());
                 }
-                s.insertions += 1;
-                if s.insertions > 20 {
+                s.insertions.push(Insertion {
+                    label: v[0],
+                    intensity: v[1],
+                    at: [v[2], v[3], v[4]],
+                    half: v[5],
+                });
+                if s.insertions.len() > 20 {
                     p.error_printf(
                         larmorx_fs_core::process::codes::NO_MEMORY,
                         b"mri_ca_register: too many insertions (20) specified\n",
@@ -471,7 +552,6 @@ pub fn parse(p: &mut Process, argv: &[Vec<u8>], place: &Place) -> Parsed {
                         v[5]
                     ),
                 );
-                s.unsupported.push(opt.clone());
             }
             "mask" => {
                 let v = kept!();
@@ -501,7 +581,11 @@ pub fn parse(p: &mut Process, argv: &[Vec<u8>], place: &Place) -> Parsed {
                         f("%f", t)
                     ),
                 );
-                s.unsupported.push(opt.clone());
+                s.t2_mask = Some(T2Mask {
+                    segmentation: s.t2_mask.take().and_then(|m| m.segmentation),
+                    image: v.unwrap_or_else(|| b"(null)".to_vec()),
+                    least: t,
+                });
             }
             "amask" => {
                 let v = kept!();
@@ -516,7 +600,12 @@ pub fn parse(p: &mut Process, argv: &[Vec<u8>], place: &Place) -> Parsed {
                         f("%f", t)
                     ),
                 );
-                s.unsupported.push(opt.clone());
+                let named = |v: Option<Vec<u8>>| v.unwrap_or_else(|| b"(null)".to_vec());
+                s.t2_mask = Some(T2Mask {
+                    segmentation: Some(named(v)),
+                    image: named(w),
+                    least: t,
+                });
             }
             "diag" => {
                 let v = num!();
@@ -541,14 +630,17 @@ pub fn parse(p: &mut Process, argv: &[Vec<u8>], place: &Place) -> Parsed {
             }
             "tr" => {
                 let v = atof(&num!());
+                s.sequence[0] = Some(v);
                 out(p, format!("using TR={} msec", f("%2.1f", v)));
             }
             "te" => {
                 let v = atof(&num!());
+                s.sequence[1] = Some(v);
                 out(p, format!("using TE={} msec", f("%2.1f", v)));
             }
             "alpha" => {
                 let v = atof(&num!());
+                s.sequence[2] = Some(v);
                 out(p, format!("using alpha={} degrees", f("%2.0f", v)));
             }
             "example" => {
@@ -562,7 +654,7 @@ pub fn parse(p: &mut Process, argv: &[Vec<u8>], place: &Place) -> Parsed {
                         shown(&seg)
                     ),
                 );
-                s.unsupported.push(opt.clone());
+                s.example = Some([t1, seg].map(|v| v.unwrap_or_else(|| b"(null)".to_vec())));
             }
             "fsamples" | "isamples" => {
                 let v = kept!();
@@ -591,14 +683,14 @@ pub fn parse(p: &mut Process, argv: &[Vec<u8>], place: &Place) -> Parsed {
                         shown(&v)
                     ),
                 );
-                s.unsupported.push(opt.clone());
+                s.renormalize = Some(v.unwrap_or_else(|| b"(null)".to_vec()));
             }
             "flash" => {
                 out(
                     p,
                     "using FLASH forward model to predict intensity values...".into(),
                 );
-                s.unsupported.push(opt.clone());
+                s.flash = true;
             }
             "flash_parms" => {
                 let v = kept!();
@@ -609,7 +701,7 @@ pub fn parse(p: &mut Process, argv: &[Vec<u8>], place: &Place) -> Parsed {
                         shown(&v)
                     ),
                 );
-                s.unsupported.push(opt.clone());
+                s.tissue_file = Some(v.unwrap_or_else(|| b"(null)".to_vec()));
             }
             "transonly" => out(p, "only computing translation parameters...".into()),
             "write_mean" => {
@@ -653,9 +745,7 @@ pub fn parse(p: &mut Process, argv: &[Vec<u8>], place: &Place) -> Parsed {
             "likelihood" => {
                 let v = atof(&num!());
                 out(p, format!("l_likelihood = {}", f("%2.2f", v)));
-                if v != 0.0 {
-                    s.unsupported.push(opt.clone());
-                }
+                s.extra.likelihood = v;
             }
             "loglikelihood" | "ll" => {
                 s.l_log_likelihood = atof(&num!());
@@ -671,9 +761,7 @@ pub fn parse(p: &mut Process, argv: &[Vec<u8>], place: &Place) -> Parsed {
             "map" => {
                 let v = atof(&num!());
                 out(p, format!("l_map = {}", f("%2.2f", v)));
-                if v != 0.0 {
-                    s.unsupported.push(opt.clone());
-                }
+                s.extra.map = v;
             }
             "ldist" | "label_dist" => {
                 s.label_dist = atof(&num!());
@@ -744,7 +832,11 @@ pub fn parse(p: &mut Process, argv: &[Vec<u8>], place: &Place) -> Parsed {
                 out(p, "\t-avgs 2".into());
                 out(p, "\t-regularize 0.500".into());
                 s.regularize = 0.5;
-                s.unsupported.push(opt.clone());
+                if name.ends_with("new") {
+                    s.by_tissue = true;
+                } else {
+                    s.by_label = true;
+                }
             }
             "align-cross-sequence" | "align" | "align-after" => {
                 out(
@@ -756,17 +848,16 @@ pub fn parse(p: &mut Process, argv: &[Vec<u8>], place: &Place) -> Parsed {
                 out(p, "\t-regularize 0.500".into());
                 s.regularize = 0.5;
                 s.regularize_mean = 0.5;
-                if name == "align-after" {
-                    s.align_after = true;
-                } else {
-                    s.unsupported.push(opt.clone());
-                }
+                s.least_ratio = 1e-6;
+                // (the last one given counts)
+                s.align_after = name == "align-after";
+                s.align_before = !s.align_after;
             }
-            "no-re-init" | "no-reinit" | "no_re_init" => {}
+            "no-re-init" | "no-reinit" | "no_re_init" => s.same_start = true,
             "area" => {
                 let v = atof(&num!());
                 out(p, format!("using l_area={}", f("%2.3f", v)));
-                s.unsupported.push(opt.clone());
+                s.extra.area = v;
             }
             "rthresh" => {
                 let v = atof(&num!());
@@ -774,6 +865,7 @@ pub fn parse(p: &mut Process, argv: &[Vec<u8>], place: &Place) -> Parsed {
                     p,
                     format!("using compression ratio threshold = {}...", f("%2.3f", v)),
                 );
+                s.least_ratio = v;
             }
             "invert-and-save" => {
                 let m = num!();
@@ -787,7 +879,7 @@ pub fn parse(p: &mut Process, argv: &[Vec<u8>], place: &Place) -> Parsed {
                     p,
                     "using prior subject histograms for initial GCA renormalization".into(),
                 );
-                s.unsupported.push(opt.clone());
+                s.by_subjects = true;
             }
             _ => {
                 // the first character alone, upper-cased (§2.2, §2.4)
@@ -805,7 +897,7 @@ pub fn parse(p: &mut Process, argv: &[Vec<u8>], place: &Place) -> Parsed {
                                 shown(&l)
                             ),
                         );
-                        s.unsupported.push(opt.clone());
+                        s.from_morph = m.map(|m| (m, l));
                     }
                     b'J' => {
                         s.l_jacobian = atof(&num!());
@@ -836,7 +928,7 @@ pub fn parse(p: &mut Process, argv: &[Vec<u8>], place: &Place) -> Parsed {
                             p,
                             format!("reading previous transform from {}...", shown(&v)),
                         );
-                        s.unsupported.push(opt.clone());
+                        s.from_morph = v.map(|v| (v, None));
                     }
                     b'K' => {
                         s.exp_k = atof(&num!());

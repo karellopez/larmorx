@@ -62,6 +62,7 @@ TEXTS: list[str | bytes] = [
     "A:\n  value: !x 1\n",
     "A: &x\n  value: 1\nB: *x\n",
     "A:\n  value: *y\n",
+    "A:\n  value: 1\n  &x: 2\n&y B:\n  value: 3\nC: *y\n",
     "A:\n  value: =\n",
     "A:\n  value: ''''\n",
     "A:\n  value: \"it's \\\"x\\\"\"\n",

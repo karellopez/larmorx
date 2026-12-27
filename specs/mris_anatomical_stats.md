@@ -91,7 +91,7 @@ All sums in double over the vertices or faces in order, unless said.
   structure; half the sum of the two surfaces.
 - **Volume** with `-th3`: the sum of the vertices' volumes. A face's volume is that of the prism between its white and pial triangles cut into three
   tetrahedra: with the pial corner `Ap` as the origin, in float, `|Aw . (Bw x Cw)|`, `|Bp . (Cp x Bw)|`, `|Cp . (Cw x Bw)|`; their double sum over 6, kept as a float. A
-  vertex inside the cortex label takes a third of each face around it (double sum, kept as a float), any other 0. Prints `Total face volume <%g>` and
+  vertex inside the cortex label takes a third of the **sum** of the faces around it (their floats added up in double, divided by 3 at the end, kept as a float; not a sum of thirds), any other 0. Prints `Total face volume <%g>` (the faces' volumes added up before they are made floats) and
   `Total vertex volume <%g> (mask=0)`. FS-1639.
 - **Thickness**: the mean; its deviation the root of the mean of the squared differences.
 - **Mean and Gaussian curvature**: the mean of `|H| x area` and `|K| x area` (the product in float, the vertex's own area).

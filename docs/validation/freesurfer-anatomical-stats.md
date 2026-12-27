@@ -6,9 +6,9 @@
 - **Reference:** FreeSurfer 8.2.0's mris_anatomical_stats, run beside larmorx in a folder made for the case; recon-all's own tables
 - **Test data:** larmorx-testdata `c9e326c56e38`, tier `standard`
 - **Generated:** 2026-12-27 on Linux x86_64, with `python -m larmorx_validation parity freesurfer-anatomical-stats --tier standard`
-- **Original programs:** 257 runs: 0 from the oracle cache, 257 run (257 never cached: the original varies); cache `<workspace>/oracles/cache`, mode `use`
+- **Original programs:** 259 runs: 0 from the oracle cache, 259 run (259 never cached: the original varies); cache `<workspace>/oracles/cache`, mode `use`
 
-**Compared:** 129 chosen lines on made subjects, seeded subjects with seeded options, and recon-all's calls on the recorded heads: exit status, both streams and every file written.
+**Compared:** 131 chosen lines on made subjects, seeded subjects with seeded options, and recon-all's calls on the recorded heads: exit status, both streams and every file written.
 
 ## Thresholds
 
@@ -30,7 +30,7 @@
 
 | Component | Version |
 |---|---|
-| larmorx | 0.1.0rc1 (1163faa4b9eb) |
+| larmorx | 0.1.0rc1 (d36f2db4abd0) |
 | larmorx-testdata | c9e326c56e38 |
 | Python | 3.12.16 |
 | Platform | Linux x86_64 (Linux-6.8.0-138-generic-x86_64-with-glibc2.35) |

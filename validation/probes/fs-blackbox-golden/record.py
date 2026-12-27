@@ -177,7 +177,7 @@ def main() -> int:
         rec["cases"] = record_cases.recorded(steps, calls)
         rec["cases"] += record_cases.black_box(a.program, json.loads(a.cases.read_text(encoding="utf-8")), say["inputs"])  # fmt: skip
     if a.times:
-        rec["speed"] = record_cases.speed_from(a.times, {k: v[0] for k, v in say["calls"].items()}, steps)  # fmt: skip
+        rec["speed"] = record_cases.speed_from(a.times, {k: v[0].split(":")[0] for k, v in say["calls"].items()}, steps)  # fmt: skip
         rec["speed_note"] = a.times_note
     out = REPO / "docs" / "validation"
     (out / f"{name}.json").write_text(json.dumps(rec, indent=1) + "\n", encoding="utf-8")
@@ -197,7 +197,7 @@ def main() -> int:
         f"(`larmorx-freesurfer [--upstream-defects reproduce|fix] freesurfer {a.program} ...`).",
         f"- **Reference:** FreeSurfer 8.2.0's official program ($FREESURFER_HOME/bin/{a.program})"
         + (
-            ", and the calls recorded on the six FreeSurfer reference heads (classic and v8 streams)."
+            ", and the calls recorded on the FreeSurfer reference heads (classic and v8 streams)."
             if steps
             else "."
         ),

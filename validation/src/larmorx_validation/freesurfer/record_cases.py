@@ -148,6 +148,8 @@ def speed_rows(
                           "port_s": round(statistics.median(row["port"]), 2)}  # fmt: skip
             if row.get("base"):
                 th[str(t)]["clean_s"] = round(statistics.median(row["base"]), 2)
+            if row.get("recorded"):  # FreeSurfer's one run is the recorded one
+                th[str(t)]["recorded"] = True
         out.append({"head": run, "step": step, "threads": th, "clean_room": any("clean_s" in x for x in th.values()),
                     "label": f"{labels.get(order[(run, step)], step)}, {re.sub(r'-(classic|v8).*$', '', run)}"})  # fmt: skip
     return out
@@ -191,7 +193,11 @@ def speed_lines(rows: list[dict]) -> list[str]:
         parts = [
             f"{t} thread{'s' if t != '1' else ''}: FreeSurfer {v['official_s']} s, larmorx {v['port_s']} s"
             + (f", the clean room {v['clean_s']} s" if "clean_s" in v else "")
-            + f" ({v['runs']} runs each)"
+            + (
+                f" ({v['runs']} runs of each port, FreeSurfer's own recorded one)"
+                if v.get("recorded")
+                else f" ({v['runs']} runs each)"
+            )
             for t, v in s["threads"].items()
         ]
         out.append(f"- {s['label']}: " + "; ".join(parts) + ".")

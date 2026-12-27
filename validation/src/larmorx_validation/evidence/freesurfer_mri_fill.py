@@ -111,7 +111,16 @@ def example(ctx: core.Context, ex_id: str, run: str, *, title: str, summary: str
     region = ndimage.binary_dilation(brain > 0, iterations=2)
     grid = core.Grid.around(img, region)
     ex = exm.Example(ctx, grid, region, view=view)
-    out, window = "volume", {"volume": {"on": "brain", "window": [0.0, 255.0]}}
+    out, window = (
+        "volume",
+        {
+            "volume": {
+                "on": "brain",
+                "window": [0.0, 160.0],
+                "tints": {str(RIGHT): "second", str(NONE): "third"},
+            }
+        },
+    )
     ex.add(exm.Panel("brain", "input", "an input: brain.mgz", "the brain, white matter at 110", {"all": brain}))  # fmt: skip
     ex.add(exm.Panel("own", "input", f"the input: {IN}, by its labels", f"for comparison: each voxel of the white matter on its label's side, {LEFT} left and {RIGHT} right; {NONE} where the label has no side", {out: own}, overlay=window))  # fmt: skip
     for s in sides:
@@ -181,7 +190,7 @@ def examples(ctx: core.Context) -> tuple[list[dict], list]:
     adult = example(ctx, "fill-ds000005", "ds000005-sub-01-classic", title="recon-all's call on ds000005: one white matter, two halves", view="volume", plane="coronal", at_label=(16,),
                     caption="the crosshair in the brain stem, which the program takes out.",
                     shows="The two halves hang together at the corpus callosum and at the brain stem. The program cuts them apart, takes {gone} voxels out, nearly all of them the brain stem's, and fills the holes left in each half, {filled} voxels in all.",
-                    summary="The second panel is the input with each voxel on the side its label names; where the label has no side it is drawn faintly. The first difference panel shows what the program does to that: blue where it takes voxels out, apricot where it fills a hole or gives a side to a voxel that had none.")  # fmt: skip
+                    summary="The second panel is the input with each voxel on the side its label names; sand on the left and blue on the right; apricot where the label has no side. The first difference panel shows what the program does to that: blue where it takes voxels out, apricot where it fills a hole or gives a side to a voxel that had none.")  # fmt: skip
     child = example(ctx, "fill-ds000228", "ds000228-sub-pixar008-classic", title="The cut through the corpus callosum: a child's head", view="slices", plane="axial", at_label=(251, 252, 253, 254, 255),
                     caption="the crosshair in the corpus callosum, whose voxels go to the nearer side.",
                     shows="The corpus callosum joins the two halves and belongs to neither. Each of its voxels goes to the side whose labelled voxels are nearer, so the cut runs along the middle.",

@@ -52,16 +52,22 @@ TOOLS: dict[str, str] = {
     "freesurfer-mri-fill": "freesurfer_mri_fill",
     "freesurfer-mri-normalize": "freesurfer_mri_normalize",
     "freesurfer-mri-segment": "freesurfer_mri_segment",
+    "freesurfer-mri-pretess": "freesurfer_mri_pretess",
+    "freesurfer-mri-ca-label": "freesurfer_mri_ca_label",
+    "freesurfer-mri-ca-normalize": "freesurfer_mri_ca_normalize",
+    "freesurfer-mris-autodet-gwstats": "freesurfer_mris_autodet_gwstats",
     "freesurfer-mris-inflate": "freesurfer_mris_inflate",
     "freesurfer-mris-smooth": "freesurfer_mris_smooth",
     "freesurfer-mris-curvature": "freesurfer_mris_curvature",
     "freesurfer-mris-sphere": "freesurfer_mris_sphere",
+    "freesurfer-mris-place-surface": "freesurfer_mris_place_surface",
+    "freesurfer-mris-volmask": "freesurfer_mris_volmask",
     "dcm2niix": "dcm2niix",
 }
 
 
 #: Targets of ``evidence`` that are not a tool.
-OTHER = ("summary", "panel", "sizes", "difftest", "all")
+OTHER = ("summary", "panel", "sizes", "commits", "difftest", "all")
 
 #: Modules renamed by the documentation revision (2026-11-12): ``<name>_original`` named a clean
 #: room, ``<name>_clean_room`` now. The old names still import (``from larmorx_validation.evidence import
@@ -89,6 +95,10 @@ def main(args) -> int:
     from larmorx_validation.evidence.core import Context, prune, write_tool
     from larmorx_validation.figures.core import REPO, default_cache
 
+    if args.tool == "commits":
+        from larmorx_validation.evidence import commits
+
+        return commits.main(REPO, Path(args.site))
     if args.tool == "sizes":
         rep = sizes.report(Path(args.site))
         print(sizes.table(rep))

@@ -676,6 +676,7 @@ command = "larmorx freesurfer mri_ca_label"
 python = "lx.freesurfer.mri_ca_label"
 does = "Labels every voxel of a registered head with its brain structure: recon-all's subcortical labels."
 api = "docs/api/freesurfer-mri-ca-label.md"
+evidence = "/evidence/freesurfer-mri-ca-label/"
 records = { replica = ["freesurfer-mri-ca-label"], clean-room = ["freesurfer-mri-ca-label-clean-room"] }
 next_release = ["replica", "clean-room"]
 
@@ -874,6 +875,7 @@ command = "larmorx freesurfer mri_pretess"
 python = "lx.freesurfer.mri_pretess"
 does = "Joins a label's voxels by faces."
 api = "docs/api/freesurfer-mri-pretess.md"
+evidence = "/evidence/freesurfer-mri-pretess/"
 records = { replica = ["freesurfer-mri-pretess"], clean-room = ["freesurfer-pretess"] }
 next_release = ["replica", "clean-room"]
 
@@ -885,6 +887,7 @@ command = "larmorx freesurfer mri_edit_wm_with_aseg"
 python = "lx.freesurfer.mri_edit_wm_with_aseg"
 does = "Edits the white matter's segmentation by the subcortical labels."
 api = "docs/api/freesurfer-mri-edit-wm-with-aseg.md"
+evidence = "/evidence/freesurfer-mri-edit-wm-with-aseg/"
 records = { replica = ["freesurfer-mri-edit-wm-with-aseg"], clean-room = ["freesurfer-edit-wm"] }
 next_release = ["replica", "clean-room"]
 
@@ -939,6 +942,7 @@ command = "larmorx freesurfer mri_normalize"
 python = "lx.freesurfer.mri_normalize"
 does = "Makes the white matter of a head 110 everywhere."
 api = "docs/api/freesurfer-mri-normalize.md"
+evidence = "/evidence/freesurfer-mri-normalize/"
 records = { replica = ["freesurfer-mri-normalize"], clean-room = ["freesurfer-normalize"] }
 next_release = ["replica", "clean-room"]
 
@@ -949,6 +953,7 @@ command = "larmorx freesurfer mri_segment"
 python = "lx.freesurfer.mri_segment"
 does = "Finds the white matter of a normalised head."
 api = "docs/api/freesurfer-mri-segment.md"
+evidence = "/evidence/freesurfer-mri-segment/"
 records = { replica = ["freesurfer-mri-segment"], clean-room = ["freesurfer-segment"] }
 next_release = ["replica", "clean-room"]
 
@@ -970,5 +975,6 @@ command = "larmorx freesurfer mri_fill"
 python = "lx.freesurfer.mri_fill"
 does = "Fills the white matter's two hemispheres, each with a value of its own."
 api = "docs/api/freesurfer-mri-fill.md"
+evidence = "/evidence/freesurfer-mri-fill/"
 records = { replica = ["freesurfer-mri-fill"], clean-room = ["freesurfer-fill"] }
 next_release = ["replica", "clean-room"]

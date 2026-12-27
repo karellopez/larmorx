@@ -199,8 +199,10 @@ def described(repo: Path, entries: list[dict]) -> list[dict]:
     """The entries of the programs whose functions are written from their descriptions
     (``validation/wrappers/``), but those ``validation/programs.toml`` has."""
     from larmorx_validation import wrappers
+    from larmorx_validation.evidence import TOOLS
 
     named = {(e["group"], e["name"]) for e in entries}
+    pages = {d: f"freesurfer-{d.replace('_', '-')}" for d in (w.program for w in wrappers.descriptions(repo))}  # fmt: skip
     return [
         {
             "group": "freesurfer",
@@ -209,6 +211,7 @@ def described(repo: Path, entries: list[dict]) -> list[dict]:
             "python": f"lx.freesurfer.{d.function}",
             "does": d.does,
             "api": d.page,
+            "evidence": f"/evidence/{pages[d.program]}/" if pages[d.program] in TOOLS else "",
             "records": {
                 # (a program without a record of its replica has none yet: `mris_preproc`)
                 **({"replica": list(d.records)} if d.records or not d.clean_room else {}),

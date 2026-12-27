@@ -54,7 +54,7 @@ def finished(run: str, name: str):
 
 
 def seconds(program: str, sides: list, info: dict) -> str:
-    """FreeSurfer's own times of the step (recon-all's runs, on a quiet machine). The ports' runs of an example
+    """FreeSurfer's own times of the step (recon-all's recorded runs). The ports' runs of an example
     are made beside other work, so they are no comparison: that is the speed chart's, the programs in turns."""
     sec = fs.seconds(info)
     own = [f"{sec[s.label]:.1f} s on {fs.threads(s.threads)}" for s in sides if s.who == "original" and sec[s.label]]  # fmt: skip
@@ -197,6 +197,42 @@ def speed_chart(rows: list[dict], program: str, note: str) -> dict | None:
             "the clean room is than FreeSurfer, both on four threads; without a clean room's time, the replica."}  # fmt: skip
 
 
+#: The clean rooms' times over every step of one head's recon-all, nothing else running on the machine
+#: (``validation/probes/fs-speed/stream_times.py --long 0``), a file a thread count.
+QUIET = "validation/probes/fs-speed/quiet-clean-rooms-2026-12-26-{}-threads.json"
+QUIET_RUN = "ds000005-sub-01-classic"
+
+
+def quiet_table(ctx: core.Context, program: str, rep: dict) -> dict | None:
+    """The clean room's times on a quiet machine beside FreeSurfer's own recon-all run, a row a recorded call; ``None`` without
+    these files or this program in them."""
+    seconds: dict[str, dict[int, tuple[float, float]]] = {}
+    for n in (1, 4, 8):
+        path = ctx.repo / QUIET.format(n)
+        for row in json.loads(path.read_text(encoding="utf-8")) if path.is_file() else []:
+            if row["program"] == program and row.get("port") and row.get("exit_ok"):
+                seconds.setdefault(row["step"], {})[n] = (row["recorded"], min(row["port"]))
+    if not seconds:
+        return None
+    what = {c["id"].split("/", 1)[1]: c["description"] for c in rep.get("cases", []) if c["id"].startswith(f"{QUIET_RUN}/")}  # fmt: skip
+
+    def text(v: float) -> dict:
+        return {"text": f"{v:.0f}" if v >= 100 else f"{v:.1f}" if v >= 10 else f"{v:.2f}"}
+
+    rows = []
+    for step, by in sorted(seconds.items()):
+        fs1, fs4 = by[1][0], by[4][0]
+        rows.append({"head": what.get(step, step).removeprefix("recon-all's ").capitalize().split(":")[0], "sub": f"step {int(step.split('-')[0])}", "cells": [
+            text(fs1), text(fs4), *(text(by[n][1]) for n in (1, 4, 8)), {"text": f"{fs4 / by[4][1]:.0f} times"}]})  # fmt: skip
+    return {
+        "id": "quiet", "title": f"Seconds on a quiet machine, the clean room beside the original: FreeSurfer `{program}` {fs.VERSION}",
+        "columns": [{"label": "recon-all's call on ds000005"}, *({"label": x, "num": True} for x in (
+            "FreeSurfer, 1 thread", "4 threads", "clean room, 1 thread", "4 threads", "8 threads", "faster, on 4"))],
+        "rows": rows,
+        "note": "Seconds for the whole program on one machine (16 cores, AMD Ryzen 9 7945HX). The clean room: nothing else running, the better of two runs, 2026-12-26. FreeSurfer: its own runs of recon-all on one thread and on four, which had other runs beside them, so by itself it would be somewhat faster.",
+    }  # fmt: skip
+
+
 def heads_table(
     rep: dict,
     clean: dict | None,
@@ -264,6 +300,8 @@ def document(ctx: core.Context, tool: str, program: str, *, replica: str, clean:
     }
     records = source(ctx, replica, dated)
     impls = [implementation(cases, "replica", replica, program)]
+    if clean and (quiet := quiet_table(ctx, program, rep)):
+        tables = [*tables, quiet]
     if clean:
         records += source(ctx, clean, load(ctx, clean))
         impls.append(implementation(cases, "clean-room", clean, program))

@@ -654,7 +654,7 @@ mod tests {
             "{out}"
         );
         assert!(
-            err.contains(&format!("{}/absent.mgz", dir.path().display())),
+            err.contains(dir.path().join("absent.mgz").to_str().unwrap()),
             "{err}"
         );
         assert!(data(tool, &r).is_none());

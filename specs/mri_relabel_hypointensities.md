@@ -42,7 +42,9 @@ FreeSurfer runs the relabelling on one thread; each voxel's test depends on noth
 - FS-1645: `-debug_voxel` without its three numbers: a crash (status 139); larmorx reports `mri_relabel_hypointensities: option <option> needs a column, a row and a slice`, status 1.
 - FS-1646: a surface's name of 1,024 bytes or more: an abort (status 134); larmorx keeps it.
 - FS-1647: a cortex voxel without a vertex near (more than 8 to 16 mm from all): FreeSurfer computes the signed distance to the surface (negative inside) and asks for one that is at once not above 0 and
-  above 1: such a voxel is never changed, though its comment says it is assumed to be a hypointensity. larmorx makes it 77 when its distance is below -1.
+  above 1: such a voxel is never changed, though its comment says it is assumed to be a hypointensity. larmorx makes it 77 by default when the voxel lies inside the surface (rule A).
+  **Inside is a matter of the surface alone** (decided in relay 58, for the ninth clean-room chain's question): a line from the voxel through the surface decides it, not FreeSurfer's distance volume, whose interior is filled in from outside **within the volume**: where a corner of the volume lies inside the surface the fill runs in there and no voxel counts as inside any more. Measured: on ds005003's segmentation, whole and cut through the hemisphere at six places (43,444 to 31,247 such voxels), both ways give the same labels; on made balls that hold a corner of the volume the
+  distance volume changes none of 3,417 voxels, the line all of them; a volume that lies inside the surface altogether has no distance volume at all (FS-608). No recorded head has such a volume.
 
 ## 5. Validation plan (for the clean room)
 

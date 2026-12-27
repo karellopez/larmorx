@@ -186,7 +186,7 @@ impl Reader<'_> {
                 let from = self.here;
                 if c == Some('!') {
                     // (a key may have a tag)
-                    self.tag();
+                    self.tag()?;
                     while self.peek(0) == Some(' ') {
                         self.step(1);
                     }
@@ -243,7 +243,7 @@ impl Reader<'_> {
                     return self.map(column);
                 }
                 self.here = start;
-                let tag = self.tag();
+                let tag = self.tag()?;
                 let line = self.here.line;
                 self.next_token();
                 let same = inline && line == self.here.line;
@@ -297,14 +297,33 @@ impl Reader<'_> {
     }
 
     /// A tag without its first mark: `!str` for YAML's own.
-    fn tag(&mut self) -> String {
-        if self.peek(1) == Some('<') {
+    fn tag(&mut self) -> Result<String, Fault> {
+        let from = self.here;
+        let name = if self.peek(1) == Some('<') {
             let whole = self.word(|c| !" \t\n\r>".contains(c));
             self.step(1);
             let own = whole.strip_prefix("<tag:yaml.org,2002:");
-            return own.map_or_else(|| whole[1..].to_owned(), |own| format!("!{own}"));
+            own.map_or_else(|| whole[1..].to_owned(), |own| format!("!{own}"))
+        } else {
+            // (the characters of an address)
+            self.word(|c| c.is_ascii_alphanumeric() || "-;/?:@&=+$,_.!~*'()[]%".contains(c))
+        };
+        if name == "!" || !self.space(0) {
+            let found = self.peek(0).map_or("\\x00".to_owned(), String::from);
+            let (what, needed) = if name.is_empty() || name == "!" {
+                ("while parsing a tag", "URI")
+            } else {
+                ("while scanning a tag", "' '")
+            };
+            let problem = format!("expected {needed}, but found '{found}'");
+            return Err(self.fault(
+                "scanner.ScannerError",
+                Some((what, from)),
+                &problem,
+                self.here,
+            ));
         }
-        self.word(|c| !" \t\n\r,[]{}".contains(c))
+        Ok(name)
     }
 
     /// The characters after a mark that belong to its name.
@@ -384,7 +403,7 @@ impl Reader<'_> {
             Some('|' | '>') | None => return Ok(None),
             Some('!') => {
                 let from = self.here;
-                let tag = self.tag();
+                let tag = self.tag()?;
                 while self.peek(0) == Some(' ') {
                     self.step(1);
                 }
@@ -936,7 +955,7 @@ impl Reader<'_> {
                 Ok(value)
             }
             Some('!') => {
-                let tag = self.tag();
+                let tag = self.tag()?;
                 self.next_token();
                 let at = self.here;
                 let value = self.item_or_nothing(depth)?;

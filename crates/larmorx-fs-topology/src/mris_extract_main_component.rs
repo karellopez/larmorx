@@ -94,18 +94,22 @@ pub(crate) fn program(p: &mut Process, argv: &[Vec<u8>]) -> Result<i32, Stop> {
     stands_whole(p, &s)?;
     p.put_err(b"\ncounting number of connected components...");
     let mesh = &s.mesh;
-    let (mut of, mut count) = pieces(mesh);
+    let (found, mut count) = pieces(mesh);
+    // (each piece is counted as it is found, by its number: one whose mark is another number has nothing)
+    let mut counted = count as u32;
+    let mut marks = None;
     if count > i16::MAX as usize {
         let what = "more than 32,767 pieces, whose marks are 16-bit numbers";
         p.note(&FS_1397, what);
         if p.mode().reproduce() {
-            (of, count) = marked(&of);
+            let m = marked(&found);
+            (marks, count, counted) = (Some(m.0), m.1, i16::MAX as u32);
         }
     }
     let mut all = vec![Piece::default(); count];
     let near = mesh.neighbours();
-    for ((&k, at), v) in of.iter().zip(s.position.triples()).zip(0..) {
-        if let Some(k) = all.get_mut(k as usize) {
+    for ((&k, at), v) in found.iter().zip(s.position.triples()).zip(0..) {
+        if let Some(k) = all.get_mut(k as usize).filter(|_| k < counted) {
             k.vertices += 1;
             k.ends += near.of(v).len() as i64;
             for (s, c) in k.sum.iter_mut().zip(at) {
@@ -114,7 +118,8 @@ pub(crate) fn program(p: &mut Process, argv: &[Vec<u8>]) -> Result<i32, Stop> {
         }
     }
     for t in mesh.faces() {
-        if let Some(k) = all.get_mut(of[t[0] as usize] as usize) {
+        let k = found[t[0] as usize];
+        if let Some(k) = all.get_mut(k as usize).filter(|_| k < counted) {
             k.faces += 1;
         }
     }
@@ -161,7 +166,7 @@ pub(crate) fn program(p: &mut Process, argv: &[Vec<u8>]) -> Result<i32, Stop> {
         text.extend(t.bytes());
     }
     p.put_err(&text);
-    let kept = alone(&s, &of, main as u32);
+    let kept = alone(&s, marks.as_ref().unwrap_or(&found), main as u32);
     let code = write::mris_write(p, &kept, output)?;
     if !was_written(p, output, code) {
         p.note(&FS_1396, "a surface that could not be written");

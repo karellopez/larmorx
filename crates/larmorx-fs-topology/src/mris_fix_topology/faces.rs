@@ -39,7 +39,7 @@ impl Triangle {
 }
 
 /// A face's direction at its corner `k`: its two sides there made unit, one across the other.
-fn at_corner(q: [&Four; 3], k: usize) -> [f32; 3] {
+pub(crate) fn at_corner(q: [&Four; 3], k: usize) -> [f32; 3] {
     let unit = |a: [f32; 3]| {
         let l = ((a[0] * a[0] + a[1] * a[1]) + a[2] * a[2]).sqrt();
         if l > 0.0 { a.map(|c| c / l) } else { a }

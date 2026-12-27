@@ -83,19 +83,27 @@ LINES: dict[str, tuple[str, list[str]]] = {
 RANDOM = {"smoke": (12, 1), "standard": (300, 2)}
 
 
+def rough(path: Path, seed: int, side: int, step: float, noise: float, missing: int) -> None:
+    """A cube of ``side`` squares a side, longer one way than another, its vertices ``noise`` from their places in steps of ``step`` (0: not
+    at all), ``missing`` triangles left out."""
+    rng = np.random.default_rng(seed)
+    at, faces = cube(side)
+    at = (at - at.mean(0)) * rng.choice([0.5, 1, 1.25], 3)
+    if step:
+        at += np.round(rng.normal(size=at.shape) * noise / step) * step
+    faces = np.delete(faces, rng.choice(len(faces), missing, replace=False), 0)
+    path.write_bytes(surface(at.astype(np.float32), faces))
+
+
 def draw(rng: np.random.Generator, where: Path) -> str:
     """A rough cube in the folder, some of it cut out or drawn long, and a call that remeshes it."""
-    at, faces = cube(int(rng.integers(2, 9)))
-    at = (at - at.mean(0)) * rng.choice([0.5, 1, 1.25], 3)
-    # (in quarter steps equal lengths stay; without them every length is its own)
-    step = float(rng.choice([0, 0.25, 0.001]))
-    if step:
-        at += np.round(rng.normal(size=at.shape) * rng.uniform(0, 0.5) / step) * step
-    if rng.random() < 0.15:
-        faces = np.delete(faces, rng.choice(len(faces), int(rng.integers(1, 4)), replace=False), 0)
-    (where / "lh.drawn").write_bytes(surface(at.astype(np.float32), faces))
+    side = int(rng.integers(2, 9))
+    # (in quarter steps equal lengths stay; in small ones every length is its own)
+    step, noise = float(rng.choice([0, 0.25, 0.001])), float(rng.uniform(0, 0.5))
+    missing = int(rng.integers(1, 4)) if rng.random() < 0.15 else 0
+    rough(where / "lh.drawn", int(rng.integers(1 << 30)), side, step, noise, missing)
     words = {
-        0: "--remesh", 1: "--remesh", 2: f"--edge-len {rng.uniform(0.4, 2.5):.3f}", 3: f"--nvert {rng.integers(8, 2 * len(at))}", 4: f"--desired-face-area {rng.uniform(0.2, 2):.3f}",
+        0: "--remesh", 1: "--remesh", 2: f"--edge-len {rng.uniform(0.4, 2.5):.3f}", 3: f"--nvert {rng.integers(8, 12 * side * side + 4)}", 4: f"--desired-face-area {rng.uniform(0.2, 2):.3f}",
     }[int(rng.integers(0, 5))]  # fmt: skip
     return f"{words} --iters {rng.integers(1, 5)} -i lh.drawn -o lh.o"
 

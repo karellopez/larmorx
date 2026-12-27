@@ -143,6 +143,7 @@ const CLEAN_ROOMS: &[CleanRoom] = &[
     surfaces("mris_inflate"),
     surfaces("mris_place_surface"),
     surfaces("mris_register"),
+    surfaces("mris_remesh"),
     surfaces("mris_sphere"),
     cortex("tkregister2_cmdl"),
     surfaces("mris_smooth"),

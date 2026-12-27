@@ -1298,7 +1298,7 @@ Messages in this order:
    frame's value range `[v_min, v_max]` (all voxels) gives the **MR histogram**: 256 bins of size `b = (v_max −
    v_min) / 255` (raised to 1 for byte and 16-bit inputs when below 1; `b` held in single precision); a value `v`
    counts in bin `nint((v − v_min) / b)` (the quotient in double) clamped to `[0, 255]`; bin `i` stands at the
-   position `(i + 1) · b` (FS-274: one bin above the values it counts when `v_min` is 0; with recon-all's bytes, bin
+   position `(float)(i + 1) ⊗ b`, a single-precision number (MUST where a window's edge falls on a bin: 85 x 0.87058824 is exactly 74 and is cleared by a window from 75) (FS-274: one bin above the values it counts when `v_min` is 0; with recon-all's bytes, bin
    `i` counts the value `i` and stands at `i + 1`). An input type whose range FreeSurfer does not compute (64-bit
    integers, for one; not recon-all's): FS-1412. **Several frames** (not recon-all's; relay 32, track A's facts):
    steps 2 to 11 run for frame 0 to the end, its class means changed (step 11), before frame 1's step 2 begins, so

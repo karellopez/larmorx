@@ -81,7 +81,8 @@ A step at the positions `x`:
 5. every vertex moved by `dt g`, at most 0.1 mm, where no face passes through another: `mris_place_surface.md` §9.3 with a table of faces of voxels `h` wide.
 
 The push (`-norm w`): a table of the faces at the current positions with voxels `h` wide (as in 5); for each vertex, along its normal, the places at `a` = 0, `h / 2`, `h` ... below 0.2 mm (`double`, added up): in the table's voxel there the nearest face that is not its own on the normal's side (`freesurfer-surfio.md` §158.9: its distance `d` is a `float`; it need not lie in that voxel). The first `a` with one at `d` below 0.1 ends the search; one farther than that is passed over and the search goes on. The push, in `double` with 0.1 the `double`:
-`s = (0.1 - d) / 0.1`, `f = min(3, w exp(1 / (20 (1 - s))))` (`w` the `float` widened; `exp` the C library's), and each coordinate of `g` becomes `(float)(g - f m)`, one rounding: the farther the face, the weaker, 3 at most. (`20 d / 0.1` in place of `20 (1 - s)` differs in the last bits, and so does a hit worked out in `double`: §136.6a finds it with a `float` matrix.)
+`s = (0.1 - d) / 0.1`, `f = min(3, w exp(1 / (20 (1 - s))))` (`w` the `float` widened; `exp` the C library's), and each coordinate of `g` becomes `(float)(g - f m)`, one rounding: the farther the face, the weaker, 3 at most. (**The distance `d` is what decides the last digits**: §136.6a works out how far the face's plane lies with a 3 x 3 matrix of `float`s and its SVD inverse, §158.9 rounds the way to the hit to `float` before it measures it. Read so, all 142 pushes of `-norm 0.2 -navgs 1 0 -s 0 -t 0.5 lh.groove 0.7` are FreeSurfer's bit for bit, in `d`, `f` and `g` (relay 57); with the plane's distance in `double`, as every textbook's test has it, 4 of the 142 distances and 25 of the pulls are.)
+An example (FreeSurfer's own numbers, nine digits: enough for a `float`): `h / 2` = 1.47579014 mm, so only `a` = 0 is asked; the sixteenth step, vertex 361, the face (1424, 1416, 1425): `p` = (-14.108599, 1.1391523, -2.0978243), `n` = (-0.32180017, 0.01683506, -0.94665796), `t` = `d` = 0.0875046402, `f` = 0.211760773, `g` from (0.002696991, -0.0036014318, -0.032119989) to (0.070841648, -0.0071664373, 0.16834503).
 The largest spring: the way to the farthest neighbour (the last of equals), times one `float`, the product of the scale `sqrt(original area / area)` and the weight.
 
 With `n` above 1 each surface is written: `writing expanded surface to <lh|rh>.<b><%03d>...`, `<b>` the output's name after its first dot (`expanded` without a dot), in the working folder, 000 first (the start). With `-a` the start and the pial surface are smoothed before (without a share:
@@ -107,7 +108,33 @@ tsmooth=0.000`.
 **One evaluation, exactly** (relay 56, for the fifth chain's 79 to 81). The energy line above belongs to each. (1) The metric properties are those of the positions as the move left them, **before** the vertices are put on the sphere: the area part reads the faces' areas there: with `r` a face's area times `(float)(the white surface's total area / the total area now)`, cut to `[-40, 40]`, the error is `log(1 + exp(10 r)) / 10 - r` (`double`), summed over all faces.
 (2) Then every vertex is moved along its ray onto the sphere in `float` (`freesurfer-surfio.md` §158.1) **and stays there**, and gets its face: the closest one it projects into within 8 mm and 8 voxels, else the closest of all. (3) `E(v)` is §158.7's: the vertex's place projected once more, a face for it anew (4 mm, 4 voxels, else the closest of all), the line's end read there, its neighbours' at their own places in the faces of (2); a third of each corner where the place lies outside its face by more than 2^-23.
 
-**The descent.** Before it: the axes `e1`, `e2` of every vertex's tangent plane (`freesurfer-surfio.md`'s second fundamental form) at the sphere's positions as read; **they are made once and kept**. Then the first evaluation, `S_old`. Rounds:
+**The axes of a vertex: two surfaces at once** (relay 57; the text before it, "the tangent plane at the sphere's positions", was misleading). They are made once, before the first evaluation, by `freesurfer-surfio.md` §103 with
+
+- the **normal** `n` of the vertex on the **white** surface (the metric properties of the surface as read, or as read again with `-o`; nobody computes a normal on the sphere before this), and
+- the **places** `c` of the vertex and its neighbours on the **sphere**, as the file has them.
+
+So: `t1 = n x (n_y, n_z, n_x)`, `t2 = n x t1`, each over its length (§94; when that `t1` is shorter than 0.001: `n x (n_y, -n_z, n_x)`); for every neighbour `w` that takes part (the whole neighbourhood: two rings, or `-nbrs`' number) `y = c(w) - c(v)`, `u = y . t1`, `v = y . t2`, `z = y . n`; the least-squares form `z = A u^2 + 2 B u v + C v^2`; of the matrix `(2A, 2B; 2B, 2C)` the unit eigenvectors
+`(p1, q1)`, `(p2, q2)`, the one of the larger magnitude first; `e1 = p1 t1 + q1 t2`, `e2 = p2 t1 + q2 t2`. (A sign does not matter: it turns the slope round too.) The axes have length 1 and stand at right angles, in the **white** surface's tangent plane: on the made head they leave the sphere's by up to 55 degrees, 26 in the mean. A vertex left out (it takes part in the search all the same) keeps `t1`, `t2` of the normal it got
+when the surface was read; one that takes part but has no face left (`-label`) has the normal 0, the axes 0 and no pull of its lines. Checked with a model of these lines on the made head: 2,562 vertices, five calls (1, 2 and 3 rings, a label, `-n 2 -a 3 -o`): every axis within 0.033 degrees of FreeSurfer's (`float`'s own limit there).
+
+A worked example, FreeSurfer's own numbers (the open probe's made head, `-thickness lh.white 0.5 lh.out`; `h` = 0.7743943336; one round, its step 2.3479595753; all three vertices without a pull of the area's part, so the move is the step times `p`):
+
+| | vertex 1000 | vertex 6 (turned round) | vertex 100 (left out of this move) |
+|---|---|---|---|
+| place `x` | 49.87188, 51.85324, 69.45529 | 72.82159, -52.31572, -44.27280 | -66.02100, -69.32832, -28.89313 |
+| white normal `n` | 0.383520, 0.835020, 0.394531 | 0.303289, -0.532879, -0.789972 | -0.959214, -0.150783, -0.239109 |
+| `e1` | 0.922425, -0.367261, -0.119377 | 0.909228, -0.086261, 0.407262 | -0.246029, 0.861852, 0.443487 |
+| `e2` | -0.045214, -0.409709, 0.911095 | -0.285165, -0.841783, 0.458347 | 0.139206, 0.484227, -0.863797 |
+| `E(x + h e1)`, `E(x - h e1)` | 0.0035037, 0.0039431 | 0.0040396, 0.0029824 | 0.0187535, 0.0054961 |
+| `E(x + h e2)`, `E(x - h e2)` | 0.0037287, 0.0209417 | 0.0032160, 0.0033670 | 0.0039679, 0.0187535 |
+| slopes `s1`, `s2` | -0.0002837, -0.0111139 | 0.0006826, -0.0000975 | 0.0085599, -0.0095466 |
+| `E_0`, `E_1`, `E_2` | 0.0029798, 0.0029797, not asked | 0.0026490, 0.0149103, 0.0026490 (lower than `E_0` in the next digit) | 0.0029944, 0.0029947, 0.0187535 |
+| `p` | -0.0002408, -0.0046576, 0.0100919 | 0.0006485, 0.0000232, 0.0002333 | 0.0000000, 0.0000000, 0.0000000 |
+| place after the step | 49.87131, 51.84230, 69.47899 | 72.82312, -52.31566, -44.27225 | -66.02100, -69.32832, -28.89313 |
+
+(The places after it are then put on the sphere; from them §6's end gives the pial points, and halfway to them lies FreeSurfer's surface: 2,557 of the 2,562 vertices within 0.001 mm, the other five the left-out ones of FS-2067.)
+
+**The descent.** The axes; then the first evaluation, `S_old`. Rounds:
 
 1. The gradient, from 0: the nonlinear area term's (`mris_sphere.md` §5, weight 1) at the positions as they are, `float`; then the vertices are put on the sphere and get their faces as in (2) above, and each vertex `x` gets its lines' part `p` **added** to it:
    with `h` = 0.1 times the mean distance between neighbours (`double`, of the last metric properties), `a_i = E(x + h e_i)`, `b_i = E(x - h e_i)` (each place worked out in `double`, rounded once), the slopes `s_i = (float)((a_i - b_i) / (2 h))` (the difference in `float`, the quotient in `double`); **these two numbers** over their length (`float`) when it is above 1; `p = -(s_1 e1 + s_2 e2)` (the sum in `float`).

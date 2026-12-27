@@ -219,7 +219,8 @@ impl Reg<'_> {
                         add(g, w.distance * t, unit(d));
                     }
                 }
-                if w.area != 0.0 && self.pulls(i) {
+                if w.area != 0.0 && (!self.invalid.is_empty() || self.pulls(i)) {
+                    // (in an earlier morph every node is pulled)
                     self.area_direction(i, w.area, g);
                 }
             });

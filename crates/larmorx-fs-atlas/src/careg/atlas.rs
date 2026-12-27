@@ -139,7 +139,8 @@ pub(crate) fn change(
         let [tr, _, angle] = s.sequence;
         let of = (
             tr.map_or(input.tr, |v| v as f32),
-            angle.map_or(input.flip_angle, f64::to_radians),
+            // (kept in single precision, as an image's own)
+            angle.map_or(input.flip_angle, |v| f64::from(v.to_radians() as f32)),
         );
         change::tissue_file(p, atlas, name, of, place)?;
     }

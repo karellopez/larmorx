@@ -200,6 +200,8 @@ fn register(
         )?),
         None => None,
     };
+    // (what the names' fields of an earlier morph hold stays under the output's names)
+    let names = given.as_mut().map(|g| std::mem::take(&mut g.names));
     let mut morph = match &mut given {
         Some(g) => {
             let (label, class) = model::labels_and_classes_of(&atlas, g.dims);
@@ -322,9 +324,9 @@ fn register(
         atlas: (&atlas.geometry, atlas_name),
         kind,
         affine: tag.as_ref(),
-        before: given
+        before: names
             .as_ref()
-            .map_or([morph::UNNAMED; 2], |g| [&g.names[0][..], &g.names[1][..]]),
+            .map_or([morph::UNNAMED; 2], |n| [&n[0][..], &n[1][..]]),
         truncated: false,
     };
     let nodes = NodesOf {

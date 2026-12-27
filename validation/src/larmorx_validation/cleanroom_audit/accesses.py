@@ -25,9 +25,10 @@ from __future__ import annotations
 import fnmatch
 import posixpath
 import re
+from collections.abc import Callable
 from dataclasses import dataclass, field
 
-from larmorx_validation.cleanroom_audit import shell
+from larmorx_validation.cleanroom_audit import shell, sourced
 from larmorx_validation.cleanroom_audit.restrictions import Context
 
 Lines = tuple[tuple[int, int | None], ...]
@@ -65,6 +66,11 @@ class Result:
     commits: list[Commit] = field(default_factory=list)
     spawns: list[dict] = field(default_factory=list)
     unparsed: list[str] = field(default_factory=list)
+    sourced: list[tuple[str, str]] = field(
+        default_factory=list
+    )  # scripts read in: (path, text from)
+    #: files written with a here-document: (path, text)
+    made: list[tuple[str, str]] = field(default_factory=list)
 
 
 READ_ALL = _words(
@@ -143,8 +149,10 @@ def call_accesses(
     cwd: str,
     ctx: Context,
     scripts: dict[str, str] | None = None,
+    read_in: Callable[[str], tuple[str | None, str]] | None = None,
 ) -> Result:
-    """The accesses, commits and spawned agents of one tool call."""
+    """The accesses, commits and spawned agents of one tool call. ``read_in``: the text of a script that the command reads in with
+    ``source`` and that this agent did not write, and where the text comes from (:meth:`sourced.Sourced.text`)."""
     scripts = {} if scripts is None else scripts
     res = Result()
     if not isinstance(inp, dict):
@@ -158,6 +166,11 @@ def call_accesses(
         res.accesses.append(Access(op, p, tool))
         if tool == "Write" and isinstance(inp.get("content"), str):
             scripts[p] = inp["content"]
+        elif tool == "Edit" and inp.get("old_string") and inp["old_string"] in scripts.get(p, ""):
+            times = -1 if inp.get("replace_all") else 1
+            scripts[p] = scripts[p].replace(
+                inp["old_string"], str(inp.get("new_string", "")), times
+            )
     elif tool == "Grep":
         _grep_tool(inp, result, cwd, ctx, res)
     elif tool == "Glob":
@@ -184,7 +197,7 @@ def call_accesses(
     elif tool in ("Bash", "Monitor"):
         cmd = inp.get("command")
         if isinstance(cmd, str) and cmd:
-            _bash(cmd, result, cwd, ctx, scripts, res)
+            _bash(cmd, result, cwd, ctx, scripts, res, read_in)
     return res
 
 
@@ -240,11 +253,14 @@ class _Seen:
     commit_repos: list[str] = field(default_factory=list)
     log_after_commit: bool = False
     search_names: bool = False  # ``grep -l``/``-L``/``-c``: the output names files, no lines
+    read_in: Callable[[str], tuple[str | None, str]] | None = None  # another's script, read in
 
 
-def _bash(cmd: str, result: str, cwd: str, ctx: Context, scripts: dict, res: Result) -> None:
+def _bash(
+    cmd: str, result: str, cwd: str, ctx: Context, scripts: dict, res: Result, read_in=None
+) -> None:
     st = shell.State(cwd, ctx.home, env={"FSLDIR": [ctx.default_fsldir]})
-    seen = _Seen()
+    seen = _Seen(read_in=read_in)
     try:
         _commands(cmd, st, ctx, scripts, res, seen, 0)
     except (RecursionError, IndexError, ValueError, KeyError) as e:  # pragma: no cover - logged
@@ -290,6 +306,10 @@ def _simple(
     head = words[0]
     name = posixpath.basename(head)
     args = words[1:]
+    if heredoc is not None and name in ("cat", "tee"):
+        into = [t for op, t, _ in sc.redirs if op in (">", ">|") and t and not t.startswith("&")]
+        into += [a for a in args if name == "tee" and not a.startswith("-")]
+        res.made.extend((_abs(t, cwd, ctx), heredoc) for t in into)
     un = bool(sc.unresolved)
 
     def add(op: str, path: str, detail: str = "", **kw) -> None:
@@ -827,11 +847,34 @@ def _shell_cmd(name, args, heredoc, cwd, st, ctx, scripts, res, seen, depth, add
     pos = _positional(args, {"o", "O"})
     if pos:
         add("exec", pos[0], f"{name} script")
-        _run_script(pos[0], cwd, ctx, scripts, add, res, st, seen, depth)
+        if name in ("source", "."):
+            _read_in(pos[0], cwd, ctx, scripts, res, st, seen, depth)
+        else:
+            _run_script(pos[0], cwd, ctx, scripts, add, res, st, seen, depth)
         for b in pos[1:]:
             _mention(b, add, f"{name} script argument")
     elif heredoc and depth < 5:
         _commands(heredoc, st.copy(), ctx, scripts, res, seen, depth + 1)
+
+
+def _read_in(path, cwd, ctx, scripts, res, st, seen, depth) -> None:
+    """A script read into the shell (``source``): its ``cd`` and its variables stay in force. What the agent's own script opens is recorded,
+    as when it is run; of another's (an environment the orchestrator or an earlier relay wrote) only the folder and the variables count."""
+    p = _abs(path, cwd, ctx)
+    if depth >= 5:
+        return
+    if (own := scripts.get(p)) is not None:
+        res.sourced.append((p, "its own"))
+        _commands(sourced.settle(own, p), st, ctx, scripts, res, seen, depth + 1)
+        return
+    text, how = seen.read_in(p) if seen.read_in else (None, "unknown")
+    res.sourced.append((p, how))
+    if text is None:
+        return
+    for sc in shell.simple_commands(sourced.settle(text, p), st, depth + 1):
+        words = _strip_wrappers(list(sc.words))
+        if len(words) > 1 and words[0] in ("source", "."):
+            _read_in(words[1], sc.cwd, ctx, scripts, res, st, seen, depth + 1)
 
 
 def _run_script(path, cwd, ctx, scripts, add, res, st, seen, depth) -> None:

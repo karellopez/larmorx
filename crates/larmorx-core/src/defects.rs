@@ -4694,9 +4694,9 @@ defects! {
     FS_2200 = "FS-2200", "FreeSurfer", true,
         "longmc -conf2hires with -no-force-update (or RCA_LONGMC_FORCE_UPDATE=0) does not look at the base's transform to decide whether rawavg.mgz is up to date: when that transform is newer, orig.mgz is made again and rawavg.mgz stays in the old place; corrected: the transform counts for both";
     FS_2201 = "FS-2201", "FreeSurfer", true,
-        "mri_add_new_tp keeps the last / of a name (as the shell completes a folder's name) in the names it makes: the first registration's transform cannot be written, and a time point that is in the base already is not found there; corrected: without the last /";
+        "mri_add_new_tp keeps the last / of a name (a folder's name completed by the shell) in the files' names (three_to_b/.lta, two/_to_b.lta): the first registration's transform cannot be written, and a time point that is in the base already is not found there; corrected: the names without their last /";
     FS_2202 = "FS-2202", "FreeSurfer", true,
-        "mri_add_new_tp adds the time point's name to base-tps before its last step: when mri_concatenate_lta fails, the next try is refused (already contained in base) and the transform back is never made; corrected: the name last";
+        "mri_add_new_tp adds the time point's name to the base's list before its last step: when mri_concatenate_lta fails, the next try is refused (already contained in base); corrected: the name last";
     FS_1578 = "FS-1578", "FreeSurfer", true,
         "mris_fix_topology -save builds each file name (the folder, a slash and the file's own name) in a 500-byte buffer: a folder name long enough to make a name of 500 bytes or more overflows it (undefined behaviour); larmorx writes the whole name in both modes, noted";
     FS_1579 = "FS-1579", "FreeSurfer", true,

@@ -1136,3 +1136,7 @@ records' fix passes show each correction where it applies.
 | FS-2447 | `mris_convert` never measures the surface of `--splitgifti`'s file, nor two surfaces as one: normals of zeros, crashes where a measure is needed | measured as any surface; `reproduce`: zeros, status 139 |
 | FS-2448 | `mris_convert` writes the normals (`-n`, STL) of the place before `-t`, `--left-right-rev`, `--to-surf`, a patch's `-o` | those of the surface it writes; `reproduce`: those before |
 | FS-2462 | `mris_convert --combinesurfs` to a FreeSurfer surface file: the old quadrangle format, which loses faces when it is read again | the triangle file; `reproduce`: the quadrangle file |
+
+<!-- the eighth clean-room chain, relay 5: place these rows in FreeSurfer's table by their numbers -->
+| FS-2201 | `mri_add_new_tp` keeps the last `/` of a name (a folder's name completed by the shell) in the files' names: the first registration's transform cannot be written, a time point that is in the base already is not found there | the names without their last `/`; `reproduce`: kept |
+| FS-2202 | `mri_add_new_tp` adds the time point's name to the base's list before its last step: when `mri_concatenate_lta` fails, the next try is refused | the name last; `reproduce`: before |

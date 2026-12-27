@@ -1,6 +1,7 @@
 # freesurfer-cleanroom-measures
 
-The tools of the eighth FreeSurfer clean-room chain (`crates/larmorx-fs-measures`: `mris_volmask`, `mri_label2label`, ...). FreeSurfer's programs run
+The tools of the eighth FreeSurfer clean-room chain (`crates/larmorx-fs-measures`: `mris_volmask`, `mri_label2label`, ...; the small programs of volumes and transforms in
+`crates/larmorx-fs-volumes`, which the candidate runs too: a suite of several programs is named `<module>:<program>`, as in `lines.py freesurfer_small_volumes:mri_diff`). FreeSurfer's programs run
 as black boxes, through the oracle-output cache or beside the candidate; none is ever given an option of debugging or of a watched voxel or vertex, which
 would print the licence file (`fs.refuse`).
 
@@ -49,3 +50,10 @@ are multiplied by 180 in single precision. The angle between two faces is an ext
 | `convert_real.py` | sMRIPrep's calls and the options of `mris_convert` on a recorded head's surfaces, every file and every line, with the times |
 | `both.py` | the official program's streams and files, and the candidate's, for lines of a suite's folder |
 | `bisect_voxels.py` | the voxels at which two `mri_surf2volseg` runs part, found by halving the voxels asked for |
+| `small_time.sh` | the times of the small volume programs on a recorded head, both programs, 1 to 8 threads |
+| `again.sh` | one call many times on several threads against its answer on one |
+
+**And of the small programs** (2026-12-27; the suites `freesurfer-small-transforms` and `freesurfer-small-volumes`). `mri_matrix_multiply` inverts in place: the fourth row that an `.xfm` leaves open is that of the inverse before it (9 of 600
+drawn products told it by their last digit); a MATLAB matrix larger than 4 x 4 is passed over, a smaller one laid over the matrix before. `mri_diff` looks for its largest difference from the first voxel's on, without that one's sign.
+`mri_fuse_segmentations` keeps the intensities between voxels as numbers whatever the volume's type: rounded to bytes, two time points that say 0 and 42 tie, and 7,864 voxels of recon-all's own `aseg.fused.mgz` were another label.
+`talairach_afd`'s bin of a probability is the one whose middle is nearest. `mri_concatenate_lta` ends with 251 where a volume or a file is lacking.

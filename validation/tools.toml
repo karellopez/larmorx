@@ -1865,3 +1865,32 @@ id = "freesurfer-relabel-hypointensities-clean-room"
 larmorx = "`lx.freesurfer.mri_relabel_hypointensities` and `larmorx freesurfer mri_relabel_hypointensities` (clean room, `crates/larmorx-fs-scripts`)"
 reference = "FreeSurfer 8.2.0's `mri_relabel_hypointensities`, run beside larmorx in a folder made for the case; recon-all's own files"
 status = "`experimental` ({freesurfer-relabel-hypointensities-clean-room.pass} of {freesurfer-relabel-hypointensities-clean-room.compared} cases passed)"
+
+
+[[tool]]
+id = "freesurfer-small-transforms"
+title = "FreeSurfer's small programs of linear transforms (put together, applied to points, multiplied, checked)"
+eco = "freesurfer"
+use = ["larmorx freesurfer mri_concatenate_lta", "larmorx freesurfer mri_map_cpdat", "larmorx freesurfer mri_matrix_multiply", "larmorx freesurfer avi2talxfm", "larmorx freesurfer talairach_afd", "lx.freesurfer.mri_concatenate_lta", "lx.freesurfer.mri_map_cpdat", "lx.freesurfer.mri_matrix_multiply", "lx.freesurfer.avi2talxfm", "lx.freesurfer.talairach_afd"]
+how = "clean rooms, `experimental` (2026-12-27: every option, format, message, exit status and failure case of `specs/freesurfer-longitudinal.md` §1 and §2 and `specs/freesurfer-classic-small.md` §1, §2 and §4; the replicas in `larmorx-freesurfer`, not released yet; FS-1672 to FS-1678, FS-1680, FS-2086 to FS-2092 corrected by default)"
+validation = "[{freesurfer-small-transforms.pass} of {freesurfer-small-transforms.compared}](record:freesurfer-small-transforms) cases: the same exit status, output, messages and files with `reproduce`; by default the same, or the defect named; recon-all's own calls of `talairach_afd` on six recorded heads and of `mri_concatenate_lta` in a longitudinal base"
+
+[[record]]
+id = "freesurfer-small-transforms"
+larmorx = "`mri_concatenate_lta`, `mri_map_cpdat`, `mri_matrix_multiply`, `avi2talxfm`, `talairach_afd` in `lx.freesurfer` and `larmorx freesurfer` (clean rooms, `crates/larmorx-fs-volumes`)"
+reference = "FreeSurfer 8.2.0's programs, each run beside larmorx in a folder made for the case"
+status = "`experimental` ({freesurfer-small-transforms.pass} of {freesurfer-small-transforms.compared} cases identical)"
+
+[[tool]]
+id = "freesurfer-small-volumes"
+title = "FreeSurfer's small programs of volumes (compared, edits found and kept, time points fused and added)"
+eco = "freesurfer"
+use = ["larmorx freesurfer mri_diff", "larmorx freesurfer mri_seg_diff", "larmorx freesurfer mri_compile_edits", "larmorx freesurfer mri_fuse_segmentations", "larmorx freesurfer mri_add_new_tp", "lx.freesurfer.mri_diff", "lx.freesurfer.mri_seg_diff", "lx.freesurfer.mri_compile_edits", "lx.freesurfer.mri_fuse_segmentations", "lx.freesurfer.mri_add_new_tp"]
+how = "clean rooms, `experimental` (2026-12-27: every option, format, message, exit status and failure case of `specs/freesurfer-longitudinal.md` §3 to §5 and `specs/freesurfer-small-scripts.md` §5 and §15; the replicas in `larmorx-freesurfer`, not released yet; FS-1807, FS-1808, FS-2083, FS-2088, FS-2090, FS-2091, FS-2093 to FS-2095, FS-2098, FS-2100 to FS-2102, FS-2201 and FS-2202 corrected by default)"
+validation = "[{freesurfer-small-volumes.pass} of {freesurfer-small-volumes.compared}](record:freesurfer-small-volumes) cases: the same exit status, output, messages and files with `reproduce`; by default the same, or the defect named; 17 calls on recorded heads, recon-all's own of `mri_fuse_segmentations` and `mri_diff` in a longitudinal run among them"
+
+[[record]]
+id = "freesurfer-small-volumes"
+larmorx = "`mri_diff`, `mri_seg_diff`, `mri_compile_edits`, `mri_fuse_segmentations`, `mri_add_new_tp` in `lx.freesurfer` and `larmorx freesurfer` (clean rooms, `crates/larmorx-fs-volumes`)"
+reference = "FreeSurfer 8.2.0's programs, each run beside larmorx in a folder made for the case"
+status = "`experimental` ({freesurfer-small-volumes.pass} of {freesurfer-small-volumes.compared} cases identical)"

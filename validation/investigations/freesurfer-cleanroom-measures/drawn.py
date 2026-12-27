@@ -2,7 +2,7 @@
 """A drawn line of a suite looked at closely: its folder made again from the seed, FreeSurfer's program and a candidate run on it (or on other lines
 in the same folder), what each said and which files differ, both programs' files kept side by side.
 
-python -P drawn.py <suite's module, freesurfer_surface_convert> <seed> --candidate '<program>' [--text <words of the line>] [--mode reproduce|fix]
+python -P drawn.py <suite's module, freesurfer_surface_convert, or <module>:<program>> <seed> --candidate '<program>' [--text <words of the line>] [--mode reproduce|fix]
                    [--out <folder>] [--limit <seconds>] [<line> ...]
 
 A difference of random testing names its seed (`recipe.extra.seed`): the line is that seed's first. With --text the draws go on until a line holds the
@@ -37,8 +37,10 @@ def main() -> None:
     ap.add_argument("--out", type=Path)
     ap.add_argument("--limit", type=float, default=60)
     args = ap.parse_args()
-    suite = importlib.import_module(f"larmorx_validation.parity.{args.suite}")
-    of = suite.LINES_OF
+    module, _, one = args.suite.partition(":")
+    suite = importlib.import_module(f"larmorx_validation.parity.{module}")
+    of = suite.PROGRAMS[one] if one else suite.LINES_OF
+    here = getattr(suite, "_here", str)
     mask = of.more.get("mask", str)
     rng = np.random.default_rng(args.seed)
     with fl.folder(of.fill) as at:
@@ -46,8 +48,8 @@ def main() -> None:
         while args.text not in line:
             line = of.draw(rng, at.where)
         at.freeze()
-        for one in args.lines or [line]:
-            words, env = fl.words_of(suite._here(one) if args.lines else one)
+        for given in args.lines or [line]:
+            words, env = fl.words_of(here(given) if args.lines else given)
             fs.refuse(["", *words], env)
             code, out, err = official(of.program, words, at.where, env, args.limit)
             files = at.written()

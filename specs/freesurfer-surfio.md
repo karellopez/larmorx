@@ -1022,6 +1022,8 @@ neighbours (with `DIAG_SHOW` and `DIAG_VERBOSE` set, `   k=<vno %5d> <n> nbr = <
 on standard output) the neighbour's `x`, `y`, `z` plus the next three `h`, and its unripped faces'
 normals recomputed as above (on a plane or a patch neither the neighbours nor these normals change: only `x` and `y` of the vertex itself). The next round retries only these vertices (not their neighbours). A
 vertex still kept after the fifth round keeps the normal it had (the default computation: FS-121).
+**Where that normal belongs to other positions it is worth nothing** (relay 57): on a flat patch whose faces are not all the same way up, a vertex with as many faces up as down has corner normals `(0, 0, 1)` and `(0, 0, -1)` that cancel to the last bit, whatever its `x` and `y` are moved by, so it is kept after every round; the normal it "had" is the one of the **surface the patch was cut from** (`-p` reads `?h.orig` first), and a curvature fitted along it is noise
+(H from -406 to 3.2 at 5 of 3,976 vertices of a made patch). In FreeSurfer the number is memory never written: 0 there in both runs tried (memory that comes fresh from the system), and with the normal `(0, 0, 0)` every height, both principal curvatures and `H` and `K` are 0. So when the positions have been read anew since the normal was made (a patch, another file's positions), such a vertex has **no** normal, `(0, 0, 0)`, in both modes, noted (FS-121).
 
 `h(i, k, c)`: the FNV-1a hash of the 12 bytes of the three unsigned 32-bit integers `i`, `k`, `c`
 (little-endian; 64-bit arithmetic: from `0x811c9dc5`, per byte `hash = (hash xor byte) × 16777619

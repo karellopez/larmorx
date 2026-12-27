@@ -95,6 +95,7 @@ pub mod robust;
 pub mod script;
 pub mod segmentation;
 pub mod series;
+pub mod small;
 pub mod spline;
 pub mod surface;
 pub mod surface_move;

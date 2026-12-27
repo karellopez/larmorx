@@ -17,8 +17,8 @@ use rayon::prelude::*;
 
 use crate::ends::failed;
 use crate::formats::AnyFormat;
-use crate::input::Reader;
 use crate::segmentation::parallel;
+use crate::small::Volumes;
 use crate::text::doubles;
 use crate::transform::apart;
 use crate::voxels::{Reading, like, store};
@@ -89,8 +89,8 @@ pub(crate) fn program(p: &mut Process, argv: &[Vec<u8>]) -> Result<i32, Stop> {
     if o.transforms.is_empty() {
         p.put_out(b"No transforms: assuming images are in same space\n");
     }
-    let mut reader = Reader::default();
-    let first = reader.read_named(p, input)?.ok_or(Stop::Exit(1))?;
+    let mut reader = Volumes::default();
+    let first = reader.need(p, input)?;
     let mut points = Vec::new();
     for k in 0..o.segmentations.len() {
         points.push(point(p, &mut reader, &o, k, &first)?);
@@ -100,57 +100,112 @@ pub(crate) fn program(p: &mut Process, argv: &[Vec<u8>]) -> Result<i32, Stop> {
         "Smoothing temporal bias field with sigma = %2.1f\n",
         &[o.sigma],
     ));
-    let (mut labels, mut relabelled) = voted(p, &first, &points, o.sigma)?;
-    drop(points);
-    let bytes = first.kind == types::UCHAR;
-    let mut kind = first.kind;
-    if bytes && labels.par_iter().any(|&l| l > 255) {
-        if p.mode().fix() {
-            p.note(&FS_2095, "whole numbers written");
-            kind = types::INT;
-        } else {
-            p.note(&FS_2095, "the labels above 255 written as 255");
-            labels.iter_mut().for_each(|l| *l = (*l).min(255));
-        }
+    let run = Run {
+        first,
+        points,
+        sigma: o.sigma,
+        output,
+        began,
+    };
+    // (labels of volumes of bytes stay bytes)
+    if run.points.iter().flatten().all(|m| m.kind == types::UCHAR) {
+        run.finish::<u8>(p)
+    } else {
+        run.finish::<u16>(p)
     }
-    relabelled += without_callosum(p, &first, &mut labels);
-    p.put_out(format!("Relabeled {relabelled} CC labels\n").as_bytes());
-    p.put_out(&[b"Writing fused segmentation to ", &output[..], b"\n"].concat());
-    let mut out = like(p, &first, kind, first.nframes)?;
-    let threads = p.io_threads();
-    store(
-        p,
-        &mut out,
-        0,
-        (threads, SOME),
-        || (),
-        |(), k, to| {
-            for (to, &l) in to.iter_mut().zip(&labels[k..]) {
-                *to = f32::from(l);
+}
+
+/// A label in memory.
+trait Label: Copy + Default + Send + Sync + Into<i32> {
+    fn of(label: u16) -> Self;
+}
+
+impl Label for u8 {
+    fn of(label: u16) -> u8 {
+        label as u8
+    }
+}
+
+impl Label for u16 {
+    fn of(label: u16) -> u16 {
+        label
+    }
+}
+
+/// What is fused, and into which file.
+struct Run<'a> {
+    first: Mri,
+    points: Vec<Point>,
+    sigma: f64,
+    output: &'a [u8],
+    began: Instant,
+}
+
+impl Run<'_> {
+    fn finish<L: Label>(self, p: &mut Process) -> Result<i32, Stop> {
+        let Run {
+            first,
+            points,
+            sigma,
+            output,
+            began,
+        } = self;
+        let (mut labels, mut relabelled) = voted::<L>(p, &first, &points, sigma)?;
+        drop(points);
+        let mut kind = first.kind;
+        if first.kind == types::UCHAR && labels.par_iter().any(|&l| l.into() > 255) {
+            if p.mode().fix() {
+                p.note(&FS_2095, "whole numbers written");
+                kind = types::INT;
+            } else {
+                p.note(&FS_2095, "the labels above 255 written as 255");
+                labels
+                    .iter_mut()
+                    .filter(|l| (**l).into() > 255)
+                    .for_each(|l| *l = L::of(255));
             }
-        },
-    )?;
-    let written = p.write_named(&mut out, output)? == 0;
-    let took = began.elapsed().as_secs();
-    p.put_out(
-        format!(
-            "Fusing took {} minutes and {} seconds\n",
-            took / 60,
-            took % 60
-        )
-        .as_bytes(),
-    );
-    let peak = p.vm_peak();
-    p.put_out(
-        format!("#VMPC# mri_fuse_segmentations VmPeak  {peak}\nmri_fuse_segmentations done\n")
+        }
+        relabelled += without_callosum(p, &first, &mut labels);
+        p.put_out(format!("Relabeled {relabelled} CC labels\n").as_bytes());
+        p.put_out(&[b"Writing fused segmentation to ", output, b"\n"].concat());
+        let mut out = like(p, &first, kind, first.nframes)?;
+        drop(first);
+        let threads = p.io_threads();
+        store(
+            p,
+            &mut out,
+            0,
+            (threads, SOME),
+            || (),
+            |(), k, to| {
+                for (to, &l) in to.iter_mut().zip(&labels[k..]) {
+                    *to = l.into() as f32;
+                }
+            },
+        )?;
+        drop(labels);
+        let written = p.write_named(&mut out, output)? == 0;
+        let took = began.elapsed().as_secs();
+        p.put_out(
+            format!(
+                "Fusing took {} minutes and {} seconds\n",
+                took / 60,
+                took % 60
+            )
             .as_bytes(),
-    );
-    if !written {
-        let fix = p.mode().fix();
-        p.note(&FS_2088, if fix { "status 1" } else { "status 0" });
-        return Ok(i32::from(fix));
+        );
+        let peak = p.vm_peak();
+        p.put_out(
+            format!("#VMPC# mri_fuse_segmentations VmPeak  {peak}\nmri_fuse_segmentations done\n")
+                .as_bytes(),
+        );
+        if !written {
+            let fix = p.mode().fix();
+            p.note(&FS_2088, if fix { "status 1" } else { "status 0" });
+            return Ok(i32::from(fix));
+        }
+        Ok(0)
     }
-    Ok(0)
 }
 
 fn options(p: &mut Process, words: &[Vec<u8>]) -> Result<Options, Stop> {
@@ -205,13 +260,13 @@ fn options(p: &mut Process, words: &[Vec<u8>]) -> Result<Options, Stop> {
 /// A time point's three volumes, in the input's space.
 fn point(
     p: &mut Process,
-    reader: &mut Reader,
+    reader: &mut Volumes,
     o: &Options,
     k: usize,
     input: &Mri,
 ) -> Result<Point, Stop> {
     p.put_out(format!("Loading data for TP {}\n", k + 1).as_bytes());
-    let mut read = |p: &mut Process, name: &[u8]| reader.read_named(p, name)?.ok_or(Stop::Exit(1));
+    let mut read = |p: &mut Process, name: &[u8]| reader.need(p, name);
     let mut labels = read(p, &o.segmentations[k])?;
     let mut plain = read(p, &o.plain[k])?;
     let mut norm = read(p, &o.norms[k])?;
@@ -360,12 +415,12 @@ fn winner(votes: impl Iterator<Item = (u16, f64)> + Clone) -> u16 {
 }
 
 /// The vote at every voxel, and how many labels of the corpus callosum gave way to the segmentation without it.
-fn voted(
+fn voted<L: Label>(
     p: &mut Process,
     input: &Mri,
     points: &[Point],
     sigma: f64,
-) -> Result<(Vec<u16>, usize), Stop> {
+) -> Result<(Vec<L>, usize), Stop> {
     let values = Reading::of(p, input, 0)?;
     let threads = p.io_threads();
     let mut sides = Vec::new();
@@ -388,9 +443,9 @@ fn voted(
     let power = if p.mode().reproduce() { exp_glibc } else { exp };
     let sharp = sigma.abs() < 1e-7;
     let twice = mul64(mul64(2.0, sigma), sigma);
-    let mut out = vec![0u16; values.count()];
+    let mut out = vec![L::default(); values.count()];
     let room = || vec![(0u16, 0f64); SOME * sides.len()];
-    let some = |votes: &mut Vec<(u16, f64)>, (k, to): (usize, &mut [u16])| -> usize {
+    let some = |votes: &mut Vec<(u16, f64)>, (k, to): (usize, &mut [L])| -> usize {
         let start = k * SOME;
         let n = to.len();
         let mut v = [0f32; SOME];
@@ -420,7 +475,7 @@ fn voted(
             }
         }
         for (i, to) in to.iter_mut().enumerate() {
-            *to = winner(votes.chunks(SOME).map(|point| point[i]));
+            *to = L::of(winner(votes.chunks(SOME).map(|point| point[i])));
         }
         changed
     };
@@ -435,14 +490,14 @@ fn voted(
 
 /// The corpus callosum's voxels that are left made the white matter that most of their neighbours are, x outermost and
 /// each seen by the next; how many.
-fn without_callosum(p: &mut Process, input: &Mri, labels: &mut [u16]) -> usize {
+fn without_callosum<L: Label>(p: &mut Process, input: &Mri, labels: &mut [L]) -> usize {
     let [w, h, d] =
         [input.geom.width, input.geom.height, input.geom.depth].map(|n| n.max(0) as usize);
     let place = |[x, y, z]: [usize; 3]| x + w * (y + h * z);
     let mut left: Vec<[usize; 3]> = labels
         .iter()
         .enumerate()
-        .filter(|(_, l)| CALLOSUM.contains(&i32::from(**l)))
+        .filter(|(_, l)| CALLOSUM.contains(&(**l).into()))
         .map(|(k, _)| [k % w, k / w % h, k / w / h])
         .collect();
     left.sort_unstable();
@@ -453,21 +508,22 @@ fn without_callosum(p: &mut Process, input: &Mri, labels: &mut [u16]) -> usize {
         for x in near(at[0], w) {
             for y in near(at[1], h) {
                 for z in near(at[2], d) {
-                    let l = labels[place([x, y, z])];
+                    let l: i32 = labels[place([x, y, z])].into();
                     for (n, white) in sides.iter_mut().zip(WHITE) {
-                        *n += usize::from(i32::from(l) == white);
+                        *n += usize::from(l == white);
                     }
                 }
             }
         }
         let l = &mut labels[place(at)];
         if sides[0] > sides[1] {
-            *l = WHITE[0] as u16;
+            *l = L::of(WHITE[0] as u16);
         } else if sides[1] > 0 {
-            *l = WHITE[1] as u16;
+            *l = L::of(WHITE[1] as u16);
         } else {
             let [x, y, z] = at;
             said.extend_from_slice(b"ERROR: could not determine a label for relabeling\n");
+            let l: i32 = (*l).into();
             said.extend_from_slice(format!("CC label ({l}) at xyz {x} {y} {z}\n").as_bytes());
             continue;
         }

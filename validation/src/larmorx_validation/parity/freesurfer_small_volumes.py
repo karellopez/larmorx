@@ -24,6 +24,7 @@ from larmorx_validation.parity import (
 )
 from larmorx_validation.parity.freesurfer_file_names import available
 from larmorx_validation.parity.freesurfer_lines import Lines
+from larmorx_validation.parity.freesurfer_small import with_home
 from larmorx_validation.parity.harness import Case, CheckList, Suite
 
 SUITE = "freesurfer-small-volumes"
@@ -518,11 +519,11 @@ def draw_base(rng: np.random.Generator, where: Path) -> str:
 
 
 PROGRAMS: freesurfer_small.Programs = {
-    "mri_diff": Lines("mri_diff", fill_diff, DIFF, {"smoke": (20, 1), "standard": (400, 2)}, draw_diff, {"mask": run_itself, "memory": ("FS-2088", "FS-2102")}),
+    "mri_diff": with_home(Lines("mri_diff", fill_diff, DIFF, {"smoke": (20, 1), "standard": (400, 2)}, draw_diff, {"mask": run_itself, "memory": ("FS-2088", "FS-2102")})),
     "mri_seg_diff": Lines("mri_seg_diff", fill_seg_diff, SEG_DIFF, {"smoke": (20, 1), "standard": (300, 2)}, draw_seg_diff, {"mask": run_itself, "memory": ("FS-1807",)}),
     "mri_compile_edits": Lines("mri_compile_edits", fill_edits, EDITS, {"smoke": (20, 1), "standard": (300, 2)}, draw_edits, {"memory": ("FS-2091",)}),
     "mri_fuse_segmentations": Lines("mri_fuse_segmentations", fill_fuse, FUSE, {"smoke": (20, 1), "standard": (300, 2)}, draw_fuse, {"mask": run_time, "memory": ("FS-2093", "FS-2094", "FS-308", "FS-309", "FS-310", "FS-504")}),
-    "mri_add_new_tp": Lines("mri_add_new_tp", fill_base, ADD, {"smoke": (1, 1), "standard": (6, 2)}, draw_base, {}),
+    "mri_add_new_tp": with_home(Lines("mri_add_new_tp", fill_base, ADD, {"smoke": (1, 1), "standard": (6, 2)}, draw_base, {})),
 }  # fmt: skip
 
 
@@ -563,7 +564,7 @@ ON_A_HEAD: dict[str, list[str]] = {
 def on_a_head() -> freesurfer_small.Programs:
     """The programs' calls on recorded heads."""
     what = "calls on recorded heads, volumes of 256³ voxels"
-    return {f"{p} on a head": Lines(p, fill_head, {"calls": (what, lines)}, {}, PROGRAMS[p].draw, PROGRAMS[p].more) for p, lines in ON_A_HEAD.items()}  # fmt: skip
+    return {f"{p} on a head": with_home(Lines(p, fill_head, {"calls": (what, lines)}, {}, PROGRAMS[p].draw, PROGRAMS[p].more)) for p, lines in ON_A_HEAD.items()}  # fmt: skip
 
 
 def cases(tier: str) -> list[Case]:

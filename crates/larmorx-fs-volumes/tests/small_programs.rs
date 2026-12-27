@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The small programs of volumes and transforms, their files named by whole names: the same answers and the same files on one
-//! thread and on four, and a text or two that says they do their work.
+//! thread and on several, and a text or two that says they do their work.
 
 use std::io::Write;
 use std::path::Path;
@@ -54,7 +54,8 @@ impl Folder {
     }
 }
 
-const SIZE: [usize; 3] = [11, 9, 7];
+/// (some fifty pieces of the threads' work)
+const SIZE: [usize; 3] = [61, 50, 67];
 
 /// A volume of bytes: `of` its value at a column, a row and a slice.
 fn volume(of: impl Fn(usize, usize, usize) -> usize) -> Vec<u8> {
@@ -96,10 +97,10 @@ fn run(threads: usize, folder: &Path, words: &[&str]) -> (i32, String, String) {
     (status.expect("a program"), out.text(), err.text())
 }
 
-/// The same answer and file on one thread and on four; the texts of the first.
+/// The same answer and file on one thread and on several; the texts of the first.
 fn twice(f: &Folder, status: i32, output: &str, words: &[&str]) -> (String, Vec<u8>) {
     let mut last: Option<(String, Vec<u8>)> = None;
-    for threads in [1, 4] {
+    for threads in [1, 4, 7] {
         let _ = std::fs::remove_file(output);
         let (code, out, err) = run(threads, f.0.path(), words);
         assert_eq!(code, status, "{words:?}: {out}{err}");
@@ -124,10 +125,10 @@ fn twice(f: &Folder, status: i32, output: &str, words: &[&str]) -> (String, Vec<
 #[test]
 fn two_volumes_are_compared() {
     let f = Folder::new();
-    let a = f.write("a.mgh", volume(|x, y, z| x + 3 * y + z));
+    let a = f.write("a.mgh", volume(|x, y, z| (x + 3 * y + z) % 200));
     let b = f.write(
         "b.mgh",
-        volume(|x, y, z| x + 3 * y + z + usize::from((x, y, z) == (4, 5, 6)) * 9),
+        volume(|x, y, z| (x + 3 * y + z) % 200 + usize::from((x, y, z) == (4, 5, 6)) * 9),
     );
     let d = f.file("d.mgh");
     let (text, file) = twice(&f, 106, &d, &["mri_diff", &a, &b, "--ssd", "--diff", &d]);
@@ -136,7 +137,7 @@ fn two_volumes_are_compared() {
         "{text}"
     );
     assert!(text.contains("maxdiff   9.00000000 at 4 5 6 0"), "{text}");
-    let place = 284 + 4 * (4 + 11 * (5 + 9 * 6));
+    let place = 284 + 4 * (4 + SIZE[0] * (5 + SIZE[1] * 6));
     assert_eq!(file[place..place + 4], 9f32.to_be_bytes());
     assert_eq!(run(2, f.0.path(), &["mri_diff", &a, &a]).0, 0);
     // (a log that names what was compared)
@@ -195,8 +196,8 @@ fn edits_are_gathered_and_time_points_fused() {
     let out = f.file("e.mgh");
     let (text, _) = twice(&f, 0, &out, &["mri_compile_edits", "s", &out]);
     assert!(
-        text.contains("Found 63 ON edits in wm.mgz")
-            && text.contains("126 mri_compile_edits_found"),
+        text.contains("Found 3350 ON edits in wm.mgz")
+            && text.contains("6700 mri_compile_edits_found"),
         "{text}"
     );
     let seg = f.write("seg.mgh", volume(|x, y, z| [2, 41, 251][(x + y * z) % 3]));

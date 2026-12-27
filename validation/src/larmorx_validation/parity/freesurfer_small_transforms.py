@@ -9,7 +9,6 @@ Each line runs in a folder of small volumes, transform files and points made for
 from __future__ import annotations
 
 import re
-import shlex
 import shutil
 from pathlib import Path
 
@@ -20,17 +19,13 @@ from larmorx_validation.parity import freesurfer_lta_convert as lta
 from larmorx_validation.parity import freesurfer_recorded_calls, freesurfer_small
 from larmorx_validation.parity.freesurfer_file_names import available
 from larmorx_validation.parity.freesurfer_lines import Lines
+from larmorx_validation.parity.freesurfer_small import with_home
 from larmorx_validation.parity.harness import Case, CheckList, Suite
 
 SUITE = "freesurfer-small-transforms"
 __all__ = ["PROGRAMS", "available", "suite"]
 #: The defects by which FreeSurfer answers from memory that is not the file's.
 MEMORY = (*lta.MEMORY, "FS-859", "FS-1168", "FS-2087")
-
-
-def _home(line: str) -> str:
-    """A line with FreeSurfer's folder, where the training set stands."""
-    return f"FREESURFER_HOME={shlex.quote(freesurfer_env().get('FREESURFER_HOME', ''))} {line}"
 
 
 # ---------------------------------------------------------------- mri_concatenate_lta
@@ -325,7 +320,7 @@ PROGRAMS: freesurfer_small.Programs = {
     "mri_map_cpdat": Lines("mri_map_cpdat", fill_points, MAP, {"smoke": (20, 1), "standard": (300, 2)}, draw_map, {"memory": MEMORY}),
     "mri_matrix_multiply": Lines("mri_matrix_multiply", fill_matrices, MULTIPLY, {"smoke": (20, 1), "standard": (300, 2)}, draw_multiply, {"memory": ("FS-1676", "FS-1677")}),
     "avi2talxfm": Lines("avi2talxfm", fill_avi, AVI, {"smoke": (20, 1), "standard": (300, 2)}, draw_avi, {"mask": temporary, "memory": ("FS-1676",)}),
-    "talairach_afd": Lines("talairach_afd", fill_training, {k: (what, [_home(x) for x in lines]) for k, (what, lines) in AFD.items()}, {"smoke": (20, 1), "standard": (300, 2)}, lambda rng, where: _home(draw_afd(rng, where)), {"memory": (*MEMORY, "FS-1674")}),
+    "talairach_afd": with_home(Lines("talairach_afd", fill_training, AFD, {"smoke": (20, 1), "standard": (300, 2)}, draw_afd, {"memory": (*MEMORY, "FS-1674")})),
 }  # fmt: skip
 
 

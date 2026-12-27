@@ -18,7 +18,7 @@ use larmorx_fs_core::version::VERSION;
 use larmorx_fs_core::{Process, Stop};
 
 use crate::formats::AnyFormat;
-use crate::input::Reader;
+use crate::small::Volumes;
 use crate::text::doubles;
 
 const USAGE: &[u8] = include_bytes!("usage.txt");
@@ -352,9 +352,8 @@ fn options(p: &mut Process, args: &[Vec<u8>]) -> Result<Options, Stop> {
 
 /// `--merge-edits <new> <old> <edited> <out>`: the new volume with what was edited by hand in the old one.
 fn merge(p: &mut Process, names: &[Vec<u8>]) -> Result<i32, Stop> {
-    let mut reader = Reader::default();
-    let mut read =
-        |p: &mut Process, k: usize| reader.read_named(p, &names[k])?.ok_or(Stop::Exit(1));
+    let mut reader = Volumes::default();
+    let mut read = |p: &mut Process, k: usize| reader.need(p, &names[k]);
     let (new, old, edited) = (read(p, 0)?, read(p, 1)?, read(p, 2)?);
     let size = |m: &Mri| [m.geom.width, m.geom.height, m.geom.depth, m.nframes];
     if size(&new) != size(&old) || size(&new) != size(&edited) {
@@ -376,11 +375,10 @@ fn merge(p: &mut Process, names: &[Vec<u8>]) -> Result<i32, Stop> {
 impl Run<'_> {
     /// Two volumes: the checks in FreeSurfer's order.
     fn volumes(&mut self) -> Result<i32, Stop> {
-        let mut reader = Reader::default();
+        let mut reader = Volumes::default();
         let names = self.o.names();
-        let mut read =
-            |p: &mut Process, k: usize| reader.read_named(p, &names[k])?.ok_or(Stop::Exit(1));
-        let (a, b) = (read(self.p, 0)?, read(self.p, 1)?);
+        let mut read = |p: &mut Process, k: usize| reader.need(p, &names[k]);
+        let (mut a, mut b) = (read(self.p, 0)?, read(self.p, 1)?);
         self.sizes(&a, &b)?;
         let c = self.o.checks;
         if c.voxels {
@@ -397,7 +395,7 @@ impl Run<'_> {
             self.differ(status::TYPE, line.as_bytes(), line.as_bytes())?;
         }
         if c.values {
-            values::compare(self, &a, &b)?;
+            values::compare(self, &mut a, &mut b)?;
         }
         if let Some((label, name)) = self.o.label.clone().filter(|(label, _)| *label >= -1) {
             values::label(self, &a, &b, label, &name)?;

@@ -9,7 +9,7 @@ use larmorx_fs_core::{Process, Stop, system};
 
 use crate::ends::failed;
 use crate::formats::AnyFormat;
-use crate::input::Reader;
+use crate::small::Volumes;
 use crate::voxels::{PIECE, Reading, in_pieces, like};
 
 const USAGE: &[u8] = include_bytes!("mri_seg_diff.usage.txt");
@@ -54,18 +54,19 @@ pub(crate) fn program(p: &mut Process, argv: &[Vec<u8>]) -> Result<i32, Stop> {
         p.put_out(b"ERROR: SUBJECTS_DIR not defined in environment\n");
         return Ok(1);
     }
-    let mut reader = Reader::default();
+    let mut reader = Volumes::default();
     let mut read = |p: &mut Process, name: &Option<Vec<u8>>| {
         let name = name.as_deref().unwrap_or_default();
-        reader.read_named(p, name)?.ok_or(Stop::Exit(1))
+        reader.need(p, name)
     };
     let first = read(p, &o.seg1)?;
     if let Some(name) = &o.diff {
         p.put_out(b"Computing difference between segmentations\n");
         let second = read(p, &o.seg2)?;
-        let (mut out, changed) = joined(p, &second, &first, &second, |was, is| {
+        let (mut out, changed) = joined(p, [&second, &first, &second], |was, is| {
             if was == is { UNCHANGED } else { is }
         })?;
+        drop((first, second));
         if changed {
             p.put_out(b"A difference found, saving.\n");
         } else {
@@ -79,9 +80,10 @@ pub(crate) fn program(p: &mut Process, argv: &[Vec<u8>]) -> Result<i32, Stop> {
     }
     p.put_out(b"Merging difference segmentation\n");
     let changes = read(p, &o.diff_in)?;
-    let (mut out, _) = joined(p, &first, &first, &changes, |seg, change| {
+    let (mut out, _) = joined(p, [&first, &first, &changes], |seg, change| {
         if change == UNCHANGED { seg } else { change }
     })?;
+    drop((first, changes));
     write(p, &mut out, o.merged.as_deref().unwrap_or_default())
 }
 
@@ -197,9 +199,7 @@ pub(crate) fn whole(v: f32) -> i32 {
 /// [`UNCHANGED`].
 fn joined(
     p: &mut Process,
-    grid: &Mri,
-    a: &Mri,
-    b: &Mri,
+    [grid, a, b]: [&Mri; 3],
     of: impl Fn(i32, i32) -> i32 + Sync,
 ) -> Result<(Mri, bool), Stop> {
     let size = |m: &Mri| [m.geom.width, m.geom.height, m.geom.depth];

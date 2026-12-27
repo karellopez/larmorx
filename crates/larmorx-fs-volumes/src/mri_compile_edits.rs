@@ -2,8 +2,8 @@
 //! `mri_compile_edits` (`specs/freesurfer-longitudinal.md` §4): one volume of every edit made by hand to a subject.
 
 use larmorx_core::defects::{FS_04, FS_2088, FS_2090, FS_2091};
-use larmorx_fs_core::mri::Mri;
 use larmorx_fs_core::mri::ctab::{ColorTable, ColorTableEntry};
+use larmorx_fs_core::mri::{Mri, types};
 use larmorx_fs_core::process::codes;
 use larmorx_fs_core::sse::narrow;
 use larmorx_fs_core::{Process, Stop};
@@ -11,8 +11,8 @@ use rayon::prelude::*;
 
 use crate::ends::crash;
 use crate::formats::AnyFormat;
-use crate::input::Reader;
 use crate::segmentation::parallel;
+use crate::small::Volumes;
 use crate::voxels::{PIECE, Reading, like, store};
 
 const USAGE: &[u8] = b"usage: mri_compile_edits [options] <subject name> <output volume>
@@ -107,7 +107,7 @@ pub(crate) fn program(p: &mut Process, argv: &[Vec<u8>]) -> Result<i32, Stop> {
         kinds: Vec::new(),
         first: None,
         total: 0,
-        reader: Reader::default(),
+        reader: Volumes::default(),
     };
     for (name, edits) in VOLUMES {
         run.volume(p, name, edits)?;
@@ -124,7 +124,7 @@ struct Run {
     /// The first volume read without its voxels: the output's grid, type and header.
     first: Option<Mri>,
     total: usize,
-    reader: Reader,
+    reader: Volumes,
 }
 
 impl Run {
@@ -150,7 +150,7 @@ impl Run {
 
     fn read(&mut self, p: &mut Process, name: &str) -> Result<Option<Mri>, Stop> {
         let name = self.name(p, &format!("{name}.mgz"));
-        self.reader.read_named(p, &name)
+        self.reader.read(p, &name)
     }
 
     /// The edits in one volume.
@@ -176,39 +176,24 @@ impl Run {
                 same_size(p, other, first)?;
             }
         }
-        let a = Reading::of(p, &m, 0)?;
-        let b = match &before {
-            Some(b) => Some(Reading::of(p, b, 0)?),
-            None => None,
-        };
-        self.kinds.resize(a.count(), 0);
         let threads = p.io_threads();
-        let some = |(k, to): (usize, &mut [u8])| -> [usize; KINDS.len()] {
-            let mut values = [[0f32; PIECE]; 2];
-            a.read(k * PIECE, &mut values[0][..to.len()]);
-            if let Some(b) = &b {
-                b.read(k * PIECE, &mut values[1][..to.len()]);
+        let counts = match edits {
+            // (the first volume's own bytes become the kinds: no memory beside it)
+            Edits::Marked(off, on) if self.kinds.is_empty() && m.kind == types::UCHAR => {
+                self.kinds = m.voxels.take().unwrap_or_default();
+                self.kinds.truncate(m.vox_per_vol as usize);
+                counted(threads, &mut self.kinds, |_, to| {
+                    for v in to {
+                        *v = match *v {
+                            1 => off,
+                            255 => on,
+                            _ => 0,
+                        };
+                    }
+                })
             }
-            let mut counts = [0; KINDS.len()];
-            for (i, to) in to.iter_mut().enumerate() {
-                let kind = match edits {
-                    Edits::Marked(off, _) if values[0][i] == 1.0 => off,
-                    Edits::Marked(_, on) if values[0][i] == 255.0 => on,
-                    Edits::Against(_, kind) if values[0][i] != values[1][i] => kind,
-                    _ => continue,
-                };
-                counts[usize::from(kind)] += 1;
-                *to = kind;
-            }
-            counts
+            _ => self.others(p, &m, before.as_ref(), edits)?,
         };
-        let counts = parallel(threads, || {
-            let pieces = self.kinds.par_chunks_mut(PIECE).enumerate();
-            pieces.map(some).reduce(
-                || [0; KINDS.len()],
-                |a, b| std::array::from_fn(|k| a[k] + b[k]),
-            )
-        });
         let said: &[(u8, &str)] = match edits {
             Edits::Marked(off, on) => &[(off, "OFF "), (on, "ON ")],
             Edits::Against(_, kind) => &[(kind, "")],
@@ -221,6 +206,46 @@ impl Run {
             }
         }
         Ok(())
+    }
+
+    /// The edits in a volume beside those found before: how many of each kind.
+    fn others(
+        &mut self,
+        p: &mut Process,
+        m: &Mri,
+        before: Option<&Mri>,
+        edits: Edits,
+    ) -> Result<Counts, Stop> {
+        let a = Reading::of(p, m, 0)?;
+        let b = match before {
+            Some(b) => Some(Reading::of(p, b, 0)?),
+            None => None,
+        };
+        self.kinds.resize(a.count(), 0);
+        let threads = p.io_threads();
+        let some = |(k, to): (usize, &mut [u8])| -> Counts {
+            let mut values = [[0f32; PIECE]; 2];
+            a.read(k * PIECE, &mut values[0][..to.len()]);
+            if let Some(b) = &b {
+                b.read(k * PIECE, &mut values[1][..to.len()]);
+            }
+            let mut counts = Counts::default();
+            for (i, to) in to.iter_mut().enumerate() {
+                let kind = match edits {
+                    Edits::Marked(off, _) if values[0][i] == 1.0 => off,
+                    Edits::Marked(_, on) if values[0][i] == 255.0 => on,
+                    Edits::Against(_, kind) if values[0][i] != values[1][i] => kind,
+                    _ => continue,
+                };
+                counts[usize::from(kind)] += 1;
+                *to = kind;
+            }
+            counts
+        };
+        Ok(parallel(threads, || {
+            let pieces = self.kinds.par_chunks_mut(PIECE).enumerate();
+            pieces.map(some).reduce(Counts::default, both)
+        }))
     }
 
     /// The volume of all edits, with its colour table.
@@ -283,6 +308,27 @@ impl Run {
         }
         Ok(0)
     }
+}
+
+/// How many voxels each kind has.
+type Counts = [usize; KINDS.len()];
+
+fn both(a: Counts, b: Counts) -> Counts {
+    std::array::from_fn(|k| a[k] + b[k])
+}
+
+/// `each` on every piece of the kinds, and how many there are then of each.
+fn counted(threads: usize, kinds: &mut [u8], each: impl Fn(usize, &mut [u8]) + Sync) -> Counts {
+    let some = |(k, to): (usize, &mut [u8])| -> Counts {
+        each(k * PIECE, to);
+        let mut counts = Counts::default();
+        to.iter().for_each(|&kind| counts[usize::from(kind)] += 1);
+        counts
+    };
+    parallel(threads, || {
+        let pieces = kinds.par_chunks_mut(PIECE).enumerate();
+        pieces.map(some).reduce(Counts::default, both)
+    })
 }
 
 /// Every volume must have the first one's size.

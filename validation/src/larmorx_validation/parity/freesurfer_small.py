@@ -4,8 +4,11 @@ cases named after it."""
 
 from __future__ import annotations
 
+import shlex
+from dataclasses import replace
 from pathlib import Path
 
+from larmorx_validation.freesurfer_unit import freesurfer_env
 from larmorx_validation.oracle_cache.store import workspace
 from larmorx_validation.parity import freesurfer_recorded_calls
 from larmorx_validation.parity.freesurfer_file_names import available
@@ -64,6 +67,13 @@ def run_case(programs: Programs, case: Case, checks: CheckList) -> None:
         freesurfer_recorded_calls.run(name, inner, checks)
     else:
         programs[name].run(inner, checks)
+
+
+def with_home(lines: Lines) -> Lines:
+    """The lines with FreeSurfer's folder in ``FREESURFER_HOME`` for larmorx too, for a program that names it or asks for it."""
+    before = f"FREESURFER_HOME={shlex.quote(freesurfer_env().get('FREESURFER_HOME', ''))} "
+    groups = {k: (what, [before + x for x in some]) for k, (what, some) in lines.groups.items()}
+    return replace(lines, groups=groups, draw=lambda rng, where: before + lines.draw(rng, where))
 
 
 def chosen(programs: Programs) -> int:

@@ -21,7 +21,7 @@ use crate::text::doubles;
 use crate::voxels::{PIECE, Reading, Values, in_pieces, like, store};
 
 /// The columns gathered at once for a sum in FreeSurfer's order.
-const BLOCK: usize = 16;
+const BLOCK: usize = 4;
 /// Whole numbers up to this are summed as such, and up to this sum a `f64` holds every sum on the way.
 const WHOLE: f64 = 1e15;
 const EXACT: i128 = 1 << 53;
@@ -264,46 +264,43 @@ impl Pair<'_> {
         let pieces: Vec<(usize, usize)> = (0..self.frames())
             .flat_map(|f| (0..n).step_by(PIECE).map(move |k| (f, k)))
             .collect();
-        let start = || {
-            (
-                Found {
-                    whole: Some([0; 2]),
-                    ..Default::default()
-                },
-                [[0f32; PIECE]; 2],
-            )
-        };
-        let one = |(mut found, mut values): (Found, [[f32; PIECE]; 2]),
-                   &(f, k): &(usize, usize)| {
+        // (each thread's values on the heap: rayon's tasks wait for one another on their stacks)
+        let room = || [vec![0f32; PIECE], vec![0f32; PIECE]];
+        let one = |values: &mut [Vec<f32>; 2], &(f, k): &(usize, usize)| -> Found {
             let some = PIECE.min(n - k);
-            for (side, to) in self.sides.iter().zip(&mut values) {
+            for (side, to) in self.sides.iter().zip(values.iter_mut()) {
                 side.frames[f].read(k, &mut to[..some]);
             }
-            let [a, b] = &values;
-            self.piece(f, k, [&a[..some], &b[..some]], summed, &mut found);
-            (found, values)
+            let mut found = Found {
+                whole: Some([0; 2]),
+                ..Default::default()
+            };
+            self.piece(
+                f,
+                k,
+                [&values[0][..some], &values[1][..some]],
+                summed,
+                &mut found,
+            );
+            found
         };
-        let whole = || Found {
+        let none = || Found {
             whole: Some([0; 2]),
             ..Default::default()
         };
         let mut found = parallel(threads, || {
             pieces
                 .par_iter()
-                .fold(start, one)
-                .map(|(found, _)| found)
-                .reduce(whole, Found::with)
+                .map_init(room, one)
+                .reduce(none, Found::with)
         });
         found.listed.sort_unstable_by_key(|l| l.0);
         if !summed {
             return (found, Sums::default());
         }
-        let short = found
-            .whole
-            .filter(|s| s[0] < EXACT && s[1].abs() < EXACT && !self.roots);
-        if let Some([squares, measures]) = short
-            && (self.measure != Measure::Difference { signed: true } || squares < EXACT)
-        {
+        // (no sum of whole measures is larger on its way than that of the squares)
+        let short = found.whole.filter(|s| s[0] < EXACT && !self.roots);
+        if let Some([squares, measures]) = short {
             return (
                 found,
                 Sums {
@@ -353,24 +350,94 @@ impl Pair<'_> {
     }
 }
 
-/// The values of two volumes: what is asked of them, and whether they differ.
-pub(super) fn compare(run: &mut Run, a: &Mri, b: &Mri) -> Result<(), Stop> {
+/// The values of two volumes: what is asked of them, and whether they differ. Voxels that nothing asks for afterwards are
+/// given back before a volume is written.
+pub(super) fn compare(run: &mut Run, a: &mut Mri, b: &mut Mri) -> Result<(), Stop> {
     let o = run.o.clone();
-    let threads = run.p.io_threads();
     if o.imaginary && a.kind == types::FLOAT_COMPLEX {
         run.p.put_out(b"Compare imaginary units ...\n");
     }
-    let pair = Pair {
+    let (found, sums, largest) = met(run, a, b)?;
+    let [c, r, s, f] = largest.at;
+    let values = a.vox_per_vol as usize
+        * if o.roots {
+            1
+        } else {
+            a.nframes.max(0) as usize
+        };
+    let last = |more: bool, sides: [&mut Mri; 2]| {
+        if !more && o.label.is_none() {
+            sides.into_iter().for_each(|m| m.voxels = None);
+        }
+    };
+    if !o.difference.is_empty() {
+        let mut out = made(run, a, b, Kind::Difference)?;
+        last(!o.suspicious.is_empty(), [a, b]);
+        write(run, &mut out, &o.difference)?;
+    }
+    if !o.suspicious.is_empty() {
+        let mut out = made(run, a, b, Kind::Suspicious)?;
+        last(false, [a, b]);
+        write(run, &mut out, &o.suspicious)?;
+    }
+    if !o.mean.is_empty() {
+        mean(run, sums.measures, values, &o.mean)?;
+    }
+    let over = if run.p.mode().fix() {
+        largest.value.abs()
+    } else {
+        largest.value
+    } > o.thresh;
+    if !over {
+        return Ok(());
+    }
+    let line = doubles(
+        &format!("maxdiff %12.8f at {c} {r} {s} {f}\n"),
+        &[largest.value],
+    );
+    let mut said = [b"Volumes differ in pixel data\n", &line[..]].concat();
+    let logged = [
+        &line[..],
+        format!("Volumes differ in pixel value\ndiffcount {}\n", found.count).as_bytes(),
+    ]
+    .concat();
+    if found.count as i64 > i64::from(o.count_thresh) {
+        return run.differ(status::VALUES, &said, &logged);
+    }
+    said.extend(
+        format!(
+            "But diff count does not exceed diff count thresh {}\n",
+            o.count_thresh
+        )
+        .into_bytes(),
+    );
+    run.p.put_out(&said);
+    super::report::write(run.p, &o, &logged)
+}
+
+/// The two volumes' values, side by side.
+fn pair<'a>(run: &mut Run, a: &'a Mri, b: &'a Mri) -> Result<Pair<'a>, Stop> {
+    let o = &run.o;
+    let (imaginary, measure, thresh, list, roots) =
+        (o.imaginary, o.measure(), o.thresh, o.verbose, o.roots);
+    Ok(Pair {
         sides: [
-            Frames::of(run.p, a, o.imaginary)?,
-            Frames::of(run.p, b, o.imaginary)?,
+            Frames::of(run.p, a, imaginary)?,
+            Frames::of(run.p, b, imaginary)?,
         ],
         size: [a.geom.width, a.geom.height, a.geom.depth].map(|n| n.max(0) as usize),
-        measure: o.measure(),
-        thresh: o.thresh,
-        list: o.verbose,
-        roots: o.roots,
-    };
+        measure,
+        thresh,
+        list,
+        roots,
+    })
+}
+
+/// The comparison, with the lines that tell of it.
+fn met(run: &mut Run, a: &Mri, b: &Mri) -> Result<(Found, Sums, Largest), Stop> {
+    let o = run.o.clone();
+    let threads = run.p.io_threads();
+    let pair = pair(run, a, b)?;
     let summed = o.squares || o.root_mean || !o.mean.is_empty();
     let quick = !summed && o.measure() != Measure::Percent && pair.same_bytes(a, b, threads);
     let (found, sums) = if quick {
@@ -405,78 +472,42 @@ pub(super) fn compare(run: &mut Run, a: &Mri, b: &Mri) -> Result<(), Stop> {
     }
     run.p
         .put_out(format!("diffcount {}\n", found.count).as_bytes());
-    if !o.difference.is_empty() {
-        let mut out = like(run.p, a, types::FLOAT, if o.roots { 1 } else { a.nframes })?;
-        for f in 0..out.nframes {
-            store(
-                run.p,
-                &mut out,
-                f,
-                (threads, PIECE),
-                || (),
-                |(), k, to| pair.volume(f as usize, k, to),
-            )?;
-        }
-        write(run, &mut out, &o.difference)?;
-    }
-    if !o.suspicious.is_empty() {
-        let mut out = like(run.p, a, types::FLOAT, a.nframes)?;
-        let one = Pair {
-            roots: false,
-            ..pair
-        };
-        for f in 0..out.nframes {
-            let value = |(): &mut (), k: usize, to: &mut [f32]| {
-                one.volume(f as usize, k, to);
+    Ok((found, sums, largest))
+}
+
+/// The volumes that a comparison may write.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Kind {
+    /// The measure at every voxel.
+    Difference,
+    /// The first volume, marked where the two differ.
+    Suspicious,
+}
+
+fn made(run: &mut Run, a: &Mri, b: &Mri, kind: Kind) -> Result<Mri, Stop> {
+    let threads = run.p.io_threads();
+    let mut pair = pair(run, a, b)?;
+    pair.roots &= kind == Kind::Difference;
+    let mut out = like(
+        run.p,
+        a,
+        types::FLOAT,
+        if pair.roots { 1 } else { a.nframes },
+    )?;
+    for f in 0..out.nframes {
+        let value = |(): &mut (), k: usize, to: &mut [f32]| {
+            pair.volume(f as usize, k, to);
+            if kind == Kind::Suspicious {
                 let mut first = vec![0f32; to.len()];
-                one.sides[0].frames[f as usize].read(k, &mut first);
+                pair.sides[0].frames[f as usize].read(k, &mut first);
                 for (to, v) in to.iter_mut().zip(first) {
                     *to = if *to == 0.0 { v } else { SUSPICIOUS };
                 }
-            };
-            store(run.p, &mut out, f, (threads, PIECE), || (), value)?;
-        }
-        write(run, &mut out, &o.suspicious)?;
+            }
+        };
+        store(run.p, &mut out, f, (threads, PIECE), || (), value)?;
     }
-    if !o.mean.is_empty() {
-        let n = a.vox_per_vol as usize
-            * if o.roots {
-                1
-            } else {
-                a.nframes.max(0) as usize
-            };
-        mean(run, sums.measures, n, &o.mean)?;
-    }
-    let over = if run.p.mode().fix() {
-        largest.value.abs()
-    } else {
-        largest.value
-    } > o.thresh;
-    if !over {
-        return Ok(());
-    }
-    let line = doubles(
-        &format!("maxdiff %12.8f at {c} {r} {s} {f}\n"),
-        &[largest.value],
-    );
-    let mut said = [b"Volumes differ in pixel data\n", &line[..]].concat();
-    let logged = [
-        &line[..],
-        format!("Volumes differ in pixel value\ndiffcount {}\n", found.count).as_bytes(),
-    ]
-    .concat();
-    if found.count as i64 > i64::from(o.count_thresh) {
-        return run.differ(status::VALUES, &said, &logged);
-    }
-    said.extend(
-        format!(
-            "But diff count does not exceed diff count thresh {}\n",
-            o.count_thresh
-        )
-        .into_bytes(),
-    );
-    run.p.put_out(&said);
-    super::report::write(run.p, &o, &logged)
+    Ok(out)
 }
 
 /// The largest difference that decides; FS-2098: FreeSurfer's, by the numbers with their signs from the first voxel's

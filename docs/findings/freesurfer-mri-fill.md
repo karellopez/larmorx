@@ -101,7 +101,7 @@ aseg.presurf.mgz -ctab $FREESURFER_HOME/SubCorticalMassLUT.txt wm.mgz filled.mgz
   - `fillDiagonals`' `while (is_diagonal(...))` never ends when the block's eight voxels come back to what they were. A fill value whose byte is
     another number below 5 (256 to 260, -256 to -252) is taken back when the next candidate is tried, so the block (or, over the passes of
     `MRIfillDegenerateLocations`, the volume) may come back after two or more steps too: all of them are looked for. On the small volumes these values end.
-  - Seen (`tests/mri_fill_golden.rs`, `what_never_ends_is_an_error`): FreeSurfer without an end after 40 s for `-lval 7 -rval 7`, `7`/`8`, `300`/`301` and for `-T 27
+  - Seen (`validation/probes/fs-fill/endless.py`; `tests/mri_fill_golden.rs`, `what_never_ends_is_an_error`): FreeSurfer without an end after 40 s for `-lval 7 -rval 7`, `7`/`8`, `300`/`301` and for `-T 27
     -fillonly -lval 0 -rval 0` in 16^3 voxels; 16 other settings of the kind end within a second, and the port gives their volumes and lines.
 - **FS-1292**: options with values read `argv[2..4]` without checking `argc`. `atoi`/`atof`/`sscanf`
   of the `NULL` crash; `segmentation_fname = argv[2]` keeps `NULL` (printed `(null)` by glibc), the

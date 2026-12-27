@@ -8,7 +8,7 @@ import json
 import numpy as np
 from larmorx_validation import prep
 from larmorx_validation.prep.measure import Difference, Transform, compare
-from larmorx_validation.prep.report import short, write
+from larmorx_validation.prep.report import SURFACES, short, write
 from larmorx_validation.prep.steps import STEPS
 
 import larmorx as lx
@@ -102,7 +102,9 @@ def test_record(tmp_path):
 def test_steps_have_their_own_names():
     names = [s.name for s in STEPS]
     assert len(set(names)) == len(names)
-    assert [s.name for s in STEPS if not s.functional][-1] == "chain"
+    volume = [s.name for s in STEPS if not s.functional and s.name not in SURFACES]
+    assert volume[-1] == "chain"
+    assert set(SURFACES) <= set(names)  # the report has a place for each
 
 
 def test_the_functional_runs_have_their_own_tables(tmp_path):

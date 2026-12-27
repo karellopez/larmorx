@@ -1,6 +1,6 @@
 # `recon-all`'s small programs as black boxes (open probe)
 
-Open to FreeSurfer clean-room implementers: it holds no FreeSurfer code and runs the official programs, never reads them. The behaviour of the first fourteen is `specs/freesurfer-small-scripts.md`'s: `UpdateNeeded`, `fsr-checkxopts`, `fname2stem`, `csvprint`, `rca-config`, `rca-config2csh`, `fs-check-version`, `fs-check-os`, `make_upright`,
+Open to FreeSurfer clean-room implementers: it holds no FreeSurfer code and runs the official programs, never reads them. The behaviour of the first fifteen is `specs/freesurfer-small-scripts.md`'s: `UpdateNeeded`, `fsr-checkxopts`, `fsr-getxopts` (`specs/fsr-getxopts.md`), `fname2stem`, `csvprint`, `rca-config`, `rca-config2csh`, `fs-check-version`, `fs-check-os`, `make_upright`,
 `rca-base-init`, `longmc`, `rca-long-tp-init`, `mri_add_new_tp`, `mri_seg_diff`; that of `mri_diff`, `mri_compile_edits`, `mri_fuse_segmentations`, `mri_concatenate_lta`, `mri_map_cpdat` `specs/freesurfer-longitudinal.md`'s; that of `avi2talxfm` and `fs_temp_dir` `specs/freesurfer-classic-small.md`'s.
 
 - `calls/<program>.txt`: every call with FreeSurfer 8.2.0's answer: the status, both streams, the files it leaves (dates, process numbers, times, names of the machine and of the official build's folder masked; a line that ends in a blank is closed by `<`; of a Python error only the last line). A volume is one line: its type, its size, a hash of its values, the last few of them with their counts.

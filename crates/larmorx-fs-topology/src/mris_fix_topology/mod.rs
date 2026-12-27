@@ -36,6 +36,7 @@ mod learn;
 mod moves;
 mod options;
 mod patch;
+mod refused;
 mod save;
 mod search;
 mod statistics;

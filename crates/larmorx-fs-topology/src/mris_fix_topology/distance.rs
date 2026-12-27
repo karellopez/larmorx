@@ -2,9 +2,11 @@
 //! The image to either side of a patch (`specs/mris_fix_topology.md` §4b step 5, §4c step 7): the signed distance of every voxel of a box
 //! around the defect, at half a millimetre, to the surface with the patch in it; what lies inside should be white, what lies outside gray.
 //!
-//! Most of the surface near a defect is the same for every patch: its faces are measured once. The faces around the border, whose
-//! directions at the border's vertices hang on the patch, and the patch's own are measured for each, a row of voxels at a time. A voxel
-//! holds its distance and side as one whole number, the smaller of two of which is the nearer, the outer one of two equal ones.
+//! Most of the surface near a defect is the same for every patch: its faces are measured once. How far a voxel lies from it is the same for
+//! every patch; on which side it lies is so too, but for the voxels nearest to a corner or an edge a patch may join, whose direction hangs
+//! on the patch: these voxels are listed by corner and edge, and only their sides are asked for each patch. The patch's own faces are
+//! measured sixteen voxels at a time, and only where a face can be nearer than what a voxel has already: the ball around the face says so.
+//! A voxel holds its distance and side as one whole number, the smaller of two of which is the nearer, the outer one of two equal ones.
 
 use larmorx_core::math;
 use larmorx_core::wide::{self, Kernel};
@@ -20,12 +22,17 @@ use super::statistics::{Around, nearest};
 
 type Point = [f32; 3];
 
-/// A distance no face gave.
+/// A distance no face gave, and half a millimetre: what is nearer counts for neither side.
 const FAR: u32 = 1000f32.to_bits() << 1;
+const HALF: u32 = 0.5f32.to_bits();
 
-/// The box around a defect.
+/// How many voxels are measured at a time.
+const LANES: usize = 16;
+
+/// The box around a defect. Its rows lie `stride` numbers apart, so that a piece of a row can be taken whole wherever it begins.
 pub(crate) struct Volume {
     size: [usize; 3],
+    stride: usize,
     low: Point,
     per_mm: f32,
     /// The logarithms of how usual each voxel's intensity is as white and as gray.
@@ -36,22 +43,38 @@ pub(crate) struct Volume {
     mean_logs: [f32; 2],
     /// The coordinates of the voxels on each axis.
     places: [Vec<f32>; 3],
-    /// The distances to the faces no patch changes.
+    /// The distances to the surface without a patch, as far as their sides are known; 0 where nobody asks.
     fixed: Vec<u32>,
-    /// The bench's faces with a corner on the border, and the defect's vertices' voxels.
-    rim: Vec<Rim>,
+    /// The voxels whose side hangs on the patch, and the defect's vertices' voxels.
+    open: Vec<Open>,
+    voxels: Vec<Waiting>,
     own: Vec<Option<u32>>,
     /// Per vertex of the bench the sum of its faces' directions by their angles there.
     pseudo: Vec<Point>,
     angles: Angles,
 }
 
-/// A face of the bench whose sides may hang on the patch.
-struct Rim {
-    face: u32,
-    span: Span,
-    /// The direction of the face on the other side of each edge; none where a patch may have it.
-    beside: [Option<Point>; 3],
+/// A corner or an edge of the surface around a defect that a patch may join: its voxels are a piece of the list, up to `end`.
+struct Open {
+    what: Joint,
+    end: usize,
+}
+
+/// What a patch may join.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+enum Joint {
+    /// A vertex of the bench.
+    Corner(u32),
+    /// The edge of one of the bench's faces that begins at its corner of this number.
+    Edge(u32, u8),
+}
+
+/// A voxel nearest to a corner or an edge: the way to it, how far it is (as in a voxel's number), and which it is.
+#[derive(Clone, Copy, Debug)]
+struct Waiting {
+    way: Point,
+    far: u32,
+    voxel: u32,
 }
 
 /// The voxels a face is measured from.
@@ -62,7 +85,7 @@ struct Span {
 }
 
 /// A face as the voxels around it see it: its corners, its direction, and the directions at its corners and edges.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, Default)]
 struct Facet {
     q: [Point; 3],
     n: Point,
@@ -112,85 +135,270 @@ fn angle(q: [&Four; 3], k: usize, how: Angles) -> f32 {
     }
 }
 
-/// The distances of a row of voxels to a facet, joined with those they have.
+/// Where the voxels are.
+#[derive(Clone, Copy)]
 struct Rows<'a> {
-    keys: &'a mut [u32],
-    size: [usize; 3],
+    stride: usize,
+    up: usize,
     places: &'a [Vec<f32>; 3],
     span: Span,
-    f: &'a Facet,
 }
 
-impl Kernel for Rows<'_> {
+/// A facet with what of its sides is the same for every voxel.
+#[derive(Clone, Copy)]
+struct Sides {
+    q: [Point; 3],
+    n: Point,
+    corner: [Point; 3],
+    edge: [Point; 3],
+    /// The way along each edge, its square, and the way across it in the face.
+    along: [Point; 3],
+    long: [f32; 3],
+    across: [Point; 3],
+}
+
+impl Sides {
+    #[inline(always)]
+    fn of(f: &Facet) -> Sides {
+        let Facet { q, n, corner, edge } = *f;
+        let along = [less(q[1], q[0]), less(q[2], q[1]), less(q[0], q[2])];
+        Sides {
+            q,
+            n,
+            corner,
+            edge,
+            along,
+            long: along.map(|e| dot(e, e)),
+            across: along.map(|e| {
+                [
+                    n[1] * e[2] - n[2] * e[1],
+                    n[2] * e[0] - n[0] * e[2],
+                    n[0] * e[1] - n[1] * e[0],
+                ]
+            }),
+        }
+    }
+}
+
+/// Sixteen voxels as a facet sees them: their numbers (how far, on which side), and by which part of it: 0 its inside, 1 to 3 a corner,
+/// 4 to 6 an edge.
+#[inline(always)]
+fn see(f: &Sides, xs: &[f32; LANES], py: f32, pz: f32) -> ([u32; LANES], [u32; LANES]) {
+    const THIRD: f32 = 0.333_333_3;
+    // (by value: the compiler would gather each lane's own copy otherwise)
+    let Sides {
+        q,
+        n,
+        corner: toward,
+        edge: over_edge,
+        along: e,
+        long,
+        across: m,
+    } = *f;
+    let (mut keys, mut parts) = ([0; LANES], [0; LANES]);
+    for ((key, part), &px) in keys.iter_mut().zip(&mut parts).zip(xs) {
+        let p = [px, py, pz];
+        let v = [less(p, q[0]), less(p, q[1]), less(p, q[2])];
+        let side = [dot(v[0], m[0]), dot(v[1], m[1]), dot(v[2], m[2])];
+        let inside = (side[0] >= 0.0) & (side[1] >= 0.0) & (side[2] >= 0.0);
+        let sum = plus(plus(v[0], v[1]), v[2]);
+        let up = dot(n, [sum[0] * THIRD, sum[1] * THIRD, sum[2] * THIRD]);
+        // the three corners: how far, on which side
+        let corner = [dot(v[0], v[0]), dot(v[1], v[1]), dot(v[2], v[2])];
+        let over = [
+            dot(toward[0], v[0]),
+            dot(toward[1], v[1]),
+            dot(toward[2], v[2]),
+        ];
+        let aside = [
+            dot(over_edge[0], v[0]),
+            dot(over_edge[1], v[1]),
+            dot(over_edge[2], v[2]),
+        ];
+        let (mut best, mut out, mut by) = (f32::INFINITY, 0f32, 0u32);
+        // (each edge by itself: a loop over them would be taken before the one over the voxels)
+        macro_rules! edge {
+            ($i:expr, $j:expr) => {
+                let t = dot(v[$i], e[$i]);
+                let on = corner[$i] - t * t / long[$i];
+                let on = if on > 0.0 { on } else { 0.0 };
+                let beside = aside[$i];
+                let (far, way, which) = if t < 0.0 {
+                    (corner[$i], over[$i], 1 + $i)
+                } else if t < long[$i] {
+                    (on, beside, 4 + $i)
+                } else {
+                    (corner[$j], over[$j], 1 + $j)
+                };
+                let take = (side[$i] <= 0.0) & (far < best);
+                best = if take { far } else { best };
+                out = if take { way } else { out };
+                by = if take { which } else { by };
+            };
+        }
+        edge!(0, 1);
+        edge!(1, 2);
+        edge!(2, 0);
+        let far = if inside { up.abs() } else { best.sqrt() };
+        let out = if inside { up } else { out };
+        *part = if inside { 0 } else { by };
+        *key = (far.to_bits() << 1) | (1 - u32::from(out > 0.0));
+    }
+    (keys, parts)
+}
+
+/// A ball around a face, a little larger than it need be: no voxel is nearer to the face than to the ball.
+#[derive(Clone, Copy)]
+struct Ball {
+    middle: Point,
+    reach: f32,
+}
+
+impl Ball {
+    /// None for a face so thin that its direction, and with it the distances FreeSurfer has, may be anything: the whole space there.
+    fn around(f: &Facet) -> Ball {
+        let q = f.q;
+        let middle: Point = std::array::from_fn(|k| (q[0][k] + q[1][k] + q[2][k]) / 3.0);
+        let far = q.map(|q| dot(less(q, middle), less(q, middle)));
+        let far = far.into_iter().fold(0f32, f32::max).sqrt();
+        let (x, y) = (less(q[1], q[0]), less(q[2], q[0]));
+        let n = [
+            x[1] * y[2] - x[2] * y[1],
+            x[2] * y[0] - x[0] * y[2],
+            x[0] * y[1] - x[1] * y[0],
+        ];
+        let is_whole =
+            dot(n, n) > 1e-6 * (dot(x, x) * dot(y, y)) && (dot(f.n, f.n) - 1.0).abs() < 1e-3;
+        Ball {
+            middle,
+            // (a hundredth more than rounding can move a distance)
+            reach: if is_whole {
+                1.01 * far + 0.01
+            } else {
+                f32::INFINITY
+            },
+        }
+    }
+
+    /// Which of the first `many` of sixteen voxels could be nearer to the face than what they have, and whether any could.
+    #[inline(always)]
+    fn may_be_nearer(
+        &self,
+        keys: &[u32; LANES],
+        xs: &[f32; LANES],
+        beside: f32,
+        many: usize,
+    ) -> ([bool; LANES], bool) {
+        let mut may = [false; LANES];
+        let mut any = false;
+        for i in 0..LANES {
+            let near = f32::from_bits(keys[i] >> 1) + self.reach;
+            let x = xs[i] - self.middle[0];
+            may[i] = (i < many) & (keys[i] != 0) & !(x * x + beside > near * near);
+            any |= may[i];
+        }
+        (may, any)
+    }
+}
+
+/// The distances of the voxels around a facet, joined with those they have.
+struct Nearer<'a> {
+    keys: &'a mut [u32],
+    rows: Rows<'a>,
+    f: &'a Facet,
+    ball: Ball,
+}
+
+impl Kernel for Nearer<'_> {
     type Out = ();
 
     #[inline(always)]
     fn run<const BYTES: usize>(self) {
-        const THIRD: f32 = 0.333_333_3;
-        let Rows {
+        let Nearer {
             keys,
-            size,
-            places,
-            span,
+            rows,
             f,
+            ball,
         } = self;
-        let q = f.q;
-        let e = [less(q[1], q[0]), less(q[2], q[1]), less(q[0], q[2])];
-        let long = e.map(|e| dot(e, e));
-        let m = e.map(|e| {
-            [
-                f.n[1] * e[2] - f.n[2] * e[1],
-                f.n[2] * e[0] - f.n[0] * e[2],
-                f.n[0] * e[1] - f.n[1] * e[0],
-            ]
+        let f = Sides::of(f);
+        rows.each_piece(ball, |at, xs, beside, py, pz, many| {
+            let Some(keys) = keys[at..].first_chunk_mut::<LANES>() else {
+                return;
+            };
+            let (may, any) = ball.may_be_nearer(keys, xs, beside, many);
+            if any {
+                let (mine, _) = see(&f, xs, py, pz);
+                for i in 0..LANES {
+                    let take = may[i] & (mine[i] < keys[i]);
+                    keys[i] = if take { mine[i] } else { keys[i] };
+                }
+            }
         });
-        let xs = &places[0][span.low[0]..=span.high[0]];
-        for z in span.low[2]..=span.high[2] {
-            for y in span.low[1]..=span.high[1] {
-                let at = (z * size[1] + y) * size[0];
-                let row = &mut keys[at + span.low[0]..][..xs.len()];
-                let (py, pz) = (places[1][y], places[2][z]);
-                for (key, &px) in row.iter_mut().zip(xs) {
-                    let p = [px, py, pz];
-                    let v = [less(p, q[0]), less(p, q[1]), less(p, q[2])];
-                    let side = [dot(v[0], m[0]), dot(v[1], m[1]), dot(v[2], m[2])];
-                    let inside = (side[0] >= 0.0) & (side[1] >= 0.0) & (side[2] >= 0.0);
-                    let sum = plus(plus(v[0], v[1]), v[2]);
-                    let up = dot(f.n, [sum[0] * THIRD, sum[1] * THIRD, sum[2] * THIRD]);
-                    // the three corners: how far, on which side
-                    let corner = [dot(v[0], v[0]), dot(v[1], v[1]), dot(v[2], v[2])];
-                    let over = [
-                        dot(f.corner[0], v[0]),
-                        dot(f.corner[1], v[1]),
-                        dot(f.corner[2], v[2]),
-                    ];
-                    let (mut best, mut out) = (f32::INFINITY, 0f32);
-                    // (each edge by itself: a loop over them would be taken before the one over the voxels)
-                    macro_rules! edge {
-                        ($i:expr, $j:expr) => {
-                            let t = dot(v[$i], e[$i]);
-                            let on = corner[$i] - t * t / long[$i];
-                            let on = if on > 0.0 { on } else { 0.0 };
-                            let beside = dot(f.edge[$i], v[$i]);
-                            let (far, way) = if t < 0.0 {
-                                (corner[$i], over[$i])
-                            } else if t < long[$i] {
-                                (on, beside)
-                            } else {
-                                (corner[$j], over[$j])
-                            };
-                            let take = (side[$i] <= 0.0) & (far < best);
-                            best = if take { far } else { best };
-                            out = if take { way } else { out };
-                        };
+    }
+}
+
+/// The voxels around a facet that lie as near to it as to anything: which, their numbers, and by which part of it.
+struct Nearest<'a> {
+    keys: &'a [u32],
+    rows: Rows<'a>,
+    f: &'a Facet,
+    ball: Ball,
+    found: &'a mut Vec<([u32; 3], Point)>,
+}
+
+impl Kernel for Nearest<'_> {
+    type Out = ();
+
+    #[inline(always)]
+    fn run<const BYTES: usize>(self) {
+        let Nearest {
+            keys,
+            rows,
+            f,
+            ball,
+            found,
+        } = self;
+        let f = Sides::of(f);
+        rows.each_piece(ball, |at, xs, beside, py, pz, many| {
+            let Some(keys) = keys[at..].first_chunk::<LANES>() else {
+                return;
+            };
+            let (may, any) = ball.may_be_nearer(keys, xs, beside, many);
+            if any {
+                let (mine, parts) = see(&f, xs, py, pz);
+                for i in 0..LANES {
+                    if may[i] & (mine[i] >> 1 == keys[i] >> 1) {
+                        found.push(([(at + i) as u32, mine[i], parts[i]], [xs[i], py, pz]));
                     }
-                    edge!(0, 1);
-                    edge!(1, 2);
-                    edge!(2, 0);
-                    let far = if inside { up.abs() } else { best.sqrt() };
-                    let out = if inside { up } else { out };
-                    let mine = (far.to_bits() << 1) | (1 - u32::from(out > 0.0));
-                    *key = if mine < *key { mine } else { *key };
+                }
+            }
+        });
+    }
+}
+
+impl Rows<'_> {
+    /// Each piece of a row of the span: its first voxel, its places along the row, how far off the ball's middle the row lies (squared),
+    /// the row's other two places, and how many of the piece's voxels are the span's.
+    #[inline(always)]
+    fn each_piece(
+        &self,
+        ball: Ball,
+        mut work: impl FnMut(usize, &[f32; LANES], f32, f32, f32, usize),
+    ) {
+        let (low, high) = (self.span.low, self.span.high);
+        for z in low[2]..=high[2] {
+            for y in low[1]..=high[1] {
+                let (py, pz) = (self.places[1][y], self.places[2][z]);
+                let (dy, dz) = (py - ball.middle[1], pz - ball.middle[2]);
+                let beside = dy * dy + dz * dz;
+                let row = (z * self.up + y) * self.stride;
+                let mut x = low[0];
+                while x <= high[0] {
+                    let Some(xs) = self.places[0][x..].first_chunk::<LANES>() else {
+                        return;
+                    };
+                    work(row + x, xs, beside, py, pz, high[0] - x + 1);
+                    x += LANES;
                 }
             }
         }
@@ -199,7 +407,7 @@ impl Kernel for Rows<'_> {
 
 /// A face without a direction, its corners on one line: FreeSurfer takes every voxel it looks at for one on the face. It looks at those
 /// that such a face could be nearer to than what they have, so the faces' order counts here: the surface's.
-fn flatten(keys: &mut [u32], size: [usize; 3], places: &[Vec<f32>; 3], span: Span, q: [Point; 3]) {
+fn flatten(keys: &mut [u32], rows: Rows, q: [Point; 3]) {
     let c: Point =
         std::array::from_fn(|k| (0.33 * f64::from((q[0][k] + q[1][k]) + q[2][k])) as f32);
     let far = q
@@ -207,14 +415,15 @@ fn flatten(keys: &mut [u32], size: [usize; 3], places: &[Vec<f32>; 3], span: Spa
         .into_iter()
         .fold(0f32, f32::max);
     let reach = (1.01 * f64::from(far.sqrt())) as f32;
+    let (span, places) = (rows.span, rows.places);
     for z in span.low[2]..=span.high[2] {
         for y in span.low[1]..=span.high[1] {
             for x in span.low[0]..=span.high[0] {
                 let v = less([places[0][x], places[1][y], places[2][z]], c);
-                let key = &mut keys[(z * size[1] + y) * size[0] + x];
-                let near = f32::from_bits(*key >> 1) + reach;
+                let i = (z * rows.up + y) * rows.stride + x;
+                let near = f32::from_bits(keys[i] >> 1) + reach;
                 if 0.98 * f64::from(dot(v, v)) <= f64::from(near * near) {
-                    *key = (*key).min(1);
+                    keys[i] = keys[i].min(1);
                 }
             }
         }
@@ -231,12 +440,21 @@ impl Volume {
         self.size
     }
 
-    pub fn white(&self) -> &[f32] {
-        &self.white
+    /// The logarithms of the white and of the gray counts, row after row.
+    pub fn logs(&self) -> [Vec<f32>; 2] {
+        [&self.white, &self.gray].map(|of| {
+            let rows = of.chunks(self.stride);
+            rows.flat_map(|r| &r[..self.size[0]]).copied().collect()
+        })
     }
 
-    pub fn gray(&self) -> &[f32] {
-        &self.gray
+    fn rows(&self, span: Span) -> Rows<'_> {
+        Rows {
+            stride: self.stride,
+            up: self.size[1],
+            places: &self.places,
+            span,
+        }
     }
 
     /// The voxel of a coordinate, on the axis `k`.
@@ -294,11 +512,14 @@ impl Volume {
     ) -> Volume {
         let (low, size) = Volume::corner(b, per_mm);
         let per_mm = per_mm as f32;
-        let places: [Vec<f32>; 3] =
+        let mut places: [Vec<f32>; 3] =
             std::array::from_fn(|k| (0..size[k]).map(|i| low[k] + i as f32 / per_mm).collect());
-        let n = size.iter().product();
+        let stride = (size[0] + LANES - 1).next_multiple_of(LANES);
+        places[0].resize(stride, 0.0);
+        let n = stride * size[1] * size[2];
         let mut v = Volume {
             size,
+            stride,
             low,
             per_mm,
             white: vec![0.0; n],
@@ -306,8 +527,9 @@ impl Volume {
             looked: Vec::new(),
             mean_logs: around.mean_logs,
             places,
-            fixed: vec![FAR; n],
-            rim: Vec::new(),
+            fixed: vec![0; n],
+            open: Vec::new(),
+            voxels: Vec::new(),
             own: Vec::new(),
             pseudo: Vec::new(),
             angles: Angles {
@@ -316,20 +538,19 @@ impl Volume {
             },
         };
         let mut seen = vec![false; n];
-        let row = size[0];
         {
             let places = &v.places;
-            let jobs = pieces(&mut v.white, row)
+            let jobs = pieces(&mut v.white, stride)
                 .into_iter()
-                .zip(pieces(&mut v.gray, row))
-                .zip(pieces(&mut seen, row));
+                .zip(pieces(&mut v.gray, stride))
+                .zip(pieces(&mut seen, stride));
             each(
                 threads,
                 jobs.collect(),
                 |(((first, white), (_, gray)), (_, seen))| {
-                    let r = first / row;
+                    let r = first / stride;
                     let (y, z) = (r % size[1], r / size[1]);
-                    for x in 0..row {
+                    for x in 0..size[0] {
                         let i = image.at([places[0][x], places[1][y], places[2][z]].map(f64::from));
                         // (stored as a byte, whole numbers only: FS-1530)
                         seen[x] = i as i32 as u8 != 0;
@@ -344,7 +565,7 @@ impl Volume {
         for z in deep {
             for y in up.clone() {
                 for x in across.clone() {
-                    let i = (z * size[1] + y) * size[0] + x;
+                    let i = (z * size[1] + y) * stride + x;
                     if seen[i] {
                         v.looked.push(i as u32);
                     }
@@ -357,18 +578,33 @@ impl Volume {
                 let x: [i32; 3] = std::array::from_fn(|k| v.voxel(q[k], k));
                 let inside = (0..3).all(|k| (0..size[k] as i32).contains(&x[k]));
                 let [x, y, z] = x.map(|x| x as usize);
-                inside.then(|| ((z * size[1] + y) * size[0] + x) as u32)
+                inside.then(|| ((z * size[1] + y) * stride + x) as u32)
             })
             .collect();
+        for &i in v.looked.iter().chain(v.own.iter().flatten()) {
+            v.fixed[i as usize] = FAR;
+        }
         v.measure_fixed(c, b, threads);
+        // (what lies nearer than half a millimetre to the surface without the patch never counts)
+        let own: std::collections::HashSet<u32> = v.own.iter().flatten().copied().collect();
+        let fixed = &mut v.fixed;
+        v.looked.retain(|i| {
+            let key = &mut fixed[*i as usize];
+            let counts = *key >> 1 > HALF;
+            if !counts && !own.contains(i) {
+                *key = 0;
+            }
+            counts
+        });
         v
     }
 
-    /// The distances to the faces that no patch changes, and what of the others is the same for every patch.
+    /// The distances to the surface without a patch, and the voxels whose side hangs on the patch.
     fn measure_fixed(&mut self, c: &Corrected, b: &Bench, threads: usize) {
-        let mut on_patch = vec![false; c.original.len()];
-        for &v in &b.global[..b.patch] {
-            on_patch[v as usize] = true;
+        // the bench's vertices whose lists are there: a patch may join them
+        let mut here = std::collections::HashMap::new();
+        for (i, &v) in b.global[..b.listed].iter().enumerate() {
+            here.insert(v, i as u32);
         }
         let q = |v: u32| &c.original[v as usize];
         let normal = |f: usize| three(&face_normal(c.faces[f].map(q)));
@@ -404,51 +640,102 @@ impl Volume {
             found.concat()
         };
         let mut fixed = std::mem::take(&mut self.fixed);
-        let mut rim = std::collections::HashMap::new();
-        for (f, span) in near {
-            let t = c.faces[f as usize];
-            if t.iter().any(|&v| on_patch[v as usize]) {
-                rim.insert(f, span);
-                continue;
-            }
-            let n = normal(f as usize);
+        let mut facets = Vec::with_capacity(near.len());
+        for &(f, span) in &near {
+            let (f, t) = (f as usize, c.faces[f as usize]);
+            let n = normal(f);
             let facet = Facet {
                 q: t.map(|v| three(q(v))),
                 n,
                 corner: t.map(pseudo),
                 edge: std::array::from_fn(|k| {
-                    let other = beside(f as usize, t[k], t[(k + 1) % 3]);
+                    let other = beside(f, t[k], t[(k + 1) % 3]);
                     plus(n, other.map_or(n, normal))
                 }),
             };
-            wide::run(Rows {
-                keys: &mut fixed,
-                size: self.size,
-                places: &self.places,
-                span,
-                f: &facet,
-            });
+            // which of its parts a patch may join: a corner, an edge that has no other face yet
+            let corners = t.map(|v| here.get(&v).copied());
+            let mut joint = [None; 6];
+            for k in 0..3 {
+                let l = (k + 1) % 3;
+                joint[k] = corners[k].map(Joint::Corner);
+                if corners[k].is_some() && corners[l].is_some() && beside(f, t[k], t[l]).is_none() {
+                    joint[3 + k] = Some(Joint::Edge(f as u32, k as u8));
+                }
+            }
+            facets.push((facet, joint, span));
         }
-        self.fixed = fixed;
-        for (i, t) in b.faces.iter().enumerate() {
-            let f = b.face_number[i];
-            if let Some(&span) = rim.get(&f) {
-                let g = t.map(|v| b.global[v as usize]);
-                self.rim.push(Rim {
-                    face: i as u32,
-                    span,
-                    beside: std::array::from_fn(|k| {
-                        let (v, w) = (g[k], g[(k + 1) % 3]);
-                        let other = beside(f as usize, v, w);
-                        if on_patch[v as usize] && on_patch[w as usize] {
-                            other.map(normal)
-                        } else {
-                            // (an edge off the patch with one face has that face on both sides)
-                            Some(other.map_or_else(|| normal(f as usize), normal))
-                        }
-                    }),
+        // how far each voxel lies from the nearest face: first the faces whose sides hang on nothing
+        let hangs = |joint: &[Option<Joint>; 6]| joint.iter().any(Option::is_some);
+        for (f, joint, span) in &facets {
+            let (keys, rows) = (&mut fixed, self.rows(*span));
+            if f.n == [0.0; 3] {
+                flatten(keys, rows, f.q);
+            } else if !hangs(joint) {
+                let ball = Ball::around(f);
+                wide::run(Nearer {
+                    keys,
+                    rows,
+                    f,
+                    ball,
                 });
             }
+        }
+        let others = || {
+            let all = facets.iter();
+            all.filter(|(f, joint, _)| f.n != [0.0; 3] && hangs(joint))
+        };
+        let mut all = fixed.clone();
+        for (f, _, span) in others() {
+            wide::run(Nearer {
+                keys: &mut all,
+                rows: self.rows(*span),
+                f,
+                ball: Ball::around(f),
+            });
+        }
+        let mut waiting: Vec<(Joint, Waiting)> = Vec::new();
+        let mut found = Vec::new();
+        for (f, joint, span) in others() {
+            found.clear();
+            wide::run(Nearest {
+                keys: &all,
+                rows: self.rows(*span),
+                f,
+                ball: Ball::around(f),
+                found: &mut found,
+            });
+            for &([voxel, key, part], p) in &found {
+                let what = (part as usize).checked_sub(1).and_then(|k| joint[k]);
+                let to = &mut fixed[voxel as usize];
+                let far = key & !1;
+                match what {
+                    None => *to = key.min(*to),
+                    // (as near as something outside whose side is known: nothing hangs on it)
+                    Some(what) if far < *to => {
+                        let way = less(p, f.q[(part as usize - 1) % 3]);
+                        waiting.push((what, Waiting { way, far, voxel }));
+                    }
+                    Some(_) => {}
+                }
+            }
+        }
+        self.fixed = fixed;
+        waiting.sort_by_key(|(what, w)| (*what, w.voxel));
+        waiting.dedup_by_key(|(what, w)| (*what, w.voxel));
+        // (an edge's face by its number on the bench)
+        let numbers = b.face_number.iter().zip(0u32..);
+        let number: std::collections::HashMap<u32, u32> = numbers.map(|(&f, i)| (f, i)).collect();
+        for (k, (what, w)) in waiting.iter().enumerate() {
+            let what = match *what {
+                Joint::Edge(f, k) => Joint::Edge(number.get(&f).copied().unwrap_or_default(), k),
+                corner => corner,
+            };
+            match self.open.last_mut() {
+                Some(o) if o.what == what => o.end = k + 1,
+                _ => self.open.push(Open { what, end: k + 1 }),
+            }
+            self.voxels.push(*w);
         }
         self.pseudo = b.global[..b.listed].iter().map(|&v| pseudo(v)).collect();
     }
@@ -475,49 +762,55 @@ impl Volume {
             }
         }
         field.keys.copy_from_slice(&self.fixed);
-        let beside = |f: usize, v: u32, w: u32| {
-            patch.corners[v as usize]
-                .iter()
-                .map(|c| c.face())
-                .find(|&g| g != f && patch.face(b, g).contains(&w))
+        // the direction of the edge that begins at the corner `k` of a face
+        let across = |f: usize, k: usize| {
+            let (t, n) = (patch.face(b, f), three(&lay.face[f]));
+            let (v, w) = (t[k], t[(k + 1) % 3]);
+            let mut around = patch.corners[v as usize].iter().map(|c| c.face());
+            let other = around.find(|&g| g != f && patch.face(b, g).contains(&w));
+            plus(n, other.map_or(n, |g| three(&lay.face[g])))
         };
-        let mut measure = |f: usize, t: &[u32; 3], span: Span, known: [Option<Point>; 3]| {
-            let n = three(&lay.face[f]);
-            let facet = Facet {
-                q: t.map(|v| three(&lay.at[v as usize])),
-                n,
-                corner: t.map(|v| field.pseudo[v as usize]),
-                edge: std::array::from_fn(|k| {
-                    let other = known[k]
-                        .or_else(|| beside(f, t[k], t[(k + 1) % 3]).map(|g| three(&lay.face[g])));
-                    plus(n, other.unwrap_or(n))
-                }),
+        // the voxels next to where the patch begins: on which side they lie
+        let mut from = 0;
+        for o in &self.open {
+            let n = match o.what {
+                Joint::Corner(v) => field.pseudo[v as usize],
+                Joint::Edge(f, k) => across(f as usize, k.into()),
             };
-            if n == [0.0; 3] {
-                flatten(&mut field.keys, self.size, &self.places, span, facet.q);
-                return;
+            for w in &self.voxels[from..o.end] {
+                let key = w.far | (1 - u32::from(dot(n, w.way) > 0.0));
+                let to = &mut field.keys[w.voxel as usize];
+                *to = key.min(*to);
             }
-            wide::run(Rows {
-                keys: &mut field.keys,
-                size: self.size,
-                places: &self.places,
-                span,
-                f: &facet,
-            });
-        };
-        for r in &self.rim {
-            let f = r.face as usize;
-            measure(f, &b.faces[f], r.span, r.beside);
+            from = o.end;
         }
         for (i, t) in patch.faces.iter().enumerate() {
-            if let Some(span) = self.span(&t.map(|v| three(&lay.at[v as usize]))) {
-                measure(first + i, t, span, [None; 3]);
+            let q = t.map(|v| three(&lay.at[v as usize]));
+            let Some(span) = self.span(&q) else {
+                continue;
+            };
+            let (keys, rows) = (&mut field.keys, self.rows(span));
+            let n = three(&lay.face[first + i]);
+            if n == [0.0; 3] {
+                flatten(keys, rows, q);
+                continue;
             }
+            let f = Facet {
+                q,
+                n,
+                corner: t.map(|v| field.pseudo[v as usize]),
+                edge: std::array::from_fn(|k| across(first + i, k)),
+            };
+            wide::run(Nearer {
+                keys,
+                rows,
+                f: &f,
+                ball: Ball::around(&f),
+            });
         }
         let mut sums = self.mean_logs;
         let mut counts = [1f32; 2];
         let mut most = 0u32;
-        const HALF: u32 = 0.5f32.to_bits();
         for &i in &self.looked {
             let key = field.keys[i as usize];
             if key == FAR {

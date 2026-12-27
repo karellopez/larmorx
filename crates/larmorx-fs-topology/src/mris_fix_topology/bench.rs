@@ -8,17 +8,18 @@ use larmorx_fs_surf::threads::{each, pieces};
 
 use super::arcs::Arc;
 use super::corrected::{Corrected, corner};
+use super::refused::Refused;
 use super::table::{Edge, Kind};
 
 /// An edge as FreeSurfer's filter sees it: laid out on a plane that touches the sphere in the middle of the defect, and the cells of a grid
 /// of 16 by 16 its box covers.
 #[derive(Clone, Copy, Debug, Default)]
-struct Flat {
-    w: [f32; 2],
-    h: [f32; 2],
+pub(super) struct Flat {
+    pub w: [f32; 2],
+    pub h: [f32; 2],
     /// The cells' columns and rows, a bit each; every bit for an edge that leaves the grid.
-    cells: u32,
-    out: bool,
+    pub cells: u32,
+    pub out: bool,
 }
 
 /// The plane and the grid.
@@ -128,6 +129,9 @@ impl Frame {
     }
 }
 
+/// Two edges closer to one direction than this are looked at in another way: the first single-precision number above 1e-8.
+pub(super) const STEEP: f32 = f32::from_bits(1e-8f32.to_bits() + 1);
+
 /// Whether FreeSurfer's test in single precision lets the edge `e` through to the exact one for the query `q`.
 #[inline(always)]
 fn may_cross(e: &Flat, q: &Flat) -> bool {
@@ -135,7 +139,7 @@ fn may_cross(e: &Flat, q: &Flat) -> bool {
     let (c, d) = (e.h[1] - e.h[0], q.h[0] - q.h[1]);
     let (x, y) = (q.w[0] - e.w[0], q.h[0] - e.h[0]);
     let whole = a * d - b * c;
-    if f64::from(whole.abs()) > 1e-8 {
+    if whole.abs() >= STEEP {
         let half = whole / 2.0;
         return half.abs() >= (d * x - b * y - half).abs()
             && half.abs() >= (a * y - c * x - half).abs();
@@ -166,11 +170,11 @@ fn may_cross(e: &Flat, q: &Flat) -> bool {
 /// An edge on the sphere and on the plane.
 #[derive(Clone, Copy, Debug, Default)]
 pub(crate) struct Line {
-    ends: [u32; 2],
+    pub(super) ends: [u32; 2],
     /// As it is when it asks, and as it stands in the grid: from the end of the lesser number (observed).
-    flat: Flat,
-    kept: Flat,
-    arc: Arc,
+    pub(super) flat: Flat,
+    pub(super) kept: Flat,
+    pub(super) arc: Arc,
 }
 
 impl Line {
@@ -273,6 +277,8 @@ pub(crate) struct Bench {
     pub lines: Vec<Line>,
     pub barred: Vec<bool>,
     pub crossing: Option<Vec<Crossing>>,
+    /// What each edge refuses once it is taken, where the edges are not too many and are taken by nothing but their order.
+    pub refused: Option<Refused>,
     pub test: Test,
     /// The vertices on the far side of the sphere from the defect's middle, and whether an edge around it reaches one.
     pub far: Vec<bool>,
@@ -396,6 +402,11 @@ impl Bench {
                 .collect();
             crossings(&lines, &around, threads)
         });
+        let refused = if test.plain || test.by_kinds || test.list {
+            None
+        } else {
+            Refused::new(&lines, &sphere)
+        };
         // (the bench's vertices on the far side of the plane, where nothing is laid out as it lies)
         let far: Vec<bool> = sphere
             .iter()
@@ -422,6 +433,7 @@ impl Bench {
             lines,
             barred,
             crossing,
+            refused,
             test,
             far,
             far_around,

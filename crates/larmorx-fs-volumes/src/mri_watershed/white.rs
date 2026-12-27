@@ -168,16 +168,6 @@ impl Table {
                     }
                 });
         });
-        if std::env::var("LX_D").is_ok_and(|v| v == "2") {
-            std::fs::write("cube.txt", format!("{x0} {y0} {z0} {n} {csf}")).unwrap();
-            for (name, v) in [("means", &means), ("vars", &variances), ("flat", &flat)] {
-                std::fs::write(
-                    format!("{name}.f32"),
-                    v.iter().flat_map(|v| v.to_le_bytes()).collect::<Vec<u8>>(),
-                )
-                .unwrap();
-            }
-        }
         Table {
             side: n,
             means,
@@ -215,7 +205,8 @@ pub fn white(_p: &mut Process, t: &Table) -> Result<White, Stop> {
             sum[k] += flat;
         }
     }
-    let table: Vec<f64> = (0..256)
+    // (in work: the table's peak, its half bounds and the lines beside them; a normalized volume's values until then)
+    let _table: Vec<f64> = (0..256)
         .map(|k| {
             if count[k] >= 100 {
                 (count[k] * count[k]) as f64 / f64::from(sum[k])
@@ -224,19 +215,5 @@ pub fn white(_p: &mut Process, t: &Table) -> Result<White, Stop> {
             }
         })
         .collect();
-    if std::env::var("LX_D").is_ok() {
-        let peak = (0..256)
-            .max_by(|&a, &b| table[a].total_cmp(&table[b]))
-            .unwrap();
-        for k in 0..256 {
-            eprintln!(
-                "  T {k} n {} sum {} table {:.3} rel {:.4}",
-                count[k],
-                sum[k],
-                table[k],
-                table[k] / table[peak]
-            );
-        }
-    }
     Ok(White::normalized())
 }

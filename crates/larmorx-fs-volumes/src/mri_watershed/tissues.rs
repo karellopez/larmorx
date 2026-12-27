@@ -5,7 +5,7 @@
 use larmorx_core::defects::{FS_1661, FS_1662, FS_1663};
 use larmorx_fs_core::{Process, Stop};
 
-use super::balloon::{Balloon, V3, bit, dot, length, three};
+use super::balloon::{Balloon, V3, dot, length, three};
 use super::basins::Watershed;
 use super::error;
 use super::guide::{Guide, region};
@@ -263,32 +263,11 @@ pub fn measure(
         );
         p.put_out(line.as_bytes());
     }
-    if std::env::var("LX_D").is_ok() {
-        eprintln!("  H {:?}", of.map(|t| [t.least, t.fluid, t.half, t.max]));
-    }
     // §5.4.4
     let wide = [white.min - 10, white.max + 10].map(|v| v as f32);
     let lowest = white.min - 10;
     let below = lowest - white.variance / 2;
-    if let Ok(to) = std::env::var("LX_PV") {
-        let mut out = Vec::new();
-        for v in 0..b.vertices() {
-            let (x, n) = (three(&b.shape.at[v]), three(&b.shape.normal[v]));
-            out.push(regions[v]);
-            for h in -3..32 {
-                out.push(
-                    b.grid
-                        .value(source, [0, 1, 2].map(|k| x[k] - h as f32 * n[k])),
-                );
-                for ab in NINE {
-                    out.push(b.grid.value(source, across(x, n, planes[v], h as f32, ab)));
-                }
-            }
-        }
-        std::fs::write(to, out).unwrap();
-    }
     let mut grey = [[0u64; 256]; region::COUNT];
-    let k_ = super::balloon::mode();
     for v in 0..b.vertices() {
         let r = usize::from(regions[v]);
         let own = if r < region::COUNT { r } else { 0 };
@@ -328,11 +307,7 @@ pub fn measure(
             inner -= 1;
         }
         let mut outer = inner;
-        let stop = if k_ % 10 == 1 {
-            of[0].fall
-        } else {
-            of[own].fall
-        };
+        let stop = of[own].fall;
         while outer >= 0 && on_normal(outer) >= stop {
             outer -= 1;
         }
@@ -350,32 +325,21 @@ pub fn measure(
         }
     }
     // §5.4.5
-    let mut basins = doubles(basins);
-
-    let start = basins;
-    let order: Vec<usize> = if k_ / 10 % 10 == 1 {
-        (0..count).rev().collect()
-    } else if k_ / 10 % 10 == 2 {
-        (1..count).chain([0]).collect()
-    } else {
-        (0..count).collect()
-    };
-    for r in order {
-        if k_ / 100 % 10 == 1 {
-            basins = start;
-        }
-        let csf = match k_ / 1000 % 10 {
-            1 => of[r].fluid,
-            2 => found.csf,
-            _ => csf,
-        };
+    let basins = doubles(basins);
+    for r in 0..count {
         if grey[r].iter().sum::<u64>() > 10 {
-            let f = if k_ / 10_000 % 10 == 1 {
-                fluid[0]
-            } else {
-                fluid[r]
-            };
-            the_grey(p, &mut of[r], &grey[r], &f, &mut basins, csf, white.min);
+            // (each region from the brain's own counts and with the whole brain's fluid)
+            let mut basins = basins;
+            let csf = of[r].fluid;
+            the_grey(
+                p,
+                &mut of[r],
+                &grey[r],
+                &fluid[0],
+                &mut basins,
+                csf,
+                white.min,
+            );
         } else if r > 0 {
             (of[r].grey, of[r].grey_least) = (of[0].grey, of[0].grey_least);
         }
@@ -453,11 +417,6 @@ fn the_grey(
     if csf < 2 {
         p.note(&FS_1662, "0 in both modes");
     }
-    if std::env::var("LX_D").is_ok() {
-        for k in 0..256 {
-            eprintln!("  R {k} {} {} {}", counts[k], fluid[k], basins[k]);
-        }
-    }
     let fluid = doubles(fluid);
     let sum = near(&fluid);
     let mut without = |h: &mut [f64; 256]| {
@@ -503,11 +462,6 @@ fn the_grey(
         }
     }
     let g = t.grey;
-    if std::env::var("LX_D").is_ok() {
-        for k in 0..256 {
-            eprintln!("  B {k} {} {} {} {}", basins[k], grey[k], both[k], fluid[k]);
-        }
-    }
     let low = end(&both, g, -1, (both[g as usize] / 4.0).floor(), -1);
     let low = (3 * low / 2 - g / 2).max(0);
     match zero((low..=g).map(|k| (k, both[k as usize]))) {

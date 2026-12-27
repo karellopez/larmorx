@@ -200,7 +200,7 @@ fn product(p: &mut Process, a: &Matrix, b: &Matrix) -> Result<Matrix, Stop> {
 
 /// §2.4: the transform between voxels.
 fn voxel_to_voxel(
-    p: &mut Process,
+    _p: &mut Process,
     atlas: &larmorx_fs_atlas::gca::Atlas,
     lta: Lta,
     m: &Mri,

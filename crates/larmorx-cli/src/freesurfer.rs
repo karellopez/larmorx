@@ -129,7 +129,6 @@ const CLEAN_ROOMS: &[CleanRoom] = &[
     volumes("mri_segstats"),
     cortex("mri_vol2surf"),
     volumes("mri_vol2vol"),
-    volumes("mri_watershed"),
     CleanRoom {
         tool: "mris_ca_label",
         no_replica: None,

@@ -92,26 +92,6 @@ pub fn along(x: V3, h: f32, n: V3) -> V3 {
     [0, 1, 2].map(|a| h * n[a] + x[a])
 }
 
-pub fn bitw(k: u32) -> bool {
-    static V: std::sync::LazyLock<u32> = std::sync::LazyLock::new(|| {
-        std::env::var("LX_W")
-            .ok()
-            .and_then(|v| v.parse().ok())
-            .unwrap_or(0)
-    });
-    *V >> k & 1 != 0
-}
-
-pub fn bit(k: u32) -> bool {
-    static V: std::sync::LazyLock<u32> = std::sync::LazyLock::new(|| {
-        std::env::var("LX_V")
-            .ok()
-            .and_then(|v| v.parse().ok())
-            .unwrap_or(0)
-    });
-    *V >> k & 1 != 0
-}
-
 /// A sphere on its way.
 pub struct Balloon {
     pub shape: Shape,
@@ -261,13 +241,6 @@ impl Balloon {
             let now = spread(&lengths) + 10.0 * spread(&errors);
             let measure = (before + now) / 2.0;
             before = now;
-            if std::env::var("LX_D").is_ok() {
-                eprintln!(
-                    "  pass {i} {measure} {} {}",
-                    lengths[i as usize % 10],
-                    errors[i as usize % 10]
-                );
-            }
             if end.is_none()
                 && ((i > until.least && 10_000.0 * measure < until.measure) || i > until.most)
             {
@@ -375,14 +348,4 @@ pub fn displaced(t: V3, s: V3, q: f64, n: V3, f: f64) -> V3 {
 #[inline(always)]
 pub fn pulled(t: V3, s: V3, n: V3, f: f32) -> V3 {
     [0, 1, 2].map(|k| (0.8 * f64::from(t[k]) + 0.5 * f64::from(s[k]) + f64::from(f * n[k])) as f32)
-}
-
-pub fn mode() -> u32 {
-    static V: std::sync::LazyLock<u32> = std::sync::LazyLock::new(|| {
-        std::env::var("LX_K")
-            .ok()
-            .and_then(|v| v.parse().ok())
-            .unwrap_or(0)
-    });
-    *V
 }

@@ -96,11 +96,7 @@ pub fn fitted(
     }
     let split = guide.filter(|_| o.regions);
     let regions = tissues::regions(p, &coarse, split);
-    let basins = match super::balloon::mode() / 100_000 % 10 {
-        1 => found.counts(&source),
-        2 => found.counts(input),
-        _ => found.counts(weighted),
-    };
+    let basins = found.counts(weighted);
     let (tissues, csf) = tissues::measure(
         p,
         o,
@@ -114,31 +110,12 @@ pub fn fitted(
     let outside = coarse.outside(0.0);
     outside.places().for_each(|k| source[k] = 0);
     p.put_out(b"\n      mri_strip_skull: done peeling brain");
-    let tissues = match o.debug_tissues() {
-        Some(t) if t.len() == 3 => tissues.map(|_| tissues::Tissue::given([t[0], t[1], t[2]])),
-        Some(t) => {
-            std::array::from_fn(|r| tissues::Tissue::given([t[3 * r], t[3 * r + 1], t[3 * r + 2]]))
-        }
-        None => tissues,
-    };
     let (mut fine, middle) = finer(p, &coarse, grid.clone())?;
     // (the centre is kept in voxels)
     let middle = {
         let m = middle.map(|v| v as f32);
         to_surface(&grid, grid.at(m).map(f64::from))
     };
-    if std::env::var("LX_SK").is_ok() {
-        let head = surfaces::Head {
-            input,
-            geometry,
-            radius,
-            middle,
-            tissue: tissues[0],
-            white: found.white.value,
-        };
-        surfaces::save(p, o, &fine, &head)?;
-        return Ok(brain);
-    }
     let passes = second(p, o, &mut fine, &source, &tissues, split)?;
     if passes > 0 {
         p.put_out(format!("{passes} iterations").as_bytes());

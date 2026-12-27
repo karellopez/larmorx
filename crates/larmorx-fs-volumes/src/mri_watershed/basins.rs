@@ -113,7 +113,7 @@ fn histogram(v: &[u8], size: Size) -> [u64; 256] {
 pub fn find(
     p: &mut Process,
     o: &mut Options,
-    v: &mut Vec<u8>,
+    v: &mut [u8],
     size: Size,
     guide: Option<&Guide>,
     input: &Mri,
@@ -668,8 +668,7 @@ impl Watershed {
                     {
                         continue;
                     }
-                    let k = x as usize
-                        + size[0] as usize * (y as usize + size[1] as usize * z as usize);
+                    let k = x as usize + size[0] * (y as usize + size[1] * z as usize);
                     if self.of[k] == NONE {
                         continue;
                     }
@@ -733,16 +732,5 @@ impl Watershed {
 
 fn steps(w: usize, h: usize) -> [isize; 6] {
     let (y, z) = (w as isize, (w * h) as isize);
-    match std::env::var("LX_V")
-        .ok()
-        .and_then(|v| v.parse::<u32>().ok())
-        .unwrap_or(0)
-    {
-        1 => [-1, 1, -y, y, -z, z],
-        2 => [z, -z, y, -y, 1, -1],
-        3 => [1, -1, y, -y, z, -z],
-        4 => [-1, -y, -z, 1, y, z],
-        5 => [z, y, 1, -z, -y, -1],
-        _ => [-z, -y, -1, 1, y, z],
-    }
+    [-z, -y, -1, 1, y, z]
 }

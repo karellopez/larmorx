@@ -6,8 +6,8 @@ use larmorx_core::math::tanhf_glibc;
 use larmorx_fs_core::mri::Mri;
 use larmorx_fs_core::{Process, Stop};
 
-use super::balloon::{Balloon, Until, V3, displaced, held, three};
-use super::fitted::{Samples, smooth};
+use super::balloon::{Balloon, Until, V3, displaced, three};
+use super::fitted::Samples;
 use super::tissues::{self, Tissue};
 
 /// A vertex's own values.
@@ -69,7 +69,7 @@ pub fn values(
     let n = b.vertices();
     let mut found = vec![None; n];
     let most = f64::from((2 * *csf).min(whole.max));
-    for v in 0..n {
+    for (v, found) in found.iter_mut().enumerate() {
         let (x, normal) = (three(&b.shape.at[v]), three(&b.shape.normal[v]));
         let at = |e: f32| {
             b.grid
@@ -94,11 +94,11 @@ pub fn values(
             )?;
             if slope > best {
                 best = slope;
-                found[v] = Some((f as f32, g as f32, e));
+                *found = Some((f as f32, g as f32, e));
             }
         }
         if best <= 5.0 {
-            found[v] = None;
+            *found = None;
         }
     }
     let count = found.iter().flatten().count();

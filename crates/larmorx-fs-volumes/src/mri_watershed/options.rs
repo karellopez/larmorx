@@ -115,14 +115,6 @@ impl Default for Options {
     }
 }
 
-impl Options {
-    /// (while this is written: the bounds that FreeSurfer printed, from LX_T)
-    pub fn debug_tissues(&self) -> Option<Vec<i32>> {
-        let t = std::env::var("LX_T").ok()?;
-        Some(t.split(',').filter_map(|v| v.parse().ok()).collect())
-    }
-}
-
 fn mode(p: &mut Process, what: &str) {
     p.put_out(format!("Mode:          {what}\n").as_bytes());
 }
@@ -230,7 +222,7 @@ fn option(p: &mut Process, o: &mut Options, args: &[Vec<u8>]) -> Result<usize, S
             mode(p, "surface shrunk");
         }
         b"debug_voxel" => {
-            let [x, y, z] = values(p, args)?.map(|w| atoi(w));
+            let [x, y, z] = values(p, args)?.map(atoi);
             p.put_out(format!("debugging voxel ({x}, {y}, {z})\n").as_bytes());
             return Ok(3);
         }
@@ -367,7 +359,7 @@ fn option(p: &mut Process, o: &mut Options, args: &[Vec<u8>]) -> Result<usize, S
             mode(p, "Atlas analysis");
         }
         b"man" => {
-            let given = values::<3>(p, args)?.map(|w| atoi(w));
+            let given = values::<3>(p, args)?.map(atoi);
             o.manual = Some(given);
             mode(p, "Modification of the local parameters");
             return Ok(3);

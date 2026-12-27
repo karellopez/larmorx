@@ -321,7 +321,8 @@ def _confounds(run: Recorded, b: str, settings: Settings, folder: Path) -> dict[
         source, files["desc-brain_mask"], files["desc-hmc_boldref"], _moves(run, b), int(skip),
         run.derivative("*_desc-brain_mask.nii.gz"), _tissues(run),
         files["from-boldref_to-T1w_mode-image_desc-coreg_xfm"],
-        _bold_run(run, b).metadata[0].get("RepetitionTime"), out_dir=folder, settings=settings,
+        _bold_run(run, b).metadata[0].get("RepetitionTime"),
+        reconstructed="--fs-no-reconall" not in run.run.arguments, out_dir=folder, settings=settings,
     )  # fmt: skip
     return {"confounds": made.table}
 

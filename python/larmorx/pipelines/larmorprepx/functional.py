@@ -339,7 +339,7 @@ def process_run(
         fit.motion.transforms, fit.reference.dummy_scans, made.brain.mask,
         made.tissues.probabilities, fit.coregistration.transform, about.get("RepetitionTime"),
         all_components=options.all_components, fd_threshold=options.fd_threshold,
-        dvars_threshold=options.dvars_threshold, settings=settings,
+        dvars_threshold=options.dvars_threshold, reconstructed=made.cortex is not None, settings=settings,
     )  # fmt: skip
     files.confounds(signals)
     return files.written

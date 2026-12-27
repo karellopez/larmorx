@@ -346,11 +346,13 @@ def confounds(
     all_components: bool = False,
     fd_threshold: float = 0.5,
     dvars_threshold: float = 1.5,
+    reconstructed: bool = False,
     out_dir: Path,
     settings: Settings,
 ) -> Confounds:
     """fMRIPrep's ``init_bold_confs_wf`` (:func:`.confounds.bold_confounds`) on the run in its own
-    space. ``tissues``: the grey matter's, white matter's and fluid's fractions."""
+    space. ``tissues``: the grey matter's, white matter's and fluid's fractions; ``reconstructed``: with FreeSurfer
+    fMRIPrep makes the masks of aCompCor another way (PIPE-79)."""
     from larmorx.pipelines.larmorprepx.confounds import bold_confounds
 
     out, v = Path(out_dir), settings.versions
@@ -369,6 +371,7 @@ def confounds(
         regressors_all_comps=all_components,
         regressors_dvars_th=dvars_threshold,
         regressors_fd_th=fd_threshold,
+        freesurfer=reconstructed,
         fmriprep_version=v.fmriprep,
         niworkflows_version=v.niworkflows,
         numpy_version=v.numpy,

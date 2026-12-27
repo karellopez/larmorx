@@ -4340,7 +4340,7 @@ In this order, with §16's writers (an `.mgz` here; FreeSurfer's NIfTI extension
   the field strength as 4 bytes in the machine's (little-endian) order (tag 43); the frames (tag 42)
   when there is more than one or the first has a label other than 0 or a threshold of at least
   `FLT_EPSILON` in magnitude or that is not a number (`0x34000000` is written, `0x33ffffff` not, **(observed)**;
-  FS-441: a volume without frames: FreeSurfer reads a first frame it does not have; both modes write no frames tag,
+  FS-441: a volume without frames: FreeSurfer reads a first frame it does not have, and **writes the tag 42 with a length of 0** in nearly every run seen, `mri_vol2surf --profile`'s 12 of 12: so does `reproduce`; by default no frames tag;
   noted); the colour table (tag 1, §13) when there is one; each command line with its NUL (tag 3, an empty one too);
   in the extension the end tag.
 
@@ -7707,6 +7707,14 @@ with `Warning, `); file names in them are cut to 100 bytes where libtiff cuts th
    first) as a scanline, the directory; the file closed. FS-874: by default SampleFormat 1 for bytes and 3 for
    floats; FreeSurfer's (`reproduce`) 2 for every image. A row that libtiff refuses: `TiffWrite: TIFFWriteScanline
    returned error` (`ERROR_BADFILE`) and the file is left as written (nothing more reaches it).
+
+**What a clean room saw from outside (observed)** (relay 57; the eighth chain's 43 to 46; where the points above can be read otherwise, this holds):
+
+- 1. Which pages: the file is opened and its chain counted (libtiff's `TIFFAdvanceDirectory` message for a chain that is cut), opened again and read directory by directory (its last failure gives `TIFFReadDirectory: <name>: Can not read TIFF directory count.`; this second count is the number of frames), opened a third time, and then once for each page: so a page's warnings come in the order 0, 0..n-1, 0, then 0 and k for each page k.
+- 3. Pages of another size than the first: with floats FreeSurfer aborts (`malloc(): invalid size (unsorted)`, status 134) for the last page too, before its message.
+- 4. The orientation's message ends with a newline of its own before FS-01's byte.
+- 5. `reproduce`: a tile's row is copied up to the picture's edge (`min(tile width, width - x)` pixels), and tile `t` is put at column `t mod (width / tw + 1)`, row `t div (width / tw + 1)`: right where the width is no multiple of the tile's, shifted where it is (9 of 9 sizes tried).
+- `ImageRead`'s messages end with a newline of their own (`ImageRead(<name>) failed`, `ImageRead(<name>, -1) failed`, `Too many color planes in RGBReadImage (<name>)`).
 
 ## 149. Validation plan (part 35)
 

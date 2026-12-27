@@ -3,6 +3,7 @@
 
 use larmorx_core::defects::{FS_621, FS_630};
 use larmorx_fs_core::clib::printf::sprintf_f64;
+use larmorx_fs_core::clib::strerror;
 use larmorx_fs_core::files::path_of;
 use larmorx_fs_core::io::{errno_of, ftype};
 use larmorx_fs_core::labels::{Label, LabelPoint};
@@ -10,8 +11,12 @@ use larmorx_fs_core::mri::Mri;
 use larmorx_fs_core::process::codes;
 use larmorx_fs_core::volume::VolOut;
 use larmorx_fs_core::{Process, Stop};
-use larmorx_fs_surf::shape::Shape;
+use larmorx_fs_surf::read::{read_contents, read_shape};
+use larmorx_fs_surf::shape::{Shape, fours};
 use larmorx_fs_surf::{Columns, Mesh, Surface, names, positions};
+use larmorx_fs_volumes::formats::AnyFormat;
+
+const EINVAL: i32 = 22;
 
 /// The positions of another file of a surface's vertices, or none after the reader's message.
 pub(crate) fn positions_beside(
@@ -24,15 +29,78 @@ pub(crate) fn positions_beside(
     Ok((code == 0).then_some(other.position))
 }
 
+/// Whether FreeSurfer may have moved vertices of a surface as it read it: it moves one whose faces' normals add up to nothing (its faces flat, or
+/// back to back) by some thousandths of a millimetre, and the normals around it are then those of neither place. More surfaces are taken
+/// for such than are.
+pub(crate) fn moved(s: &Surface) -> bool {
+    let less = |a: [f32; 3], b: [f32; 3]| [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+    let square = |a: [f32; 3]| a[0] * a[0] + a[1] * a[1] + a[2] * a[2];
+    let mut sum = vec![[0f32; 4]; s.position.len()];
+    for f in s.mesh.faces() {
+        let [a, b, c] = f.map(|v| s.position.at(v as usize));
+        let (u, v) = (less(b, a), less(c, a));
+        let n = [
+            u[1] * v[2] - u[2] * v[1],
+            u[2] * v[0] - u[0] * v[2],
+            u[0] * v[1] - u[1] * v[0],
+        ];
+        // (a face lower than some hundredths of a millimetre may have been flat)
+        let edge = square(u).max(square(v)).max(square(less(c, b)));
+        let long = square(n);
+        let scale = if long > 4e-4 * edge {
+            1.0 / long.sqrt()
+        } else {
+            0.0
+        };
+        for &v in f {
+            let to = &mut sum[v as usize];
+            for k in 0..3 {
+                to[k] += n[k] * scale;
+            }
+            to[3] = 1.0;
+        }
+    }
+    sum.iter()
+        .any(|&[x, y, z, faces]| faces > 0.0 && square([x, y, z]) < 0.01)
+}
+
+/// The measures of a surface that FreeSurfer's read moved vertices of; none for another.
+fn moved_shape(p: &mut Process, s: &Surface, threads: usize) -> Result<Option<Shape>, Stop> {
+    if !moved(s) {
+        return Ok(None);
+    }
+    // (the reader has said already what there is to say about the file)
+    let mut quiet = Process::silent(p.env.clone(), p.mode());
+    if read_contents(&mut quiet, &s.name)?.is_some_and(|c| c.position == s.position) {
+        return Ok(None);
+    }
+    Ok(read_shape(&mut quiet, &s.name, true, threads)?.map(|r| r.1))
+}
+
+/// The surface's normals and areas, as FreeSurfer has them once it has read it (the rings of neighbours, which cost more, left out).
+pub(crate) fn measured(p: &mut Process, s: &Surface, threads: usize) -> Result<Shape, Stop> {
+    if let Some(shape) = moved_shape(p, s, threads)? {
+        return Ok(shape);
+    }
+    let mut shape = Shape::of(s, threads);
+    shape.measure(p)?;
+    Ok(shape)
+}
+
 /// The vertices' unit normals.
-pub(crate) fn normals(p: &mut Process, s: &Surface) -> Result<Vec<[f32; 3]>, Stop> {
-    let threads = p.io_threads();
-    let shape = Shape::measured(p, s, threads)?;
+pub(crate) fn normals(p: &mut Process, s: &Surface, threads: usize) -> Result<Vec<[f32; 3]>, Stop> {
+    let shape = if let Some(shape) = moved_shape(p, s, threads)? {
+        shape
+    } else {
+        let mut shape = Shape::bare(s.mesh.clone(), fours(&s.position));
+        shape.measure_normals_alone(p);
+        shape
+    };
     Ok(shape.normal.iter().map(|n| [n[0], n[1], n[2]]).collect())
 }
 
 /// A volume's first frame, a voxel a vertex.
-fn first_frame(p: &mut Process, m: &Mri, n: usize) -> Result<Vec<f32>, Stop> {
+pub(crate) fn first_frame(p: &mut Process, m: &Mri, n: usize) -> Result<Vec<f32>, Stop> {
     let g = &m.geom;
     let mut out = Vec::with_capacity(n);
     for s in 0..g.depth {
@@ -72,7 +140,7 @@ pub(crate) fn curvature(p: &mut Process, name: &[u8], n: usize) -> Result<Option
         None if p.mri_identify(&file) == ftype::UNKNOWN => {
             return old_curvature(p, &file, n);
         }
-        None => p.mri_read(&file, ftype::UNKNOWN, true)?,
+        None => p.read_volume(&file, ftype::UNKNOWN, true)?,
     };
     let Some(m) = read else {
         return Ok(None);
@@ -124,7 +192,7 @@ fn three(b: &[u8]) -> usize {
 /// `MRISreadValuesIntoArray` (§124.5): a volume, a curvature file or a w file; none after a message.
 pub(crate) fn values(p: &mut Process, name: &[u8], n: usize) -> Result<Option<Vec<f32>>, Stop> {
     if p.mri_identify(name) != ftype::UNKNOWN {
-        let Some(m) = p.mri_read(name, ftype::UNKNOWN, true)? else {
+        let Some(m) = p.read_volume(name, ftype::UNKNOWN, true)? else {
             return Ok(None);
         };
         if voxels(&m) != n as i64 {
@@ -239,6 +307,30 @@ pub(crate) fn values(p: &mut Process, name: &[u8], n: usize) -> Result<Option<Ve
         rest = rest.get(4..).unwrap_or_default();
     }
     Ok(Some(out))
+}
+
+/// The label of a file. FreeSurfer's message about one that does not open tells `errno` after another call has changed it
+/// (`Invalid argument`; observed).
+pub(crate) fn label_of(p: &mut Process, file: &[u8]) -> Result<Option<Label>, Stop> {
+    let whole = if file.windows(6).any(|w| w == b".label") {
+        file.to_vec()
+    } else {
+        [file, b".label"].concat()
+    };
+    let opened = |f: &[u8]| std::fs::File::open(path_of(f)).map_err(|e| errno_of(&e));
+    match opened(&whole).or_else(|e| opened(file).map_err(|_| e)) {
+        Ok(_) => p.label_read(None, file),
+        Err(e) => {
+            p.put_err(format!("{}\n", strerror(e)).as_bytes());
+            p.errno = EINVAL;
+            let who = p.progname.clone();
+            p.error_printf(
+                codes::NO_FILE,
+                &[&who[..], b": could not open label file ", &whole[..]].concat(),
+            );
+            Ok(None)
+        }
+    }
 }
 
 /// `MRISlabel2Mask`: 1, or a point's statistic, at each of the label's vertices; none for a vertex beyond the surface.

@@ -22,3 +22,13 @@ r.output.vertices
 [left_out]
 "-verbose, -echo, -debug" = "for looking at its work"
 "-version" = "FreeSurfer's text"
+
+[clean_room]
+crate = "larmorx-fs-scripts"
+record = "freesurfer-mri-mergelabels-clean-room"
+about = """
+One reading of each file and one writing of the result; FreeSurfer's script starts some twenty programs. The merged label is FreeSurfer's, byte for byte;
+by default it differs only where a file is no label (an error, FreeSurfer writes a label without a count), where a file does not end with a new line (the next
+file's first vertex keeps a line of its own) and where the result replaces one of the labels it is made from (it is read first).
+
+**Speed**, a first estimate on a busy machine: two labels in 2 ms (FreeSurfer: 0.1 s)."""

@@ -48,7 +48,7 @@ output = { is = "surface: The registered sphere.", out = true, main = true }
 "-lap" = { is = "float: The weight of a smooth movement (0).", name = "laplacian" }
 "-vnum, -distances" = { is = "float float: The distances that are compared: over so many rings of neighbours, and so many vertices a ring.", name = "distances" }
 "-nbrs" = "int: How many rings of neighbours the vertices next to each other are."
-"-S" = { is = "float: A scale of the distances (1).", name = "scale" }
+"-S" = { is = "float: With `single_subject`: the size of the other subject's maps over 256 columns (1).", name = "map_scale" }
 "-dt" = "float: The size of a step (0.9)."
 "-dt_inc" = "float: The growth of an adaptive step (1)."
 "-dt_dec" = "float: Its cut (1)."

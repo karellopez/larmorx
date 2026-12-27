@@ -163,6 +163,15 @@ within n steps of a border (as ordered 32-bit integers) counts too and does not 
 in 10> ratio = %f`. Printed (never on the log): `\tbin start`, `\tbin end` right-aligned in 20, `\tcount` in 20; per bin three `%20.4f` and a
 blank. A map's histogram file gets `%f\t%f\t%f` per bin. Which vertices are counted: FS-1628.
 
+**What the clean room saw from outside (observed)** (relay 57; the eighth chain's 47 to 53; where the text above can be read otherwise, this holds):
+
+- The extremes' lines: `WARN:` and the map in 5, then the words left-aligned in 40 of their own, so the number begins at column 50. K's and H's lookup are their own extremes, which a weight does not change; for every other map a weight gives new extremes, begun with the first vertex's number from before (FS-375's way).
+- §3: the weights are applied to curvature files too, after `-n`; the files `scaled` and `norm` are written before them.
+- A share is `100 a / b`, the product first, in `float`.
+- The histogram's table: `\tbin start` and `\tbin end` **left**-aligned in 22, `\tcount`. A range of NaN goes on (status 0): only `max <= min` ends the program.
+- §4, after a filter with `-G` (discrete): the faces around each vertex stay in the order that the discrete curvatures put them in, so the vertices' areas added up again have other last bits. `-G` with no vertex left (filters that leave none): `mrisurf_metricProperties.cpp:4260 mris->dist_nsize == 0` and a crash, in both methods: **FS-2436** (an empty label file does not get there).
+- §1: `-o` writes the curvature files too.
+
 ## 6. The files
 
 - **The log** `<stem>`: added to at its end. Not opened: `<prog>: Could not open file '<stem>' for appending.\n`, `ERROR_NOFILE`,

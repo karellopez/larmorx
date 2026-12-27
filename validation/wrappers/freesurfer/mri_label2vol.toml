@@ -58,3 +58,18 @@ r.output.data                                                          # 1 in V1
 "--defects" = "a program of its own: use the command line"
 "--debug" = "what the program says while it runs"
 "--help, --version" = "FreeSurfer's texts"
+
+[clean_room]
+crate = "larmorx-fs-cortex"
+record = "freesurfer-label2vol"
+about = """
+Its files and lines are FreeSurfer's: on three real heads the parcellated segmentation on a functional image's grid and on the anatomical one, by the most voxels, by kinds of tissue and by
+the parts of each voxel, a parcellation along the normals, the cortex' label, the ribbon filled, and recon-all's own calls (the defects of both surfaces as a volume): every one is the same;
+by default it differs only where a defect below is corrected. The files are the same for any number of threads.
+
+**Speed.** First estimates on a busy machine, both programs on one thread, on four and on eight (FreeSurfer's works on one): `aparc+aseg` onto a functional image's grid 2.5 s for
+FreeSurfer's program, 0.30, 0.15 and 0.13 s here; the parts of 110 labels in a functional image of two millimetres 10 to 12 s against 1.2, 0.25 and 0.18; a parcellation along the normals onto the
+anatomical grid 5.4 to 5.8 s against 0.14, 0.10 and 0.08; the ribbon filled 11 s against 0.51, 0.21 and 0.18. It holds a tenth to a half of FreeSurfer's memory (839 and 77 MiB for the
+first call), but for the smallest call, a label by its places, which needs a few MiB more.
+
+What FreeSurfer writes for a surface's defects (`--defects`) is a program of its own, on the command line."""

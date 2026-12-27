@@ -188,9 +188,22 @@ pub fn voxel(p: [f64; 3]) -> Voxel {
     p.map(|c| (c + 1000.0) as i32)
 }
 
-/// The voxels a triangle is listed in, added to `list` (cleared first): not every one it touches, but those FreeSurfer's walk over it
-/// meets, which is what decides whether two faces are compared.
+/// The voxel of a point in a table of voxels `width` mm wide.
+#[inline(always)]
+fn voxel_of(p: [f64; 3], width: f64) -> Voxel {
+    p.map(|c| (c / width + 1000.0) as i32)
+}
+
+/// The voxels of 1 mm a triangle is listed in, added to `list` (cleared first): not every one it touches, but those FreeSurfer's walk over
+/// it meets, which is what decides whether two faces are compared.
 pub fn voxels_of(t: &Triangle, list: &mut Vec<Voxel>) {
+    voxels_as_wide(t, 1.0, list);
+}
+
+/// The same for voxels `width` mm wide.
+pub fn voxels_as_wide(t: &Triangle, width: f64, list: &mut Vec<Voxel>) {
+    let voxel = |p: [f64; 3]| voxel_of(p, width);
+    let per = 1.0 / width;
     list.clear();
     let mut add = |v: Voxel| {
         if !list.contains(&v) {
@@ -217,7 +230,7 @@ pub fn voxels_of(t: &Triangle, list: &mut Vec<Voxel>) {
     let (ab, ac) = (less(a, b), less(a, c));
     let (sb, sc) = (dot(ab, ab), dot(ac, ac));
     let long = if sb >= sc { sb } else { sc }.sqrt();
-    let steps = (2.0 * long).ceil().max(1.0);
+    let steps = (2.0 * long * per).ceil().max(1.0);
     let (db, dc) = (ab.map(|d| d / steps), ac.map(|d| d / steps));
     let (mut p, mut q) = (b, c);
     let (mut at_p, mut at_q) = (voxel(p), voxel(q));
@@ -241,7 +254,7 @@ pub fn voxels_of(t: &Triangle, list: &mut Vec<Voxel>) {
         (at_p, at_q) = (now_p, now_q);
         if now_p != now_q {
             let rung = less(q, p);
-            let pieces = (2.0 * dot(rung, rung).sqrt()).ceil().max(1.0);
+            let pieces = (2.0 * dot(rung, rung).sqrt() * per).ceil().max(1.0);
             let part = 0.9995 / pieces;
             let d = rung.map(|r| r * part);
             let (mut r, mut at) = (p, now_p);
@@ -328,12 +341,17 @@ pub fn around(t: &Triangle) -> Bounds {
     }
 }
 
-/// The voxels a box touches, whole.
+/// The voxels of 1 mm a box touches, whole.
 pub fn whole_voxels(b: Bounds) -> Bounds {
+    whole_voxels_as_wide(b, 1.0)
+}
+
+/// The voxels `width` mm wide a box touches, whole.
+pub fn whole_voxels_as_wide(b: Bounds, width: f32) -> Bounds {
     // (a hair more: a place on a voxel's side belongs to one of two)
     Bounds {
-        low: b.low.map(|c| (c - 1e-3).floor() - 1e-3),
-        high: b.high.map(|c| (c + 1e-3).ceil() + 1e-3),
+        low: b.low.map(|c| ((c - 1e-3) / width).floor() * width - 1e-3),
+        high: b.high.map(|c| ((c + 1e-3) / width).ceil() * width + 1e-3),
     }
 }
 

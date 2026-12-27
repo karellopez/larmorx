@@ -20,6 +20,7 @@ from pathlib import Path
 import numpy as np
 
 from larmorx_validation.freesurfer_unit import freesurfer_env
+from larmorx_validation.parity import freesurfer_recorded_calls
 from larmorx_validation.parity.freesurfer_file_names import available, larmorx
 from larmorx_validation.parity.freesurfer_inflate import sphere, surface
 from larmorx_validation.parity.freesurfer_lines import Lines, folder, folder_then, undated
@@ -63,6 +64,8 @@ def paint(values: np.ndarray) -> bytes:
     return b"\0\0" + len(at).to_bytes(3, "big") + rows
 
 
+#: The structures of a made head.
+STRUCTURES = [2, 41, 3, 42, 4, 43, 5, 44, 10, 49, 11, 12, 13, 14, 16, 17, 18, 24, 25, 26, 28, 31, 57, 58, 60, 77, 251, 255]  # fmt: skip
 XFM = "MNI Transform File\n% made\n\nTransform_Type = Linear;\nLinear_Transform =\n{};\n"
 
 
@@ -155,6 +158,36 @@ def _annotations(sd: Path, n: int) -> None:
         table += struct.pack(">i", k) + word(name) + struct.pack(">4i", *c, 0)
     for name, end in (("p", table), ("plain", b"")):
         (sd / f"src/label/lh.{name}.annot").write_bytes(struct.pack(">i", n) + rows + end)
+    # a file that ends early, one with a vertex too many, one of a single region
+    whole = struct.pack(">i", n) + rows
+    (sd / "src/label/lh.short.annot").write_bytes(whole[: 4 + 8 * 400])
+    (sd / "src/label/lh.more.annot").write_bytes(whole[: 4 + 8 * 300] + struct.pack(">2i", n + 3, 5) + whole[4 + 8 * 301 :] + table)  # fmt: skip
+    one = np.stack([np.arange(n), np.full(n, code[0])], 1).astype(">i4").tobytes()
+    (sd / "src/label/lh.whole.annot").write_bytes(struct.pack(">i", n) + one + table)
+    # more vertices than the surface has
+    longer = np.stack([np.arange(n + 50), np.tile(code, 2)[: n + 50]], 1).astype(">i4").tobytes()
+    (sd / "src/label/lh.long.annot").write_bytes(struct.pack(">i", n + 50) + longer + table)
+    _other_forms(sd / "src/label", region, colours)
+
+
+def _other_forms(where: Path, region: np.ndarray, colours: list[tuple]) -> None:
+    """The same regions as a GIFTI file of labels and as a volume of one voxel a vertex with its colour table."""
+    import nibabel as nb
+
+    names = ("unknown", "a", "b", "c", "band")
+    table = nb.gifti.GiftiLabelTable()
+    for k, (c, name) in enumerate(zip(colours, names, strict=True)):
+        one = nb.gifti.GiftiLabel(k, *(v / 255 for v in c), 1)
+        one.label = name
+        table.labels.append(one)
+    array = nb.gifti.GiftiDataArray(region.astype(np.int32), intent="NIFTI_INTENT_LABEL")
+    nb.save(nb.gifti.GiftiImage(darrays=[array], labeltable=table), where / "lh.p.label.gii")
+    table = mgh.colour_table([(k, name, *c, 0) for k, (c, name) in enumerate(zip(colours, names, strict=True))], "made")  # fmt: skip
+    values = region.astype(np.int32).reshape(-1, 1, 1)
+    mgh.write(where / "lh.v.mgz", mgh.mgh(values, kind=mgh.INT, tags=[table]))
+    mgh.write(where / "lh.notable.mgz", mgh.mgh(values, kind=mgh.INT))
+    mgh.write(where / "lh.few.mgz", mgh.mgh(values[:99], kind=mgh.INT, tags=[table]))
+    mgh.write(where / "lh.odd.mgz", mgh.mgh(values.astype(np.float32) * 1.5, tags=[table]))
 
 
 def _segmentations(where: Path, rng: np.random.Generator) -> None:
@@ -167,7 +200,7 @@ def _segmentations(where: Path, rng: np.random.Generator) -> None:
     def ball(m: np.ndarray, at: tuple, size: float, label: int) -> None:
         m[(x - at[0]) ** 2 + (y - at[1]) ** 2 + (z - at[2]) ** 2 < size**2] = label
 
-    made = {"seg": seg.copy(), "wall": np.full_like(seg, 10), "specks": np.zeros_like(seg), "putamen": seg.copy()}  # fmt: skip
+    made = {"seg": seg.copy(), "wall": np.full_like(seg, 10), "specks": np.zeros_like(seg), "only": np.full_like(seg, 3), "putamen": seg.copy()}  # fmt: skip
     for at, size, label in (((38, 0, 0), 14, 4), ((30, 22, 5), 9, 10), ((28, -20, 10), 8, 17), ((0, 38, 8), 6, 25), ((0, 0, 40), 6, 13), ((-38, 4, 4), 5, 18), ((0, -40, 0), 4, 77), ((-20, 30, -20), 5, 42)):  # fmt: skip
         ball(made["seg"], at, size, label)
     for k in range(12):
@@ -175,8 +208,7 @@ def _segmentations(where: Path, rng: np.random.Generator) -> None:
         ball(made["putamen"], tuple(rng.integers(-38, 38, 3)), 4 + k / 3, 12)
     for name in ("wild", "wild2"):
         m = seg.copy()
-        labels = [2, 41, 3, 42, 4, 43, 5, 44, 10, 49, 11, 12, 13, 14, 16, 17, 18, 24, 25, 26, 28, 31, 57, 58, 60, 77, 251, 255]  # fmt: skip
-        for label in labels * 3:
+        for label in STRUCTURES * 3:
             u = rng.normal(size=3)
             ball(m, tuple(u / np.linalg.norm(u) * 40), rng.uniform(1.5, 7), label)
         made[name] = m
@@ -186,6 +218,11 @@ def _segmentations(where: Path, rng: np.random.Generator) -> None:
     mgh.write(where / "far.mgz", mgh.mgh(made["seg"][:70, :90], kind=mgh.UCHAR))
     ento = np.where((r < 45) & (y > 25), 3006, 0).astype(np.int32)
     mgh.write(where / "ento.mgz", mgh.mgh(ento, kind=mgh.INT))
+    # (no volumes: a line of text, a header of no voxels, half a volume)
+    whole = mgh.mgh(made["seg"], kind=mgh.UCHAR)
+    (where / "text.mgz").write_bytes(b"bad\n")
+    (where / "none.mgh").write_bytes(whole[:4] + bytes(12) + whole[16:300])
+    (where / "half.mgh").write_bytes(whole[: len(whole) // 2])
 
 
 S = "--srcsubject src --trgsubject trg"
@@ -210,7 +247,7 @@ LINES: dict[str, tuple[str, list[str]]] = {
         f"--srclabel a.label {S} --srchemi rh --trghemi lh --regmethod surface {T}", f"{A} --trglabel lh.new", f"{A} --trglabel sub/lh.new", f"{A} --trglabel no/lh.new", f"--srclabel sd/src/label/lh.inside {H} {T}", f"--srclabel lh.inside.label {H} {T}"]),
     "labels": ("labels with and without vertices, beyond the surface, empty", [f"--srclabel {k}.label {H} {T} {o}" for k in ("loose", "mixed", "twice", "one", "zero", "none", "count", "beyond", "far", "minus", "all", "scan", "nosuch") for o in ("", "--norevmap")]
         + [f"--srclabel scan.label {H} {T} {o} {v}" for o in ("--to-tkr", "--to-scanner") for v in ("scan.mgz", "nosuch.mgz")] + [f"{A} {T} --to-scanner scan.mgz", f"{A} {T} --to-tkr scan.mgz", f"--srclabel all.label {H} {T} --src-invert", f"--srclabel beyond.label {H} {T} --src-invert"]),
-    "paint": ("labels painted onto a surface", [f"--srclabel {k}.label {H} {T} --paint {d} {s} {o}" for k, d, s, o in (("a", 5, "white", ""), ("a", 0.5, "pial", ""), ("loose", 0.45, "white", ""), ("loose", 0.6, "pial", ""), ("a", "x", "white", ""), ("a", 3, "nosuch", ""), ("mixed", 0.3, "white", "--dminmin d.mgh"), ("loose", 9, "white", "--dminmin d.mgh --revmap"), ("far", 5, "white", ""), ("far", 5000, "white", ""))]),
+    "paint": ("labels painted onto a surface", [f"--srclabel {k}.label {H} {T} --paint {d} {s} {o}" for k, d, s, o in (("a", 5, "white", ""), ("a", 0.5, "pial", ""), ("loose", 0.45, "white", ""), ("loose", 0.6, "pial", ""), ("a", "x", "white", ""), ("a", 3, "nosuch", ""), ("mixed", 0.3, "white", "--dminmin d.mgh"), ("loose", 9, "white", "--dminmin d.mgh --revmap"), ("far", 5, "white", ""), ("far", 5000, "white", ""), ("a", 0.5, "pial", "--trg-invert"), ("a", 0.5, "pial", "--outmask m.mgh"), ("a", 0.5, "pial", "--outstat m.mgh"), ("a", 5, "white", "--trg-invert"), ("a", 0.5, "pial", "--dilate 1"), ("loose", 0.5, "pial", "--open 1 --ring 1"))]),
     "paths": ("tksurfer's path files", [f"--usepathfiles --srclabel {k}.path {H} --trglabel out.path" for k in ("one", "two", "old", "empty", "none", "nohead", "version", "bare", "noversion", "nocount", "word", "minus", "short", "long", "blank", "cut", "comment", "nosuch")]
         + [f"--usepathfiles --srclabel two.path {S} --xfm t.xfm --regmethod volume --trglabel out.path", f"--usepathfiles --srclabel two.path {H} --trglabel no/out.path"]),
     "masks": ("source masks", [f"{A} {T} --srcmask {m}" for m in ("two.mgh 0.5 mgh", "two.mgh 0.5", "rows.mgh 0.2 mgh", "small.mgh 0.2 mgh", "v.w 0.5 paint", "v.w 0.5 w", "nosuch.w 0.5 w", "mask 0.3 curv", "nosuch 0.3 curv", "two.mgh 0.5 zzz", "nosuch.mgh 0.5 mgh", "two.mgh 99 mgh", "two.mgh x mgh")]
@@ -219,10 +256,10 @@ LINES: dict[str, tuple[str, list[str]]] = {
         + [f"--srclabel a.label {S} {T} --reg {r}" for r in ("r.dat", "nosuch.dat", "a.label")] + [f"--srclabel a.label --srcsubject nosuch --trgsubject trg {T} --regmethod volume"]),
     "ico": ("the icosahedron as source and target", [f"--srclabel one.label --srcsubject {s} --trgsubject {t} --hemi lh --regmethod surface {T} --srcicoorder {i} --trgicoorder {j} {o}" for s, t, i, j, o in (("src", "ico", 0, 0, "--norevmap --hashres 200"), ("src", "ico", 0, 0, "--nohash"), ("src", "ico", 0, 3, ""), ("ico", "trg", 0, 0, "--nohash"), ("src", "ico", 0, 0, ""))]
         + [f"--srclabel zero.label --srcsubject ico --trgsubject ico --hemi lh --regmethod surface {T} --srcicoorder 0 --trgicoorder 0"]),
-    "direct": ("an annotation taken from one head to another, and its regions' holes filled", [f"{A} {T} --direct {a} {b}" for a, b in (("p.annot", "lh.new"), ("p", "lh.new"), ("lh.p.annot", "sub/new.annot"), ("sd/src/label/lh.p.annot", "new"), ("nosuch.annot", "x"), ("plain.annot", "y"), ("p.annot", "no/z"))]
-        + [f"--srclabel a.label {T} --direct p.annot q {S} --srchemi lh --trghemi rh --regmethod surface", f"{A} {T} --direct p.annot q --hashres 2", f"--direct p.annot q {H}"] + [f"--annot-fill-holes {FACE} {a} m.mgh" for a in ("p.annot", "plain.annot", "p", "nosuch.annot", "sd/src/label/lh.p.annot")] + ["--annot-fill-holes nosuch p.annot m.mgh", f"--annot-fill-holes {FACE} p.annot no/m.mgz", f"--annot-fill-holes {FACE} p.annot m.mgz"]),
-    "cortex": ("the label of the cortex from a segmentation", [f"--label-cortex {f} {s}.mgz {k} out.label {o}" for f, s, k, o in ((FACE, "seg", 1, ""), (FACE, "seg", 0, ""), (FACE, "seg", "x", ""), (FACE, "seg", 0, "ento.mgz"), (FACE, "seg", 0, "nosuch.mgz"), ("nosuch", "seg", 0, ""), (FACE, "nosuch", 0, ""), (FACE, "wall", 0, ""), (FACE, "specks", 0, ""), (FACE, "putamen", 0, ""), (FACE, "short", 0, ""), (FACE, "far", 0, ""), ("sd/trg/surf/lh.white", "seg", 1, ""), ("sd/trg/surf/rh.white", "seg", 0, ""), ("sd/trg/surf/lh.white", "wild", 1, ""), ("sd/trg/surf/rh.white", "wild", 0, ""), ("sd/trg/surf/lh.white", "wild2", 0, ""))]
-        + [f"--label-cortex {FACE} seg.mgz 0 no/out.label"]),
+    "direct": ("an annotation taken from one head to another, and its regions' holes filled", [f"{A} {T} --direct {a} {b}" for a, b in (("p.annot", "lh.new"), ("p", "lh.new"), ("lh.p.annot", "sub/new.annot"), ("sd/src/label/lh.p.annot", "new"), ("nosuch.annot", "x"), ("plain.annot", "y"), ("p.annot", "no/z"), ("short.annot", "x"), ("more.annot", "x"), ("long.annot", "x"), ("p.label.gii", "lh.new"), ("v.mgz", "lh.new"), ("v", "lh.new"), ("notable.mgz", "x"), ("few.mgz", "x"), ("odd.mgz", "lh.new"), ("p.annot", "lh.new.mgz"), ("p.annot", "sub/lh.new.nii.gz"), ("p.annot", "lh.new.label.gii"), ("p.annot", "sub/new.gii"), ("v.mgz", "lh.new.gii"), ("p.label.gii", "lh.new.mgh"), ("plain.annot", "lh.new.mgz"), ("plain.annot", "lh.new.gii"), ("nosuch.gii", "x"))]
+        + [f"--srclabel a.label {T} --direct p.annot q {S} --srchemi lh --trghemi rh --regmethod surface", f"{A} {T} --direct p.annot q --hashres 2", f"--direct p.annot q {H}"] + [f"--annot-fill-holes {FACE} {a} m.mgh" for a in ("p.annot", "plain.annot", "p", "nosuch.annot", "sd/src/label/lh.p.annot", "sd/src/label/lh.short.annot", "sd/src/label/lh.more.annot", "sd/src/label/lh.long.annot", "sd/src/label/lh.whole.annot", "sd/src/label/lh.v.mgz", "sd/src/label/lh.odd.mgz", "sd/src/label/lh.notable.mgz", "sd/src/label/lh.few.mgz", "sd/src/label/lh.p.label.gii")] + [f"--annot-fill-holes {FACE} sd/src/label/lh.p.annot {o}" for o in ("m.mgz", "no/m.mgz", "m.annot")] + ["--annot-fill-holes nosuch p.annot m.mgh", f"--annot-fill-holes {FACE} p.annot no/m.mgz", f"--annot-fill-holes {FACE} p.annot m.mgz"]),
+    "cortex": ("the label of the cortex from a segmentation", [f"--label-cortex {f} {s}.mgz {k} out.label {o}" for f, s, k, o in ((FACE, "seg", 1, ""), (FACE, "seg", 0, ""), (FACE, "seg", "x", ""), (FACE, "seg", 0, "ento.mgz"), (FACE, "seg", 0, "nosuch.mgz"), (FACE, "seg", 0, "text.mgz"), (FACE, "text", 0, ""), ("nosuch", "seg", 0, ""), (FACE, "nosuch", 0, ""), (FACE, "wall", 0, ""), (FACE, "specks", 0, ""), (FACE, "putamen", 0, ""), (FACE, "short", 0, ""), (FACE, "far", 0, ""), (FACE, "only", 0, ""), ("sd/trg/surf/lh.white", "seg", 1, ""), ("sd/trg/surf/rh.white", "seg", 0, ""), ("sd/trg/surf/lh.white", "wild", 1, ""), ("sd/trg/surf/rh.white", "wild", 0, ""), ("sd/trg/surf/lh.white", "wild2", 0, ""))]
+        + [f"--label-cortex {FACE} seg.mgz 0 no/out.label", *(f"--label-cortex {FACE} {s} 0 out.label" for s in ("none.mgh", "half.mgh"))]),
     "alone": ("the options that are programs of their own", [f"--surf-label2mask {k}.label {FACE} m.mgh" for k in ("a", "loose", "beyond", "none", "nosuch")] + ["--surf-label2mask a.label nosuch m.mgh", f"--surf-label2mask a.label {FACE} no/m.mgh", f"--surf-label2mask a.label {FACE} m.mgh more"]
         + [f"--baryfill {FACE} {k}.label {d} out.label" for k, d in (("a", 0.1), ("a", 0.25), ("one", "x"), ("a", 0), ("a", -1), ("beyond", 0.1), ("loose", 0.5), ("nosuch", 0.1), ("one", 2))] + ["--baryfill nosuch a.label 0.1 out.label", f"--baryfill {FACE} one.label 0.1 no/out.label"]),
 }  # fmt: skip
@@ -230,10 +267,51 @@ LINES: dict[str, tuple[str, list[str]]] = {
 RANDOM = {"smoke": (30, 1), "standard": (300, 2)}
 
 
-def draw(rng: np.random.Generator, where: Path) -> str:
-    """A label of a random patch of the source, some points moved or without a vertex, and a line."""
+def _drawn_head(rng: np.random.Generator, where: Path) -> str:
+    """Balls of structures at random places of the surface, and the cortex's label from them."""
+    x, y, z = np.meshgrid(*[np.arange(112) - 56] * 3, indexing="ij")
+    r = np.sqrt(x**2 + y**2 + z**2)
+    seg = np.where(r < rng.uniform(26, 40), 2, np.where(r < rng.uniform(38, 62), 3, 0)).astype(np.uint8)  # fmt: skip
+    for _ in range(rng.integers(4, 90)):
+        at = rng.normal(size=3)
+        at *= rng.uniform(34, 46) / np.linalg.norm(at)
+        size = rng.uniform(1.2, 9)
+        seg[(x - at[0]) ** 2 + (y - at[1]) ** 2 + (z - at[2]) ** 2 < size**2] = rng.choice(STRUCTURES)  # fmt: skip
+    mgh.write(where / "r.mgz", mgh.mgh(seg, kind=mgh.UCHAR, centre=[float(v) for v in rng.integers(-3, 4, 3)]))  # fmt: skip
+    surf = f"sd/{rng.choice(['src', 'trg'])}/surf/{rng.choice(['lh', 'rh'])}.{rng.choice(['white', 'pial'])}"  # fmt: skip
+    return f"--label-cortex {surf} r.mgz {rng.integers(0, 2)} out.label"
+
+
+def _drawn_regions(rng: np.random.Generator, where: Path) -> str:
+    """Regions of random patches, taken to the other head or without their holes."""
     from nibabel.freesurfer import read_geometry
 
+    ball, _ = read_geometry(where / "sd/src/surf/lh.sphere.reg")
+    u = ball / np.linalg.norm(ball, axis=1)[:, None]
+    count = int(rng.integers(1, 9))
+    region = np.zeros(len(u), np.int32)
+    for _ in range(rng.integers(1, 25)):
+        region[u @ u[rng.integers(len(u))] > rng.uniform(0.4, 1)] = rng.integers(0, count + 1)
+    colours = [(k, f"r{k}", *(int(v) for v in rng.integers(0, 256, 3)), 0) for k in range(count + 1)]  # fmt: skip
+    code = np.array([c[2] + (c[3] << 8) + (c[4] << 16) for c in colours])[region]
+    rows = np.stack([np.arange(len(u)), code], 1).astype(">i4").tobytes()
+    (where / "sd/src/label/lh.r.annot").write_bytes(struct.pack(">i", len(u)) + rows + mgh.colour_table(colours))  # fmt: skip
+    if rng.random() < 0.5:
+        return f"--annot-fill-holes {FACE} sd/src/label/lh.r.annot m.mgz"
+    end = rng.choice(["new", "new.annot", "new.mgz", "new.nii", "new.gii"])
+    return f"{A} {T} --direct r.annot lh.{end}"
+
+
+def draw(rng: np.random.Generator, where: Path) -> str:
+    """A label of a random patch of the source, some points moved or without a vertex, and a line; now and then a head of structures or
+    a map of regions."""
+    from nibabel.freesurfer import read_geometry
+
+    kind = rng.random()
+    if kind < 0.2:
+        return _drawn_head(rng, where)
+    if kind < 0.35:
+        return _drawn_regions(rng, where)
     hemi = str(rng.choice(["lh", "rh"]))
     white, _ = read_geometry(where / f"sd/src/surf/{hemi}.white")
     ball, _ = read_geometry(where / f"sd/src/surf/{hemi}.sphere.reg")
@@ -269,7 +347,8 @@ def calls(head: Path) -> list[tuple[str, str]]:
     out = []
     for p in sorted((head / "label").glob("?h.*.label")):
         hemi, name = p.name.split(".", 1)
-        if (head.parent / "fsaverage/label" / p.name).is_file():
+        # (the cortex's label is made on the head itself, by --label-cortex)
+        if (head.parent / "fsaverage/label" / p.name).is_file() and not name.startswith("cortex"):
             out.append((hemi, name))
     return out
 
@@ -316,14 +395,18 @@ def _drawn(rng: np.random.Generator, where: Path) -> str:
 
 
 CALLED = {k: (what, [_here(x) for x in lines]) for k, (what, lines) in LINES.items()}
-CALLED["messages"][1].extend([_here(f"{A} {T}").replace(" SUBJECTS_DIR=sd", ""), f"SUBJECTS_DIR=sd {A} {T}"])  # fmt: skip
-LINES_OF = Lines(PROGRAM, fill, CALLED, RANDOM, _drawn, {"mask": mask, "memory": ("FS-1455", "FS-1492", "FS-1493"), "aborts": True})  # fmt: skip
+# (FreeSurfer's programs always run with FREESURFER_HOME here: larmorx's answer without it is the specification's)
+CALLED["messages"][1].append(_here(f"{A} {T}").replace(" SUBJECTS_DIR=sd", ""))
+# (FS-630: a mark for a point without a vertex, before the vertices' memory: now and then a crash)
+LINES_OF = Lines(PROGRAM, fill, CALLED, RANDOM, _drawn, {"mask": mask, "memory": ("FS-49", "FS-167", "FS-630", "FS-1455", "FS-1492", "FS-1493"), "aborts": True})  # fmt: skip
 
 
 def run_case(case: Case, checks: CheckList) -> None:
     if why := available():
         raise Outcome(SKIPPED, why)
-    if case.payload[0] == "recorded":
+    if case.id.startswith("recorded-"):
+        freesurfer_recorded_calls.run(PROGRAM, case, checks, mask)
+    elif case.payload[0] == "recorded":
         run_head(Path(case.payload[1]), *case.payload[2:], checks)
     else:
         LINES_OF.run(case, checks)
@@ -336,10 +419,21 @@ def cases(tier: str) -> list[Case]:
     few = tier == "smoke"
     heads = heads[:1] if few else heads
     what = "labels of fsaverage on a recorded head"
-    return LINES_OF.cases(tier) + [
-        Case(f"calls-{h.parent.parent.name}", "recorded", what, ("recorded", os.fspath(h), t, few))
-        for h, t in zip(heads, ["2", "1", "4", "3", "8"] * len(heads), strict=False)
-    ]
+    # (the first four calls of a head: the cortex's label, with and without the hippocampus and the amygdala)
+    recorded_calls = freesurfer_recorded_calls.cases(tier, 4)
+    return (
+        LINES_OF.cases(tier)
+        + recorded_calls
+        + [
+            Case(
+                f"calls-{h.parent.parent.name}",
+                "recorded",
+                what,
+                ("recorded", os.fspath(h), t, few),
+            )
+            for h, t in zip(heads, ["2", "1", "4", "3", "8"] * len(heads), strict=False)
+        ]
+    )
 
 
 def suite() -> Suite:

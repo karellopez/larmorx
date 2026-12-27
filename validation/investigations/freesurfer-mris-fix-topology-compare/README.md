@@ -32,3 +32,7 @@ $R limits; $R chance                                                            
 - The next steps by larmorx's replicas under `reproduce` give the recorded `orig` and `white.preaparc` bit for bit (`white`, seed 1234).
 - **The rule tried on FreeSurfer's own method** (its program's options; the crossings aside): three generations instead of twenty-eight (`w1` to `w3`, twelve hemispheres): fails, in the fitness (-1.58) and in the white surfaces (0.123 mm, limit 0.117); thirty patches a generation (`b1`, `b2`, six hemispheres): passes (fitness +0.69, white surfaces 0.104 mm where FreeSurfer's lie 0.103 apart).
   Three of FreeSurfer's own runs in the candidate's place: 94.5 % of the trials pass everything (since 2026-12-25 the last share counts six of FreeSurfer's runs on both sides: the spec's §6).
+
+## The rule on whole runs of FreeSurfer (relay 56, 2026-12-27)
+
+`whole_runs.py <folder> <draws>`: FreeSurfer's twelve runs of each hemisphere (recon-all's own, the seeds 1 to 10, one with a nudged input), measured among themselves by `rule.py measure --own r,s1,s2,s3,s4,s5,e1,s6,s7,s8,s9,s10 --file <folder>/<head>.json`; in each draw five whole runs of every hemisphere stand in the candidate's place beside the other seven, and the rule judges them. (`rule.py chance`, with seven runs, had to deal each defect by itself, three against four.) The result: `specs/freesurfer-mris-fix-topology.md` §6.

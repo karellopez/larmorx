@@ -1,0 +1,68 @@
+# SPDX-License-Identifier: Apache-2.0
+# The Python function lx.freesurfer.mris_curvature_stats and its page, written by
+# `python -m larmorx_validation wrappers` (validation/wrappers/README.md says what each field is).
+program = "mris_curvature_stats"
+title = "how much a surface bends as a whole"
+does = "Measures how a whole surface bends: the mean, the extremes and the integrals of curvature files and of the surface's own curvatures."
+about = """
+The surface's own curvatures are those of the polyhedron it is, or of a curved sheet fitted around each vertex: the Gaussian and the mean curvature, the two principal ones and what is made of them
+(sharpness, curvedness, bending energy, folding and shape index). recon-all runs it once a hemisphere (`?h.curv.stats`)."""
+spec = "specs/mris_curvature_stats.md"
+records = ["freesurfer-mris-curvature-stats"]
+returns = "The table as text (`table`)."
+subjects = true
+example = """
+r = lx.freesurfer.mris_curvature_stats("sub-01", "lh", curvatures=["curv", "sulc"], own=True, extremes=True)
+print(r.table)                                                                   # recon-all's lh.curv.stats
+"""
+
+[arguments]
+subject = "str: The subject's name in the folder of the subjects."
+hemisphere = { is = "str: The hemisphere.", choices = ["lh", "rh"] }
+curvatures = { is = "str: Curvature files, by their names in the subject's folder (`curv`).", many = true, optional = true }
+
+[options]
+"-o" = { is = "text: The table: added to the end of a file that is there; the curvatures' files are written too (`write_curvatures`).", name = "table", out = true, main = true }
+"-F" = { is = "str: The surface, by its name in the subject's folder (`smoothwm`).", name = "surface" }
+"-G" = { is = "flag: The surface's own curvatures.", name = "own" }
+"--discrete" = { is = "flag: Those of the polyhedron (they are); else of a curved sheet fitted around each vertex.", off = "--continuous" }
+"--signedPrincipals" = { is = "flag: The first principal curvature is the greater one, not the one of greater size.", name = "signed_principals" }
+"--shapeIndex" = { is = "flag: The shape index too.", name = "shape_index" }
+"-l" = { is = "label: Only the vertices of this label.", name = "label" }
+"-m" = { is = "flag: The smallest and the largest value, and where.", name = "extremes" }
+"-a" = { is = "int: Averages a file's values over neighbours so many times (0).", name = "averages" }
+"-c" = { is = "float: Multiplies a file's distances from its mean.", name = "scale" }
+"-d" = { is = "float: With `high`: a file's values are stretched to this range.", name = "low" }
+"-e" = { is = "float: The other end of that range.", name = "high" }
+"-n" = { is = "flag: A file's values less their mean, over their deviation.", name = "normalize" }
+"-z" = { is = "int: This vertex counts as 0.", name = "zero_vertex" }
+"--postScale" = { is = "float: Multiplies the integrals' means.", name = "post_scale" }
+"--lowPassFilter" = { is = "float: Only values smaller than this, whatever their sign.", name = "below" }
+"--highPassFilter" = { is = "float: Only values at least as large as this, whatever their sign.", name = "from_size" }
+"--lowPassFilterGaussian" = { is = "float: Only where the Gaussian curvature is smaller than this.", name = "gaussian_below" }
+"--highPassFilterGaussian" = { is = "float: Only where the Gaussian curvature is at least as large as this.", name = "gaussian_from" }
+"--filterLabel" = { is = "file: The vertices that count, as a label.", name = "filter_label" }
+"--regionalPercentages" = { is = "flag: Shares of the vertices that count, not of the whole surface.", name = "regional_percentages" }
+"--vertexAreaNormalize" = { is = "flag: Values over the vertex's area.", name = "over_area" }
+"--vertexAreaWeigh" = { is = "flag: Values times the vertex's area.", name = "times_area" }
+"--vertexAreaNormalizeFrac" = { is = "flag: Values over the vertex's share of the whole area.", name = "over_area_share" }
+"--vertexAreaWeighFrac" = { is = "flag: Values times the vertex's share of the whole area.", name = "times_area_share" }
+"--writeCurvatureFiles" = { is = "flag: The curvatures as files beside the surface (`?h.smoothwm.K.crv` and its kin).", name = "write_curvatures" }
+"-h" = { is = "int: A histogram of so many bins.", name = "bins" }
+"-p" = { is = "int: The same in shares of the vertices.", name = "bins_in_shares" }
+"-b" = { is = "float: The size of a bin.", name = "bin_size" }
+"-i" = { is = "float: Where the histogram begins.", name = "bins_from" }
+"-j" = { is = "float: Where it ends.", name = "bins_to" }
+"-q" = { is = "int: A value this many steps of a float beside a bin counts in it (0).", name = "max_ulps" }
+
+[left_out]
+"-s" = "no effect in FreeSurfer either"
+"-v" = "the version"
+"-?, -u, --help" = "FreeSurfer's texts"
+
+[clean_room]
+crate = "larmorx-fs-measures"
+record = "freesurfer-curvature-stats"
+about = """
+Its tables and curvatures are FreeSurfer's: those of recon-all's calls on the recorded heads, and of every option; by default they differ only where a defect below is corrected, and in the
+last bits of the curvatures (their angles correctly rounded; `upstream_defects="reproduce"`: FreeSurfer's)."""

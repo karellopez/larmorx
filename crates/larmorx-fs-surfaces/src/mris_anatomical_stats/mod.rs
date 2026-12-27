@@ -15,6 +15,7 @@ use larmorx_fs_core::labels::ctabops::find_annotation;
 use larmorx_fs_core::process::codes;
 use larmorx_fs_core::volume::ltaread::FileSystem;
 use larmorx_fs_core::{Process, Stop};
+use larmorx_fs_surf::fundamental::Ask;
 use larmorx_fs_surf::shape::{Four, Shape, fours};
 use larmorx_fs_surf::surface::Values;
 use larmorx_fs_surf::threads::team;
@@ -25,8 +26,6 @@ mod options;
 mod parts;
 mod table;
 
-use crate::mris_curvature::fit::curvatures;
-use crate::mris_curvature::lists::Lists;
 use crate::mris_curvature::{average, text};
 use crate::mris_sphere::options::too_long;
 use measures::{Cortex, Measures, measure};
@@ -210,9 +209,9 @@ impl Run<'_> {
             }
         }
         let thickness = self.thickness(p, surface, &s)?;
-        let lists = Lists::of_rings(&s, 2);
-        let bends = curvatures(p, &s, &lists, -1.0, self.threads)?;
-        drop(lists);
+        // (over two rings, though the surface has one in use)
+        let near = |v: usize| s.rings.within(v, 2);
+        let bends = s.curvatures_over(p, &near, Ask::default())?;
         let (mut structures, mut late) = (None, false);
         if let Some(name) = &o.annotation {
             let (found, unwritten) = self.annotation(p, surface, name)?;

@@ -34,12 +34,6 @@ sys.path.insert(0, str(REPO / "validation" / "src"))
 from larmorx_validation.freesurfer import record_cases  # noqa: E402
 
 NAME = "freesurfer-mri-edit-wm-with-aseg"
-STEP = re.compile(
-    r"^(\S+) (\S+) \((\w+), (\d+) thread\): (\w+); exit (\d+) recorded, (\d+) replayed; "
-    r"([\d.]+) s recorded, ([\d.]+) s now$",
-    re.M,
-)
-
 
 CLASSIC = (
     "recon-all's call: the white matter corrected by the labels",
@@ -53,37 +47,6 @@ V8 = {
     "4": ("FreeSurfer 8's stream: the entorhinal cortex's white matter in the final volume", "mri_edit_wm_with_aseg -sa-fix-ento-wm entowm.mgz 3 255 255 wm.mgz wm.mgz"),
     "5": ("FreeSurfer 8's stream: the junction of amygdala and cortex in the final volume", "mri_edit_wm_with_aseg -sa-fix-acj aseg.presurf.mgz 255 255 wm.mgz wm.mgz"),
 }  # fmt: skip
-
-
-def recorded_steps(texts: dict[str, Path]) -> list[dict]:
-    """Each recorded step of each mode's replay: its run, name and verdict."""
-    return [
-        {"run": m[1], "step": m[2], "mode": mode, "verdict": m[5].lower()}
-        for mode, path in texts.items()
-        for m in STEP.finditer(path.read_text(encoding="utf-8"))
-    ]
-
-
-def probe_cases(probes: list[dict]) -> list[dict]:
-    """The probe's command lines (``compare.py``'s rows), one case each."""
-    out = []
-    for p in probes:
-        for r in p["rows"]:
-            rep, fix, v = r["reproduce"], r["fix"], r["verdict"]
-            ids = ", ".join(x for x in rep["notices"] if x in ("FS-52", "FS-53", "FS-1236"))
-            if v["reproduce"].endswith("skip"):
-                outcome, why = "expected-divergence", f"FreeSurfer reads or writes memory it does not own ({ids}): its answer is not one to compare"  # fmt: skip
-            elif rep["differ"]:
-                outcome, why = "fail", "; ".join(rep["differ"])[:240]
-            else:
-                outcome = "both-error" if r["official_exit"] else "pass"
-                why = "FreeSurfer's exit status, lines and files, every one, in `reproduce`"
-                why += "; in `fix` the same" if not fix["differ"] else f"; in `fix` the corrections it names: {', '.join(fix['notices'])}"  # fmt: skip
-            head = r["case"] >= 1000
-            what = f"a recorded head ({r['folder']})" if head else f"a made-up head (seed {p['seed']})"  # fmt: skip
-            out.append(record_cases.entry(f"options/{p['seed']}-{r['case']:03d}", "options", what,
-                       record_cases.command("mri_edit_wm_with_aseg", r["args"]), outcome, "0/1" if outcome == "fail" else "1/1", why))  # fmt: skip
-    return out
 
 
 def commit() -> str:
@@ -104,10 +67,11 @@ def commit() -> str:
 
 def replays(path: Path) -> dict:
     """The ``mri_edit_wm_with_aseg`` steps of one mode's replay output: verdicts and times."""
-    rows = [m.groups() for m in STEP.finditer(path.read_text(encoding="utf-8"))]
+    rows = [m.groups() for m in record_cases.STEP.finditer(path.read_text(encoding="utf-8"))]
     return {
         "runs": sorted({r[0] for r in rows}),
         "steps": len(rows),
+        "threads": sorted({int(r[3]) for r in rows}),
         "verdicts": dict(Counter(r[4] for r in rows)),
         "seconds": {
             "recorded": round(sum(float(r[7]) for r in rows), 1),
@@ -154,7 +118,7 @@ def main(argv: list[str] | None = None) -> int:
     stamp = a.commit or commit()
     raw = [json.loads(p.read_text(encoding="utf-8")) for p in a.probe]
     probes = [probe(p) for p in raw]
-    steps = recorded_steps({"reproduce": a.replay_reproduce, "fix": a.replay_fix})
+    steps = record_cases.recorded_steps({"reproduce": a.replay_reproduce, "fix": a.replay_fix})
     rep = {"reproduce": replays(a.replay_reproduce), "fix": replays(a.replay_fix)}
     memory = []
     if a.memory and a.memory.is_file():
@@ -200,7 +164,7 @@ def main(argv: list[str] | None = None) -> int:
             },
             corrected="FS-1237",
         )
-        + probe_cases(raw),
+        + record_cases.probe_cases("mri_edit_wm_with_aseg", raw, ("FS-52", "FS-53", "FS-1236")),
         "speed": record_cases.speed_from(a.speed, {"1": "the classic stream's call"}, steps),
         "speed_note": a.speed_note,
     }
@@ -231,7 +195,7 @@ def main(argv: list[str] | None = None) -> int:
         v = r["verdicts"]
         lines.append(
             f"- `{mode}`: {r['steps']} steps of {len(r['runs'])} runs, **{v.get('REPRODUCED', 0)} "
-            f"reproduced**, {r['steps'] - v.get('REPRODUCED', 0)} not; at one thread "
+            f"reproduced**, {r['steps'] - v.get('REPRODUCED', 0)} not; on {' and '.join(map(str, r['threads']))} thread{'' if r['threads'] == [1] else 's'} "
             f"{r['seconds']['replayed']:.0f} s in all (recorded {r['seconds']['recorded']:.0f} s)."
         )
     lines += [

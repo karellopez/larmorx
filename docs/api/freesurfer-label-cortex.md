@@ -11,9 +11,21 @@ It is in `main` and comes with the next release: 0.1.0rc1 does not have it.
 ## Ports
 
 It has **a replica**, FreeSurfer's program translated to Rust, in the package `larmorx-freesurfer` (FreeSurfer's licence: research
-use only; [licensing](../licensing.md)), which larmorx runs as a program of its own. Without that package the function raises
-`larmorx.ReplicaNotFoundError` and the command ends with status 127; both say how to install it. A clean room is to be written from
-[`specs/label-cortex.md`](../../specs/label-cortex.md). How the replica was compared with FreeSurfer's program: [the record](../validation/freesurfer-label-cortex.md).
+use only; [licensing](../licensing.md)), which larmorx runs as a program of its own.
+How it was compared with FreeSurfer's program: [the record](../validation/freesurfer-label-cortex.md).
+
+It has **a clean room** too (`crates/larmorx-fs-scripts`, Apache-2.0), in `pip install larmorx`, written from
+[`specs/label-cortex.md`](../../specs/label-cortex.md) and runs of FreeSurfer's program only
+([PROVENANCE](../../crates/larmorx-fs-scripts/PROVENANCE.md); [the record](../validation/freesurfer-label-cortex-clean-room.md)).
+`implementation="auto"` (the default) takes the replica where its package is installed, and the clean room everywhere else.
+
+The script is a function here: no shell and no other program is started. The label is FreeSurfer's, byte for byte, on the recorded heads, and so is every
+line of the log, by default too.
+
+**Speed**, a first estimate on a busy machine: a hemisphere of a recorded head in 0.3 s (FreeSurfer: 10 to 11 s).
+
+`fix_ga` (recon-all's call in version 8's stream) needs `mris_convert` and `mri_cor2label`, whose clean rooms are not written yet: the program says so before
+it writes anything. `--hip-amyg` with a folder of its own (`--o`) makes the second label where FreeSurfer's script forgets it (FS-2514).
 
 ## Python
 
@@ -62,7 +74,7 @@ The command takes every option of FreeSurfer's program, spelled as its own. An a
 | `--dontrun`, `--no-run`, `--nolog`, `--no-log`, `--tmp`, `--tmpdir`, `--cleanup`, `--nocleanup`, `--debug` | | For looking at its work. |
 | `SUBJECTS_DIR` | `subjects_dir` | The folder of the subjects. |
 | `--n-threads`, `OMP_NUM_THREADS` | `n_threads` | The threads, 0 every processor; the result does not depend on it. |
-| `--implementation`, `LARMORX_IMPLEMENTATION` | `implementation` | `auto` or `replica`. |
+| `--implementation`, `LARMORX_IMPLEMENTATION` | `implementation` | `auto`, `replica` or `clean-room`. |
 | `--rounding`, `LARMORX_ROUNDING` | `rounding` | `auto`, `exact` or `original`: whose last bits the exponentials, sines and the like have ([architecture](../architecture.md)). |
 | `--upstream-defects`, `LARMORX_UPSTREAM_DEFECTS` | `upstream_defects` | `fix` (default) or `reproduce`. |
 
@@ -72,5 +84,6 @@ What larmorx does about each, and FreeSurfer's behaviour with `upstream_defects=
 
 - **FS-1995**: label-cortex ends with 'FREESURFER: Undefined variable.' (status 1) when the environment does not set FREESURFER, which only the v8 options (FS_V8_XOPTS) need; corrected: FREESURFER_HOME taken for it.
 - **FS-1996**: label-cortex --hip-amyg with the v8 options (FS_V8_XOPTS) and their file missing gives the message 'ERROR: cannot find ...' to mri_label2label as its next arguments, which then fails on a volume named ERROR:; corrected: the message, status 1.
+- **FS-2514**: label-cortex --o with --hip-amyg looks only at the cortex labels to see whether anything is left to do: where those are newer than what they are made from, the label with the hippocampus and the amygdala is not made though it is not there ('Cortex label update not needed', status 0); corrected: it is made.
 
 Those of FreeSurfer's library that every program shares are in [the register](../findings/upstream-defects.md).

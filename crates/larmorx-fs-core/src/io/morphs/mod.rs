@@ -180,6 +180,23 @@ impl GcaMorph {
         }
     }
 
+    /// A morph in voxels of nodes given one by one (x outermost): where they start, where they are, their labels. Its
+    /// geometries, its affine and its constants are the caller's to set.
+    pub fn of_nodes(
+        grid: [i32; 3],
+        spacing: i32,
+        orig: Vec<[f32; 3]>,
+        now: Vec<[f64; 3]>,
+        labels: Vec<i32>,
+    ) -> GcaMorph {
+        let mut g = GcaMorph::new(grid, spacing);
+        let n = g.size.iter().product::<usize>();
+        assert!(orig.len() == n && now.len() == n && labels.len() == n);
+        (g.orig, g.now, g.labels) = (orig, now, Some(labels));
+        g.invalid = vec![0; n];
+        g
+    }
+
     /// The grid's extent.
     pub fn grid(&self) -> [i32; 3] {
         self.asked

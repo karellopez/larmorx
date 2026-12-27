@@ -35,14 +35,14 @@ mod freeze;
 pub(crate) mod grid;
 mod inside;
 mod maps;
-mod moves;
+pub(crate) mod moves;
 mod options;
 mod packs;
 mod points;
 mod position;
 mod prepare;
 mod profile;
-mod pull;
+pub(crate) mod pull;
 pub(crate) mod quality;
 mod refine;
 mod shrink;
@@ -595,7 +595,11 @@ fn positions_of(
 /// A label by its name (`specs/freesurfer-io.md` §77), as the first to write on standard error reads it: the C library's `perror` then
 /// leaves its own `errno`, which the message after it shows (`specs/mri_convert.md` §4.10). `subject`: its folder is asked for, for a
 /// name without one.
-fn read_label(p: &mut Process, name: &[u8], subject: bool) -> Result<Option<Label>, Stop> {
+pub(crate) fn read_label(
+    p: &mut Process,
+    name: &[u8],
+    subject: bool,
+) -> Result<Option<Label>, Stop> {
     const INVALID: i32 = 22;
     let subject = subject.then_some(&b""[..]);
     let mark = (0..name.len()).find(|&i| name[i..].starts_with(b".label"));

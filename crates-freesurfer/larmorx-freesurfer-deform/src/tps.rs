@@ -11,12 +11,13 @@
 //!
 //! Defects: FS-1870 (a file that is not a point set ends the program with an abort), FS-1871 (the
 //! neighbours looked up by the point's place in the first mapping), FS-1872 (outputs without a
-//! volume or a surface: crashes), FS-1873 (a point no vertex is near).
+//! volume or a surface: crashes), FS-1873 (a point no vertex is near), FS-2196 (the track file's places and header:
+//! by default a TrackVis file that every reader places alike), FS-2256 (0 rings or fewer).
 
 use std::io::Write;
 use std::path::Path;
 
-use larmorx_core::defects::{FS_1870, FS_1871, FS_1872, FS_1873};
+use larmorx_core::defects::{FS_1870, FS_1871, FS_1872, FS_1873, FS_2196, FS_2256};
 use larmorx_core::json;
 use larmorx_freesurfer_core::cstd::fmt_f;
 use larmorx_freesurfer_core::globals::Globals;
@@ -34,7 +35,7 @@ use larmorx_freesurfer_surf::props9::set_surf_hop_list;
 use larmorx_freesurfer_surf::sclust::map_surf_clusters;
 use larmorx_freesurfer_surf::valfile::write_patch;
 use larmorx_freesurfer_surf::views::CURRENT_VERTICES;
-use larmorx_freesurfer_volume::coords::ras_to_surface_ras;
+use larmorx_freesurfer_volume::coords::{dircos_to_orientation_string, ras_to_surface_ras};
 
 use crate::placeterms::P;
 
@@ -333,7 +334,18 @@ impl SurfacePointSet {
                 angle: 0.0,
             });
             if !self.hops.iter().any(|h| h.0 == vno) {
-                let Some(h) = set_surf_hop_list(g, io, vno, surf, self.nhops)? else {
+                let mut nhops = self.nhops;
+                if nhops < 1 {
+                    // FS-2256: no ring at all: FreeSurfer writes into empty lists and crashes
+                    g.notices.add(
+                        &FS_2256,
+                        format!("--tps with {nhops} rings: FreeSurfer crashes (status 139): only the vertices nearest to the points are pulled"),
+                    );
+                    if !g.notices.reproduce() {
+                        nhops = 1;
+                    }
+                }
+                let Some(h) = set_surf_hop_list(g, io, vno, surf, nhops)? else {
                     return Err(Fatal::Exit(1));
                 };
                 self.hops.push((vno, h.vtxlist));
@@ -514,7 +526,9 @@ impl SurfacePointSet {
 
     /// `ConvertToTrack(nsteps)` and `DTKwriteTrackSet`: a TrackVis file with a track of `nsteps`
     /// points from each vertex pulled to its target; whether it could be written (`ERROR: cannot
-    /// open <file>`).
+    /// open <file>`). FS-2196: FreeSurfer's places are scanner millimetres where such a file holds voxels, its
+    /// header has no matrix, version or size (`reproduce`); by default a file of version 2: the matrix of the
+    /// surface's volume, its axes' letters and the places `(voxel + 0.5) size` in that volume.
     pub fn write_tracks(
         &mut self,
         g: &mut Globals,
@@ -529,6 +543,10 @@ impl SurfacePointSet {
             self.mri = Some(self.template(g, io, surf)?);
         }
         let mri = self.mri.as_ref().expect("made");
+        g.notices.add(
+            &FS_2196,
+            format!("mris_place_surface --tps-vector {name}: a TrackVis file with the volume's matrix and places in its voxels (FreeSurfer writes scanner millimetres and no matrix)"),
+        );
         let size = [mri.xsize, mri.ysize, mri.zsize];
         // `DTK_HDR`, 1,000 bytes
         let mut b = vec![0u8; 1000];
@@ -542,17 +560,54 @@ impl SurfacePointSet {
         b[948..951].copy_from_slice(b"LAS");
         b[988..992].copy_from_slice(&(self.list.len() as i32).to_le_bytes());
         let centre = [mri.c_r, mri.c_a, mri.c_s].map(f64::from);
+        let half = [mri.width, mri.height, mri.depth].map(|n| f64::from(n) / 2.0);
+        let own = !g.notices.reproduce();
+        if own {
+            let axes = [
+                [mri.x_r, mri.x_a, mri.x_s],
+                [mri.y_r, mri.y_a, mri.y_s],
+                [mri.z_r, mri.z_a, mri.z_s],
+            ];
+            for (row, &c) in centre.iter().enumerate() {
+                let mut at = c;
+                for (col, axis) in axes.iter().enumerate() {
+                    let m = f64::from(axis[row]) * f64::from(size[col]);
+                    at -= m * half[col];
+                    let k = 440 + 4 * (4 * row + col);
+                    b[k..k + 4].copy_from_slice(&(m as f32).to_le_bytes());
+                }
+                let k = 440 + 4 * (4 * row + 3);
+                b[k..k + 4].copy_from_slice(&(at as f32).to_le_bytes());
+            }
+            b[500..504].copy_from_slice(&1f32.to_le_bytes());
+            b[948..951].copy_from_slice(&dircos_to_orientation_string(&mri.vg).1);
+            b[992..996].copy_from_slice(&2i32.to_le_bytes());
+            b[996..1000].copy_from_slice(&1000i32.to_le_bytes());
+        }
         for p in &self.list {
             b.extend(nsteps.to_le_bytes());
             let v = surf.vertex(p.vno as usize);
             let x = [v.x, v.y, v.z].map(f64::from);
             for step in 0..nsteps {
-                for k in 0..3 {
+                let at: [f64; 3] = std::array::from_fn(|k| {
                     let d = p.target[k] - x[k];
-                    let c = x[k] + d * f64::from(step) / f64::from(nsteps - 1) + centre[k];
+                    x[k] + d * f64::from(step) / f64::from(nsteps - 1)
+                });
+                // the voxel of a place in the surface's own coordinates (the volume's middle their origin; columns
+                // to the left, rows down, slices forward)
+                let voxel = [
+                    half[0] - at[0] / f64::from(size[0]),
+                    half[1] - at[2] / f64::from(size[1]),
+                    half[2] + at[1] / f64::from(size[2]),
+                ];
+                for k in 0..3 {
+                    let c = if own {
+                        voxel[k]
+                    } else {
+                        f64::from((at[k] + centre[k]) as f32)
+                    };
                     // `(c + 0.5) size`
-                    let c = (f64::from(c as f32) + 0.5) * f64::from(size[k]);
-                    b.extend((c as f32).to_le_bytes());
+                    b.extend((((c + 0.5) * f64::from(size[k])) as f32).to_le_bytes());
                 }
                 b.extend(0f32.to_le_bytes());
             }

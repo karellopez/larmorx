@@ -9,6 +9,7 @@ recon-all's own calls run on copies of the recorded heads' files and are compare
 
 from __future__ import annotations
 
+import itertools
 import os
 import re
 import shutil
@@ -26,7 +27,10 @@ from larmorx_validation.parity.harness import SKIPPED, Case, CheckList, Outcome,
 
 SUITE = "freesurfer-gwstats"
 PROGRAM = "mris_autodet_gwstats"
-OWN = ((r"VmPeak +\d+", "VmPeak *"),)
+OWN = (
+    (r"VmPeak +\d+", "VmPeak *"),
+    (r"TimeStamp: [\d/:-]+-GMT", "TimeStamp: *"),
+)
 #: Samples beyond a histogram, and the value before its first bin.
 MEMORY = ("FS-1600", "FS-22")
 
@@ -78,6 +82,11 @@ def on(head: str, more: str = "") -> str:
 
 
 VOLUMES = "--o out.dat --i a/mri/brain.finalsurfs.mgz --wm a/mri/wm.mgz"
+#: The limits an option sets.
+BOUNDS = (
+    "max_gray", "max_csf", "max_gray_at_csf_border", "min_gray_at_csf_border", "max_border_white", "min_border_white", "min_gray_at_white_border",
+)  # fmt: skip
+
 LINES: dict[str, tuple[str, list[str]]] = {
     "messages": ("the command line: the help, versions, unknown options, missing values, the checks in their order", [
         "", "--help", "--HELP", "--version", "--Version", "--all-info", "--version --o x", "-o x", "--zzz", "zzz", "-seg-wlo 3", "--o", "--surfs a", "--min_border_white", "--threads", "--sd", "--sd /nowhere", "--checkopts", "--o x --checkopts",
@@ -87,6 +96,8 @@ LINES: dict[str, tuple[str, list[str]]] = {
         "--o out.dat --sd . --s a", "SUBJECTS_DIR=. --o out.dat --s a --i float/mri/brain.finalsurfs.mgz --rh-surf crushed/surf/lh.orig", "--o out.dat --s a", "SUBJECTS_DIR=. --o out.dat --s nobody"]),
     "limits": ("limits given, sensible or not", [
         on("a", m) for m in ("-wlo 75 --max_csf 50 -ghi 88.5", "--min_border_white 80.5 --max_border_white 1e1", "--min_gray_at_white_border 90x --max_gray abc", "--max_gray_at_csf_border -3 --min_gray_at_csf_border 30", "-wlo -3 -ghi 2 --max_csf 1", "--max_gray inf", "--max_gray 90 --max_gray 80")]),
+    "endless": ("limits without end, or that are no numbers", [
+        *(on("a", f"--{a} {x}") for a in BOUNDS for x in ("inf", "-inf", "nan", "-nan")), *(on("a", f"--{a} {x} --{b} {y}") for a, b in itertools.combinations(BOUNDS[:5], 2) for x, y in (("inf", "-inf"), ("nan", "-nan"), ("-nan", "nan"), ("inf", "nan")))]),
     "volumes": ("volumes and files that are not what they should be", [
         *(on("float").replace("float/mri/brain.finalsurfs.mgz", f"bad/{f}.mgz") for f in ("zero", "nan", "dark", "low", "bright")), on("a").replace("a/mri/wm.mgz", "a/mri/aseg.presurf.mgz"),
         *(on("a").replace(f, "none.mgz") for f in ("a/mri/brain.finalsurfs.mgz", "a/mri/wm.mgz")), on("a").replace("a/surf/lh.orig", "none"), on("a").replace("a/surf/lh.orig", "bad/text"), f"{VOLUMES} --surfs a/surf/lh.orig none", on("a").replace("out.dat", "no/out.dat")]),

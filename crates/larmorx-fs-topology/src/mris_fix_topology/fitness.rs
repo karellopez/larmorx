@@ -3,13 +3,14 @@
 //! side of it, by how it is curved and how its faces bend.
 
 use larmorx_fs_core::{Process, Stop};
+use larmorx_fs_surf::crossing::{corners, is_tiny, share_a_corner, triangles_meet};
 
 use super::bench::Bench;
 use super::bend::{Sums, across};
 use super::distance::Volume;
 use super::grid::Image;
 use super::learn::middle;
-use super::moves::{Lay, Pull};
+use super::moves::{Flat, Lay, Pull};
 use super::patch::Patch;
 use super::statistics::{Spread, sides};
 
@@ -56,6 +57,25 @@ impl Room {
     }
 }
 
+impl Room {
+    /// How many of the patch's faces cross a later one of them that shares no corner with it.
+    pub fn crossing_faces(&self) -> usize {
+        let faces = &self.patch.faces;
+        let at: Vec<_> = faces.iter().map(|t| corners(&self.lay.at, t)).collect();
+        let whole: Vec<bool> = at.iter().map(|t| !is_tiny(t)).collect();
+        (0..faces.len())
+            .filter(|&i| {
+                whole[i]
+                    && (i + 1..faces.len()).any(|j| {
+                        whole[j]
+                            && !share_a_corner(&faces[i], &faces[j])
+                            && triangles_meet(&at[i], &at[j])
+                    })
+            })
+            .count()
+    }
+}
+
 /// A number as a single-precision one holds it (each term is kept as one: observed).
 fn single(x: f64) -> f64 {
     f64::from(x as f32)
@@ -73,6 +93,9 @@ impl Judge<'_> {
         gone: &[bool],
     ) -> Result<Fitness, Stop> {
         room.patch.make(b, order, gone);
+        if room.patch.trouble.failed {
+            return Ok(Fitness::default());
+        }
         room.lay.settle(b, &room.patch, &self.pull, self.image);
         for v in 0..b.kept {
             let (a, o) = (room.lay.at[v], b.at[v]);
@@ -85,6 +108,7 @@ impl Judge<'_> {
 
     fn judge(&self, room: &mut Room, b: &Bench) -> Result<Fitness, Stop> {
         let (patch, lay) = (&room.patch, &room.lay);
+        let mut flat = Vec::new();
         let mut f = Fitness::default();
         let count = patch.count(b) as f64;
         let on = |k: usize| self.weights[k] > NEARLY_NOTHING;
@@ -112,7 +136,7 @@ impl Judge<'_> {
         if on(2) {
             let mut sum = 0f64;
             for v in patch.vertices(b) {
-                let k = curvatures(&mut room.process, patch, lay, v as usize)?;
+                let k = curvatures(&mut room.process, patch, lay, v as usize, &mut flat)?;
                 sum += f64::from(self.spread.of_curvatures(k));
             }
             f.curvature = single(sum / count);
@@ -137,14 +161,28 @@ impl Judge<'_> {
         if odd {
             f.whole -= 10_000_000.0;
         }
+        room.lay.flat.append(&mut flat);
         Ok(f)
     }
 }
 
 /// The curvatures of the patch at one of its vertices.
-fn curvatures(p: &mut Process, patch: &Patch, lay: &Lay, v: usize) -> Result<[f32; 2], Stop> {
+fn curvatures(
+    p: &mut Process,
+    patch: &Patch,
+    lay: &Lay,
+    v: usize,
+    flat: &mut Vec<(u32, Flat)>,
+) -> Result<[f32; 2], Stop> {
     let (q, n) = (lay.at[v], lay.normal[v]);
-    let ([e1, e2], _) = across(&n);
+    let ([e1, e2], has_length) = across(&n);
+    for (which, _) in ["first", "second"]
+        .into_iter()
+        .zip(has_length)
+        .filter(|(_, l)| !l)
+    {
+        flat.push((v as u32, Flat::Across(which)));
+    }
     let mut sums = Sums::default();
     let (mut low, mut high) = (10_000f32, -10_000f32);
     for &w in &patch.near[v] {

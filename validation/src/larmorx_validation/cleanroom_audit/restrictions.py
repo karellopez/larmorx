@@ -237,6 +237,7 @@ CLEANROOM_CRATES = (
     "crates/larmorx-fs-classic/",
     "crates/larmorx-fs-cortex/",
     "crates/larmorx-fs-measures/",
+    "crates/larmorx-fs-scripts/",
     "crates/larmorx-fs-surf/",
     "crates/larmorx-fs-surfaces/",
     "crates/larmorx-fs-topology/",
@@ -616,6 +617,10 @@ def _classify_repo(rel: str, op: str) -> Class:
                     "validation/investigations/freesurfer-mri-segreg-spec-check/",  # track E's model of specs/mri_segreg.md (2026-12-25): closed to the surface programs' clean rooms
                     "validation/investigations/freesurfer-small-scripts-spec-check/",  # track E's model of specs/freesurfer-small-scripts.md and of three programs of specs/freesurfer-longitudinal.md (2026-12-25): closed to recon-all's clean rooms
                     "validation/investigations/freesurfer-label-cortex-spec-check/",  # track E's model of specs/mri_label2label.md §7.1 (2026-12-25): closed to mri_label2label's clean room
+                    "validation/investigations/freesurfer-mri-surfcluster-spec-check/",  # track E's model of specs/mri_surfcluster.md (2026-12-27): closed to its clean room
+                    "validation/investigations/freesurfer-mris-expand-spec-check/",  # track E's models of specs/mris_expand.md §4 and §6 (2026-12-27): closed to its clean room
+                    "validation/investigations/freesurfer-mri-ca-register-spec-check/",  # track E's models of specs/freesurfer-mri-ca-register.md §4.12 to §4.14 (2026-12-27): closed to its clean room
+                    "validation/investigations/freesurfer-mri-watershed-spec-check/",  # track E's model of specs/mri_watershed.md §3.3a (2026-12-27): closed to its clean room
                     "validation/investigations/freesurfer-libm-inventory/",
                     # track D's replica checks (written by the replicas' author, who read GSL, Burkardt and FreeSurfer):
                     # closed to FreeSurfer's clean-room implementers (2026-11-13); the FreeSurfer probes (fs-*,

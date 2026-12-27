@@ -13,9 +13,21 @@ It is in `main` and comes with the next release: 0.1.0rc1 does not have it.
 ## Ports
 
 It has **a replica**, FreeSurfer's program translated to Rust, in the package `larmorx-freesurfer` (FreeSurfer's licence: research
-use only; [licensing](../licensing.md)), which larmorx runs as a program of its own. Without that package the function raises
-`larmorx.ReplicaNotFoundError` and the command ends with status 127; both say how to install it. A clean room is to be written from
-[`specs/mri_surf2volseg.md`](../../specs/mri_surf2volseg.md). How the replica was compared with FreeSurfer's program: [the record](../validation/freesurfer-mri-surf2volseg.md).
+use only; [licensing](../licensing.md)), which larmorx runs as a program of its own.
+How it was compared with FreeSurfer's program: [the record](../validation/freesurfer-mri-surf2volseg.md).
+
+It has **a clean room** too (`crates/larmorx-fs-measures`, Apache-2.0), in `pip install larmorx`, written from
+[`specs/mri_surf2volseg.md`](../../specs/mri_surf2volseg.md) and runs of FreeSurfer's program only
+([PROVENANCE](../../crates/larmorx-fs-measures/PROVENANCE.md); [the record](../validation/freesurfer-surf2volseg.md)).
+`implementation="auto"` (the default) takes the replica where its package is installed, and the clean room everywhere else.
+
+Its volumes are FreeSurfer's: every voxel of recon-all's five calls on the recorded heads, and of every option; by default it differs only where a defect below
+is corrected. The volume is the same for any number of threads.
+
+**Speed.** FreeSurfer looks at every vertex within 16 mm of a voxel, and at every vertex of the surface when the nearest has the voxel on its wrong side. Here
+the vertices are sorted into small cubes, a voxel sees those around it from the inside out, and begins with what its neighbour found. recon-all's calls on a
+head, whole program, first estimates on a busy machine: the ribbon 0.6 s on one thread, 0.25 on four (FreeSurfer: 5); the cortex's regions 0.9 and 0.35
+(FreeSurfer: 78); the white matter's 1.1 and 0.4 (FreeSurfer: 20). It holds 0.2 GB.
 
 ## Python
 
@@ -81,7 +93,7 @@ The command takes every option of FreeSurfer's program, spelled as its own. An a
 | `--help`, `--usage`, `--version`, `-h`, `-u` | | FreeSurfer's texts. |
 | `SUBJECTS_DIR` | `subjects_dir` | The folder of the subjects. |
 | `--n-threads`, `OMP_NUM_THREADS` | `n_threads` | The threads, 0 every processor; the result does not depend on it. |
-| `--implementation`, `LARMORX_IMPLEMENTATION` | `implementation` | `auto` or `replica`. |
+| `--implementation`, `LARMORX_IMPLEMENTATION` | `implementation` | `auto`, `replica` or `clean-room`. |
 | `--rounding`, `LARMORX_ROUNDING` | `rounding` | `auto`, `exact` or `original`: whose last bits the exponentials, sines and the like have ([architecture](../architecture.md)). |
 | `--upstream-defects`, `LARMORX_UPSTREAM_DEFECTS` | `upstream_defects` | `fix` (default) or `reproduce`. |
 
@@ -101,5 +113,7 @@ What larmorx does about each, and FreeSurfer's behaviour with `upstream_defects=
 - **FS-1952**: mri_surf2volseg's test of the side of the surface a voxel lies on divides by a length written wrongly (sqrt(dx^2 + dy^2 dz^2)): the side is right but for a voxel with the same x as its closest vertex and the same y or z, taken as on the right side always; larmorx uses the length by default (reproduce: as FreeSurfer).
 - **FS-1953**: mri_surf2volseg --label-wm followed by --no-hypo-as-wm makes the white matter hypointensities unknown (0) instead of leaving them; larmorx leaves them by default (reproduce: made unknown).
 - **FS-1954**: mri_surf2volseg --debug prints memory contents as the new angle of a voxel of the right hemisphere when no vertex has it on its right side, and as the hemisphere, surface and distance of a voxel that needs no search; larmorx prints nan and the last search's values (0 at first).
+- **FS-2433**: mri_surf2volseg with a cortex mask (--lh-cortex-mask, --rh-cortex-mask) that has a point at a vertex the surface does not have writes outside its memory and crashes (signal 11); corrected: an error, status 1; reproduce: the crash.
+- **FS-2434**: mri_surf2volseg with an annotation without a colour table, when FreeSurfer's own (Simple_surface_labels2009.txt) cannot be read, takes every region for unknown (0, 5001, 5002), with status 0 and a message for every colour looked up; corrected: an error, status 1; reproduce: as FreeSurfer.
 
 Those of FreeSurfer's library that every program shares are in [the register](../findings/upstream-defects.md).

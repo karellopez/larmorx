@@ -53,7 +53,7 @@ them within 14 s (FreeSurfer 234 to 1,044 s). FreeSurfer's exact sphere: 147 to 
 
 ## Python
 
-`lx.freesurfer.mris_register(surface, template, output=None, *, single_subject=False, curv=None, inflated=None, nosulc=False, norot=False, min_degrees=None, max_degrees=None, nangles=None, sigmas=(), scales=None, averages=None, steps=None, tol=None, corr=None, dist=None, area=None, parea=None, nlarea=None, spring=None, laplacian=None, distances=None, nbrs=None, scale=None, dt=None, dt_inc=None, dt_dec=None, error_ratio=None, momentum=None, lm=False, search=False, adaptive=False, topology=False, remove_negative=None, jacobian=False, annotation=None, keep_label=None, held_label=None, held_label_weight=None, rotate=None, rotation=None, reverse=False, start=None, inflated_name=None, sulc_name=None, sphere_name=None, original=None, curv0=None, curv1=None, curv2=None, surf0=None, surf1=None, surf2=None, nsurfaces=None, median=False, nonorm=False, trinarize=None, nonmax=False, curvature=None, overlays=(), distance_overlays=(), overlay_folder=None, overlay_weight=None, frames=(), initial=False, vsmooth=False, n_threads=1, implementation="auto", rounding="auto", upstream_defects="fix")`
+`lx.freesurfer.mris_register(surface, template, output=None, *, single_subject=False, curv=None, inflated=None, nosulc=False, norot=False, min_degrees=None, max_degrees=None, nangles=None, sigmas=(), scales=None, averages=None, steps=None, tol=None, corr=None, dist=None, area=None, parea=None, nlarea=None, spring=None, laplacian=None, distances=None, nbrs=None, map_scale=None, dt=None, dt_inc=None, dt_dec=None, error_ratio=None, momentum=None, lm=False, search=False, adaptive=False, topology=False, remove_negative=None, jacobian=False, annotation=None, keep_label=None, held_label=None, held_label_weight=None, rotate=None, rotation=None, reverse=False, start=None, inflated_name=None, sulc_name=None, sphere_name=None, original=None, curv0=None, curv1=None, curv2=None, surf0=None, surf1=None, surf2=None, nsurfaces=None, median=False, nonorm=False, trinarize=None, nonmax=False, curvature=None, overlays=(), distance_overlays=(), overlay_folder=None, overlay_weight=None, frames=(), initial=False, vsmooth=False, n_threads=1, implementation="auto", rounding="auto", upstream_defects="fix")`
 
 ```python
 import larmorx as lx
@@ -107,7 +107,7 @@ The command takes every option of FreeSurfer's program, spelled as its own. An a
 | `-lap` | `laplacian` | The weight of a smooth movement (0). |
 | `-vnum`, `-distances` | `distances` | The distances that are compared: over so many rings of neighbours, and so many vertices a ring. |
 | `-nbrs` | `nbrs` | How many rings of neighbours the vertices next to each other are. |
-| `-S` | `scale` | A scale of the distances (1). |
+| `-S` | `map_scale` | With `single_subject`: the size of the other subject's maps over 256 columns (1). |
 | `-dt` | `dt` | The size of a step (0.9). |
 | `-dt_inc` | `dt_inc` | The growth of an adaptive step (1). |
 | `-dt_dec` | `dt_dec` | Its cut (1). |
@@ -205,5 +205,6 @@ What larmorx does about each, and FreeSurfer's behaviour with `upstream_defects=
 - **FS-2340**: mris_register -nonmax with a label (-keep-label) of which no two vertices are neighbours crashes (status 139): the mean distance between neighbours, by which it looks for a curvature's peaks, is then 0 divided by 0; larmorx goes on by default, as with any other label (rule A), noted; reproduce: a crash's status.
 - **FS-2137**: rca-surfreg with the v8 options and their file missing gives the message 'ERROR: cannot find ...' to mris_register as its next arguments, which then fails on a surface or an atlas named so; corrected: the message, status 1.
 - **FS-2138**: rca-surfreg puts the options an expert-options file gives mris_register after the sphere's name, where mris_register takes the first for the atlas (could not open template file -..., status 1): no such file has ever an effect; corrected: before the names.
+- **FS-2510**: rca-surfreg --threads with anything but a number above 0: mris_register's thread library takes it for a count of billions and ends the program ('libgomp: Out of memory allocating ...', then ERROR:, status 1) after the log was begun; larmorx says so before anything is written, in both modes (rule B).
 
 Those of FreeSurfer's library that every program shares are in [the register](../findings/upstream-defects.md).

@@ -337,6 +337,28 @@ pub fn node_labels_and_classes(atlas: &Atlas) -> (Vec<u16>, Vec<u32>) {
     (labels, classes)
 }
 
+/// [`node_labels_and_classes`] on a grid that may be another than the atlas's (a morph's that was given): a node
+/// outside the atlas's has the unknown label and no class.
+pub fn labels_and_classes_of(atlas: &Atlas, dims: [usize; 3]) -> (Vec<u16>, Vec<u32>) {
+    let (labels, classes) = node_labels_and_classes(atlas);
+    if dims == atlas.prior_dims {
+        return (labels, classes);
+    }
+    let own = atlas.prior_dims;
+    let [nx, ny, nz] = dims;
+    (0..nx * ny * nz)
+        .map(|i| {
+            let [x, y, z] = [i / (ny * nz), i / nz % ny, i % nz];
+            if x < own[0] && y < own[1] && z < own[2] {
+                let p = atlas.prior_index(x, y, z);
+                (labels[p], classes[p])
+            } else {
+                (0, NO_CLASS)
+            }
+        })
+        .unzip()
+}
+
 /// The left hemisphere's labels (spec §4.11, `-RH` removes them).
 pub const LEFT_LABELS: [u16; 16] = [2, 3, 4, 5, 7, 8, 10, 11, 12, 13, 17, 18, 26, 28, 30, 31];
 /// The right hemisphere's labels (`-LH` removes them).

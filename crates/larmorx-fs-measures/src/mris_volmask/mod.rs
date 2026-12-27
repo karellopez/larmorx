@@ -19,6 +19,7 @@ use larmorx_fs_core::mri::{ColorTable, Mri, types};
 use larmorx_fs_core::{Process, Stop};
 use larmorx_fs_surf::threads::{each, team};
 use larmorx_fs_surf::{Surface, read};
+use larmorx_fs_volumes::formats::AnyFormat;
 
 mod edit;
 mod near;
@@ -213,7 +214,7 @@ fn load(p: &mut Process, o: &Options, files: &Files, asked: [bool; 2]) -> Result
     }
     let file = files.of("mri", &[&o.aseg[..], b".mgz"].concat());
     p.put_out(&[b"Loading ", &file[..], b"\n"].concat());
-    let Some(volume) = p.mri_read(&file, ftype::UNKNOWN, true)? else {
+    let Some(volume) = p.read_volume(&file, ftype::UNKNOWN, true)? else {
         return Err(unread(p, "template mri", &file));
     };
     Ok(Head {
@@ -316,7 +317,7 @@ fn save(p: &mut Process, m: &mut Mri, name: &[u8]) -> Result<(), Stop> {
     if name.len() >= NAME {
         p.note(&FS_1906, "the file written");
     }
-    if p.mri_write(m, name, -1)? != 0 {
+    if p.write_named(m, name)? != 0 {
         if p.mode().reproduce() {
             p.note(&FS_1901, "FreeSurfer goes on");
         } else {

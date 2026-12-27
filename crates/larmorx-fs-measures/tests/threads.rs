@@ -66,7 +66,7 @@ fn surface(path: &Path, at: &[[f32; 3]], faces: &[[u32; 3]]) {
 /// A head: two hemispheres with their white and pial surfaces and registered spheres, a volume, a label.
 fn head(folder: &Path) {
     let (corners, faces) = octahedron(9);
-    for d in ["surf", "mri", "label"] {
+    for d in ["surf", "mri", "label", "stats"] {
         std::fs::create_dir_all(folder.join("sub").join(d)).expect("a folder");
     }
     for (hemi, side) in [("lh", -11.0f32), ("rh", 11.0)] {
@@ -109,6 +109,111 @@ fn head(folder: &Path) {
     .expect("a label");
 }
 
+/// The files of the head's folders.
+const GIVEN: [&str; 13] = [
+    "aseg.mgz",
+    "brainmask.mgz",
+    "talairach.xfm",
+    "lh.a.label",
+    "lh.p.annot",
+    "rh.p.annot",
+    "lh.thickness",
+    "lh.white",
+    "lh.pial",
+    "lh.sphere.reg",
+    "rh.white",
+    "rh.pial",
+    "rh.sphere.reg",
+];
+
+/// More of the head: regions, a brain mask, a transform, tables of names and colours.
+fn more(folder: &Path) {
+    let sub = folder.join("sub");
+    std::fs::create_dir_all(sub.join("mri/transforms")).expect("a folder");
+    let mut table = Vec::new();
+    for v in [1i32, -2, 3, 5] {
+        table.extend(v.to_be_bytes());
+    }
+    table.extend(b"made\0");
+    table.extend(3i32.to_be_bytes());
+    for (k, name) in [(0i32, b"zero\0"), (1, b"fold\0"), (2, b"side\0")] {
+        for v in [k, 5] {
+            table.extend(v.to_be_bytes());
+        }
+        table.extend(name);
+        for v in [k + 1, 0, 0, 0] {
+            table.extend(v.to_be_bytes());
+        }
+    }
+    let count = octahedron(9).0.len() as i32;
+    let mut b = count.to_be_bytes().to_vec();
+    for v in 0..count {
+        b.extend(v.to_be_bytes());
+        // (some vertices without a region)
+        b.extend(if v % 11 < 2 { 0 } else { 1 + v / 40 % 3 }.to_be_bytes());
+    }
+    b.extend(table);
+    for hemi in ["lh", "rh"] {
+        std::fs::write(sub.join(format!("label/{hemi}.p.annot")), &b).expect("an annotation");
+    }
+    std::fs::copy(sub.join("mri/aseg.mgz"), sub.join("mri/brainmask.mgz")).expect("a mask");
+    std::fs::write(folder.join("m.tif"), map()).expect("a map");
+    let mut values = b"\xff\xff\xff".to_vec();
+    for n in [count, 2 * count - 4, 1] {
+        values.extend(n.to_be_bytes());
+    }
+    values.extend((0..count).flat_map(|v| ((v % 7) as f32 / 4.0).to_be_bytes()));
+    std::fs::write(sub.join("surf/lh.thickness"), values).expect("a thickness");
+    let xfm = "MNI Transform File\n\nTransform_Type = Linear;\nLinear_Transform =\n1 0 0 2\n0 1 0 0\n0 0 1 0;\n";
+    std::fs::write(sub.join("mri/transforms/talairach.xfm"), xfm).expect("a transform");
+    let names: String = [0, 2, 3, 17, 41, 42]
+        .iter()
+        .map(|n| format!("{n} L{n} {n} 1 2 0\n"))
+        .collect();
+    for name in ["FreeSurferColorLUT.txt", "ASegStatsLUT.txt", "t.ctab"] {
+        std::fs::write(folder.join(name), names.replace("L17", "a")).expect("a table");
+    }
+}
+
+/// A map of 8 columns and 16 rows: a TIFF file of three pages of floats.
+fn map() -> Vec<u8> {
+    let mut b = b"II*\0\0\0\0\0".to_vec();
+    let mut link = 4;
+    for page in 0..3u32 {
+        let at = b.len() as u32;
+        for k in 0..128u32 {
+            b.extend((((k * 7 + page * 5) % 23) as f32 / 4.0 - 1.0).to_le_bytes());
+        }
+        let next = (b.len() as u32).to_le_bytes();
+        b[link..link + 4].copy_from_slice(&next);
+        let tags = [
+            (256u16, 8u32),
+            (257, 16),
+            (258, 32),
+            (259, 1),
+            (262, 1),
+            (273, at),
+            (274, 4),
+            (277, 1),
+            (278, 16),
+            (279, 512),
+            (284, 1),
+            (339, 3),
+        ];
+        b.extend((tags.len() as u16).to_le_bytes());
+        for (tag, value) in tags {
+            let long = matches!(tag, 256 | 257 | 273 | 278 | 279);
+            b.extend(tag.to_le_bytes());
+            b.extend(if long { 4u16 } else { 3 }.to_le_bytes());
+            b.extend(1u32.to_le_bytes());
+            b.extend(value.to_le_bytes());
+        }
+        link = b.len();
+        b.extend([0; 4]);
+    }
+    b
+}
+
 /// A program's status, lines and files on so many threads.
 fn run(
     folder: &Path,
@@ -141,22 +246,37 @@ fn run(
     for text in [out, err] {
         said += &String::from_utf8_lossy(&text.0.lock().expect("the text"));
     }
+    // (the time, the memory and the threads of the run itself, and the machine)
+    let own = [
+        " took ",
+        "VmPeak",
+        "avail.processors",
+        "cwd ",
+        "cmdline ",
+        "sysname ",
+        "hostname ",
+        "machine ",
+        "user ",
+    ];
     let said = said
         .replace(&dir, "<dir>")
         .lines()
-        .filter(|l| !l.contains(" took "))
+        .filter(|l| !own.iter().any(|w| l.contains(w)))
         .collect::<Vec<_>>()
         .join("\n");
     let mut files = Vec::new();
-    for d in ["mri", "label"] {
+    for d in ["mri", "label", "stats", "surf"] {
         for f in std::fs::read_dir(folder.join("sub").join(d)).expect("a folder") {
             let f = f.expect("a file").path();
+            if f.is_dir() {
+                continue;
+            }
             let name = f
                 .file_name()
                 .expect("a name")
                 .to_string_lossy()
                 .into_owned();
-            if name != "aseg.mgz" && name != "lh.a.label" {
+            if !GIVEN.contains(&&*name) {
                 files.push((name, std::fs::read(&f).expect("a file")));
                 std::fs::remove_file(&f).expect("a file");
             }
@@ -190,6 +310,45 @@ fn the_same_on_any_number_of_threads() {
             let one = run(folder.path(), line, mode, 1);
             assert_eq!((one.0, one.2.len()), (0, files), "{line}: {}", one.1);
             let more = run(folder.path(), line, mode, 3);
+            assert!(one == more, "{line} on 3 threads: {}", more.1);
+        }
+    }
+}
+
+/// The programs that take many files, each by its whole name in the system's own form (on Windows with a drive and `\` alone): the same files on
+/// any number of threads.
+#[test]
+fn many_files_by_their_whole_names() {
+    let folder = tempfile::tempdir().expect("a folder");
+    head(folder.path());
+    more(folder.path());
+    let part = std::path::MAIN_SEPARATOR;
+    let own = |s: String| s.replace('/', &part.to_string());
+    let sides: String = ["lh", "rh"]
+        .map(|h| {
+            format!("--{h}-white @/sub/surf/{h}.white --{h}-pial @/sub/surf/{h}.pial --{h}-cortex-mask @/sub/label/lh.a.label ")
+        })
+        .concat();
+    let regions = "--lh-annot @/sub/label/lh.p.annot 1000 --rh-annot @/sub/label/rh.p.annot 2000";
+    let volume = "mri_surf2volseg --i @/sub/mri/aseg.mgz --o @/sub/mri/out.mgz";
+    for (line, files) in [
+        (format!("{volume} --fix-presurf-with-ribbon @/sub/mri/brainmask.mgz {sides}"), 1),
+        (format!("{volume} --label-cortex {sides} {regions}"), 1),
+        (format!("{volume} --label-wm {sides} {regions} --nhops 3"), 1),
+        ("mris_jacobian @/sub/surf/lh.white @/sub/surf/lh.sphere.reg @/sub/label/lh.out".to_owned(), 1),
+        ("mris_label2annot --s sub --h lh --ctab @/t.ctab --surf white --annot-path @/sub/label/lh.o.annot --l @/sub/label/lh.a.label".to_owned(), 1),
+        ("mri_brainvol_stats --subject sub".to_owned(), 1),
+        ("mrisp_paint -a 2 @/m.tif#1 @/sub/surf/lh.sphere.reg @/sub/label/lh.out".to_owned(), 1),
+        ("mrisp_paint -coords white @/m.tif @/sub/surf/lh.sphere.reg @/sub/label/lh.out.asc".to_owned(), 1),
+        ("mris_curvature_stats -m -n -G --shapeIndex -h 9 -o @/sub/label/t.txt -F white sub lh thickness".to_owned(), 21),
+        ("mris_curvature_stats -G --continuous --lowPassFilter 0.2 -F white sub lh".to_owned(), 0),
+        ("mri_label2label --annot-fill-holes @/sub/surf/lh.white @/sub/label/lh.p.annot @/sub/label/holes.mgh".to_owned(), 1),
+    ] {
+        let line = own(line);
+        for mode in [Fix, Reproduce] {
+            let one = run(folder.path(), &line, mode, 1);
+            assert_eq!((one.0, one.2.len()), (0, files), "{line}: {}", one.1);
+            let more = run(folder.path(), &line, mode, 3);
             assert!(one == more, "{line} on 3 threads: {}", more.1);
         }
     }

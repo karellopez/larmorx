@@ -1,0 +1,108 @@
+# `larmorx fetch`, `lx.fetch`, `lx.assets`: the files from outside
+
+Some programs read files that LARMORX does not hold: atlases, standard images, templates. They belong to others
+(FreeSurfer, FSL, the Human Connectome Project, sdcflows) and stay on their owners' servers. LARMORX fetches them
+by itself: **each program brings the files it needs at its first use**, once, and says in one line what it fetches,
+from where, how large it is, whose it is and under which licence. Nothing has to be prepared.
+
+`larmorx fetch` brings them ahead: everything at once before a journey, or on a computer with a network for one
+without.
+
+```bash
+larmorx fetch                    # what there is, how large, whose, and what is there already
+larmorx fetch all                # everything (about 970 MB travel, 460 MB stay)
+larmorx fetch freesurfer         # one software family
+larmorx fetch fsl-standard       # one set
+larmorx fetch --check            # every checksum again; nothing is fetched
+```
+
+```python
+import larmorx as lx
+
+for a in lx.assets():
+    print(a.name, a.family, a.size, a.licence, a.complete)
+lx.fetch("all")
+lx.fetch("freesurfer", "surface")
+lx.fetch(check=True)
+```
+
+## The sets
+
+| Set | Family | Stays | Travels | What it is | Owner and licence |
+|---|---|---|---|---|---|
+| `freesurfer-atlases` | `freesurfer` | 303 MB | 303 MB | FreeSurfer 8.2.0's atlases, colour tables and meshes for recon-all | The General Hospital Corporation, FreeSurfer Software License; `mni305.cor.mgz` the MNI's notice |
+| `freesurfer-talairach` | `freesurfer` | 134 MB | 134 MB | the atlas of the Talairach step and its mask | Washington University in St. Louis, given out by FreeSurfer; no licence is stated with the files |
+| `freesurfer-fsaverage` | `freesurfer` | 10 MB | 320 MB | the labels of the standard subject `fsaverage` | as `freesurfer-atlases` |
+| `fsl-standard` | `fsl` | 1.4 MB | 196 MB | the three standard images that `bet` and `standard_space_roi` read | the University of Oxford, FSL Licence (non-commercial use only); the MNI152 template also MNI's notice |
+| `sdcflows-syn` | `sdcflows` | 5.8 MB | 5.8 MB | sdcflows' prior of susceptibility distortions, for its method without a field map | the NiPreps developers, Apache-2.0 |
+| `fslr-164k` | `surface` | 8.8 MB | 8.8 MB | the fsLR sphere and its sulcal depth, for `larmorx surface register --reference fsLR` | the Human Connectome Project, its pipelines' licence (of the BSD kind) |
+
+More travels than stays where the files come in an archive: it is fetched whole, the files of the table are taken
+out, and the archive is removed.
+
+The owners' terms bind the use of their files, whichever program reads them. LARMORX copies none of them into its
+packages.
+
+## Where they are looked for
+
+1. the folder that a call names (`fsl_data=`, `atlas_dir=`, `LARMORX_FSL_DATA`, `LARMORX_SDCFLOWS_ATLAS`): when it is
+   given, nothing else is searched;
+2. an installed original: `$FREESURFER_HOME`, `$FSLDIR/data` (and larmorx-nc's own copy of FSL's three images). Its files are
+   used as they are: another release's files give that release's results;
+3. LARMORX's data cache;
+4. the owner's server, from which the file goes into the cache.
+
+**The data cache** is the folder that `LARMORX_DATA_DIR` names, else `~/.cache/larmorx` on Linux (`$XDG_CACHE_HOME/larmorx` where
+that variable is set), `~/Library/Caches/larmorx` on macOS and `%LOCALAPPDATA%\larmorx\cache` on Windows. FreeSurfer's files lie
+in its `freesurfer-8.2.0` as in FreeSurfer's own folder, so a program can take it for `$FREESURFER_HOME`. A `MANIFEST.tsv` in each
+folder lists its files with their owners, licences and addresses.
+
+## A computer without a network
+
+Fill the cache on another computer (`larmorx fetch all`), copy the folder, and name it with `LARMORX_DATA_DIR`. FSL's images can
+also be taken from a copy of FSL's own package: `larmorx fetch fsl-standard <package>`, or `LARMORX_FSL_DATA_PACKAGE=<package>`.
+
+`LARMORX_OFFLINE=1` forbids every download: a program that lacks a file then ends at once, and its message names the file, the
+places it looked in and the `larmorx fetch` that would bring it. (`0` or an empty value allows downloads.)
+
+## What makes it safe
+
+- **Only the right file.** Every file's size and SHA-256 are in LARMORX's table. A file gets its name only when it is whole and
+  right; a program never sees half of one.
+- **A stopped download goes on.** What has arrived is kept in the cache's `downloads` folder, for 30 days, and the next call asks for
+  the rest.
+- **Several programs at once.** One process at a time asks a server; the others wait, then find the file there.
+- **Patience with the servers.** FreeSurfer's server refuses clients that ask quickly: between two requests LARMORX waits 3
+  seconds, and when it is refused it tries up to six times, each time waiting 20 seconds longer. Its three sets take about ten
+  minutes in all.
+- **Nothing about you.** A request names the program that asks (`larmorx/<version>`) and nothing else.
+
+The download itself is made by `curl` (part of Windows 10 and later, of macOS and of most Linux systems), else `wget`, else
+`python3`, with the proxies that they read from the environment.
+
+## The command
+
+`larmorx fetch [all | <family> | <set>] ...`, `larmorx fetch fsl-standard <package>`, `larmorx fetch --check [...]`,
+`larmorx fetch --help`.
+
+- Standard output gets the list, the folders that hold what was fetched (one a line), or the result of the check; standard error
+  gets a line for each download.
+- What is there already is checked by its SHA-256 and not fetched again; a damaged file is.
+- With several sets, one that cannot be had does not keep the others from coming.
+- Exit status: 0; 1 when a file could not be had, or `--check` found one damaged (or missing, where its set was named); 2 for a wrong
+  command line; 130 when it was stopped from the keyboard.
+
+## Python
+
+| Function | What it does |
+|---|---|
+| `lx.fetch(*names, check=False, fsl_package=None, quiet=False)` | the same as the command; returns the folder of each set by its name; `lx.FetchError` (a `RuntimeError`) when a file cannot be had or is damaged, `ValueError` for a name that is none |
+| `lx.assets()` | a list of `lx.Asset`: `name`, `family`, `description`, `owner`, `licence`, `files`, `size`, `download` (bytes), `present` (files in the cache), `complete`, `folder`, and `installed` (an installed original's folder that has every file) |
+
+## For authors of programs
+
+A program asks for a file with one function, in Rust `larmorx_core::assets::need(family, path, env, talk)`, in Python
+`larmorx._fetch.need(family, path, say=...)`; one that reads many files of FreeSurfer's asks for its folder,
+`larmorx_core::assets::freesurfer_home(paths, env, talk)`. Every address is in one table, `crates/larmorx-core/src/assets/table.rs`:
+an address elsewhere in the code makes a test fail (`validation/tests/test_assets_table.py`). `scripts/release/check_assets.py` asks
+every address before a release.

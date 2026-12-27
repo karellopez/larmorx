@@ -12,11 +12,13 @@ const BUILD_STAMP: &str = "freesurfer-linux-ubuntu22_x86_64-8.2.0-20260314-d932c
 
 /// The archive of the standard subject `fsaverage`, of which only the labels are kept.
 pub(super) const FSAVERAGE: Archive = Archive {
-    name: "fsaverage.tar.gz",
+    name: "fsaverage",
+    whose: "FreeSurfer's",
     url: "https://surfer.nmr.mgh.harvard.edu/pub/dist/freesurfer/repo/annex.git/annex/objects/9ac/dec/SHA256E-s320193429--586cbe3513db2872ad885486a042ebbde1cb5ca66dd3255994e8736901ce147f.tar.gz/SHA256E-s320193429--586cbe3513db2872ad885486a042ebbde1cb5ca66dd3255994e8736901ce147f.tar.gz",
     bytes: 320_193_429,
     sha256: "586cbe3513db2872ad885486a042ebbde1cb5ca66dd3255994e8736901ce147f",
     packing: Packing::Gzip,
+    copy_env: None,
 };
 
 /// The atlases, tables and meshes of recon-all's classic stream.

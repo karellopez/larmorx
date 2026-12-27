@@ -6577,30 +6577,63 @@ def _standard_space_roi_case(ctx: Context) -> dict[str, Any]:
 
 @case("cli.fetch")
 def _(ctx: Context) -> dict[str, Any]:
-    """``larmorx fetch fsl-standard <package>`` (FSL's standard images fetched ahead into the
-    data cache, ``specs/bet.md`` §5.4): a file that is not FSL's package is refused by its size
-    before anything is kept (the cache ``LARMORX_DATA_DIR`` names gets no image); the usage."""
+    """``larmorx fetch`` (the files from outside, ``docs/api/fetch.md``) without a network
+    (``LARMORX_OFFLINE``): ``fsl-standard <package>`` with a file that is not FSL's package,
+    refused by its size before anything is kept; the list of what there is; a family that cannot be
+    had without a network; the check; a word that names nothing; the usage."""
     bad = ctx.dir / "not-the-package.tar.bz2"
     bad.write_bytes(b"not FSL's package")
+    d = os.fspath(ctx.dir)
+
+    def run(*args: str) -> tuple[int, str, str]:
+        code, *texts = _core.cli_main(["larmorx", "fetch", *args], [], "clean-room")
+        out, err = (t.replace(d, "<dir>").replace("\\", "/") for t in texts)
+        return code, out, err
+
+    with _offline_cache(ctx):
+        return {
+            **_status_outputs("refused", run("fsl-standard", os.fspath(bad))),
+            **_status_outputs("list", run()),
+            **_status_outputs("offline", run("freesurfer")),
+            **_status_outputs("check", run("--check", "surface")),
+            **_status_outputs("unknown", run("nosuch")),
+            **_status_outputs("usage", run("--help")),
+            "files": files_under(d),
+        }
+
+
+@contextlib.contextmanager
+def _offline_cache(ctx: Context) -> Iterator[Path]:
+    """An empty data cache, no installed original, and no downloads."""
     saved = dict(os.environ)
+    for name in ("FREESURFER_HOME", "FSLDIR", "LARMORX_FSL_DATA_PACKAGE"):
+        os.environ.pop(name, None)
     os.environ["LARMORX_DATA_DIR"] = os.fspath(ctx.dir / "cache")
-    os.environ.pop("LARMORX_FSL_DATA_PACKAGE", None)
+    os.environ["LARMORX_OFFLINE"] = "1"
     try:
-        refused = _core.cli_main(["larmorx", "fetch", "fsl-standard", os.fspath(bad)], [], "clean-room")  # fmt: skip
-        usage = _core.cli_main(["larmorx", "fetch"], [], "clean-room")
+        yield ctx.dir / "cache"
     finally:
         os.environ.clear()
         os.environ.update(saved)
-    d = os.fspath(ctx.dir)
 
-    def plain(r: tuple[int, str, str]) -> tuple[int, str, str]:
-        return r[0], r[1].replace(d, "<dir>").replace("\\", "/"), r[2].replace(d, "<dir>").replace("\\", "/")  # fmt: skip
 
-    return {
-        **_status_outputs("refused", plain(refused)),
-        **_status_outputs("usage", plain(usage)),
-        "files": files_under(d),
-    }
+@case("py.assets", covers=("lx.assets", "lx.fetch"))
+def _(ctx: Context) -> dict[str, Any]:
+    """``lx.assets`` in an empty data cache, and ``lx.fetch`` of FSL's images from a file that is not
+    FSL's package."""
+    bad = ctx.dir / "not-the-package"
+    bad.write_bytes(b"not FSL's package")
+    with _offline_cache(ctx) as cache:
+        sets = [
+            (a.name, a.family, a.description, a.owner, a.licence, a.files, a.size, a.download)
+            + (a.present, a.folder.relative_to(cache).as_posix(), a.installed)
+            for a in lx.assets()
+        ]
+        try:
+            refused = str(lx.fetch("fsl", fsl_package=bad, quiet=True))
+        except lx.FetchError as e:
+            refused = str(e).replace(os.fspath(bad), "<package>")
+    return {"sets": repr(sets), "refused": refused}
 
 
 @case("cli.fsl.extracttxt", covers=("cli:fsl extracttxt",))

@@ -206,7 +206,11 @@ fn ask(
                 let _ = io::Write::write_all(&mut &*lock, b".");
             }
             let _ = lock.set_modified(SystemTime::now());
-            end?
+            match end? {
+                // (the keyboard's signal ends the program that fetches, too)
+                end if end != End::Whole && talk.stop() => End::Stopped,
+                end => end,
+            }
         };
         let problem = match end {
             _ if length() > item.bytes => return Err(too_long(item)),

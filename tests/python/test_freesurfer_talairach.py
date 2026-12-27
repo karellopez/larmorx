@@ -256,6 +256,8 @@ def test_a_file_is_kept_only_when_it_is_whole_and_right(
 ) -> None:
     for name in ("http_proxy", "HTTP_PROXY", "all_proxy", "ALL_PROXY"):
         monkeypatch.delenv(name, raising=False)
+    monkeypatch.setenv("LARMORX_DATA_DIR", str(tmp_path / "cache"))
+    monkeypatch.delenv("LARMORX_OFFLINE", raising=False)
     url, body = server
     sha = hashlib.sha256(body).hexdigest()
     folder = tmp_path / "cache" / "new"
@@ -275,13 +277,18 @@ def test_a_file_is_kept_only_when_it_is_whole_and_right(
             _fetch.fetch("a file", folder, [("b.img", f"{url}/{path}", size, digest)])
         assert "b.img" in str(e.value) and str(folder) in str(e.value)
         assert os.listdir(folder) == ["a.img"]
-    # what a killed run left goes after a day, a running one's stays
-    for name, age in (("old.part", 2 * _fetch.STALE), ("new.part", 0)):
+    # what a killed run of an earlier larmorx left goes after a day, a running one's stays
+    for name, age in (("old.part", 2 * 86400), ("new.part", 0)):
         (folder / name).write_bytes(b"")
         t = (folder / name).stat().st_mtime - age
         os.utime(folder / name, (t, t))
+    (folder / "a.img").unlink()
     _fetch.fetch("a file", folder, [("a.img", f"{url}/good", len(body), sha)])
     assert sorted(os.listdir(folder)) == ["a.img", "new.part"]
+    # with LARMORX_OFFLINE nobody is asked
+    monkeypatch.setenv("LARMORX_OFFLINE", "1")
+    with pytest.raises(_fetch.FetchError, match="LARMORX_OFFLINE is set"):
+        _fetch.fetch("a file", folder, [("b.img", f"{url}/good", len(body), sha)])
 
 
 def test_the_atlas_is_fetched_at_the_first_use(

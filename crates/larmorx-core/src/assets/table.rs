@@ -112,10 +112,14 @@ impl File {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Archive {
     pub name: &'static str,
+    /// Whose it is, for a sentence: `FSL's`.
+    pub whose: &'static str,
     pub url: &'static str,
     pub bytes: u64,
     pub sha256: &'static str,
     pub packing: Packing,
+    /// The variable that names a copy of it, a file or another address.
+    pub copy_env: Option<&'static str>,
 }
 
 /// How a tar archive is compressed.
@@ -175,11 +179,13 @@ const FREESURFER_HOME: Option<Installed> = Some(Installed {
 
 /// FSL 6.0.7.23's data package, of which larmorx keeps the three standard images.
 pub const FSL_PACKAGE: Archive = Archive {
-    name: "fsl-data_standard-2208.0-0.tar.bz2",
+    name: "fsl-data_standard-2208.0-0",
+    whose: "FSL's",
     url: "https://fsl.fmrib.ox.ac.uk/fsldownloads/fslconda/public/noarch/fsl-data_standard-2208.0-0.tar.bz2",
     bytes: 196_312_969,
     sha256: "2faefb4d366b6427cbf4e5c3e54c63c040ec9bcfe11b1f10848f89a1571b828a",
     packing: Packing::Bzip2,
+    copy_env: Some("LARMORX_FSL_DATA_PACKAGE"),
 };
 
 /// FSL's standard images (`specs/bet.md` §5.4).

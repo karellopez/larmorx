@@ -7,8 +7,8 @@ use std::io::{self, BufReader, Read};
 use std::path::{Path, PathBuf};
 
 use super::download::{place, temporary};
-use super::sha256;
-use super::table::Packing;
+use super::table::{Archive, Packing};
+use super::{sha256, sha256_file};
 
 /// A member to take out.
 #[derive(Clone, Debug)]
@@ -20,12 +20,37 @@ pub struct Wanted<'a> {
     pub to: PathBuf,
 }
 
-/// Takes the `wanted` members out of `archive`. The message of a failure names the archive as
-/// "the package".
-pub fn extract(archive: &Path, packing: Packing, wanted: &[Wanted<'_>]) -> Result<(), String> {
-    let bad = |e: io::Error| format!("{}: {e}", archive.display());
-    let file = BufReader::new(File::open(archive).map_err(bad)?);
-    let mut tar: Box<dyn Read> = match packing {
+/// Checks a copy of an archive that the user gave, by its size and SHA-256.
+pub fn check(path: &Path, archive: &Archive) -> Result<(), String> {
+    let whose = archive.whose;
+    let meta = fs::metadata(path)
+        .map_err(|e| format!("the package {} cannot be read: {e}", path.display()))?;
+    if meta.len() != archive.bytes {
+        return Err(format!(
+            "the package {} has {} bytes, {whose} has {}: not {whose} {}",
+            path.display(),
+            meta.len(),
+            archive.bytes,
+            archive.name
+        ));
+    }
+    let sum = sha256_file(path).map_err(|e| format!("{}: {e}", path.display()))?;
+    if sum != archive.sha256 {
+        return Err(format!(
+            "the package {} is damaged or another file (SHA-256 {sum}, {whose} has {})",
+            path.display(),
+            archive.sha256
+        ));
+    }
+    Ok(())
+}
+
+/// Takes the `wanted` members out of the archive at `path`, `of` in the table.
+pub fn extract(path: &Path, of: &Archive, wanted: &[Wanted<'_>]) -> Result<(), String> {
+    let whose = of.whose;
+    let bad = |e: io::Error| format!("{}: {e}", path.display());
+    let file = BufReader::new(File::open(path).map_err(bad)?);
+    let mut tar: Box<dyn Read> = match of.packing {
         Packing::Gzip => Box::new(flate2::bufread::MultiGzDecoder::new(file)),
         Packing::Bzip2 => Box::new(bzip2::bufread::MultiBzDecoder::new(file)),
     };
@@ -42,7 +67,7 @@ pub fn extract(archive: &Path, packing: Packing, wanted: &[Wanted<'_>]) -> Resul
         let w = wanted.swap_remove(at);
         if size != w.bytes {
             return Err(format!(
-                "the package's {name} is not the expected file ({size} bytes, not {})",
+                "the package's {name} is not {whose} file ({size} bytes, {whose} has {})",
                 w.bytes
             ));
         }
@@ -52,7 +77,7 @@ pub fn extract(archive: &Path, packing: Packing, wanted: &[Wanted<'_>]) -> Resul
         let sum = sha256(&bytes);
         if sum != w.sha256 {
             return Err(format!(
-                "the package's {name} is not the expected file (SHA-256 {sum}, not {})",
+                "the package's {name} is not {whose} file (SHA-256 {sum}, {whose} has {})",
                 w.sha256
             ));
         }
@@ -61,7 +86,7 @@ pub fn extract(archive: &Path, packing: Packing, wanted: &[Wanted<'_>]) -> Resul
     match wanted.first() {
         Some(w) => Err(format!(
             "the package {} holds no {}",
-            archive.display(),
+            path.display(),
             w.member
         )),
         None => Ok(()),

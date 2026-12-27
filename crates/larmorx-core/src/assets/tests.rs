@@ -651,11 +651,13 @@ fn sets(packing: Packing) -> (Server, Vec<Set>) {
         ("/pack", pack, vec![Does::Gives]),
     ]);
     let archive: &'static Archive = Box::leak(Box::new(Archive {
-        name: "pack.tar",
+        name: "pack",
         url: leak(format!("{}/pack", s.url)),
         bytes: archive.0,
         sha256: archive.1,
         packing,
+        whose: "the test's",
+        copy_env: Some("A_COPY"),
     }));
     let url = |p: &str| Source::Url(leak(format!("{}{p}", s.url)));
     let single = vec![
@@ -839,14 +841,19 @@ fn a_set_is_fetched_and_checked() {
     );
     let (r, said) = fetch(1);
     r.unwrap();
-    assert!(
-        said.len() == 1 && said[0].contains("(pack.tar, "),
-        "{said:?}"
-    );
+    assert!(said.len() == 1 && said[0].contains("(pack, "), "{said:?}");
     for k in [0, 1] {
         assert!(states(k).iter().all(|s| *s == State::Right));
         assert!(fetch(k).1.is_empty());
     }
+    // what lies there, whose it is and where it came from
+    let list = std::fs::read_to_string(home.join("MANIFEST.tsv")).unwrap();
+    assert_eq!(list.lines().count(), 6);
+    let b = list.lines().find(|l| l.starts_with("b\t9\t")).unwrap();
+    assert!(
+        b.contains("\tthe test\tanother licence\thttp://127.0.0.1"),
+        "{b}"
+    );
     // a damaged file, of the right size too, is seen and fetched again: that one only
     std::fs::write(home.join("b"), "b's bytEs").unwrap();
     std::fs::write(home.join("subjects").join("one"), "the").unwrap();
@@ -877,7 +884,36 @@ fn a_set_is_fetched_and_checked() {
 fn an_archive_that_is_not_the_expected_one() {
     let tmp = tempfile::tempdir().unwrap();
     let path = tmp.path().join("p");
-    std::fs::write(&path, packed(&[("pack/one", ONE)], Packing::Gzip)).unwrap();
+    let bytes = packed(&[("pack/one", ONE)], Packing::Gzip);
+    std::fs::write(&path, &bytes).unwrap();
+    let archive = Archive {
+        name: "p",
+        whose: "the test's",
+        url: "",
+        bytes: bytes.len() as u64,
+        sha256: sum(&bytes),
+        packing: Packing::Gzip,
+        copy_env: None,
+    };
+    check_archive(&path, &archive).unwrap();
+    let e = check_archive(
+        &path,
+        &Archive {
+            bytes: 3,
+            ..archive
+        },
+    )
+    .unwrap_err();
+    assert!(e.contains("the test's has 3: not the test's p"), "{e}");
+    let e = check_archive(
+        &path,
+        &Archive {
+            sha256: sum(ONE),
+            ..archive
+        },
+    )
+    .unwrap_err();
+    assert!(e.contains("is damaged or another file"), "{e}");
     let to = tmp.path().join("out");
     let take = |member: &str, bytes: u64, sum: &str| {
         let wanted = [Wanted {
@@ -886,15 +922,83 @@ fn an_archive_that_is_not_the_expected_one() {
             sha256: sum,
             to: to.clone(),
         }];
-        extract(&path, Packing::Gzip, &wanted)
+        extract(&path, &archive, &wanted)
     };
     let e = take("pack/one", 3, sum(ONE)).unwrap_err();
-    assert!(e.contains("16 bytes, not 3"), "{e}");
+    assert!(e.contains("16 bytes, the test's has 3"), "{e}");
     let e = take("pack/one", 16, sum(TWO)).unwrap_err();
-    assert!(e.contains("is not the expected file (SHA-256"), "{e}");
+    assert!(e.contains("is not the test's file (SHA-256"), "{e}");
     let e = take("pack/three", 16, sum(ONE)).unwrap_err();
     assert!(e.contains("holds no pack/three"), "{e}");
     assert!(!to.exists());
     take("pack/one", 16, sum(ONE)).unwrap();
     assert_eq!(std::fs::read(&to).unwrap(), ONE);
+}
+
+#[test]
+fn an_archive_from_a_copy() {
+    let (s, table) = sets(Packing::Gzip);
+    let tmp = tempfile::tempdir().unwrap();
+    let copy = tmp.path().join("a copy");
+    std::fs::write(
+        &copy,
+        packed(&[("pack/one", ONE), ("pack/deep/two", TWO)], Packing::Gzip),
+    )
+    .unwrap();
+    let cache = tmp.path().join("cache");
+    // (without a network, too)
+    let vars = [
+        (CACHE_ENV, cache.as_path()),
+        ("A_COPY", copy.as_path()),
+        (OFFLINE_ENV, Path::new("1")),
+    ];
+    let (r, said) = with(&vars, &table, tools(), |s| s.fetch(&table[1]));
+    assert_eq!(
+        std::fs::read(r.unwrap().join("subjects").join("one")).unwrap(),
+        ONE
+    );
+    assert!(said[0].contains("a copy into"), "{said:?}");
+    // the call's own word wins; a file:// address is a file
+    let other = format!("file://{}", tmp.path().join("nosuch").display());
+    std::fs::remove_dir_all(&cache).unwrap();
+    let (r, _) = with(&vars, &table, tools(), |s| {
+        s.fetch_from(&table[1], Some(&other))
+    });
+    assert!(r.unwrap_err().message.contains("nosuch cannot be read"));
+    assert!(s.requests.lock().unwrap().is_empty());
+}
+
+#[test]
+fn files_that_a_caller_names() {
+    let (s, table) = sets(Packing::Gzip);
+    let tmp = tempfile::tempdir().unwrap();
+    let folder = tmp.path().join("home");
+    let named = to_fetch(Box::leak(Box::new(table[0])), &folder, |f| f.path != "b");
+    // (a text has no address)
+    assert_eq!(
+        named.iter().map(|f| f.name.as_str()).collect::<Vec<_>>(),
+        ["a"]
+    );
+    let missing = format!("{}/nosuch", s.url);
+    let files = [
+        (
+            named[0].name.as_str(),
+            named[0].url.as_str(),
+            9,
+            named[0].sha256,
+        ),
+        ("c", missing.as_str(), 9, named[0].sha256),
+    ];
+    let vars = [(CACHE_ENV, tmp.path())];
+    let (r, said) = with(&vars, &table, tools(), |s| {
+        s.files("the files", &folder, &files)
+    });
+    let (k, e) = r.unwrap_err();
+    assert!(k == 1 && e.message.contains("404"), "{e}");
+    assert_eq!(listing(&folder), ["a"]);
+    let first = format!("fetching the files (a, 9 bytes) from {}/a into", s.url);
+    assert!(
+        said[0].starts_with(&first) && said[0].ends_with("; owner: the test; licence: its licence"),
+        "{said:?}"
+    );
 }

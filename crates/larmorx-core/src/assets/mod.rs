@@ -40,7 +40,7 @@ use std::path::{Path, PathBuf};
 
 use sha2::{Digest, Sha256};
 
-pub use archive::{Wanted, extract};
+pub use archive::{Wanted, check as check_archive, extract};
 pub use download::{Item, Manners, Tool, host, manners, tools};
 pub use table::{Archive, File, Packing, Set, Source, TABLE};
 
@@ -85,6 +85,11 @@ impl Failure {
             stopped: false,
             goes_on: false,
         }
+    }
+
+    /// The same failure in other words.
+    pub fn with_message(self, message: String) -> Failure {
+        Failure { message, ..self }
     }
 
     fn stopped() -> Failure {
@@ -221,6 +226,34 @@ pub fn freesurfer_home(
     Service::new(env, talk).folder("freesurfer", table::FREESURFER_FOLDER, paths)
 }
 
+/// A file to fetch into a folder that the caller names, as [`Service::files`] takes it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ToFetch {
+    /// Its name in the folder.
+    pub name: String,
+    pub url: String,
+    pub bytes: u64,
+    pub sha256: &'static str,
+}
+
+/// The files of a set that are not in `folder`, for a caller that names each.
+pub fn to_fetch(set: &'static Set, folder: &Path, wanted: impl Fn(&File) -> bool) -> Vec<ToFetch> {
+    let files = set.files.iter().filter(|f| wanted(f));
+    files
+        .filter_map(|f| {
+            let name = f.path.rsplit('/').next().unwrap_or(f.path).to_owned();
+            let here = folder.join(&name).is_file();
+            let url = f.url().filter(|_| !here)?.into_owned();
+            Some(ToFetch {
+                name,
+                url,
+                bytes: f.bytes,
+                sha256: f.sha256,
+            })
+        })
+        .collect()
+}
+
 /// The state of a file in the data cache.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum State {
@@ -312,7 +345,7 @@ impl<'a> Service<'a> {
             let p = join(&folder, path);
             looked.push(format!("larmorx's data cache {}", p.display()));
             if !holds(&p, file) {
-                self.bring(set, &[file], &folder)?;
+                self.bring(set, &[file], &folder, None)?;
             }
             Ok(p)
         });
@@ -347,7 +380,7 @@ impl<'a> Service<'a> {
                     .filter(|f| !holds(&join(&d, f.path), f))
                     .collect();
                 if !lacking.is_empty() {
-                    self.bring(set, &lacking, &d)?;
+                    self.bring(set, &lacking, &d, None)?;
                 }
                 Ok(d)
             });
@@ -367,9 +400,51 @@ impl<'a> Service<'a> {
             })
     }
 
+    /// Fetches `files` (`what` in a few words) into `folder`, a line said for each. A failure comes with
+    /// the number of the file that could not be had; the files before it stay.
+    pub fn files(
+        &mut self,
+        what: &str,
+        folder: &Path,
+        files: &[(&str, &str, u64, &str)],
+    ) -> Result<(), (usize, Failure)> {
+        for (k, &(name, url, bytes, sha256)) in files.iter().enumerate() {
+            let known = self.table.iter().find_map(|s| {
+                let file = s.files.iter().find(|f| f.sha256 == sha256)?;
+                Some(format!(
+                    "; owner: {}; licence: {}",
+                    s.owner,
+                    file.licence.unwrap_or(s.licence)
+                ))
+            });
+            if !offline(self.env) {
+                self.talk.say(&format!(
+                    "fetching {what} ({name}, {}) from {url} into {}{}",
+                    size(bytes),
+                    folder.display(),
+                    known.unwrap_or_default()
+                ));
+            }
+            let to = folder.join(name);
+            let item = Item {
+                url,
+                bytes,
+                sha256,
+                to: &to,
+            };
+            self.download(&item).map_err(|e| (k, e))?;
+        }
+        Ok(())
+    }
+
     /// Fills the data cache with a set: what is not there, or is not the table's file, is fetched.
     /// The set's folder.
     pub fn fetch(&mut self, set: &Set) -> Result<PathBuf, Failure> {
+        self.fetch_from(set, None)
+    }
+
+    /// [`Service::fetch`] with a copy of the set's archive: a file, or another address of it.
+    pub fn fetch_from(&mut self, set: &Set, copy: Option<&str>) -> Result<PathBuf, Failure> {
         let folder = self.folder_of(set)?;
         let lacking: Vec<&File> = set
             .files
@@ -377,7 +452,7 @@ impl<'a> Service<'a> {
             .filter(|f| state(&join(&folder, f.path), f) != State::Right)
             .collect();
         if !lacking.is_empty() {
-            self.bring(set, &lacking, &folder)?;
+            self.bring(set, &lacking, &folder, copy)?;
         }
         Ok(folder)
     }
@@ -400,29 +475,54 @@ impl<'a> Service<'a> {
         files.filter(|f| holds(&join(&folder, f.path), f)).count()
     }
 
+    /// Where an archive comes from: `copy`, else the copy its variable names, else its address.
+    fn source_of(&self, archive: &Archive, copy: Option<&str>) -> String {
+        let named = || {
+            let v = (self.env)(archive.copy_env?)?;
+            Some(v.to_string_lossy().into_owned()).filter(|v| !v.is_empty())
+        };
+        let given = copy.map(str::to_owned).or_else(named);
+        given.unwrap_or_else(|| archive.url.to_owned())
+    }
+
     /// Fetches `files` of a set into `folder`.
-    fn bring(&mut self, set: &Set, files: &[&File], folder: &Path) -> Result<(), Failure> {
-        self.may_fetch(folder)?;
+    fn bring(
+        &mut self,
+        set: &Set,
+        files: &[&File],
+        folder: &Path,
+        copy: Option<&str>,
+    ) -> Result<(), Failure> {
         // the archives whole, first; then the single files
-        let mut archives: Vec<&'static Archive> = Vec::new();
+        let mut archives: Vec<(&'static Archive, String)> = Vec::new();
         for a in files.iter().filter_map(|f| f.archive()) {
-            if !archives.contains(&a) {
-                archives.push(a);
+            if !archives.iter().any(|(b, _)| *b == a) {
+                archives.push((a, self.source_of(a, copy)));
             }
         }
         let single: Vec<&&File> = files.iter().filter(|f| f.archive().is_none()).collect();
         let mut servers: Vec<String> = Vec::new();
-        let urls = files.iter().filter_map(|f| f.url());
-        for h in urls.map(|u| host(&u).to_owned()) {
-            if !servers.contains(&h) {
-                servers.push(h);
+        let from = archives.iter().map(|(_, source)| source.clone());
+        for source in from.chain(single.iter().filter_map(|f| Some(f.url()?.into_owned()))) {
+            let server = match local(&source) {
+                Some(file) => file.display().to_string(),
+                None => host(&source).to_owned(),
+            };
+            if !servers.contains(&server) {
+                servers.push(server);
             }
         }
-        let bytes = archives.iter().map(|a| a.bytes).sum::<u64>()
+        // (a file that the table holds itself needs no network)
+        if single.iter().any(|f| f.url().is_some())
+            || archives.iter().any(|(_, s)| local(s).is_none())
+        {
+            self.may_fetch(folder)?;
+        }
+        let bytes = archives.iter().map(|(a, _)| a.bytes).sum::<u64>()
             + single.iter().map(|f| f.bytes).sum::<u64>();
         let name = match files {
             [one] if archives.is_empty() => one.path.to_owned(),
-            _ if single.is_empty() && archives.len() == 1 => archives[0].name.to_owned(),
+            _ if single.is_empty() && archives.len() == 1 => archives[0].0.name.to_owned(),
             _ => format!("{} files", files.len()),
         };
         let mut licences: Vec<&str> = files
@@ -440,7 +540,7 @@ impl<'a> Service<'a> {
             set.owner,
             licences.join("; ")
         ));
-        for a in archives {
+        for (a, source) in archives {
             // (every member that the table knows of, so that it is fetched once)
             let wanted: Vec<Wanted<'_>> = set
                 .files
@@ -455,7 +555,7 @@ impl<'a> Service<'a> {
                     _ => None,
                 })
                 .collect();
-            self.archive(a, a.url, folder, &wanted)?;
+            self.archive(a, &source, folder, &wanted)?;
         }
         let many = single.len() > 1;
         for (k, f) in single.iter().enumerate() {
@@ -477,20 +577,44 @@ impl<'a> Service<'a> {
                 })?;
             }
         }
-        Ok(())
+        self.list_in(folder, set.folder)
     }
 
-    /// Fetches an archive from `url` and takes `wanted` out of it, which go into `folder`; the
-    /// archive itself is not kept.
+    /// Writes `MANIFEST.tsv` into a folder of the cache: its files with their owners, licences and
+    /// addresses, for whoever finds the folder or copies it.
+    fn list_in(&self, folder: &Path, name: &str) -> Result<(), Failure> {
+        let mut text = String::from("file\tbytes\tsha256\towner\tlicence\tfrom\n");
+        for s in self.table.iter().filter(|s| s.folder == name) {
+            for f in s.files.iter().filter(|f| holds(&join(folder, f.path), f)) {
+                let from = f.url().unwrap_or_else(|| "larmorx's own table".into());
+                let licence = f.licence.unwrap_or(s.licence);
+                text += &format!(
+                    "{}\t{}\t{}\t{}\t{licence}\t{from}\n",
+                    f.path, f.bytes, f.sha256, s.owner
+                );
+            }
+        }
+        let to = folder.join("MANIFEST.tsv");
+        archive::write(&to, text.as_bytes())
+            .map_err(|e| Failure::new(format!("{}: {e}", to.display())))
+    }
+
+    /// Takes `wanted` out of an archive, which go into `folder`: out of the file that `source` names
+    /// (a name or a `file://` address), or out of what it brings from another address and does not keep.
     pub fn archive(
         &mut self,
         archive: &Archive,
-        url: &str,
+        source: &str,
         folder: &Path,
         wanted: &[Wanted<'_>],
     ) -> Result<(), Failure> {
+        if let Some(file) = local(source) {
+            return check_archive(&file, archive)
+                .and_then(|()| extract(&file, archive, wanted))
+                .map_err(Failure::new);
+        }
         let item = Item {
-            url,
+            url: source,
             bytes: archive.bytes,
             sha256: archive.sha256,
             to: folder,
@@ -501,7 +625,7 @@ impl<'a> Service<'a> {
                 .all(|w| download::is_there(&w.to, w.bytes, w.sha256))
         };
         self.arrive(&item, folder, &there, &mut |whole| {
-            extract(whole, archive.packing, wanted).map_err(Failure::new)
+            extract(whole, archive, wanted).map_err(Failure::new)
         })
     }
 
@@ -547,6 +671,14 @@ impl<'a> Service<'a> {
              (`larmorx fetch`)",
             folder.display()
         )))
+    }
+}
+
+/// The file that a source names, when it is no address of a server.
+fn local(source: &str) -> Option<PathBuf> {
+    match source.strip_prefix("file://") {
+        Some(path) => Some(PathBuf::from(path)),
+        None => (!source.contains("://")).then(|| PathBuf::from(source)),
     }
 }
 

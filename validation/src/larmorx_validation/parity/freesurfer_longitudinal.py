@@ -17,6 +17,7 @@ from pathlib import Path
 import numpy as np
 
 from larmorx_validation.parity import freesurfer_mgh as mgh
+from larmorx_validation.parity import freesurfer_vol2vol as vol2vol
 from larmorx_validation.parity.freesurfer_file_names import available, freesurfer_env, larmorx
 from larmorx_validation.parity.freesurfer_lines import compare_lines, folder, undated
 from larmorx_validation.parity.freesurfer_mri_info import recorded
@@ -118,6 +119,10 @@ def hide(text: str) -> str:
     text = re.sub(r"\btook \d+ minutes? and \d+ seconds?", "took *", text)
     # (the byte 0 after an error's line, FS-01, which the default leaves out, stands in the logs too)
     text = text.replace("\0", "")
+    # (the six random characters of the registration file that `longmc -conf2hires` makes)
+    text = re.sub(r"(/tmp/tmp\.)[A-Za-z0-9]{6}(?=\.dat\b)", r"\1******", text)
+    # (`mri_vol2vol`'s seed, taken from the clock, and its largest memory)
+    text = vol2vol.mask(text)
     return re.sub(r"tmp\.make_upright\.\d+(\.\d+)?", "tmp.make_upright.*", text)
 
 

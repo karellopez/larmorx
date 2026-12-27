@@ -14,6 +14,7 @@ from pathlib import Path
 
 import numpy as np
 
+from larmorx_validation.parity import freesurfer_fscalc as fscalc
 from larmorx_validation.parity.freesurfer_file_names import available, freesurfer_env, larmorx
 from larmorx_validation.parity.freesurfer_inflate import sphere, surface
 from larmorx_validation.parity.freesurfer_lines import Lines, folder
@@ -21,7 +22,6 @@ from larmorx_validation.parity.freesurfer_make_uchar import mgh
 from larmorx_validation.parity.freesurfer_mri_info import recorded
 from larmorx_validation.parity.freesurfer_scripts import (
     Kept,
-    mask,
     recorded_log,
     run_lines,
     subject,
@@ -123,7 +123,9 @@ GROUPS: dict[str, tuple[str, list[str]]] = {
 
 
 def hide(text: str) -> str:
-    return re.sub(r"(tmpdir\.label-cortex\.)\d+", r"\1*", mask(text)).replace("\0", "")
+    """Beside what every script's suite hides: the number in the script's own temporary name, and what `fscalc`'s suite hides
+    in the words of the programs that `--fix-ga` runs (a temporary folder's random name, a program's largest memory)."""
+    return re.sub(r"(tmpdir\.label-cortex\.)\d+", r"\1*", fscalc.hide(text)).replace("\0", "")
 
 
 def draw(rng: np.random.Generator, where: Path) -> str:
@@ -158,7 +160,7 @@ def run_head(head: Path, side: str, mode: str, threads: int, checks: CheckList) 
         mine = at.where / head.name
         for d in ("surf", "mri", "label", "scripts"):
             (mine / d).mkdir(parents=True)
-        for name in (f"surf/{side}.white.preaparc", "mri/aseg.presurf.mgz", "mri/entowm.mgz"):
+        for name in (f"surf/{side}.white.preaparc", "mri/aseg.presurf.mgz", "mri/entowm.mgz", "mri/orig.mgz"):
             if (head / name).is_file():
                 shutil.copyfile(head / name, mine / name)
         env = {"SUBJECTS_DIR": str(at.where), "FREESURFER_HOME": home, "FREESURFER": home, "TZ": "UTC", "OMP_NUM_THREADS": str(threads)}  # fmt: skip

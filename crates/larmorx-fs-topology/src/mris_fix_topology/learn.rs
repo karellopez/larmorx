@@ -20,6 +20,8 @@ pub(crate) struct Learnt {
     pub inside: Vec<bool>,
     pub before: Vec<Four>,
     pub original: Vec<Four>,
+    /// The normals of the unsmoothed ones, the defects' vertices' among them.
+    pub normal: Vec<Four>,
 }
 
 /// Looks at the surface `s`, which lies on the sphere, measured. It is left on its smoothed original positions, measured, two rings of
@@ -42,6 +44,10 @@ pub(crate) fn learn(
         out.rip(v);
     }
     out.measure_normals_alone(p);
+    let mut whole = s.clone();
+    whole.place(s.positions(set::ORIGINAL).into_owned());
+    whole.measure_normals_alone(p);
+    let whole = whole.normal;
     let before = std::mem::take(&mut out.at);
     let normal = std::mem::take(&mut out.normal);
     drop(out);
@@ -63,6 +69,7 @@ pub(crate) fn learn(
         inside,
         before,
         original,
+        normal: whole,
     })
 }
 

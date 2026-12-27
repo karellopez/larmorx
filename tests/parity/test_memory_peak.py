@@ -7211,6 +7211,33 @@ def test_mris_anatomical_stats_clean_room_needs_no_more_memory_than_freesurfer(t
     assert mib <= allowance(theirs, entry), f"{mib:.1f} MiB, FreeSurfer {theirs:.1f}"
 
 
+@pytest.mark.parametrize("words", ["-ga -seed 1234 -niters 2", "-seed 1234"])
+def test_mris_fix_topology_clean_room_needs_no_more_memory_than_freesurfer(tmp_path, words):
+    """FreeSurfer's ``mris_fix_topology`` against its clean room (2026-12-27) through the Python entry point: recon-all's search, short, and
+    the greedy one with its long edges divided, on a recorded hemisphere of 80,036 vertices, one thread."""
+    suite = pytest.importorskip("larmorx_validation.parity.freesurfer_fix_topology")
+    if why := suite.available():
+        pytest.skip(why)
+    if not Path("/usr/bin/time").is_file():
+        pytest.skip("/usr/bin/time was not found")
+    heads = [h for h in suite.recorded() if h.parent.parent.name == "ds005003-sub-RS001-classic"]
+    if not heads:
+        pytest.skip("the recorded head was not found")
+    for kind, names in suite.READ.items():
+        (tmp_path / "s" / kind).mkdir(parents=True)
+        for name in names:
+            name = name if kind == "mri" else f"rh.{name}"
+            shutil.copyfile(heads[0] / kind / name, tmp_path / "s" / kind / name)
+    names = "-sdir . -sphere qsphere.nofix -inflated inflated.nofix -orig orig.nofix -out new"
+    call = ["mris_fix_topology", "-threads", "1", *names.split(), *words.split(), "s", "rh"]
+    code, theirs, _ = _original_peak_of(call, tmp_path)
+    cmd = [sys.executable, "-m", "larmorx", "--implementation", "clean-room", "freesurfer", *call]
+    mine_code, mib, entry, _ = larmorx_peak(cmd, dict(os.environ), tmp_path, theirs, lambda: None)
+    assert code == mine_code == 0
+    print(f"mris_fix_topology {words}: larmorx {mib:.1f} MiB, FreeSurfer {theirs:.1f}")
+    assert mib <= allowance(theirs, entry), f"{mib:.1f} MiB, FreeSurfer {theirs:.1f}"
+
+
 @pytest.mark.parametrize("words", ["-n 3 -nw", "-a 5"])
 def test_mris_smooth_clean_room_needs_no_more_memory_than_freesurfer(tmp_path, words):
     """FreeSurfer's ``mris_smooth`` against its clean room (2026-12-25) through the Python entry point, recon-all's call and

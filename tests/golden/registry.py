@@ -15151,6 +15151,96 @@ def _(ctx: Context) -> dict[str, Any]:
     return {k: np.asarray(lx.load(v).data) for k, v in names.items()}
 
 
+def _topology_subject(folder: Path, side: int, seed: int) -> None:
+    """A subject's folder for ``mris_fix_topology``: a ball of ``4 side side + 2`` vertices with a tube between two of its triangles
+    (a handle) and two neighbours in each other's place on the sphere, its first surface dented; a brain bright inside it."""
+    at, faces = _fs_octahedron(side, seed)
+    at, faces = np.round(np.asarray(at, np.float64)), [list(map(int, t)) for t in faces]
+    sphere = at * (100 / np.sqrt((at**2).sum(1)))[:, None]
+    middle = np.array([sphere[t].sum(0) for t in faces])
+    one = len(faces) // 3
+    far = ((middle - middle[one]) ** 2).sum(1)
+    other = min((f for f in range(len(faces)) if not set(faces[f]) & set(faces[one])), key=lambda f: far[f])  # fmt: skip
+    a, b = faces[one], [faces[other][k] for k in (0, 2, 1)]
+    faces = [t for f, t in enumerate(faces) if f not in (one, other)]
+    for k in range(3):
+        j = (k + 1) % 3
+        faces += [[a[k], a[j], b[k]], [a[j], b[j], b[k]]]
+    dent = 1 + np.random.default_rng(seed).integers(-5, 6, len(at)) / 128
+    first, inflated = sphere * (dent / 10)[:, None], sphere * 0.135
+    v, w = faces[len(faces) - 40][:2]
+    sphere[[v, w]] = sphere[[w, v]]
+    (folder / "s/surf").mkdir(parents=True)
+    (folder / "s/mri").mkdir()
+    for name, points in (("qsphere", sphere), ("orig", first), ("inflated", inflated)):
+        head = b"\xff\xff\xfecreated by larmorx\n\n" + struct.pack(">2i", len(at), len(faces))
+        (folder / f"s/surf/lh.{name}.nofix").write_bytes(head + points.astype(">f4").tobytes() + np.array(faces, ">i4").tobytes())  # fmt: skip
+    z, y, x = np.meshgrid(*[np.arange(32.0)] * 3, indexing="ij")
+    r = np.sqrt((16 - x) ** 2 + (z - 16) ** 2 + (16 - y) ** 2)
+    noise = np.random.default_rng(seed + 1).integers(0, 9, r.shape)
+    brain = np.where(r < 10, 110, np.maximum(110 - np.floor(14 * (r - 10)), 0)) + noise
+    for name, voxels in (("brain", brain), ("wm", np.where(r < 10, 110, 0))):
+        head = struct.pack(">7ih", 1, 32, 32, 32, 1, 0, 0, 1)
+        head += struct.pack(">15f", 1, 1, 1, -1, 0, 0, 0, 0, -1, 0, 1, 0, 0, 0, 0)
+        content = head.ljust(284, b"\0") + voxels.astype(np.uint8).tobytes()
+        (folder / f"s/mri/{name}.mgz").write_bytes(gzip.compress(content, 1, mtime=0))
+
+
+def _surface_numbers(path: Path) -> np.ndarray:
+    """A surface file's vertices and faces, without the user and the hour in its first line and the tags after them; another file whole."""
+    b = path.read_bytes()
+    if b[:3] == b"\xff\xff\xfe":
+        at = b.index(b"\n\n") + 2
+        b = b[at : at + 8 + 12 * int(sum(np.frombuffer(b, ">i4", 2, at)))]
+    return np.frombuffer(b, np.uint8)
+
+
+@case("cli.freesurfer.mris_fix_topology", covers=("cli:freesurfer mris_fix_topology",))
+def _(ctx: Context) -> dict[str, Any]:
+    """``larmorx freesurfer mris_fix_topology``: recon-all's search, short, in both modes; the kinds of smoothing, the table of crossing edges,
+    the greedy and the random search, long edges divided, a search's files, one defect alone (FS-2209), messages."""
+    out: dict[str, Any] = {}
+    names = "-sphere qsphere.nofix -inflated inflated.nofix -orig orig.nofix -out new"
+    lines = [
+        "-ga -seed 1234 -niters 4 -verbose_low", "!-ga -seed 1234 -niters 4 -verbose_low", "-ga -seed 5 -niters 1 -patches 5 -smooth 3 -edge_table 1 -s 2 -errors -intersect 1", "-ga -seed 5 -niters 1 -patches 4 -smooth 1 -match 0 -keep 1 -wi",
+        "-noadd", "-ga -seed 5 -niters 0 -patches 3 -add", "-random 3 -seed 5 -noadd -s 0 -save saved -1", "-ga -seed 5 -niters 0 -correct_defect 0", "!-ga -seed 5 -niters 0 -correct_defect 0", "-ga -diagonly", "-ga -seed 5 -patches 2",
+        "-ga -seed", "-zz", "-ga -brain none",
+    ]  # fmt: skip
+    with _fs_files(ctx) as masked:
+        _topology_subject(ctx.dir, 9, 3)
+        (ctx.dir / "saved").mkdir()
+        os.environ["SUBJECTS_DIR"] = "."
+        given = {p: p.read_bytes() for p in ctx.dir.rglob("*") if p.is_file()}
+        for k, line in enumerate(lines):
+            globals_ = ["--n-threads", "3", *(["--upstream-defects", "reproduce"] if line[:1] == "!" else [])]  # fmt: skip
+            words = [*names.split(), *line.lstrip("!").split(), "s", "lh"]
+            code, *streams = _core.cli_main(["larmorx", *globals_, "freesurfer", "mris_fix_topology", *words], [], "clean-room")  # fmt: skip
+            hide = r"(took|FSRUNTIME@ mris_fix_topology lh|VmPeak) .*"
+            streams = [re.sub(hide, r"\1", masked(s)) for s in streams]
+            # (a line of FreeSurfer's library that begins with the process' name)
+            streams = [re.sub(r"(?m)^.*supposed to be reproducible but seed not set\n", "", s) for s in streams]  # fmt: skip
+            out.update(_status_outputs(f"{k}", (code, *streams)))
+            for path in sorted(p for p in ctx.dir.rglob("*") if p.is_file()):
+                if path.read_bytes() != given.get(path):
+                    out[f"{k}:{path.name}"] = _surface_numbers(path)
+                    path.unlink()
+            for path, content in given.items():
+                path.write_bytes(content)
+    return out
+
+
+@case("py.freesurfer.mris_fix_topology", covers=("lx.freesurfer.mris_fix_topology",))
+def _(ctx: Context) -> dict[str, Any]:
+    """``lx.freesurfer.mris_fix_topology`` of a subject's folder: the corrected surface, the defects each vertex belongs to."""
+    _topology_subject(ctx.dir, 8, 4)
+    r = lx.freesurfer.mris_fix_topology(
+        "s", "lh", genetic=True, seed=1234, sphere="qsphere.nofix", inflated="inflated.nofix", orig="orig.nofix", out="new", niters=2, patches=5,
+        subjects_dir=ctx.dir, implementation="clean-room", n_threads=2,
+    )  # fmt: skip
+    new = lx.freesurfer.read_surface(r.output)
+    return {"vertices": new.vertices, "faces": new.faces, "labels": _surface_numbers(Path(r.defect_labels))}  # fmt: skip
+
+
 @case("py.freesurfer.mris_sphere", covers=("lx.freesurfer.mris_sphere",))
 def _(ctx: Context) -> dict[str, Any]:
     """``lx.freesurfer.mris_sphere`` of a surface in memory, and of a file to files."""

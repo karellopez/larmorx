@@ -18,6 +18,13 @@ The changes on `main` since 0.1.0rc1, for the next release.
   ([docs/larmorprepx/design.md](docs/larmorprepx/design.md)), compared with recorded fMRIPrep runs step by step
   ([docs/larmorprepx/comparison.md](docs/larmorprepx/comparison.md)).
 
+- **FreeSurfer's topology correction** (`larmorx freesurfer mris_fix_topology`, `lx.freesurfer.mris_fix_topology`
+  ([docs/api/freesurfer-mris-fix-topology.md](docs/api/freesurfer-mris-fix-topology.md))): the holes and handles of the cortex's first
+  surface found, cut out and closed. A clean room (`crates/larmorx-fs-topology`), every search and option of FreeSurfer's program. On
+  the twelve recorded hemispheres it makes FreeSurfer's patches, vertex for vertex, and then draws the faces apart that
+  FreeSurfer's file leaves crossing (`--upstream-defects reproduce`: FreeSurfer's file bit for bit), on any number of threads.
+  *Experimental*; first times: 28 s on one thread and 9 on eight where FreeSurfer takes 98.
+
 - **A surface registration of LARMORX's own**, in MSM's place: `larmorx surface register`,
   `lx.surface.register` ([docs/api/surface-register.md](docs/api/surface-register.md)). It lays a person's
   cortex, drawn on a sphere, over a standard one (fsLR) until the folds agree, in seconds, and leaves no

@@ -3031,3 +3031,14 @@ stop at the same 87 and ask about the same 108 entries.
   77,000 `source` commands. 29 calls more were listed, read and judged (none a slip with weight); 21 left the page (12 of the spec writer, 7 of an implementer in its own chain's notes, 2 names misread); nothing else was lost. 39 clean rooms, nothing blocking.
 - **Measured and left as it is**: scripts that an agent writes with a here-document and then runs are not looked into. With them, the 200 clean-room implementers' records gain 11 places, none of which showed anything of a closed file; no
   output showed a row of the register's closed sections cut short. The user was told.
+
+## 2026-12-27: recon-all's atlases without FreeSurfer: the decision of October confirmed and tried (the user)
+- D6 of 2026-10-26 stands: recon-all's atlases and `fsaverage` are fetched from FreeSurfer's own server on first use, each file's SHA-256 checked, never shipped by us. The user, told of it: "Yes? But how can they be downloaded and where?", then "Can
+  we test if that download works and if we get what we need?"
+- **It works** (`validation/investigations/freesurfer-data-download/`): 109 files of the classic stream, all right; of 192 recorded steps of a whole recon-all, 173 by the clean rooms give what FreeSurfer recorded with the installed folder and with the
+  downloaded files alone, no value other with the download; the 19 others are OTHER both ways (17 of programs that build did not have). The list lacked eight meshes of `lib/bem` (`mri_watershed` and `mris_ca_label` open three of them in every run): listed since.
+- **What follows**: with `recon-all` inside larmorprepx, `larmorx fetch` brings all of them at once (for a computer without a network later on); the test again with batch 180's programs and before a release.
+
+## 2026-12-27: how many relays a day (the orchestrator, by the user's rule that the week must last)
+29 relays and everything around them took 26 % of the week in 17 hours; so about 13 relays a day, not 20, from 2026-12-28 until the week ends (2027-01-02 23:00). The live figure is read before each launch.
+

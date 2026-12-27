@@ -74,12 +74,21 @@ const fn measures(tool: &'static str) -> CleanRoom {
     }
 }
 
+/// A script of `crates/larmorx-fs-scripts`, which needs no data.
+const fn script(tool: &'static str) -> CleanRoom {
+    CleanRoom {
+        run: script_program,
+        ..volumes(tool)
+    }
+}
+
 const CLEAN_ROOMS: &[CleanRoom] = &[
     volumes("AntsDenoiseImageFs"),
     volumes("AntsN4BiasFieldCorrectionFs"),
     cortex("bbregister"),
     volumes("fs_temp_file"),
     volumes("getfullpath"),
+    script("label-cortex"),
     volumes("lta_convert"),
     volumes("mri_add_xform_to_header"),
     volumes("mri_binarize"),
@@ -120,6 +129,7 @@ const CLEAN_ROOMS: &[CleanRoom] = &[
     volumes("mri_info"),
     cortex("mri_label2vol"),
     volumes("mri_make_uchar"),
+    script("mri_mergelabels"),
     volumes("mri_mask"),
     volumes("mri_normalize"),
     volumes("mri_nu_correct.mni"),
@@ -147,6 +157,7 @@ const CLEAN_ROOMS: &[CleanRoom] = &[
     surfaces("mris_place_surface"),
     surfaces("mris_register"),
     surfaces("mris_sphere"),
+    script("rca-surfreg"),
     cortex("tkregister2_cmdl"),
     surfaces("mris_smooth"),
     measures("mris_volmask"),
@@ -244,6 +255,7 @@ pub const TOOLS: &[&str] = &[
     "mris_volmask",
     "mrisp_paint",
     "pctsurfcon",
+    "rca-surfreg",
     "recon-all",
     "talairach_avi",
     "vertexvol",
@@ -445,6 +457,16 @@ fn measure_program(tool: &str, run: &Run, mode: UpstreamDefects, (out, mut err):
     }
     let args = bytes(run.args);
     larmorx_fs_measures::run(tool, &args, run.env.clone(), mode, out, err).unwrap_or(1)
+}
+
+/// A script of `crates/larmorx-fs-scripts`: relative names start in this process's folder only.
+fn script_program(tool: &str, run: &Run, mode: UpstreamDefects, (out, mut err): Streams) -> i32 {
+    if run.dir.is_some() {
+        let _ = writeln!(err, "larmorx: {tool} runs in the current folder only");
+        return 1;
+    }
+    let args = bytes(run.args);
+    larmorx_fs_scripts::run(tool, &args, run.env.clone(), mode, out, err).unwrap_or(1)
 }
 
 fn talairach_avi(tool: &str, run: &Run, mode: UpstreamDefects, (out, err): Streams) -> i32 {

@@ -14900,6 +14900,177 @@ def _(ctx: Context) -> dict[str, Any]:
     return out
 
 
+#: The lines of a script's log that are the moment's or the machine's.
+_SCRIPT_HIDDEN = (
+    r"(?m)^(cd|cwd|pid|Linux|Darwin|Windows_NT|Started at|Ended   at|#@# Surf Reg ..|\S+-Run-Time-\S+|FSRUNTIME@|#VMPC#|registration took) .*$|"
+    r"^(?:Mon|Tue|Wed|Thu|Fri|Sat|Sun) .*$|elapsed since .*|(?:starting=|done) *[\d.]+ min|TimeStamp: \S+|VmPeak +\d+"
+)
+
+
+def _fs_script(ctx: Context, script: str, lines: Sequence[str], left: Sequence[str]) -> dict[str, Any]:  # fmt: skip
+    """The answers of a script of FreeSurfer's to the lines, `!` before one: the defects reproduced; its logs, and the files that ``left``
+    names by patterns, each taken away afterwards. FreeSurfer's own folder is ``fsh``; `fs_time`, whose lines are Linux's, is off."""
+    out: dict[str, Any] = {}
+    here = {os.fspath(p) for d in (ctx.dir, ctx.dir.resolve()) for p in (d, d.as_posix())}
+
+    def masked(text: str) -> str:
+        for name in sorted(here, key=len, reverse=True):
+            text = text.replace(name + os.sep, "<dir>/").replace(name, "<dir>")
+        text = re.sub(
+            r"(tmpdir\.label-cortex\.)[\d.]+", r"\1*", re.sub(_SCRIPT_HIDDEN, r"\1 *", text)
+        )
+        # (`uname`'s line begins with the system's name)
+        return re.sub(r"(?m)^(Linux|Darwin|Windows_NT) \*$", "<system> *", text)
+
+    given = {
+        "FREESURFER_HOME": "fsh", "FREESURFER": "fsh", "SUBJECTS_DIR": ".", "FS_TIME_ALLOW": "0", "HOST": "somewhere", "USER": "someone", "HOME": "/nowhere", "TZ": "UTC",
+    }  # fmt: skip
+    with _fs_files(ctx):
+        for name in ("PWD", "FS_V8_XOPTS", "FS_GII", "PBS_JOBID", "SLURM_JOB_ID"):
+            os.environ.pop(name, None)
+        for k, line in enumerate(lines):
+            globals_ = ["--n-threads", "2", *(["--upstream-defects", "reproduce"] if line[:1] == "!" else [])]  # fmt: skip
+            words = shlex.split(line.lstrip("!"))
+            os.environ.update(given)
+            while words and re.match(r"[A-Z0-9_]+=", words[0]):
+                name, _, value = words.pop(0).partition("=")
+                os.environ[name] = value
+            code, *streams = _core.cli_main(["larmorx", *globals_, "freesurfer", script, *words], [], None)  # fmt: skip
+            os.environ.pop("FS_V8_XOPTS", None)
+            out.update(_status_outputs(f"{k}", (code, *map(masked, streams))))
+            for log in sorted(ctx.dir.rglob("*.log")):
+                name = re.sub(r"Y\d{4}\S*M\d\d(?=\.log)", "<minute>", log.relative_to(ctx.dir).as_posix())  # fmt: skip
+                text = masked(log.read_bytes().decode()).encode()
+                out[f"{k}:{name}"] = np.frombuffer(text, np.uint8)
+                log.unlink()
+            for path in sorted({p for pattern in left for p in ctx.dir.glob(pattern)}):
+                b = path.read_bytes()
+                if b[:3] == b"\xff\xff\xfe":
+                    # (a surface: without the lines that name its maker and its command)
+                    at = b.index(b"\n\n") + 2
+                    b = b[at : at + int(8 + 12 * sum(np.frombuffer(b, ">i4", 2, at)))]
+                out[f"{k}:{path.relative_to(ctx.dir).as_posix()}"] = np.frombuffer(b, np.uint8)
+            for path in {p for pattern in left for p in ctx.dir.glob(pattern)}:
+                path.unlink()
+    return out
+
+
+def _fs_subject(where: Path) -> None:
+    """A subject ``s`` with what the registration of its surfaces reads, its base ``b``, the atlas's maps in ``at``, and FreeSurfer's
+    folder ``fsh`` with the options of its version 8."""
+    for name in ("s/surf", "s/scripts", "b/surf", "at", "fsh/etc"):
+        (where / name).mkdir(parents=True)
+    _fs_registration(where / "s/surf", 5, 32)
+    (where / "s/surf/map.mgh").rename(where / "at/lh.map.mgh")
+    (where / "at/rh.map.mgh").write_bytes((where / "at/lh.map.mgh").read_bytes())
+    (where / "s/surf/lh.curv").write_bytes((where / "s/surf/lh.sulc").read_bytes())
+    for path in list((where / "s/surf").iterdir()):
+        path.with_name(f"rh{path.name[2:]}").write_bytes(path.read_bytes())
+        (where / "b/surf" / path.name).write_bytes(path.read_bytes())
+    (where / "b/surf/lh.sphere.reg").write_bytes((where / "b/surf/lh.sphere").read_bytes())
+    (where / "fsh/build-stamp.txt").write_bytes(b"made by larmorx\n")
+    (where / "fsh/etc/global-expert-options.v8.txt").write_bytes(b"# made\nmris_register -n 2 -a 16\nmri_x -y\n")  # fmt: skip
+    (where / "x.txt").write_bytes(b"mris_register -dist 4\n")
+    (where / "twice.txt").write_bytes(b"a 1\na 2\n")
+
+
+@case("cli.freesurfer.rca-surfreg", covers=("cli:freesurfer rca-surfreg",))
+def _(ctx: Context) -> dict[str, Any]:
+    """``larmorx freesurfer rca-surfreg``: both hemispheres with the options of files, a longitudinal time point, dry runs with
+    ``reproduce``, what is made already, messages."""
+    _fs_subject(ctx.dir)
+    at = "--tif-path at --tif-name map.mgh"
+    (ctx.dir / "d").mkdir()
+    shutil.copytree(ctx.dir / "s/surf", ctx.dir / "d/surf")
+    (ctx.dir / "d/surf/lh.sphere.reg").write_bytes(b"made\n")
+    for path in (ctx.dir / "d/surf").iterdir():
+        os.utime(path, (10**9, 10**9))
+    return _fs_script(ctx, "rca-surfreg", [
+        f"--s s {at} --usenoneg", f"--s s --lh {at} --long b -expert x.txt --log my.log", "!--s s --dontrun -expert x.txt", "!--s s --rh --josa --dontrun --force --threads 3", "--s d --lh --nolog", f"!FS_V8_XOPTS=0 --s d --rh {at} --log my.log",
+        "", "--version", "!-s a-help", "-s a-help", "--foo -n", "--s", "--s none", "--s s --long none", "--s s --threads x", "--s s -expert twice.txt", "--s s -expert none", "--s s --josa --lh", "--s s --nolog --lh --tif-path none",
+    ], ["*/surf/*.fsaverage.sphere.reg", "s/surf/*.sphere.reg"])  # fmt: skip
+
+
+@case("py.freesurfer.rca_surfreg", covers=("lx.freesurfer.rca_surfreg",))
+def _(ctx: Context) -> dict[str, Any]:
+    """``lx.freesurfer.rca_surfreg`` of one hemisphere, on two threads."""
+    _fs_subject(ctx.dir)
+    r = lx.freesurfer.rca_surfreg("s", left=True, atlases=ctx.dir / "at", atlas="map.mgh", subjects_dir=ctx.dir, expert_options=ctx.dir / "x.txt", n_threads=2, implementation="clean-room")  # fmt: skip
+    return {"sphere": lx.freesurfer.read_surface(r.lh).vertices}
+
+
+def _fs_cortex_subject(where: Path) -> None:
+    """A subject ``s`` of two octahedra with a segmentation around them (white matter, cortex, a hippocampus, an amygdala, the brainstem),
+    ``d`` with its labels made, FreeSurfer's folder ``fsh`` with an option of version 8 and the volume it names, three labels."""
+    _cortex(where)
+    x, y, z = np.meshgrid(*[2 * np.arange(24) - 24] * 3, indexing="ij")
+    x, y, z = -x, z, -y
+    labels = np.zeros((24, 24, 24), np.int32)
+    for c, (white, grey, hippocampus, amygdala) in ((-14, (2, 3, 17, 18)), (14, (41, 42, 53, 54))):
+        far = abs(x - c) + abs(y) + abs(z)
+        labels[far < 14], labels[far < 9] = grey, white
+        labels[(abs(x - c // 2) < 4) & (abs(y) < 5) & (abs(z + 4) < 4)] = hippocampus
+        labels[(abs(x - c // 2) < 3) & (abs(y - 6) < 3) & (abs(z + 4) < 4)] = amygdala
+    labels[(abs(x) < 6) & (abs(y) < 5) & (abs(z) < 5)] = 16
+    _fs_grid(where / "s/mri/aseg.presurf.mgz", labels, 1, 2.0)
+    _fs_grid(where / "ento.mgz", np.where(abs(z) < 5, 3006, 0).astype(np.int32), 1, 2.0)
+    for path in (where / "s/mri/aseg.presurf.mgz", where / "ento.mgz"):
+        path.write_bytes(gzip.compress(path.read_bytes(), mtime=0))
+    for side in ("lh", "rh"):
+        (where / f"s/surf/{side}.white").rename(where / f"s/surf/{side}.white.preaparc")
+        (where / f"s/label/{side}.cortex.label").unlink()
+    for name in ("s/scripts", "fsh/etc"):
+        (where / name).mkdir(parents=True)
+    shutil.copytree(where / "s", where / "d")
+    (where / "d/mri/entowm.mgz").write_bytes((where / "ento.mgz").read_bytes())
+    (where / "d/label/lh.cortex.label").write_bytes(b"made\n")
+    for path in [*(where / "d/surf").iterdir(), *(where / "d/mri").iterdir(), where / "d/label/lh.cortex.label"]:  # fmt: skip
+        os.utime(path, (10**9, 10**9))
+    (where / "fsh/build-stamp.txt").write_bytes(b"made by larmorx\n")
+    (where / "fsh/sources.csh").write_bytes(b"")
+    (where / "fsh/etc/global-expert-options.v8.txt").write_bytes(b"CortexLabelHA ento.mgz\n")
+    rows = b"1  1.0 2.0 3.0 0.5\n7  1 1 1 0\n"
+    for name, text in (("a", b"#!ascii  label , a\n2\n" + rows), ("b", b"b\n1\n9 1 1 1 0"), ("c", b"c\nx\n3 1\n")):  # fmt: skip
+        (where / f"{name}.label").write_bytes(text)
+
+
+@case("cli.freesurfer.label-cortex", covers=("cli:freesurfer label-cortex",))
+def _(ctx: Context) -> dict[str, Any]:
+    """``larmorx freesurfer label-cortex``: both hemispheres with the second label and an option of version 8's file, a folder of the labels'
+    own, what is made already, every command of ``--fix-ga``, messages."""
+    _fs_cortex_subject(ctx.dir)
+    return _fs_script(ctx, "label-cortex", [
+        "FS_V8_XOPTS=1 --s s --hip-amyg", "!--s s --lh --o made --nocleanup", "--s d --lh", "!--s d --dontrun --fix-ga --force --thresh 0.5", "--s d --lh --o d/label --hip-amyg --dontrun", "!--s d --lh --o d/label --hip-amyg", "FS_V8_XOPTS=1 FREESURFER=none --s s --hip-amyg",
+        "", "--version", "-help", "!--s a-version", "--foo", "--s", "--s none", "--s s --fix-ga", "--s d --lh --fix-ga --force", "--s s --lh --log none/my.log",
+    ], ["s/label/*.label", "made/*.label"])  # fmt: skip
+
+
+@case("cli.freesurfer.mri_mergelabels", covers=("cli:freesurfer mri_mergelabels",))
+def _(ctx: Context) -> dict[str, Any]:
+    """``larmorx freesurfer mri_mergelabels``: labels with and without a last new line, a folder, a file that is no label, an output among
+    the inputs, both ways; messages."""
+    _fs_cortex_subject(ctx.dir)
+    (ctx.dir / "l").mkdir()
+    for name in ("b", "a"):
+        (ctx.dir / f"l/{name}.label").write_bytes((ctx.dir / f"{name}.label").read_bytes())
+    both, three = "-i b.label -i a.label", "-i b.label -i a.label -i c.label"
+    return _fs_script(ctx, "mri_mergelabels", [
+        "!-i l/a.label -i l/b.label -o l/b.label", f"{both} -o out/m.label", f"!{both} -o out/m.label", "-d l -i a.label -o out/m.label", f"{three} -o out/m.label", f"!{three} -o out/m.label", "",
+        "-version", "-i", "-i a.label", both, "-i none.label", "-help",
+    ], ["out/*.label", "l/b.label"])  # fmt: skip
+
+
+@case("py.freesurfer.label_scripts", covers=("lx.freesurfer.label_cortex", "lx.freesurfer.mri_mergelabels"))  # fmt: skip
+def _(ctx: Context) -> dict[str, Any]:
+    """``lx.freesurfer``'s ``label_cortex`` of one hemisphere, and that label merged with another in memory."""
+    _fs_cortex_subject(ctx.dir)
+    room: dict[str, Any] = {"implementation": "clean-room"}
+    r = lx.freesurfer.label_cortex("s", left=True, hip_amyg=True, subjects_dir=ctx.dir, **room)
+    label = lx.freesurfer.read_label(r.lh)
+    more = lx.freesurfer.mri_mergelabels(labels=[r.lh, ctx.dir / "a.label"], **room)
+    return {"label": label.vertices, "merged": more.output.vertices}
+
+
 @case("py.freesurfer.mris_register", covers=("lx.freesurfer.mris_register",))
 def _(ctx: Context) -> dict[str, Any]:
     """``lx.freesurfer.mris_register`` of a sphere's file, its result in memory and in a file."""

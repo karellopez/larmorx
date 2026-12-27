@@ -205,5 +205,6 @@ What larmorx does about each, and FreeSurfer's behaviour with `upstream_defects=
 - **FS-2340**: mris_register -nonmax with a label (-keep-label) of which no two vertices are neighbours crashes (status 139): the mean distance between neighbours, by which it looks for a curvature's peaks, is then 0 divided by 0; larmorx goes on by default, as with any other label (rule A), noted; reproduce: a crash's status.
 - **FS-2137**: rca-surfreg with the v8 options and their file missing gives the message 'ERROR: cannot find ...' to mris_register as its next arguments, which then fails on a surface or an atlas named so; corrected: the message, status 1.
 - **FS-2138**: rca-surfreg puts the options an expert-options file gives mris_register after the sphere's name, where mris_register takes the first for the atlas (could not open template file -..., status 1): no such file has ever an effect; corrected: before the names.
+- **FS-2510**: rca-surfreg --threads with anything but a number above 0: mris_register's thread library takes it for a count of billions and ends the program ('libgomp: Out of memory allocating ...', then ERROR:, status 1) after the log was begun; larmorx says so before anything is written, in both modes (rule B).
 
 Those of FreeSurfer's library that every program shares are in [the register](../findings/upstream-defects.md).

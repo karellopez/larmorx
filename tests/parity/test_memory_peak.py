@@ -7323,6 +7323,47 @@ def test_freesurfer_cortex_clean_rooms_need_no_more_memory_than_freesurfer(
     assert mib <= allowance(theirs, entry), f"{mib:.1f} MiB, FreeSurfer {theirs:.1f}"
 
 
+#: The scripts' clean rooms (crate larmorx-fs-scripts, 2026-12-27) on the smallest recorded head; `mris_register` is cut short by a file of
+#: options, which FreeSurfer's `rca-surfreg` cannot take (FS-2138): its peak is then that of the program with the same options.
+FS_SCRIPTS_CLEAN_ROOMS = [("label-cortex", 1), ("label-cortex", 4), ("rca-surfreg", 1), ("rca-surfreg", 4)]  # fmt: skip
+
+
+@pytest.mark.parametrize(("script", "threads"), FS_SCRIPTS_CLEAN_ROOMS)
+def test_freesurfer_scripts_clean_rooms_need_no_more_memory_than_freesurfer(
+    tmp_path, script, threads
+):
+    suite = pytest.importorskip("larmorx_validation.parity.freesurfer_rca_surfreg")
+    if why := suite.available():
+        pytest.skip(why)
+    heads = [h for h in suite.recorded() if (h / "surf" / "rh.sphere").is_file()]
+    if not heads or not Path("/usr/bin/time").is_file():
+        pytest.skip("a recorded head or /usr/bin/time was not found")
+    head = min(heads, key=lambda h: (h / "surf" / "rh.sphere").stat().st_size)
+    mine = suite.copied(head, tmp_path)
+    (mine / "mri").mkdir()
+    for name in ("mri/aseg.presurf.mgz", "surf/lh.white.preaparc", "surf/rh.white.preaparc"):
+        shutil.copyfile(head / name, mine / name)
+    home = suite.freesurfer_env()["FREESURFER_HOME"]
+    more = {"SUBJECTS_DIR": str(tmp_path), "FREESURFER": home, "FREESURFER_HOME": home}
+    more["OMP_NUM_THREADS"] = str(threads)
+    call = [script, "--s", head.name]
+    if script == "rca-surfreg":
+        short = "-n 1 -a 4 -norot"
+        (tmp_path / "short.txt").write_text(f"mris_register {short}\n")
+        call += ["-expert", str(tmp_path / "short.txt")]
+        sphere, atlas = mine / "surf/rh.sphere", suite.register.folding_atlas("rh")
+        words = ["mris_register", "-curv", "-threads", "1", *short.split(), str(sphere), str(atlas), str(tmp_path / "rh.out")]  # fmt: skip
+        code, theirs, _ = _original_peak_of(words, tmp_path, **more)
+    else:
+        code, theirs, _ = _original_peak_of(call, tmp_path, **more)
+    cmd = [sys.executable, "-m", "larmorx", "--implementation", "clean-room", "freesurfer", *call]
+    env = dict(os.environ) | more
+    mine_code, mib, entry, _ = larmorx_peak(cmd, env, tmp_path, theirs, lambda: None)
+    assert code == mine_code == 0
+    print(f"{script} ({threads}): larmorx {mib:.1f} MiB, FreeSurfer {theirs:.1f}")
+    assert mib <= allowance(theirs, entry), f"{mib:.1f} MiB, FreeSurfer {theirs:.1f}"
+
+
 #: ``mris_register``'s clean room (2026-12-25): one step for each number of averages, one feature (the lists it keeps are the same for
 #: recon-all's call; FreeSurfer's program needs two minutes for it).
 MRIS_REGISTER_CLEAN_CASES = ["-nocurv -n 1 -a 4 -norot"]

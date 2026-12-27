@@ -1081,4 +1081,9 @@ records' fix passes show each correction where it applies.
 
 <!-- the eighth clean-room chain: place these two rows in FreeSurfer's table by their number -->
 | FS-2430 | `mris_volmask --cap_distance` with a number of 2^31 or more (or `inf`): FreeSurfer gives no voxel a distance and writes empty masks, status 0 | the distances measured, noted; `reproduce`: the empty masks |
+| FS-2510 | `rca-surfreg --threads` with anything but a number above 0: FreeSurfer's thread library asks for hundreds of gigabytes and ends the program (`ERROR:`, status 1) after the log was begun | an error before anything is written, in both modes, noted |
+| FS-2511 | `rca-surfreg -expert` with a file that cannot be read (a folder, no permission): messages of `grep` and `cat`, then a registration without the file's options, status 0 | an error, status 1, noted; `reproduce`: FreeSurfer's |
+| FS-2512 | `rca-surfreg --long` with a base that is not there: `ERROR: cannot find <subject>`, the subject's name, which is there | the base's name, noted; `reproduce`: the subject's |
+| FS-2513 | `rca-surfreg` with a relative `SUBJECTS_DIR` or `--log`: the log is looked for from the subject's `surf` folder when the link is made, so that the script ends with `ERROR:` after the first hemisphere, or some lines go to another file | the log's name from the folder the script starts in, noted; `reproduce`: FreeSurfer's end |
+| FS-2514 | `label-cortex --o <folder> --hip-amyg` where the cortex labels are newer than what they are made from: the label with the hippocampus and the amygdala is not made, status 0 | it is made, noted; `reproduce`: `Cortex label update not needed` |
 | FS-2431 | `mris_volmask` on a small surface with a face without area: FreeSurfer mostly ends with an error about the face | the voxels labelled, in both modes, noted |

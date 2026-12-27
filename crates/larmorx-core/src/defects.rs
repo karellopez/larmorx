@@ -5519,6 +5519,16 @@ defects! {
         "mris_volmask --cap_distance with a number of 2^31 or more (or inf): no voxel gets a distance and the masks are empty, with status 0; larmorx measures the distances by default, noted; reproduce: the empty masks";
     FS_2431 = "FS-2431", "FreeSurfer", false,
         "mris_volmask on a small surface (some thousand faces or fewer) with a face without area: FreeSurfer mostly ends with an error about a face (status 1), sometimes not, by how its boxes fall; larmorx labels the voxels, in both modes, noted";
+    FS_2510 = "FS-2510", "FreeSurfer", true,
+        "rca-surfreg --threads with anything but a number above 0: mris_register's thread library takes it for a count of billions and ends the program ('libgomp: Out of memory allocating ...', then ERROR:, status 1) after the log was begun; larmorx says so before anything is written, in both modes (rule B)";
+    FS_2511 = "FS-2511", "FreeSurfer", true,
+        "rca-surfreg -expert with a file that is there and cannot be read (a folder, no permission): messages of grep and cat, and the registration is made without the file's options, status 0; corrected: an error, status 1 (rule B)";
+    FS_2512 = "FS-2512", "FreeSurfer", true,
+        "rca-surfreg --long with a base that is not there ends with 'ERROR: cannot find <subject>', the name of the subject, which is there; corrected: the base's name";
+    FS_2513 = "FS-2513", "FreeSurfer", true,
+        "rca-surfreg with a relative SUBJECTS_DIR (or --sd) or a relative --log reads the log's name again from the subject's surf folder, where it makes the link: with the first it ends there with ERROR: (status 1) after the first hemisphere, the second never registered; with the second some of the log's lines go to a file of that name in surf; corrected: the log's name from the folder the script starts in";
+    FS_2514 = "FS-2514", "FreeSurfer", true,
+        "label-cortex --o with --hip-amyg looks only at the cortex labels to see whether anything is left to do: where those are newer than what they are made from, the label with the hippocampus and the amygdala is not made though it is not there ('Cortex label update not needed', status 0); corrected: it is made";
     DCM_01 = "DCM-01", "dcm2niix", true,
         "dcm2niix takes RF spoiling (0018,9016 = RF) for RF and gradient spoiling, which its sidecar then tells; corrected: RF is RF (reproduce: both)";
     DCM_02 = "DCM-02", "dcm2niix", true,

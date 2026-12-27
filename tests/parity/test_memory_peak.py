@@ -7066,6 +7066,68 @@ def test_mri_label2label_clean_room_needs_no_more_memory_than_freesurfer(tmp_pat
     assert mib <= allowance(theirs, entry), f"{mib:.1f} MiB, FreeSurfer {theirs:.1f}"
 
 
+#: The clean rooms of the last programs of recon-all (``crates/larmorx-fs-measures``, 2026-12-27), on a made head of two rings of 120,000 vertices
+#: in a volume of 256³ voxels: their calls as recon-all has them.
+MEASURES_CASES = {
+    "ribbon": "mri_surf2volseg --i s/mri/aseg.mgz --o out.mgz --fix-presurf-with-ribbon s/mri/ribbon.mgz {sides}",
+    "regions": "mri_surf2volseg --i s/mri/aseg.mgz --o out.mgz --label-cortex {sides} --lh-annot ./lh.p.annot 1000 --rh-annot ./rh.p.annot 2000",
+    "white": "mri_surf2volseg --i s/mri/aseg.mgz --o out.mgz --label-wm {sides} --lh-annot ./lh.p.annot 3000 --rh-annot ./rh.p.annot 4000",
+    "annotation": "mris_label2annot --s s --h lh --ctab t.ctab --surf white --annot-path ./o.annot --maxstatwinner --noverbose --l lh.a.label --l lh.b.label",
+    "jacobian": "mris_jacobian s/surf/lh.white s/surf/lh.pial ./lh.out",
+    "volumes": "mri_brainvol_stats --subject s",
+}
+
+
+@pytest.mark.parametrize("threads", [1, 8])
+@pytest.mark.parametrize("name", MEASURES_CASES)
+def test_measures_clean_rooms_need_no_more_memory_than_freesurfer(tmp_path, name, threads):
+    import struct
+
+    from larmorx_validation.freesurfer_unit import freesurfer_env
+
+    inflate = pytest.importorskip("larmorx_validation.parity.freesurfer_inflate")
+    info = pytest.importorskip("larmorx_validation.parity.freesurfer_mri_info")
+    if why := inflate.available():
+        pytest.skip(why)
+    if not Path("/usr/bin/time").is_file():
+        pytest.skip("/usr/bin/time was not found")
+    for d in ("surf", "mri/transforms", "stats", "label"):
+        (tmp_path / "s" / d).mkdir(parents=True)
+    at, faces = _ring()
+    at = at * 0.45
+    n = len(at)
+    for hemi, side in (("lh", -32), ("rh", 32)):
+        for which, size in (("white", 1.0), ("pial", 1.06)):
+            (tmp_path / f"s/surf/{hemi}.{which}").write_bytes(inflate.surface(at * size + [side, 0, 0], faces, 1.0))  # fmt: skip
+        inner = np.flatnonzero(np.arange(n) % 50 > 2)
+        rows = "".join(f"{v} 0 0 0 0.5\n" for v in inner)
+        (tmp_path / f"{hemi}.cortex.label").write_text(f"#!ascii label  , from subject s vox2ras=TkReg\n{len(inner)}\n{rows}")  # fmt: skip
+        code = np.where(np.arange(n) // 3000 % 2 == 0, 5, 1000)
+        table = info.mgh.colour_table([(0, "unknown", 1, 1, 1, 0), (1, "a", 5, 0, 0, 0), (2, "b", 232, 3, 0, 0)])  # fmt: skip
+        rows = np.stack([np.arange(n), code], 1).astype(">i4").tobytes()
+        (tmp_path / f"{hemi}.p.annot").write_bytes(struct.pack(">i", n) + rows + table)
+    for name_of, first in (("a", 0), ("b", 1000)):
+        rows = "".join(f"{v} 0 0 0 {v % 7 / 7:.3f}\n" for v in range(first, first + 5000))
+        (tmp_path / f"lh.{name_of}.label").write_text(f"#!ascii label  , from subject s vox2ras=TkReg\n5000\n{rows}")  # fmt: skip
+    (tmp_path / "t.ctab").write_text("0 unknown 25 5 25 0\n1 a 200 10 30 0\n2 b 10 60 250 0\n")
+    x = 128 - np.arange(256)
+    ring = np.sqrt((np.sqrt((np.abs(x)[:, None, None] - 32) ** 2 + (np.arange(256) - 128) ** 2) - 20) ** 2 + (128 - np.arange(256))[:, None] ** 2)  # fmt: skip
+    left = np.where(x > 0, 1, 0)[:, None, None]
+    seg = np.where(ring < 8, np.where(left, 41, 2), np.where(ring < 10, np.where(left, 42, 3), 0)).astype(np.uint8)  # fmt: skip
+    for file in ("aseg", "ribbon", "brainmask"):
+        info.mgh.write(tmp_path / f"s/mri/{file}.mgz", info.mgh.mgh(np.roll(seg, file == "ribbon", 1), kind=info.mgh.UCHAR))  # fmt: skip
+    (tmp_path / "s/mri/transforms/talairach.xfm").write_text("MNI Transform File\n% made\n\nTransform_Type = Linear;\nLinear_Transform =\n1 0 0 0\n0 1 0 0\n0 0 1 0;\n")  # fmt: skip
+    sides = " ".join(f"--{h}-white s/surf/{h}.white --{h}-pial s/surf/{h}.pial --{h}-cortex-mask {h}.cortex.label" for h in ("lh", "rh"))  # fmt: skip
+    call = MEASURES_CASES[name].format(sides=sides).split()
+    code, theirs, _ = _original_peak_of(call, tmp_path, SUBJECTS_DIR=str(tmp_path))
+    env = {**os.environ, "SUBJECTS_DIR": str(tmp_path), "FREESURFER_HOME": freesurfer_env()["FREESURFER_HOME"]}
+    cmd = [sys.executable, "-m", "larmorx", "--n-threads", str(threads), "--implementation", "clean-room", "freesurfer", *call]  # fmt: skip
+    mine_code, mib, entry, _ = larmorx_peak(cmd, env, tmp_path, theirs, lambda: None)
+    assert code == mine_code == 0
+    print(f"{name} ({threads}): larmorx {mib:.1f} MiB, FreeSurfer {theirs:.1f}")
+    assert mib <= allowance(theirs, entry), f"{mib:.1f} MiB, FreeSurfer {theirs:.1f}"
+
+
 #: ``mris_place_surface``'s clean room (2026-12-24): the placements and the thickness on a made head of 128 voxels a side.
 MRIS_PLACE_SURFACE_CASES = [("first", 1, ""), ("pial", 4, ""), ("pial", 1, "--mmvol h/mri/T2.mgz T2"), ("pial", 1, "--mm-refine 2 T1 h/mri/brain.finalsurfs.mgz T2 h/mri/T2.mgz"), ("thickness", 1, "")]  # fmt: skip
 

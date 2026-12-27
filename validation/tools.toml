@@ -1519,7 +1519,7 @@ id = "freesurfer-volsynth-clean-room"
 title = "FreeSurfer's mri_volsynth (a volume made from nothing: random numbers, a constant, a shape)"
 eco = "freesurfer"
 use = ["larmorx freesurfer mri_volsynth", "lx.freesurfer.mri_volsynth"]
-how = "clean room, `experimental` (2026-12-27: every option, message, exit status and failure case of `specs/mri_volsynth.md`; the replica in `larmorx-freesurfer`, not released yet; FS-1997 to FS-2012, FS-2517 and FS-2518 corrected by default)"
+how = "clean room, `experimental` (2026-12-27: every option, message, exit status and failure case of `specs/mri_volsynth.md`; the replica in `larmorx-freesurfer`, not released yet; FS-1997 to FS-2012, FS-2517 to FS-2520 corrected by default)"
 validation = "[{freesurfer-volsynth-clean-room.pass} of {freesurfer-volsynth-clean-room.compared}](record:freesurfer-volsynth-clean-room) cases: the same exit status, output and volume with `reproduce`, every byte (the smoothing through the Fourier transform: every value to 2 hundred-thousandths of the largest); by default the same, or the defect named"
 
 [[record]]

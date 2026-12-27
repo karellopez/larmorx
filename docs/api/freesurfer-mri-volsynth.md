@@ -134,5 +134,6 @@ What larmorx does about each, and FreeSurfer's behaviour with `upstream_defects=
 - **FS-2517**: mri_volsynth --pdf tr and Fr with several frames: only the first frame is a ratio, the others are its numerator (the normal draws times the root of the degrees of freedom, or the first chi2 draws times the ratio of the degrees of freedom); corrected: every frame.
 - **FS-2518**: mri_volsynth --hsynth with a norm and a mask that holds values between 0 and 0.5: such a voxel counts, but its standard deviation is taken for 0, so every frame's variance and the whole volume are no numbers; corrected: it lies outside the mask.
 - **FS-2519**: mri_volsynth --cp with a control point outside the volume: FreeSurfer counts it in memory that is not the volume's (status 139, or a count at another voxel); corrected: it is left out.
+- **FS-2520**: mri_volsynth --pdf sphere with a --sphere-center more than 46340 voxels away: FreeSurfer's squared distance is more than its 32 bits hold, and voxels far outside are in the sphere; corrected: the distance as it is.
 
 Those of FreeSurfer's library that every program shares are in [the register](../findings/upstream-defects.md).

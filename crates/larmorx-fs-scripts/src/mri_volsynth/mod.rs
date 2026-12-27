@@ -115,12 +115,12 @@ fn run(p: &mut Process, mut o: Options) -> Result<i32, Stop> {
         None => None,
     };
     let (size, voxel) = grid(p, &o, template.as_ref());
-    if template.is_some() && o.spike > 0 && o.spike >= size[3] {
-        return Err(no_such_frame(p, o.spike, size[3]));
-    }
     if template.is_some() && (o.sized || o.resized) {
         // (FreeSurfer makes a header of that size, with a message for a size of 0)
         p.mri_alloc_header(size[0], size[1], size[2], types::FLOAT, size[3].max(1))?;
+    }
+    if template.is_some() && o.spike > 0 && o.spike >= size[3] {
+        return Err(no_such_frame(p, o.spike, size[3]));
     }
     let points = converted(p, &o, template.as_ref())?;
     p.put_out(b"Synthesizing\n");

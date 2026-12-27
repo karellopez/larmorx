@@ -43,9 +43,10 @@ pub(super) struct Options {
     pub numerator: i32,
     pub a: f64,
     pub b: f64,
-    pub radius: f32,
-    pub radius_mm: Option<f32>,
-    pub middle: [f32; 3],
+    pub radius: f64,
+    pub radius_mm: Option<f64>,
+    /// (whole numbers: `2.9` is 2)
+    pub middle: [i32; 3],
     pub middle_given: bool,
     pub at: [i32; 4],
     pub at_given: bool,
@@ -99,7 +100,7 @@ impl Options {
             b: 0.0,
             radius: -1.0,
             radius_mm: None,
-            middle: [0.0; 3],
+            middle: [0; 3],
             middle_given: false,
             at: [0; 4],
             at_given: false,
@@ -236,14 +237,14 @@ pub(super) fn parse(p: &mut Process, args: &[Vec<u8>]) -> Result<Asked, Stop> {
                 }
                 real(0, &mut o.b);
             }
-            b"--vox-radius" | b"--radius" => single(0, &mut o.radius),
+            b"--vox-radius" | b"--radius" => real(0, &mut o.radius),
             b"--mm-radius" => {
                 let mut radius = 0.0;
-                single(0, &mut radius);
+                real(0, &mut radius);
                 o.radius_mm = Some(radius);
             }
             b"--sphere-center" => {
-                (0..3).for_each(|k| single(k, &mut o.middle[k]));
+                (0..3).for_each(|k| whole(k, &mut o.middle[k]));
                 o.middle_given = true;
             }
             b"--delta-crsf" => {

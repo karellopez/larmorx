@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The distributions and shapes (`specs/mri_volsynth.md` §3): each a volume of floats on the grid asked for.
 
-use larmorx_core::defects::{FS_2000, FS_2003, FS_2004, FS_2517, FS_2519};
+use larmorx_core::defects::{FS_2000, FS_2003, FS_2004, FS_2517, FS_2519, FS_2520};
 use larmorx_core::ranlux::Ranlux;
 use larmorx_fs_core::maths::Returned;
 use larmorx_fs_core::mri::{Mri, types};
@@ -298,30 +298,46 @@ fn sphere(p: &mut Process, o: &Options, size: Size, voxel: [f32; 3]) -> Result<M
     let radius = match o.radius_mm {
         Some(mm) => {
             let mean = (voxel[0] + voxel[1] + voxel[2]) / 3.0;
-            mm / mean
+            mm / f64::from(mean)
         }
         None if o.radius < 0.0 => {
             let square: f64 = half.iter().map(|v| f64::from(*v) * f64::from(*v)).sum();
-            (square.sqrt() / 2.0) as f32
+            square.sqrt() / 2.0
         }
         None => o.radius,
     };
-    p.put_out(&doubles("voxradius = %f\n", &[radius.into()]));
+    p.put_out(&doubles("voxradius = %f\n", &[radius]));
     let middle = if o.middle_given {
         o.middle
     } else {
-        half.map(f32::trunc)
+        std::array::from_fn(|k| size[k] / 2)
     };
-    let most = f64::from(radius) * f64::from(radius);
+    let most = radius * radius;
+    // (the squared distance; and whether it is more than an `int` holds)
+    let square = |at: [i32; 3]| -> i128 {
+        (0..3)
+            .map(|k| (i128::from(at[k]) - i128::from(middle[k])).pow(2))
+            .sum()
+    };
+    let far = (0..8).any(|corner| {
+        square(std::array::from_fn(|k| {
+            if corner >> k & 1 == 1 { size[k] - 1 } else { 0 }
+        })) > i128::from(i32::MAX)
+    });
+    let wrap = far && p.mode().reproduce();
+    if far {
+        let told = ["the distance as it is", "the sum of 32 bits"];
+        p.note(&FS_2520, told[usize::from(wrap)]);
+    }
     let mut m = empty(p, size)?;
     each(&mut m, |[x, y, z, _]| {
-        let at = [x, y, z];
-        let [a, b, c] = std::array::from_fn(|k| f64::from(at[k]) - f64::from(middle[k]));
-        if a * a + b * b + c * c > most {
-            0.0
+        let square = square([x, y, z]);
+        let square = if wrap {
+            f64::from(square as i32)
         } else {
-            o.a as f32
-        }
+            square as f64
+        };
+        if square > most { 0.0 } else { o.a as f32 }
     });
     Ok(m)
 }

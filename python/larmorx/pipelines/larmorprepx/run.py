@@ -28,7 +28,7 @@ from collections.abc import Callable, Iterator, Mapping, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass, replace
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 
 from larmorx import __version__
 from larmorx._defects import UpstreamDefectWarning
@@ -92,7 +92,8 @@ class Request:
     ``memory``: what it may use (GB; ``None``: not said);
     ``skull_strip``: ``"force"``, ``"skip"`` or ``"auto"``; ``reconstructions``: FreeSurfer's folder of participants, whose
     surfaces are then used (``None``: the volume alone); ``cifti``: write CIFTI files of this kind (``"91k"``, ``"170k"``);
-    ``folds``: refine the way to fsLR by the folds; ``command``: the words the run was started with, for its record."""
+    ``folds``: refine the way to fsLR by the folds, and how much that may stretch (``None``: FreeSurfer's registration alone);
+    ``command``: the words the run was started with, for its record."""
 
     dataset: Path
     output: Path
@@ -114,7 +115,7 @@ class Request:
     memory: float | None = None
     reconstructions: Path | None = None
     cifti: str | None = None
-    folds: bool = True
+    folds: Literal["gentle", "moderate"] | None = "gentle"
     stop_on_error: bool = False
     command: tuple[str, ...] = ()
 
@@ -350,7 +351,9 @@ def _spaces(r: Request) -> _Spaces:
             for s in written
         ),
         None if r.functional is None else r.templates.bold(),
-        None if r.reconstructions is None else r.templates.fslr(r.cifti or "91k", folds=r.folds),
+        None
+        if r.reconstructions is None
+        else r.templates.fslr(r.cifti or "91k", folds=r.folds is not None),
         None if r.cifti is None else r.templates.head(BELOW, int(GRAYORDINATES[r.cifti][3])),
         _surfaces(r),
         _labels(r),
@@ -696,6 +699,7 @@ def _anatomy(
         longitudinal=r.reference == "unbiased",
         reconstruction=head,
         fslr=spaces.fslr,
+        distortion=r.folds or "gentle",
         cifti=r.cifti is not None,
     )
     out = Derivatives(r.output, r.templates, r.settings, r.dataset)

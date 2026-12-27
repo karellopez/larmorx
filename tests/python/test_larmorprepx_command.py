@@ -257,8 +257,9 @@ def test_words_about_the_surfaces(tmp_path, caplog):
     assert made.functional.good_voxels and made.surfaces == ("onavg:den-10k",)
     assert request(*heads, "--fs-no-reconall").reconstructions is None
     # MSM's place: larmorx's own registration unless it is told not to
-    assert request(*heads).folds and request(*heads, "--msm").folds
-    assert not request(*heads, "--no-msm").folds
+    assert request(*heads).folds == request(*heads, "--msm").folds == "gentle"
+    assert request(*heads, "--fslr-distortion", "moderate").folds == "moderate"
+    assert request(*heads, "--no-msm").folds is None
     spaces = ["--output-spaces", "fsnative", "fsaverage:den-10k:den-164k", "fsaverage5", "T1w", "--medial-surface-nan"]  # fmt: skip
     made = request(*heads, *spaces)
     assert made.surfaces == ("fsnative", "fsaverage5", "fsaverage") and made.in_t1w and made.spaces == ()  # fmt: skip

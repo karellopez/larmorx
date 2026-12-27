@@ -419,6 +419,8 @@ def test_the_folds_find_their_place(tmp_path, folded):
         apart = np.linalg.norm(found.data / 100 - points, axis=1) * 100
         assert apart.mean() < 1  # mm; FreeSurfer's registration was up to 10 away
     assert 4 < made.moved[0] < 11
+    more = surfaces.refine_by_folds(own, sulc, before, standard, distortion="moderate", out_dir=tmp_path, settings=FIX)  # fmt: skip
+    assert min(more.agreement) >= min(made.agreement) - 1e-3
 
 
 def test_a_lesion_says_nothing_about_the_place(tmp_path, folded):

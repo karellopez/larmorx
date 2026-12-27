@@ -166,7 +166,7 @@ larmorprepx BIDS_DIR OUTPUT_DIR participant [--participant-label 01 02] [--sessi
             [--echo-idx N] [--me-t2s-fit-method curvefit|loglin] [--me-output-echos]
             [--return-all-components] [--fd-spike-threshold 0.5] [--dvars-spike-threshold 1.5]
             [--subject-anatomical-reference first-lex|unbiased|sessionwise]
-            [--fs-subjects-dir FOLDER] [--fs-no-reconall] [--cifti-output 91k|170k] [--project-goodvoxels] [--no-msm] [--medial-surface-nan]
+            [--fs-subjects-dir FOLDER] [--fs-no-reconall] [--cifti-output 91k|170k] [--project-goodvoxels] [--no-msm] [--fslr-distortion gentle|moderate] [--medial-surface-nan]
             [--skull-strip-t1w force|skip|auto] [--skull-strip-template OASIS30ANTs] [--random-seed N] [--sloppy]
             [--n-threads N] [--mem 16G] [--templates FOLDER] [--stop-on-first-crash] [-v]
             [--implementation clean-room|replica] [--upstream-defects fix|reproduce] [--releases newest|fmriprep-25.2.6]

@@ -36,7 +36,7 @@ import shutil
 from collections.abc import Mapping
 from dataclasses import dataclass, field, replace
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 
 import numpy as np
 
@@ -595,15 +595,17 @@ def refine_by_folds(
     before: Pair,
     template: FsLR,
     *,
+    distortion: Literal["gentle", "moderate"] = "gentle",
     lesion: Path | None = None,
     white: Pair | None = None,
     pial: Pair | None = None,
     out_dir: Path,
     settings: Settings,
 ) -> FoldsWay:
-    """The participant's cortex laid on fsLR by the folds alone: larmorx's own registration (:func:`larmorx.surface.register`,
-    ``distortion="gentle"``), in the place where fMRIPrep runs MSM. ``sphere``: before any registration; ``sulc``: the folds'
-    depth, FreeSurfer's; ``before``: :func:`register_to_fslr`'s, which stands where the folds find no clear place.
+    """The participant's cortex laid on fsLR by the folds alone: larmorx's own registration (:func:`larmorx.surface.register`), in
+    the place where fMRIPrep runs MSM. ``sphere``: before any registration; ``sulc``: the folds' depth, FreeSurfer's;
+    ``before``: :func:`register_to_fslr`'s, which stands where the folds find no clear place. ``distortion``: how much it may
+    stretch: ``"gentle"``, about as much as MSM, or ``"moderate"``, about half of FreeSurfer's registration.
     ``lesion``: a mask on the T1w's grid: what the folds say there counts nothing (with ``white`` and ``pial``, which say where
     the cortex is)."""
     from larmorx import surface
@@ -618,7 +620,7 @@ def refine_by_folds(
             weight = surface.lesion_weight(lesion, white[i], pial[i], n_threads=settings.n_threads)
         done = surface.register(
             sphere[i], sulc[i], template.fine[i], template.folds[i],
-            invert=True, distortion="gentle", weight=weight, n_threads=settings.n_threads,
+            invert=True, distortion=distortion, weight=weight, n_threads=settings.n_threads,
         )  # fmt: skip
         path = Path(out_dir) / f"{h}.folds.surf.gii"
         if done.ambiguity > AMBIGUOUS:
@@ -825,11 +827,12 @@ def fit_cortex(
     settings: Settings,
     *,
     lesion: Path | None = None,
+    distortion: Literal["gentle", "moderate"] = "gentle",
     cifti: bool = False,
 ) -> Cortex:
     """Stages 4 to 8. ``way`` is :func:`register_reconstruction`'s; ``t1w``: the T1w without its bias field; ``lesion``: a
     mask on its grid; ``cifti``: surfaces and maps on fsLR too. The way to fsLR is refined by the folds when ``template``
-    holds the average's."""
+    holds the average's, with this ``distortion`` (:func:`refine_by_folds`)."""
     head = made["mri/T1.mgz"]
     aseg, aparc = (
         work.run(segmentation_on_t1w, made[f"mri/{name}.mgz"], head, t1w, way.to_t1w, settings=settings)
@@ -843,7 +846,7 @@ def fit_cortex(
     if template.folds is not None:
         hidden = {} if lesion is None else {"lesion": lesion, "white": native.white, "pial": native.pial}  # fmt: skip
         folds = work.run(
-            refine_by_folds, native.sphere, native.sulc, sphere, template, **hidden, settings=settings
+            refine_by_folds, native.sphere, native.sulc, sphere, template, distortion=distortion, **hidden, settings=settings
         )  # fmt: skip
         _LOGGER.info(
             "fsLR: the folds agree with the average's at %.2f and %.2f; %.1f and %.1f mm from FreeSurfer's registration",

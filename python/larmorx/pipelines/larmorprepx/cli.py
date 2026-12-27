@@ -210,6 +210,11 @@ def build_parser() -> argparse.ArgumentParser:
         "with --no-msm, FreeSurfer's registration alone",
     )  # fmt: skip
     g.add_argument(
+        "--fslr-distortion", choices=("gentle", "moderate"), default="gentle",
+        help="how much that refinement may stretch the cortex: 'gentle', as much as MSM (default, for functional images), or 'moderate', "
+        "which lays the folds of two people better on each other (for thickness and folds)",
+    )  # fmt: skip
+    g.add_argument(
         "--project-goodvoxels", action="store_true",
         help="for the CIFTI files and the templates' surfaces: voxels whose signal varies much more than the cortex' near them give nothing to the surface",
     )  # fmt: skip
@@ -477,7 +482,7 @@ def _request(args: argparse.Namespace, words: Sequence[str]) -> Any:
         memory=args.mem,
         reconstructions=reconstructions,
         cifti=args.cifti_output,
-        folds=args.msm is not False,
+        folds=None if args.msm is False else args.fslr_distortion,
         stop_on_error=args.stop_on_first_crash,
         command=("larmorprepx", *words),
     )

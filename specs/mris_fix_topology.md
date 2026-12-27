@@ -568,7 +568,7 @@ VmPeak  <kB>`; status 0.
    have negative area!` (a negative area) and, for each of the face's **three** corners, `face <fno> seems to have inverted normal!` when the
    face's normal at that corner (`specs/freesurfer-surfio.md` §40's corner normal, made unit, all in `float`, on the positions as the metric properties left them) has a dot product below 0 (`(nx x + ny y) + nz z` in `float`) with the place of **the vertex whose faces are gone through**, not of that corner. So a face is asked nine times, three at each of its vertices. The topology chain's face in a plane through the centre, (-1.2426015e-7, 70.71068, 70.71068), (17.648266, 61.658436, 76.72533),
    (-17.648266, 76.72533, 61.658436): the products are 0, 4.2e-5 and -4.2e-5 for the three corners at every one of its vertices: one line at each, three in all, as FreeSurfer has them (relay 58). Marks cleared; the current positions
-   back; metric properties.
+   back; metric properties. (So the crossings that are taken out at the end, §4e, are looked for on a surface that has just been measured, its vertices without a normal moved: 643 faces at the first step on a small ball, 681 without it. After `-ga` the surface is **not** measured there: relay 58, the topology chain's runs.)
 4. **The table's order alone** (`-patches 0`; `FS_DEBUG_PATCH` naming another defect; the random search with more than
    200,000 edges): with the verbose diagnostic `tessellating patch....` (standard error); the patch made once with the
    table's edges in order (§4b's retessellation, no crossing lists), its faces found and oriented, smoothed and

@@ -355,6 +355,8 @@ impl Aim<'_> {
             most = if q > most { q } else { most };
         }
         if none(most) {
+            // (no step, but measured all the same: the vertices are on the sphere)
+            self.g.measure(p)?;
             return Ok(0.0);
         }
         let mean = sum / d.len() as f64;
@@ -389,20 +391,11 @@ impl Aim<'_> {
                 }
             }
         }
-        let mut chosen = 0;
-        for k in 1..tried.len() {
-            if tried[k].1 < tried[chosen].1 {
-                chosen = k;
-            }
-        }
-        let t = tried[chosen].0;
+        let first = tried[0];
+        let (t, _) = tried[1..]
+            .iter()
+            .fold(first, |a, &b| if b.1 < a.1 { b } else { a });
         self.go(p, d, t)?;
-        if chosen == 4 {
-            // (the parabola's place is the last one tried: the vertices are there already, on the sphere, and are measured so. Observed without a
-            // sphere to begin with; on a true one it has never been the lowest)
-            let _ = self.settle();
-            self.g.measure(p)?;
-        }
         Ok(t)
     }
 

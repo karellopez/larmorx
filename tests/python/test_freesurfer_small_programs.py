@@ -60,3 +60,15 @@ def test_transforms_in_memory(tmp_path: Path) -> None:
     turn = np.array([[0.0, -1, 0, 5], [1, 0, 0, 0], [0, 0, 1, -2], [0, 0, 0, 1]])
     r = fs.mri_concatenate_lta(turn, turn, out_type=1, **ROOM)
     np.testing.assert_allclose(r.output.matrix, turn @ turn, atol=1e-6)
+
+
+def test_a_run_knows_where_temporary_files_go(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The variables that FreeSurfer's programs look at for a temporary folder reach a clean room started from Python: its
+    last choice is ``/tmp``, which a Windows drive need not have."""
+    from larmorx.freesurfer import _run
+
+    names = ("FS_TMPDIR", "TMPDIR", "TMP", "TEMP", "TEMPDIR")
+    for name in names:
+        monkeypatch.setenv(name, f"folder of {name}")
+    given = dict(_run.environment("fix"))
+    assert [given.get(name) for name in names] == [f"folder of {name}" for name in names]

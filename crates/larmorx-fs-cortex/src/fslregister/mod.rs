@@ -16,7 +16,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 
 use larmorx_core::defects::{FS_1274, FS_1277, FS_2234, FS_2235, FS_2236};
 use larmorx_fs_core::clib::strerror;
-use larmorx_fs_core::files::{file_exists, path_of};
+use larmorx_fs_core::files::path_of;
 use larmorx_fs_core::io::errno_of;
 use larmorx_fs_core::{Environment, Process, Stop, system};
 
@@ -44,6 +44,11 @@ fn line(p: &mut Process, parts: &[&[u8]]) {
 fn refuse(p: &mut Process, parts: &[&[u8]]) -> Stop {
     line(p, parts);
     Stop::Exit(1)
+}
+
+/// Whether a name is there, a folder's too.
+fn there(name: &[u8]) -> bool {
+    std::fs::metadata(path_of(name)).is_ok()
 }
 
 /// A file of FreeSurfer's `bin`.
@@ -340,7 +345,7 @@ impl Script<'_> {
         make_folder(self.p, &self.tmp.clone())?;
         if self.o.log {
             let name = [&self.o.reg[..], b".fslregister.log"].concat();
-            if file_exists(&name) {
+            if there(&name) {
                 let old = [&name[..], b".old"].concat();
                 let _ = std::fs::rename(path_of(&name), path_of(&old));
             }
@@ -411,7 +416,7 @@ impl Script<'_> {
 
     fn found(&self, stem: &[u8]) -> Vec<Vec<u8>> {
         let named = FORMS.map(|e| [stem, b".", e.as_bytes()].concat());
-        named.into_iter().filter(|n| file_exists(n)).collect()
+        named.into_iter().filter(|n| there(n)).collect()
     }
 
     /// `rawavg.cor`, which this script makes when it is asked for: the average on `orig`'s grid, its brain.
@@ -529,7 +534,7 @@ impl Script<'_> {
 
     /// A registration that is there keeps a copy with the minute in its name.
     fn kept(&mut self) {
-        if !file_exists(&self.o.reg) {
+        if !there(&self.o.reg) {
             return;
         }
         let now = self.p.now();
@@ -571,16 +576,16 @@ impl Script<'_> {
     /// The schedule of the translations: FreeSurfer's file, else (by default) that of the user's FSL.
     fn translations(&mut self) -> Option<Vec<u8>> {
         let own = file_of(self.p, TRANSLATIONS);
-        if self.p.mode().reproduce() || file_exists(&own) {
+        if self.p.mode().reproduce() || there(&own) {
             return Some(own);
         }
         let fsl = self.p.env.get("FSLDIR").map(<[u8]>::to_vec);
         let theirs = fsl.map(|d| [&d[..], b"/etc/flirtsch/xyztrans.sch"].concat());
-        let there = theirs.filter(|f| file_exists(f));
-        if there.is_none() {
+        let found = theirs.filter(|f| there(f));
+        if found.is_none() {
             self.p.put_err(b"larmorx: fslregister: no first run over translations alone, as neither FreeSurfer nor FSL is there with its schedule (--no-trans leaves it out)\n");
         }
-        there
+        found
     }
 
     /// FLIRT: over translations, then the full search.
@@ -615,7 +620,7 @@ impl Script<'_> {
             with(&mut argv, "-init", name);
         }
         let schedule = file_of(self.p, FULL);
-        if self.o.scheduled && (self.p.mode().reproduce() || file_exists(&schedule)) {
+        if self.o.scheduled && (self.p.mode().reproduce() || there(&schedule)) {
             with(&mut argv, "-schedule", &schedule);
         }
         if self.o.out.is_some() {
@@ -757,11 +762,7 @@ impl Script<'_> {
         line(self.p, &[b" "]);
         line(self.p, &[b"To check results, run:"]);
         let surface = [&self.subjects[..], b"/", &self.o.subject, b"/surf/lh.orig"].concat();
-        let more: &[u8] = if file_exists(&surface) {
-            b"--surf orig"
-        } else {
-            b""
-        };
+        let more: &[u8] = if there(&surface) { b"--surf orig" } else { b"" };
         let (mov, reg) = (self.o.mov.clone(), self.o.reg.clone());
         line(
             self.p,

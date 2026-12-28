@@ -5,12 +5,12 @@ use std::fs::{File, OpenOptions};
 use std::io::Write;
 
 use larmorx_fs_core::clib::strerror;
-use larmorx_fs_core::files::{file_exists, path_of};
+use larmorx_fs_core::files::path_of;
 use larmorx_fs_core::io::errno_of;
 use larmorx_fs_core::temp::directory_is_writable;
 use larmorx_fs_core::{Environment, Process, Stop, system};
 
-use super::{as_given, asked, environment, line, refuse};
+use super::{as_given, asked, environment, line, refuse, there};
 use crate::script::{date, installed, make_folder, uname, with, words};
 use crate::steps::{Stream, launch};
 
@@ -94,7 +94,7 @@ pub(crate) fn program(p: &mut Process, argv: &[Vec<u8>]) -> Result<i32, Stop> {
     };
     let subjects = needed("SUBJECTS_DIR")?;
     let own = [&subjects[..], b"/", &o.subject].concat();
-    if !file_exists(&own) {
+    if !there(&own) {
         return Err(refuse(p, &[b"ERROR: cannot find ", &o.subject]));
     }
     let fsl = p.env.get("FSLDIR").map(<[u8]>::to_vec);
@@ -105,7 +105,7 @@ pub(crate) fn program(p: &mut Process, argv: &[Vec<u8>]) -> Result<i32, Stop> {
     let ending = if o.symmetric { "_symmetric" } else { "" };
     let name = format!("/data/standard/MNI152_T1_{}mm_brain{ending}.nii.gz", o.size);
     let brain = [&fsl[..], name.as_bytes()].concat();
-    if !file_exists(&brain) {
+    if !there(&brain) {
         return Err(refuse(p, &[b"ERROR: cannot find ", &brain]));
     }
     as_given(p, args);

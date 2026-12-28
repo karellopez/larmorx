@@ -1,10 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The command line of `fslregister` (`specs/fslregister.md` §1).
 
-use larmorx_fs_core::files::file_exists;
 use larmorx_fs_core::{Process, Stop};
 
-use super::{FULL, TRANSLATIONS, file_of, line, refuse};
+use super::{FULL, TRANSLATIONS, file_of, line, refuse, there};
 
 /// The endings that a reference's name loses.
 const ENDINGS: [&str; 9] = [
@@ -116,7 +115,7 @@ pub(super) fn parse(p: &mut Process, args: &[Vec<u8>]) -> Result<Options, Stop> 
             b"--noinitxfm" => o.from_header = false,
             b"--initfslmat" => {
                 let name = given(p)?;
-                if !file_exists(&name) {
+                if !there(&name) {
                     return Err(refuse(p, &[b"ERROR: cannot find ", &name]));
                 }
                 o.from_matrix = Some(name);
@@ -165,13 +164,13 @@ pub(super) fn checked(p: &mut Process, o: &mut Options) -> Result<Vec<u8>, Stop>
         return Err(Stop::Exit(1));
     };
     let own = [&subjects[..], b"/", &o.subject].concat();
-    if !file_exists(&own) {
+    if !there(&own) {
         return Err(refuse(p, &[b"ERROR: cannot find ", &own]));
     }
     if o.mov.is_empty() {
         return Err(refuse(p, &[b"ERROR: must spec an movput vol"]));
     }
-    if !file_exists(&o.mov) {
+    if !there(&o.mov) {
         return Err(refuse(p, &[b"ERROR: cannot find ", &o.mov]));
     }
     if o.reg.is_empty() {
@@ -184,7 +183,7 @@ pub(super) fn checked(p: &mut Process, o: &mut Options) -> Result<Vec<u8>, Stop>
     if p.mode().reproduce() {
         for (asked, name) in [(o.translations, TRANSLATIONS), (o.scheduled, FULL)] {
             let file = file_of(p, name);
-            if asked && !file_exists(&file) {
+            if asked && !there(&file) {
                 return Err(refuse(p, &[b"ERROR: cannot find ", &file]));
             }
         }

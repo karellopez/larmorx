@@ -12,7 +12,9 @@
 //! | `UpdateNeeded`, `fs-check-os`, `fs-check-version`, `fsr-checkxopts` | `specs/freesurfer-small-scripts.md` | [`checks`] |
 //! | `csvprint` | `specs/freesurfer-small-scripts.md` | [`csvprint`] |
 //! | `defect2seg` | `specs/defect2seg.md` | [`defect2seg`] |
+//! | `extract_talairach_avi_QA.awk` | `specs/freesurfer-classic-small.md` | `talairach_qa` |
 //! | `fname2stem` | `specs/freesurfer-small-scripts.md` | [`names`] |
+//! | `fs_temp_dir` | `specs/freesurfer-classic-small.md` | `temporary` |
 //! | `fscalc` | `specs/fscalc.md` | [`fscalc`] |
 //! | `fsr-getxopts` | `specs/fsr-getxopts.md` | `experts` |
 //! | `label-cortex` | `specs/label-cortex.md` | [`label_cortex`] |
@@ -55,6 +57,7 @@ pub mod rca_surfreg;
 pub mod seg2cc;
 mod shell;
 mod steps;
+mod talairach_qa;
 mod temporary;
 pub mod vertexvol;
 
@@ -79,11 +82,13 @@ pub const PROGRAMS: &[(&str, Body)] = &[
     ("UpdateNeeded", checks::update_needed),
     ("csvprint", csvprint::program),
     ("defect2seg", defect2seg::program),
+    ("extract_talairach_avi_QA.awk", talairach_qa::program),
     ("fname2stem", names::fname2stem),
     ("fs-check-os", checks::fs_check_os),
     ("fs-check-version", checks::fs_check_version),
     ("fsr-checkxopts", checks::fsr_checkxopts),
     ("fsr-getxopts", experts::program),
+    ("fs_temp_dir", temporary::program),
     ("fscalc", fscalc::program),
     ("label-cortex", label_cortex::program),
     ("longmc", longitudinal::longmc),

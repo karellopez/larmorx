@@ -149,6 +149,7 @@ PARITY_MODULES = {
     "freesurfer-pctsurfcon-clean-room": "freesurfer_pctsurfcon",
     "freesurfer-defect2seg-clean-room": "freesurfer_defect2seg",
     "freesurfer-fslregister-clean-room": "freesurfer_fslregister",
+    "freesurfer-classic-scripts-clean-room": "freesurfer_classic_scripts",
     "freesurfer-cor2label-clean-room": "freesurfer_cor2label",
     "freesurfer-relabel-hypointensities-clean-room": "freesurfer_relabel_hypos",
     "freesurfer-volsynth-clean-room": "freesurfer_volsynth",

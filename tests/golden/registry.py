@@ -15227,7 +15227,7 @@ def _fs_script(ctx: Context, script: str, lines: Sequence[str], left: Sequence[s
         return re.sub(r"(?m)^(Linux|Darwin|Windows_NT) \*$", "<system> *", text)
 
     given = {
-        "FREESURFER_HOME": "fsh", "FREESURFER": "fsh", "SUBJECTS_DIR": ".", "FS_TIME_ALLOW": "0", "HOST": "somewhere", "USER": "someone", "HOME": "/nowhere", "TZ": "UTC",
+        "FREESURFER_HOME": "fsh", "FREESURFER": "fsh", "SUBJECTS_DIR": ".", "FS_TIME_ALLOW": "0", "HOST": "somewhere", "USER": "someone", "HOME": "/nowhere", "TZ": "UTC", "LC_ALL": "C",
     }  # fmt: skip
     with _fs_files(ctx):
         for name in (
@@ -15465,6 +15465,23 @@ def _(ctx: Context) -> dict[str, Any]:
         "FSLDIR=fsl --s s --o std.dat --save-vol", "", "-help", "--version", "FSLDIR=fsl --s none", "FSLDIR=fsl --s s --1", "--s s",
     ], ["std.dat", "s/mri/mni152.orig.mgz"])  # fmt: skip
     return out | {f"mni152reg {k}": v for k, v in more.items()}
+
+
+@case("cli.freesurfer.classic_scripts", covers=("cli:freesurfer fs_temp_dir", "cli:freesurfer extract_talairach_avi_QA.awk"))  # fmt: skip
+def _(ctx: Context) -> dict[str, Any]:
+    """``larmorx freesurfer extract_talairach_avi_QA.awk``: the last answer of logs, titles that follow each other, words that are no numbers; ``fs_temp_dir`` in a
+    folder that is there and one that is not, both ways."""
+    title, rows = b"second partial in parameter space\n", b"1 2 3 4 5 6\n7 8 9 10 11 12.5\n"
+    for name, text in (("a", title + rows + b"eta,q 0.123456 7\n"), ("b", title + rows[:12] + title + rows + b"0x10 inf nan 2.5 x .5\n")):  # fmt: skip
+        (ctx.dir / name).write_bytes(text)
+    (ctx.dir / "d").mkdir()
+    out = _fs_script(ctx, "extract_talairach_avi_QA.awk", ["a", "b", "a b", "a none", "x=1 -- a"], [])  # fmt: skip
+    more = _fs_script(ctx, "fs_temp_dir", ["--base d", "FS_TMPDIR=d --scratch", "--base none", "!TMPDIR=d --base none", "--foo", "--help"], [])  # fmt: skip
+    return (
+        out
+        | {f"fs_temp_dir {k}": v for k, v in more.items()}
+        | {"made": len(list(ctx.dir.glob("d/tmp.*")))}
+    )
 
 
 @case("cli.freesurfer.mri_mergelabels", covers=("cli:freesurfer mri_mergelabels",))

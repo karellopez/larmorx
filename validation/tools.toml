@@ -1909,6 +1909,20 @@ reference = "FreeSurfer 8.2.0's `fslregister` and `mni152reg`, run beside larmor
 status = "`experimental` ({freesurfer-fslregister-clean-room.pass} of {freesurfer-fslregister-clean-room.compared} cases passed)"
 
 [[tool]]
+id = "freesurfer-classic-scripts-clean-room"
+title = "FreeSurfer's fs_temp_dir and extract_talairach_avi_QA.awk (a temporary folder; the quality of the match to Talairach space)"
+eco = "freesurfer"
+use = ["larmorx freesurfer fs_temp_dir", "larmorx freesurfer extract_talairach_avi_QA.awk"]
+how = "clean rooms, `experimental` (2026-12-28: every option, message, exit status and failure case of `specs/freesurfer-classic-small.md` §3 and §5; the replicas in `larmorx-freesurfer`, not released yet; FS-2203 and FS-1679 corrected by default)"
+validation = "[{freesurfer-classic-scripts-clean-room.pass} of {freesurfer-classic-scripts-clean-room.compared}](record:freesurfer-classic-scripts-clean-room) cases: the same exit status, output and folders with `reproduce`; by default the same, or the defect named; the logs of every recorded head"
+
+[[record]]
+id = "freesurfer-classic-scripts-clean-room"
+larmorx = "`larmorx freesurfer fs_temp_dir` and `larmorx freesurfer extract_talairach_avi_QA.awk` (clean rooms, `crates/larmorx-fs-scripts`)"
+reference = "FreeSurfer 8.2.0's own, run beside larmorx in a folder made for the case; recon-all's own logs"
+status = "`experimental` ({freesurfer-classic-scripts-clean-room.pass} of {freesurfer-classic-scripts-clean-room.compared} cases identical)"
+
+[[tool]]
 id = "freesurfer-seg2cc-clean-room"
 title = "FreeSurfer's seg2cc (the corpus callosum's labels in a segmentation)"
 eco = "freesurfer"

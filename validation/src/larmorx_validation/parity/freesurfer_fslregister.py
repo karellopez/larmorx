@@ -132,8 +132,8 @@ def apart(a: bytes, b: bytes) -> tuple[float, float]:
     return float(far.mean()), float(far.max())
 
 
-def compare(script: str, line: str, at: Kept) -> tuple[str, str]:
-    """What is wrong with larmorx's answers to a line (empty: nothing), and how it was compared."""
+def compare(script: str, line: str, at: Kept, near: float = NEAR) -> tuple[str, str]:
+    """What is wrong with larmorx's answers to a line (empty: nothing), and how it was compared. ``near``: how far apart the registrations may be."""
     r = run(script, line, at, hide, 300)
     if r.reproduce != r.theirs:
         return "reproduce: " + first_difference(r.reproduce, r.theirs), ""
@@ -149,11 +149,13 @@ def compare(script: str, line: str, at: Kept) -> tuple[str, str]:
     if r.default[0][0] != code or not names or set(files) != set(r.default[1]):
         return "default: " + first_difference(r.default, r.theirs), ""
     far = max(apart(files[n], r.default[1][n])[0] for n in names)
-    return ("", "by larmorx's own FLIRT") if far <= NEAR else (f"default: {far:.2f} mm away", "")
+    return ("", "by larmorx's own FLIRT") if far <= near else (f"default: {far:.2f} mm away", "")
 
 
-#: Random testing's own (difftest/tools/freesurfer_scripts.py).
-compare_line = compare
+def compare_line(script: str, line: str, at: Kept) -> tuple[str, str]:
+    """Random testing's comparison (difftest/tools/freesurfer_scripts.py): the scripts, not FLIRT, which has its own: from one start on a volume moved and full
+    of noise, FSL's FLIRT and larmorx's may end in two places (86 mm apart twice in 274 drawn calls, larmorx's the better one by FSL's own cost)."""
+    return compare(script, line, at, float("inf"))
 
 
 def draw(rng: np.random.Generator, where: Path) -> str:

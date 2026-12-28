@@ -27,6 +27,7 @@ SUITES = [
         "freesurfer_pctsurfcon",
         "freesurfer_defect2seg",
         "freesurfer_fslregister",
+        "freesurfer_classic_scripts",
         "freesurfer_cor2label",
         "freesurfer_relabel_hypos",
         "freesurfer_volsynth",

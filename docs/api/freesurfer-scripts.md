@@ -39,6 +39,8 @@ In this order: how much `a.mgz` lies above `b.mgz`, in percent; a mask of 3; a l
 | `make_upright` | a head registered to its own left-right mirror and moved half of the way | |
 | `longmc` | a time point's `orig.mgz` and `rawavg.mgz` in the space of its base; `-conf2hires` keeps its own voxels in `rawavg.mgz` | |
 | `rca-base-init` | a base, the average head of one person's time points: the registrations (`-base-affine`: affine ones too), the averages, the transforms both ways, the brain's mask | |
+| `fs_temp_dir` | a new empty folder `tmp.XXXXXX`, its name printed: in `--base`, `$FS_TMPDIR`, `/scratch` (`--scratch`) or the next folder for temporary files | `tempfile.mkdtemp` |
+| `extract_talairach_avi_QA.awk` | the twelve numbers of the registration to Talairach space and the quality of the match, from its log (`talairach_avi.log`) | |
 | `fslregister` | a volume registered to a subject's anatomy by FSL's FLIRT, as a `register.dat` and an LTA; its matrix, the volume on the anatomy's grid; `--bbr`: refined by the surfaces | `lx.fsl.flirt`; `lx.freesurfer.bbregister` |
 | `mni152reg` | FSL's standard brain (`$FSLDIR/data/standard`) registered to a subject's anatomy, by `fslregister` | |
 | `rca-long-tp-init` | a time point's new subject, begun from its base: `longmc`, the base's masks, transform and surfaces | |
@@ -73,6 +75,7 @@ By default larmorx does what the script means to do and says so; with `--upstrea
 - **FS-1275**: `seg2cc --expert` always ends the script. Here its file is checked, and used by nothing.
 - **FS-1279**, **FS-1280**: `seg2cc` with a relative `SUBJECTS_DIR`, `--log` or `--tmp` looks for them again from the subject's folder.
 - **FS-1341**: `mergeseg` ends where `SUBJECTS_DIR` is not set, though it reads nothing there.
+- **FS-1679**: `extract_talairach_avi_QA.awk` prints `0,00000` for the quality where the machine's language writes a comma; here the numbers have a point.
 - **FS-1504**: `longmc`'s log gives its minutes as seconds divided by 50.
 - **FS-1805**: two blank lines in a file of expert options are taken for a program named twice (`fsr-checkxopts`, `rca-surfreg -expert`, `seg2cc --expert`).
 - **FS-1806**: `fs-check-os` without `--check` ends with a message of the shell's.
@@ -88,4 +91,4 @@ By default larmorx does what the script means to do and says so; with `--upstrea
 - **FS-2235**: `fslregister --bbr-no-mask` has no effect, and a `--bbr` that fails goes unnoticed.
 - **FS-2236**: `fslregister --betmov` without the user's FSL goes on with the whole head.
 - **FS-2200**: `longmc -conf2hires` with `-no-force-update` leaves `rawavg.mgz` in its old place when the base's transform is newer.
-- **FS-2203**: where no temporary folder can be made beside the output, it is made elsewhere without a word.
+- **FS-2203**: where no temporary folder can be made in `fs_temp_dir --base <folder>`, or beside a script's output, it is made elsewhere without a word.

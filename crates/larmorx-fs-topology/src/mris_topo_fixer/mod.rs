@@ -16,15 +16,18 @@ use std::sync::Arc;
 use std::time::Instant;
 
 use larmorx_core::defects::{FS_1543, FS_1544};
+use larmorx_fs_core::io::CFile;
 use larmorx_fs_core::process::codes;
 use larmorx_fs_core::{Process, Stop};
 use larmorx_fs_surf::crossing::crossing_faces;
+use larmorx_fs_surf::names::{self, format};
 use larmorx_fs_surf::shape::{Four, Shape, columns, fours, set};
 use larmorx_fs_surf::surface::kind;
 use larmorx_fs_surf::threads::team;
 use larmorx_fs_surf::{Mesh, Surface, positions, read, values, write};
 
 use crate::crossed::{Crossings, Untangling};
+use crate::mris_extract_main_component::{alone, pieces};
 use crate::mris_fix_topology::defects::{self, Defect};
 use crate::mris_fix_topology::options::text;
 use options::Options;
@@ -83,12 +86,12 @@ impl Files {
     /// A file of the hemisphere's surface, its name cut as the program's buffer cuts it.
     fn surface(&self, p: &mut Process, name: &[u8], line: u32) -> Vec<u8> {
         let whole = [&self.subject[..], b"/surf/", &self.hemisphere, b".", name].concat();
-        larmorx_fs_surf::names::cut(p, whole, "main", line)
+        names::cut(p, whole, "main", line)
     }
 
     fn volume(&self, p: &mut Process, name: &str, line: u32) -> Vec<u8> {
         let whole = [&self.subject[..], b"/mri/", name.as_bytes(), b".mgz"].concat();
-        larmorx_fs_surf::names::cut(p, whole, "main", line)
+        names::cut(p, whole, "main", line)
     }
 }
 
@@ -126,11 +129,25 @@ impl Job<'_> {
         crossing_faces(mesh, at, self.threads).contains(&true)
     }
 
+    /// The surface to correct: read by its own name alone, no GIFTI file looked for in its place.
+    fn given(&self, p: &mut Process, name: &[u8]) -> Result<Option<(Surface, Shape)>, Stop> {
+        let kind = names::file_name_type(p, name);
+        if kind == format::BINARY
+            && let Err(e) = CFile::open_whole(name)
+        {
+            p.errno = e;
+            let why = [b"MRISread(", name, b"): could not open file"].concat();
+            p.error_printf(codes::NO_FILE, &why);
+            return Ok(None);
+        }
+        read::read_shape(p, name, true, self.threads)
+    }
+
     fn run(&self, p: &mut Process, command: Vec<u8>) -> Result<i32, Stop> {
         let (o, files) = (self.o, self.files);
         let name = files.surface(p, &o.original, 198);
         p.put_out(&[b"reading input surface ", &name[..], b"...\n"].concat());
-        let Some((mut surface, mut s)) = read::read_shape(p, &name, true, self.threads)? else {
+        let Some((mut surface, mut s)) = self.given(p, &name)? else {
             let why = b"mris_topo_fixer: could not read input surface ";
             return Err(refuse(p, codes::NO_FILE, &[why, &name]));
         };
@@ -155,7 +172,31 @@ impl Job<'_> {
         }
         say(p, "   The original surface is a valid manifold\n");
         say(p, "   Counting the number of connected components\n");
-        say(p, "   The original surface has one component\n");
+        let (piece, pieces) = pieces(&s.mesh);
+        let mut sphere = None;
+        if pieces > 1 {
+            say(
+                p,
+                &format!(
+                    "The original surface has more than one component ({pieces} components)!!\n   ->   Extracting the largest component of the initial surface\n"
+                ),
+            );
+            let mut round = self.sphere(p, &surface, 246)?;
+            let mut size = vec![0usize; pieces];
+            piece.iter().for_each(|&k| size[k as usize] += 1);
+            let largest = (0..pieces).fold(0, |b, k| if size[k] > size[b] { k } else { b });
+            for s in [&mut surface, &mut round] {
+                let kept = alone(s, &piece, largest as u32);
+                (s.mesh, s.position, s.face_normal) = (kept.mesh, kept.position, None);
+            }
+            // (the piece is a new surface: how the whole was made is not written with it)
+            surface.commands.clear();
+            surface.talairach = None;
+            s = Shape::measured(p, &surface, self.threads)?;
+            sphere = Some(round);
+        } else {
+            say(p, "   The original surface has one component\n");
+        }
         let mesh = s.mesh.clone();
         if o.uncrossed {
             if self.crosses(&mesh, &s.at) {
@@ -182,13 +223,11 @@ impl Job<'_> {
             p,
             &format!("The surface has {} loops (X={x})\n\n", (2 - x) / 2),
         );
-        let sphere = files.surface(p, b"qsphere", 310);
-        let mut other = surface.clone();
-        if positions::read_vertex_positions(p, &mut other, &sphere)? != 0 {
-            let why = b"mris_topo_fixer: could not read original surface ";
-            return Err(refuse(p, codes::NO_FILE, &[why, &o.original]));
-        }
-        s.place(fours(&other.position));
+        let sphere = match sphere {
+            Some(s) => s,
+            None => self.sphere(p, &surface, 310)?,
+        };
+        s.place(fours(&sphere.position));
         s.centre_sphere(p)?;
         s.save(p, set::CANONICAL)?;
         say(p, "identify defects...\n");
@@ -226,6 +265,17 @@ impl Job<'_> {
         };
         let (mesh, at) = correct::correct(p, &work, s)?;
         self.end(p, surface, Arc::new(mesh), at)
+    }
+
+    /// The surface at the places its vertices have on the sphere.
+    fn sphere(&self, p: &mut Process, surface: &Surface, line: u32) -> Result<Surface, Stop> {
+        let file = self.files.surface(p, b"qsphere", line);
+        let mut round = surface.clone();
+        if positions::read_vertex_positions(p, &mut round, &file)? != 0 {
+            let why = b"mris_topo_fixer: could not read original surface ";
+            return Err(refuse(p, codes::NO_FILE, &[why, &self.o.original]));
+        }
+        Ok(round)
     }
 
     /// The defects, each simply connected, none inside another.

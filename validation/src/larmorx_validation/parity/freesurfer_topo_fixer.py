@@ -101,15 +101,26 @@ def fill(where: Path) -> None:
     (where / "less/surf/lh.qsphere").unlink()
     make(where / "holes", 10, holes=1)
     (where / "holes/surf/lh.qsphere.nofix").rename(where / "holes/surf/lh.qsphere")
-    shutil.copytree(where / "nine", where / "parts")
-    b = (where / "parts/surf/lh.orig.nofix").read_bytes()
+    # two pieces, the larger one the last or the first, the smaller one a ball of its own or a pyramid
+    for name, first in {"parts": True, "last": False}.items():
+        shutil.copytree(where / "two", where / name)
+        small, small_faces = (np.eye(4)[:, :3], [[0, 2, 1], [0, 1, 3], [1, 2, 3], [0, 3, 2]]) if first else ball(3)  # fmt: skip
+        for f, scale, far in (("orig.nofix", 0.02, 20.0), ("qsphere", 1.0, 0.0)):
+            p = where / name / f"surf/lh.{f}"
+            at, faces = read_surface(p)
+            two = [(at, faces), (small * (100 * scale) / np.linalg.norm(small, axis=1).max() + far, small_faces)]  # fmt: skip
+            if not first:
+                two.reverse()
+            n = len(two[0][0])
+            write_surface(p, np.concatenate([two[0][0], two[1][0]]), [*two[0][1], *[[v + n for v in t] for t in two[1][1]]])  # fmt: skip
+
+
+def read_surface(p: Path) -> tuple[np.ndarray, list[list[int]]]:
+    b = p.read_bytes()
     start = b.index(b"\n\n") + 2
-    n, f = np.frombuffer(b, ">i4", 2, start)
+    n, f = (int(k) for k in np.frombuffer(b, ">i4", 2, start))
     at = np.frombuffer(b, ">f4", 3 * n, start + 8).reshape(-1, 3)
-    faces = np.frombuffer(b, ">i4", 3 * f, start + 8 + 12 * n).reshape(-1, 3)
-    piece = [[0, 2, 1], [0, 1, 3], [1, 2, 3], [0, 3, 2]]
-    more = np.concatenate([at, np.eye(4)[:, :3] * 2 + 20])
-    write_surface(where / "parts/surf/lh.orig.nofix", more, [*faces.tolist(), *[[v + int(n) for v in t] for t in piece]])  # fmt: skip
+    return at, np.frombuffer(b, ">i4", 3 * f, start + 8 + 12 * n).reshape(-1, 3).tolist()
 
 
 def on(name: str, more: str = "", env: str = "") -> str:
@@ -124,7 +135,7 @@ LINES: dict[str, tuple[str, list[str]]] = {
         "SUBJECTS_DIR=. -mgz -fast -warnings -errors -mri 1 -curv 2.5 -qcurv .5 -unmri 3 -pct .3 -nmin 4 -loop_pct .2 -smooth 2 -match 0 -seed 5x -inverted_contrast -detect_contrast -usual_contrast -asc -int -no_intersection -minimal -write -orig_name a -out_name b nine lh",
         "SUBJECTS_DIR=. -MGZ -Fast -nmin 0 -nmin -3 -match 7 nine lh"]),
     "checks": ("surfaces that cannot be corrected: holes, pieces, faces that cut each other; those that are whole", [
-        on("holes", SEED), on("holes", f"-int {SEED}"), on("parts", SEED), on("parts", f"-int {SEED}"), *(on(s, SEED) for s in ("nine", "two", "fine", "flat", "fold"))]),
+        on("holes", SEED), on("holes", f"-int {SEED}"), *(on(s, f"{o} {SEED}") for s in ("parts", "last") for o in ("", "-int", "-int -match 0")), *(on(s, SEED) for s in ("nine", "two", "fine", "flat", "fold"))]),
 }  # fmt: skip
 
 
@@ -138,4 +149,4 @@ def draw(rng: np.random.Generator, where: Path) -> str:
 
 #: Seeded lines of each tier: their count and seed.
 RANDOM = {"smoke": (8, 1), "standard": (120, 2)}
-OF_LINES = Lines(PROGRAM, fill, LINES, RANDOM, draw, {"mask": mask})
+OF_LINES = Lines(PROGRAM, fill, LINES, RANDOM, draw, {"mask": mask, "memory": ("FS-1541", "FS-1542")})

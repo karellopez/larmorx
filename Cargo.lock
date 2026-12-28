@@ -408,6 +408,7 @@ dependencies = [
 name = "larmorx-fs-topology"
 version = "0.1.0-rc.1"
 dependencies = [
+ "flate2",
  "larmorx-core",
  "larmorx-fs-core",
  "larmorx-fs-surf",

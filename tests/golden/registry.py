@@ -15151,16 +15151,18 @@ def _(ctx: Context) -> dict[str, Any]:
     return {k: np.asarray(lx.load(v).data) for k, v in names.items()}
 
 
-def _topology_subject(folder: Path, side: int, seed: int) -> None:
+def _topology_subject(folder: Path, side: int, seed: int, apart: bool = False) -> None:
     """A subject's folder for ``mris_fix_topology``: a ball of ``4 side side + 2`` vertices with a tube between two of its triangles
-    (a handle) and two neighbours in each other's place on the sphere, its first surface dented; a brain bright inside it."""
+    (a handle; ``apart``: two that no edge joins, so that every edge lies in two of them) and two neighbours in each other's place on the
+    sphere, its first surface dented; a brain bright inside it."""
     at, faces = _fs_octahedron(side, seed)
     at, faces = np.round(np.asarray(at, np.float64)), [list(map(int, t)) for t in faces]
     sphere = at * (100 / np.sqrt((at**2).sum(1)))[:, None]
     middle = np.array([sphere[t].sum(0) for t in faces])
     one = len(faces) // 3
     far = ((middle - middle[one]) ** 2).sum(1)
-    other = min((f for f in range(len(faces)) if not set(faces[f]) & set(faces[one])), key=lambda f: far[f])  # fmt: skip
+    near = set(faces[one]).union(*(t for t in faces if apart and set(t) & set(faces[one])))
+    other = min((f for f in range(len(faces)) if not set(faces[f]) & near), key=lambda f: far[f])
     a, b = faces[one], [faces[other][k] for k in (0, 2, 1)]
     faces = [t for f, t in enumerate(faces) if f not in (one, other)]
     for k in range(3):
@@ -15240,7 +15242,7 @@ def _(ctx: Context) -> dict[str, Any]:
         "-pct", "!-pct", "-seed 5 none lh", "-u",
     ]  # fmt: skip
     with _fs_files(ctx) as masked:
-        _topology_subject(ctx.dir, 9, 3)
+        _topology_subject(ctx.dir, 9, 3, apart=True)
         (ctx.dir / "s/surf/lh.qsphere.nofix").rename(ctx.dir / "s/surf/lh.qsphere")
         shutil.copytree(ctx.dir / "s", ctx.dir / "two")
         # (a second piece: a pyramid beside the ball)
@@ -15273,7 +15275,7 @@ def _(ctx: Context) -> dict[str, Any]:
 @case("py.freesurfer.mris_topo_fixer", covers=("lx.freesurfer.mris_topo_fixer",))
 def _(ctx: Context) -> dict[str, Any]:
     """``lx.freesurfer.mris_topo_fixer`` of a subject's folder: the corrected surface."""
-    _topology_subject(ctx.dir, 8, 4)
+    _topology_subject(ctx.dir, 8, 4, apart=True)
     (ctx.dir / "s/surf/lh.qsphere.nofix").rename(ctx.dir / "s/surf/lh.qsphere")
     r = lx.freesurfer.mris_topo_fixer(
         "s", "lh", seed=1234, orig_name="orig.nofix", out_name="new", pct=0.05, nmin=2, keep_intersections=True,

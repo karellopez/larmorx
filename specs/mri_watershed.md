@@ -197,7 +197,7 @@ pre-weight is set (§3.0).
    included) with a mean of 0 adds the voxel's rounded mean to a white matter sum; the counts and
    the variance sums per rounded mean; each value with at least 100 voxels gets `count² / sum`,
    the others 0 (counts of whole numbers, sums and the table in `double`; the voxels of 1000 count
-   in the sums like the others). For a T1 volume the white matter values are fixed (intensity, half
+   in the sums like the others). **The variance summed per rounded mean is the block's own**, not the mean of 27 (that one only finds the smallest). For a T1 volume the white matter values are fixed (intensity, half
    bounds, max, min 110, variance 5); otherwise §3.3a finds them in the table. White matter darker
    than c: a box of stars, `White matter intensity <w> is
    lower than CSF intensity <c>.`, `Please examine input images.  Will terminate ...`, and the
@@ -215,7 +215,7 @@ pre-weight is set (§3.0).
    above 0; `\n      Looking for seedpoints `; two seeds in the cerebellum (value within half a
    deviation of the mean, cerebellar prior above 0.9, more than 10 voxels from the others), then
    seeds in the white matter (value within its bounds, brain prior above 0.995, more than 40
-   voxels from every seed) up to 20 in all; `\n        <n> found in the cerebellum ` and
+   voxels from every seed) up to 20 in all (scan order, slices outermost; the distances only to the seeds **the atlas has found so far**, not to `-s`'s nor to the global minimum; the mean and the deviation over the inner region); `\n        <n> found in the cerebellum ` and
    `\n        <n> found in the rest of the brain `. Each seed's value becomes `Imax` and the seed
    joins the global minimum's basin; for a T1 volume, so does each voxel whose 3 x 3 x 3
    neighbourhood lies in the main 110 component. Then `\n      global maximum in x=.., y=..,
@@ -228,7 +228,7 @@ pre-weight is set (§3.0).
    maximum is 110: intensity 110, variance 5, before the lines. `\n      preflooding height equal to <h> percent`.
 5. **Flooding.** The inner voxels above 0 by value, from `Imax - 1` down to 1, in scan order
    within a value: each looks at its six face neighbours' basins; with none, it starts a basin of
-   its own (depth its value); else it joins the deepest, and the neighbouring basins whose depth
+   its own (depth its value); else it joins the deepest (**of equally deep ones the first in the order slice -1, slice +1, row -1, row +1, column -1, column +1**: another order gives 166 basins others on ds002422), and the neighbouring basins whose depth
    is within the preflooding height (`100 (depth - value) < h Imax`) merge into it. With the
    watershed analysis on, a voxel whose 3 x 3 x 3 mean and variance (integer) lie in the white
    matter's bounds counts as ambiguous in an auxiliary basin. **The basins' histogram B** (§5.4 step 5 reads it) is made here and only here: when a voxel's deepest neighbour lies at that moment in the global minimum's or a seed's basin, and its value (of the weighted volume) is above 0 and **not above the white matter's
@@ -323,6 +323,8 @@ fitted to; the **input** is the byte volume the skull strip received.
    `           = <n v %.0f> mmm3 = <(float) n / 1000 v %.3f> cm3\n` (n the voxels kept, v the
    voxel volume). This is the strip's result (with `-surf_debug`: §5.10).
 
+**An input that was conformed first** (§2 step 5) keeps the map of a new volume of 256³ voxels of 1 mm: cosines (-1, 0, 0), (0, 0, -1), (0, 1, 0), centre 0, whatever its own centre: it is fitted, and its surfaces are written, in tkregister coordinates, while their files say scanner coordinates (**FS-1851**; the mask is the same, the surfaces' files lie beside the head by the volume's centre). To the bit what `-useSRAS` gives on it (the fourth chain).
+
 Without `FREESURFER_HOME`: `Error("\n\nCannot find the environment variable FREESURFER_HOME\n")`;
 a sphere that cannot be read: `Could not open the file (null)\n` (status of `ERROR_NOFILE`).
 
@@ -412,7 +414,7 @@ or 73, 75, 78, 81, 83, 96; right: any other brain label.
    the point x - (h + c) n + a n1 + b n2: the first whose region is one of the four named ones; none:
    OTHER. FS-1661: a point outside the prior grid or without a label.
 2. **The fluid's histograms** (the whole brain's and each region's; the source's bytes): for each
-   vertex, the darkest value (below `Imax`, the first of equals) at x - h n, h = -2..1; when it is
+   vertex, the darkest value (below `Imax`, the first of equals; a place outside the volume is passed over, here and in the counts: it is not a 0) at x - h n, h = -2..1; when it is
    below three times the CSF value c, the nine values at x - h n + a n1 + b n2 are counted, in the
    whole brain's and the vertex's region's. The white matter's bounds are then widened by 10 on
    each side (`\n^^^^^^^^ couldn't find WM with original limits - expanding ^^^^^^\n`, always
@@ -423,7 +425,7 @@ or 73, 75, 78, 81, 83, 96; right: any other brain label.
    (whole numbers) of the five entries around it (k-2 to k+2) as they were; entries 0, 1, 254 and 255
    become 0. The **peak** p: the first largest entry below 3c; the **half maximum** H: the
    last entry from p on (below 3c) of a run at half the peak's count or more (whole-number halves);
-   the largest value: 2 more than the last entry of the run from H on at half H's count or more
+   the largest value: 2 more than the last entry of the run from H on (**below 3c, as the two before it**) at half H's count or more
    (`\n Problem with CSF_MAX\n` past 255, unchanged). A line is fitted to the counts from p to the
    largest value (least squares over the values k, in `float` sums; slope a = (N Sxy - Sy Sx) / (N
    Sxx - Sx²), intercept b = -(a Sx - Sy) / N): the largest value becomes `(int)(-b / a)` when a is
@@ -458,7 +460,7 @@ or 73, 75, 78, 81, 83, 96; right: any other brain label.
    calculation.`. When B's sum is under 100,000 every entry of B becomes 1. T = B G (products of
    whole numbers, in `double`): the grey value becomes T's first largest entry below the white
    matter's minimum (kept when T is 0 there); L = one less than the last entry of the run down from it
-   at a quarter of its count or more; L' = max(0, 3 L / 2 - g / 2) (whole-number quotients); a line
+   at a quarter of its count or more (T's own numbers are `double`s: the quarter is not cut to a whole number; the peak is looked for with the largest so far kept as a `float`); L' = max(0, 3 L / 2 - g / 2) (whole-number quotients); a line
    through T from L' to g gives the least grey value again (`\n (2) Problem ...` when it cannot).
    **Checked whole** (relay 58, for the fourth chain's question 12; its reading of B "prepared once" and of another going-out value were ways round one missing sentence: what B counts, §3 step 5): a model of steps 2, 4 and 5 with FreeSurfer's own coarse surface and the weighted volume gives its histograms to 0 to 12 counts of 40,000 to 150,000 (the model's voxels in `double`; with the T1 itself a sixth of them are others), with H as step 3 says it (with H - 1 or H + 1 hundreds are off);
    and from FreeSurfer's F, G and B this step gives every number of it, g, its half minimum, L', both least values, for all 36 regions of six heads and for two calls without the atlas, B handed on from region to region. (One of them is FS-1663: ds004173's OTHER has no fluid at c - 2 to c + 2: G becomes 2^63 at every value from c on, B at every value where F is 0 and 0 where it is not.) All the numbers of these calls are in the fourth chain's folder `from-spec-writer/`.
@@ -482,7 +484,7 @@ or 73, 75, 78, 81, 83, 96; right: any other brain label.
 
 ### 5.5 The second fit
 
-`\n      matching...`; with the regions, the fine sphere's vertices get theirs (§5.4.1); without,
+`\n      matching...`; with the regions, the fine sphere's vertices get theirs (§5.4.1), **with the normals of the sphere as its file was read**, not those of the stretched one (the first pass is the first to make new ones); without,
 every vertex is the whole brain's. D = 0.8 St + q Sn + f n (St limited to 1, the sums in `double`):
 
 - q = (1 + tanh(F0 (1/R - E0))) / 2 in `double`, R = d² / (2 |c|) with c = S·n recomputed in
@@ -511,28 +513,28 @@ last.
    root-mean-square radius is 100.
 2. A copy of the surface is **smoothed** ten times (each vertex to the mean of itself and its
    neighbours' mean, all at once). Its **curvature field**: the mean curvature of the second
-   fundamental form over the 2-hop neighbourhoods, averaged 20 times over the neighbours,
+   fundamental form over the 2-hop neighbourhoods, averaged 20 times over the neighbours (here, in the distances, the pulls and the darkest point's e alike: a `float` sum, the vertex's own number first, then its neighbours in order, over their `float` count),
    normalized to mean 0 and deviation 1 (the library prints `curvature mean = .., std = ..`). Its
    **distance field**: the distance (`double`, then `float`) of each vertex to the mean position,
    averaged and normalized likewise (a second such line). The surface itself is smoothed the same way
    and stays so.
 3. The template `$FREESURFER_HOME/average/rigidly_aligned_brain_template.tif` is read (the TIFF
    reader's line per page): six float images over the sphere, columns the polar angle, rows the
-   azimuth; pages 0 and 1 the curvature field's mean and variance, 3 and 4 the distance field's. Its
-   value in a direction is bilinear.
+   azimuth (**the picture's last line is row 0**); pages 0 and 1 the curvature field's mean and variance, 3 and 4 the distance field's. Its
+   value in a direction is bilinear: **in an error** `specs/mris_register.md` §4's sampling B (radius 100), **at the vertices at the end** `specs/mrisp_paint.md` §3's sampling (the two arctangents differ in the last bit).
 4. **The error** of a field: over the vertices (at the template sphere's positions), z = (value -
-   mean) / deviation (the variance's root; 4 where it is under 1.2e-7); those not finite or above 5.3
+   mean) / deviation (all `double`; the variance's root; 4 where it is under 1.2e-7); those not finite or above 5.3 (the `float`; one far **below** 0 counts)
    left out; the mean of z² and the variance of z² (1000 when none is left). The two fields' errors
    averaged: `before rotation`. Without `-atlas`: `\nNo Rigid alignment: -atlas Mode Off (basic atlas
    / no registration)`. With it: `\nRigid alignment...`, for the ranges R = 32, 16, 8, 4 degrees the
-   rotation of the sphere (three angles from -R to R in steps of R/4, the first outermost) with the
-   least error, kept when it beats no rotation (`\n      scanning <R %5.2f> degree nbhd, min sse =
-   <%5.2f> at (<%5.2f>, <%5.2f>, <%5.2f>)`), the fields' positions turned by it; `\ndone`. The
+   rotation of the sphere (three angles a, b, g from -R to R in steps of R/4, nine each, a outermost, g innermost; R in radians a `float`) with the
+   least error (the two fields' mean; the first of equals), kept when it beats no rotation (`\n      scanning <R %5.2f> degree nbhd, min sse =
+   <%5.2f> at (<%5.2f>, <%5.2f>, <%5.2f>)`), the fields' positions turned by it, **for good: the next range starts there**; `\ndone`. The turn: with the sines and cosines of the three angles as `float`s, `x' = (x cacb + z (-cacgsb - sasg)) + y (cgsa - casbsg)`, `y' = (-x cbsa + z (cgsasb - casg)) + y (cacg + sasbsg)`, `z' = (z cbcg + x sb) + y cbsg` (`cacgsb` is ca cg sb, and so on: products from left to right, everything `float`). The
    template's four fields are sampled at the vertices' (turned) positions. `\n      before rotation:
    sse = <%2.2f>, sigma = <%2.2f>\n      after  rotation: sse = .., sigma = ..` (sigma the root of the
    variance).
 5. **Wrong vertices:** `\nLocalization of inacurate regions: Erosion-Dilation steps`; per vertex s =
-   half the sum of the two fields' (value - mean)² / variance; wrong when s is 25 or more. The marks
+   half the sum of the two fields' (value - mean)² / variance; wrong when s is 25 or more (the own fields at the turned positions). The marks
    (1 or 0) are averaged with the neighbours' three times and those under 1 cleared, averaged five
    times and set to 1 where they are above 0 and s is above 25, averaged three times; those above 0
    are wrong. FS-1664 (kept in both modes): the neighbours count as 0 in these averages, so none ever
@@ -545,13 +547,14 @@ last.
    option '-atlas'\n`: the shape is **refused**. Else `\n      Validation of the shape of the surface
    done.`.
 6. `\nScaling of atlas fields onto current surface fields`: with `-atlas` the template's fields are
-   scaled to the surface's own (curvature, then distance; without it they have no effect): with the
-   own field's mean μ and deviation σ and the template mean field's μ', σ', the means become (x - μ')
-   σ/σ' + μ and the variances x σ²/σ'²; then up to ten times, μ and σ over the vertices with (own -
-   mean)² / variance below 10 (the sum of squares starts from the last variance), the fields scaled
-   again from the last μ, σ, until the running half-average of |change of μ| / σ (from 0.1) is 0.01 or
+   scaled to the surface's own (curvature, then distance; without it they have no effect). The own fields are made anew from the smoothed surface: the curvature and the distance averaged 20 times as in 2, **not normalized**. With the
+   own field's mean μ and variance v (v = the mean of the squares - μ²; σ its root) and the template mean field's μ', v', σ', the means become ((x - μ')
+   σ)/σ' + μ and the variances x (v/v') (all `double`, stored as `float`s); then up to ten times, μ and v over the vertices with (own -
+   mean)² / variance below 10 (that difference a `float`; **the sum of squares starts from the last variance**, not from 0; the sum of the values from 0, from 1 where the last variance is 0), the fields scaled
+   again from the last μ, v, σ to the new ones, until q, 0.1 at first and then (q + |change of μ| / the new σ) / 2, is 0.01 or
    less.
-7. With `-atlas` and a refused shape: `\nCorrecting the shape of the surface...`, passes with D = ct
+   **Checked** (relay 59): a program of 4 and 6 (the folder `freesurfer-mri-watershed-spec-check`) gives FreeSurfer's error before the turn, 80 errors of 80 looked at during it, every turned position and all eight fields to the last bit on ds000005 with `-atlas`. Its ranges: 32 degrees (0, 0, -8), least error 3.4402; 16: (0, 0, -4), 3.4234; 8: (2, 0, 2), 3.2745; 4: (-1, -1, 0), 3.2730; the scaled curvature: 4 rounds, 9,956 vertices in the last, mean -0.0134725631, deviation 0.0125942765; the distance: 10 rounds, 8,559, 68.516997412, 5.304706872. (Without the atlas's registration, `-T1 -atlas`: (0, 0, -8), none, (2, 0, -2), none.)
+7. (**Never reached**, as no mark survives 5: FS-1664. So are §5.8's words on a refused shape.) With `-atlas` and a refused shape: `\nCorrecting the shape of the surface...`, passes with D = ct
    St + q Sn + f n (all `float`): f = 0.5 tanh(2 (template distance - distance) / its deviation) at a
    wrong vertex (the distance to the vertices' mean), 0 elsewhere, averaged twice over the neighbours;
    ct 0.8 and q 0.5 where f or the last step is not 0, else 0.2 and 0.1; the step 0 where |f| is under
@@ -569,16 +572,20 @@ last.
    differences, deviation 1 voxel, `specs/freesurfer-volume.md`): the steepest above 0 gives the
    vertex's fluid value f, grey value g and distance e. Kept when its derivative is above 5.
 2. When fewer than three quarters of the vertices lack one: c = (int)((c + mean f) / 2), and the whole
-   brain's grey value likewise.
+   brain's grey value likewise. (Means over none are not numbers, and every comparison with them fails. With `-atlas`, which comes here every tenth pass, c can sink to 0: from then on no sample is below 2c, no vertex keeps a value of its own, and all take 0 and the grey value: a child's head without its registration, from the 21st pass on. **FS-2463**, kept in both modes.)
 3. A kept vertex whose e differs by less than 3 mm (strictly) from the mean e of its kept neighbours has f, g and weight 1
    (weight 0.5 when no neighbour is kept); any other c, the whole brain's grey value and weight 0.2
-   (with `-atlas`, where the template lies farther out than the surface: the grey value halfway to
-   the input's value at the vertex when that is above the mean f and below the white matter's, weight
-   0.5 within a deviation, else 0.25).
-4. (Every average and the transition here: worked out in `double`, each result rounded to `float`.) f and g are averaged with the neighbours' by their weights twice (the weight: the mean of the
+   (with `-atlas`: L = (the scaled template distance - the vertex's own distance, averaged 20 times) / (the root of the scaled variance), all `float`. Where L is above 0 and the input's trilinear value at the vertex is above step 1's mean f (before 2) and below the white matter's intensity: the grey value is halfway to that value, the weight
+   0.5 where L² is below 1, else 0.25; the fluid value stays c).
+4. f and g are averaged with the neighbours' by their weights twice (the weight: the mean of the
    weights); then each vertex's mean and deviation of f and of g over itself and its neighbours, the
    deviations held within 5 and 20; then all four averaged by the weights five times; the
-   **transition** is (f dev_g + g dev_f) / (dev_f + dev_g).
+   **transition** is (f dev_g + g dev_f) / (dev_f + dev_g). **The arithmetic** (relay 59; a last bit moves a value across a whole number about once a head, and the last fit with it):
+   - an average by the weights: the vertex's own value times weight a `double` product, each neighbour's a `float` product, widened; the sums own first, then the neighbours in order: those of f, g and the weights in `double`, **those of the two deviations in `float`**; the quotient by the sum of the weights in `double`, stored as `float`; the new weight that sum over their number;
+   - the mean: a `float` sum over a `float` count; the deviation: the root of max(0, (the sum of the squares, each square and addition in `double`, stored as `float` after each) / count - mean²), the quotient, the square and the difference in `float`;
+   - the transition: the two products and their sum in `double`, the sum of the two deviations in `float`, the quotient in `double`, stored as `float`.
+
+   So 0 of 30,726 values differ in the last bit on each of four calls; wholly in `double` a third of them do.
 
 ### 5.8 The last fit
 
@@ -592,9 +599,9 @@ centre's search). D = 0.8 St (`double`) + q Sn + f n (+ the atlas's two pulls):
   -0.1; else going in 1 to 9 mm along the normal, at the first place where the value and the one
   before it are both below t (a refused shape only): -0.1; both above X: -0.2; else as §5.5's
   comparison of the layers with t and g, the last 0.1 being 0.15.
-- With `-atlas` (weight w = 0.25; 1 for a refused shape): w 0.25 (template distance - distance) /
-  variance, averaged twice, and -0.0002 w (template curvature - curvature) / variance; every tenth
-  pass the scaling of §5.6.6 (distance, then curvature) and §5.7 again; at the 30th a refused
+- With `-atlas` (weight w = 0.25; 1 for a refused shape) two pulls along n: p1 = (0.25 w (template distance - distance)) /
+  variance in `double`, stored as `float` (the distance to the mean of the places the pass starts from, **not** averaged), then averaged twice over the neighbours; p2 = (-0.0002 w (template curvature - curvature)) / variance, that difference a `float`, the rest `double`, stored as `float` (the curvature at the pass's places, averaged 20 times as in §5.6.2), not averaged. They stand last in D: (((0.8 St + q Sn) + n f) + n p1) + n p2, each `n p` a `float` product. After the passes of number 10, 20, ... (from 0), with the places they
+  leave: the scaling of §5.6.6 (distance, then curvature; from the scaled fields as they stand) and all of §5.7 again (c and the grey value move on from their last values); at the 30th a refused
   shape is checked again (§5.6), with its message.
 
 The pass that meets 10000 times the measure below 1 past pass 10, or past pass 100, is the last.
@@ -602,7 +609,7 @@ The pass that meets 10000 times the measure below 1 past pass 10, or past pass 1
 
 Then **the darkest point**, `-dark` passes (10): at x + e n, e = -1, -0.5, 0, 0.5, 1, the input's
 trilinear sample (1000 outside); e of the first darkest (0 when all are outside), averaged twice
-over the neighbours, held within ±0.5: D = 0.8 St (`double`) + 0.5 Sn + e n.
+over the neighbours, held within ±0.5: D = 0.8 St (`double`) + 0.5 Sn + e n (`0.5 Sn` and `e n` `float` products).
 
 ### 5.9 The surfaces' files
 

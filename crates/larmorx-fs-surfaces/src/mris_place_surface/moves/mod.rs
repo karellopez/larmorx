@@ -425,8 +425,11 @@ fn all_tight(near: &Layout, at: &[Four], step: &[Four], close: f32, tight: &mut 
     }
 }
 
+/// The bits of a turn above which its list stands; a surface has fewer vertices than the rest counts.
+const LIST: u32 = 25;
+
 /// The order of the moves: part by part the vertices that see none of another part's, then the others, each list by number. Gives each
-/// vertex's turn, by the layout's numbers, and the first of a vertex of no part. `all`: the box around the ways of all vertices; `way_of`: one's
+/// vertex's turn, by the layout's numbers, and the first a vertex of no part may have. (Turns are compared, never counted.) `all`: the box around the ways of all vertices; `way_of`: one's
 /// way. The verge grows with the distance `touching`, so with the volume's voxels (observed: 1.3 mm).
 fn order(
     near: &Layout,
@@ -473,41 +476,17 @@ fn order(
             CELLS as u8
         }
     });
-    // (by the file's numbers: how many of each list every piece holds, then where its own begin)
-    let by_file = filled(threads, n, |v| list_of[near.new_of[v] as usize]);
-    let mut counts = vec![[0u32; CELLS + 1]; n.div_ceil(SOME)];
-    each(threads, pieces(&mut counts, 1), |(k, to)| {
-        for &list in &by_file[k * SOME..n.min((k + 1) * SOME)] {
-            if list != NONE {
-                to[0][usize::from(list)] += 1;
-            }
-        }
-    });
-    let mut next = 0;
-    let mut border = 0;
-    for list in 0..=CELLS {
-        border = next;
-        for c in &mut counts {
-            next += std::mem::replace(&mut c[list], next);
-        }
-    }
-    let mut turns = vec![NEVER; n];
-    let jobs = pieces(&mut turns, SOME).into_iter().zip(counts);
-    each(threads, jobs.collect(), |((first, turns), mut next)| {
-        for (turn, &list) in turns.iter_mut().zip(&by_file[first..]) {
-            if list != NONE {
-                let next = &mut next[usize::from(list)];
-                *turn = *next;
-                *next += 1;
-            }
-        }
+    // (a list's number above the file's own: that orders the vertices as their turns do)
+    let turns = filled(threads, n, |v| match list_of[v] {
+        NONE => NEVER,
+        list => u32::from(list) << LIST | near.old_of[v],
     });
     let parts = plain::Parts {
         low: all.low,
         long,
         verge,
     };
-    (parts, near.arranged(&turns, threads), border)
+    (parts, turns, (CELLS as u32) << LIST)
 }
 
 /// For each face, the faces that could be in its way.
@@ -740,9 +719,9 @@ pub(crate) fn step(
     let (parts, turns, border) = order(near, all, way_of, tries.touching, threads);
     tries.turn = turns;
     // T:mv-order
+    let close = tries.touching + 1e-3;
     let (near, at) = (&tries.layout, &tries.start);
     let faces = near.faces();
-    let close = tries.touching + 1e-3;
     let mut tight = vec![false; step.len()];
     each(threads, pieces(&mut tight, SOME), |(first, tight)| {
         for (i, tight) in tight.iter_mut().enumerate() {
@@ -1009,8 +988,12 @@ mod tests {
                 .map(|_| {
                     let size = 0.02 + 0.03 * draw();
                     let pull = (0..n).map(|v| {
-                        // (some go far)
-                        let size = if v % 97 == 3 { 1.0 } else { size };
+                        // (in every other case some go far)
+                        let size = if v % 97 == 3 && case / 2 % 2 == 1 {
+                            1.0
+                        } else {
+                            size
+                        };
                         let d = [0; 3].map(|_| 2.0 * size * (draw() - 0.5));
                         [d[0], d[1], d[2], 0.0]
                     });

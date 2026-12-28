@@ -304,6 +304,9 @@ fn write(axes: &mut Along<3>, more: &mut Along<MORE>, l: usize, b: &Bounds) {
     }
 }
 
+/// How much longer a side may be with one of its corners moved than where both are or both are not, mm.
+const SLACK: f32 = 0.7;
+
 /// The intervals of some faces, and which of them keep their area.
 struct Stretch<'a> {
     faces: &'a [[u32; 3]],
@@ -357,8 +360,8 @@ impl Kernel for Stretch<'_> {
                     };
                 }
             }
-            // (of a corner that may be turned aside nothing is known; with room for the rounding of single precision, which is some
-            // 1e-7 of the sides' product)
+            // (a corner that may go anywhere within `aside` of its ways' ends changes the area by no more than that and the sides allow; with
+            // room for the rounding of single precision, which is some 1e-7 of the sides' product)
             let sides = [
                 less(at[1], at[0]),
                 less(at[2], at[0]),
@@ -366,12 +369,13 @@ impl Kernel for Stretch<'_> {
                 less(end[2], end[0]),
             ];
             let far = sides.map(|e| dot(&e, &e).0);
-            let aside = aside[0].add(aside[1]).add(aside[2]);
             let mut keeps = [false; LANES];
             for l in 0..LANES {
-                let long = (far[0][l] + far[2][l]) * (far[1][l] + far[3][l]);
-                let is = least[l] > (1.1 * TINY * TINY) as f32;
-                keeps[l] = is & (long < 1e6) & (aside.0[l] == 0.0);
+                let (one, two) = (far[0][l] + far[2][l], far[1][l] + far[3][l]);
+                let any = 2.0 * greater(greater(aside[0].0[l], aside[1].0[l]), aside[2].0[l]);
+                let less = any * (one.sqrt() + two.sqrt() + 2.0 * any + SLACK);
+                let is = least[l].sqrt() - less > 1.05 * TINY as f32;
+                keeps[l] = is & (one * two < 1e6);
             }
             kept.copy_from_slice(&keeps[..count]);
         }

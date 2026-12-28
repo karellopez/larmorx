@@ -196,7 +196,7 @@ pub(crate) fn program(p: &mut Process, argv: &[Vec<u8>]) -> Result<i32, Stop> {
     // (one team of threads for all of it: there are many short loops)
     team(threads, || {
         let volumes = [&o.volume, &o.segmentation, &o.white_matter];
-        let early = Early::new(p, volumes.into_iter().flatten());
+        let early = Early::new(p, volumes.into_iter().flatten(), o.still_surface.as_ref());
         beside(early.work(), || {
             placed(
                 p,
@@ -417,7 +417,7 @@ fn placed(
         targets: vec![Target::NONE; s.vertices()],
         refused: vec![false; s.vertices()],
         made: vec![[0.0; 4]; s.vertices()],
-        freeze: Freeze::new(o, kind, side, regions, marked),
+        freeze: Freeze::new(o, early, kind, side, regions, marked),
         second: None,
         refine: None,
         points: None,

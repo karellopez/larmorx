@@ -93,6 +93,7 @@ fn save(p: &mut Process, surface: &mut Surface, s: &Shape, file: &[u8]) -> Resul
 }
 
 fn expand(p: &mut Process, c: &Call, threads: usize, started: Instant) -> Result<i32, Stop> {
+    // T:x-start
     let o = &c.options;
     tell(p, c);
     let Some(mut surface) = read::mris_read(p, c.surface, true)? else {
@@ -136,7 +137,10 @@ fn expand(p: &mut Process, c: &Call, threads: usize, started: Instant) -> Result
         surface.geometry = i.volume.geom.clone();
         surface.geometry.valid = 1;
     }
+    // T:x-read
     steps::expand(p, o, &mut surface, &mut s, share, c)?;
+    // T:x-write
+    // T-TELL
     if o.surfaces == 1 {
         save(p, &mut surface, &s, c.output)?;
     }

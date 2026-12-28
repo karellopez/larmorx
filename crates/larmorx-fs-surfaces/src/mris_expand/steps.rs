@@ -138,6 +138,7 @@ impl Way<'_> {
     }
 
     fn step(&mut self, p: &mut Process, s: &mut Shape, averages: i32) -> Result<(), Stop> {
+        // T:x-other
         self.wide = if let Some(spacer) = &self.spacer {
             spacer.measure(p, s)?
         } else {
@@ -147,7 +148,9 @@ impl Way<'_> {
         if let Some(h) = &mut self.holds {
             h.look(s, &self.start, &mut self.target);
         }
+        // T:x-measure
         let mut d = self.pull(p, s, averages)?;
+        // T:x-pull
         self.tries.rule = Rule {
             longest: LONGEST,
             voxel: self.wide,
@@ -160,6 +163,7 @@ impl Way<'_> {
             &mut self.refused,
             self.o.dt as f32,
         );
+        // T:moves
         if self.o.weights.longest_spring != 0.0
             && let Some(h) = &mut self.holds
         {
@@ -259,7 +263,9 @@ pub(super) fn expand(
     if let Some(mut share) = share {
         // (the shares of a map are for `-tmap`; after a `-thickness` behind it nobody takes them)
         shares = share.shares.filter(|_| o.own);
+        // T:x-begin
         aim(p, s, share.sphere, &mut share.pial, share.wide)?;
+        // T:x-aim
         outer = share.pial;
         // every vertex takes part from here on, those without a thickness too; those outside the label stay where they are
         if share.outside.is_some() {

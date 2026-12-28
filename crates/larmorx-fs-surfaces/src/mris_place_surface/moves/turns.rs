@@ -26,7 +26,9 @@ use larmorx_fs_surf::lanes::{LANES, Many, Number, Triple, cross, less};
 use larmorx_fs_surf::shape::Four;
 use larmorx_fs_surf::threads::{each, pieces};
 
-use super::{Ahead, Bundles, Layout, NEVER, SOME, Tries, dot, filled, greater, lesser, plain};
+use super::{
+    Ahead, Bundles, LIST, Layout, NEVER, SOME, Tries, dot, filled, greater, lesser, plain,
+};
 
 /// What became of a vertex.
 const STAYS: u8 = 0;
@@ -428,25 +430,30 @@ impl<'a> Turns<'a> {
     /// Works out what becomes of every vertex. By their turns: nobody hangs on one that comes later, and whose turns follow each other lie near
     /// each other (the parts of the box one after the other, and the numbers of a surface's file run from one end of it to the other).
     pub fn settle(&self, threads: usize) {
-        let n = self.fates.len();
-        let at: Vec<AtomicU32> = (0..n).map(|_| AtomicU32::new(NEVER)).collect();
-        let pieces = (0..n.div_ceil(SOME)).collect();
-        each(threads, pieces, |k: usize| {
-            let some = self.fates[k * SOME..].iter().take(SOME);
-            for (i, fate) in some.enumerate() {
-                let v = k * SOME + i;
+        let mut found: Vec<Vec<(u32, u32)>> = vec![Vec::new(); self.fates.len().div_ceil(SOME)];
+        each(threads, pieces(&mut found, 1), |(k, to)| {
+            for (i, fate) in self.fates[k * SOME..].iter().take(SOME).enumerate() {
                 if fate.load(Relaxed) == OPEN {
-                    at[self.of.tries.turn[v] as usize].store(v as u32, Relaxed);
+                    let v = k * SOME + i;
+                    to[0].push((self.of.tries.turn[v], v as u32));
                 }
             }
         });
-        let open: Vec<u32> = (at.into_iter().map(AtomicU32::into_inner))
-            .filter(|&v| v != NEVER)
-            .collect();
-        let size = open.len().div_ceil(SHARES * threads).max(64);
-        each(threads, open.chunks(size).collect(), |some| {
+        // the parts' vertices part by part; those of no part last, whom the others do not see
+        let mut lists: Vec<Vec<(u32, u32)>> =
+            vec![Vec::new(); (self.of.border >> LIST) as usize + 1];
+        for &(turn, v) in found.iter().flatten() {
+            lists[(turn >> LIST) as usize].push((turn, v));
+        }
+        each(threads, pieces(&mut lists, 1), |(_, list)| {
+            list[0].sort_unstable()
+        });
+        let count = lists.iter().map(Vec::len).sum::<usize>();
+        let size = count.div_ceil(SHARES * threads).max(64);
+        let all = lists.concat();
+        each(threads, all.chunks(size).collect(), |some| {
             let mut hand = Hand::default();
-            for &v in some {
+            for &(_, v) in some {
                 self.settle_one(v, &mut hand);
             }
         });

@@ -1,17 +1,17 @@
 {
  "defect": null,
- "description": "-TWM's voxels are set from the atlas after -FLASH_PARMS",
+ "description": "-TWM's voxels are set from the atlas before -FLASH_PARMS",
  "expect": "pass",
  "found": {
-  "detail": "reproduce: FreeSurfer's: output: @@ -22 +21,0 @@\n      -3 temporal lobe white matter control points read from file points.dat\n      @@ -25,0 +25 @@\n      +3 temporal lobe white matter control points r",
-  "n": 210,
-  "seed": "20261231",
+  "detail": "reproduce: FreeSurfer's: init RMS 2.33138 against 2.3314",
+  "n": 552,
+  "seed": "20270101",
   "shrink_moves": [],
   "signature": [
    "reproduce: FreeSurfer's"
   ]
  },
- "id": "points-after-the-tissue-file",
+ "id": "points-before-the-tissue-file",
  "implementations": [
   "clean-room"
  ],
@@ -19,42 +19,42 @@
  "recipe": {
   "extra": {
    "head": {
-    "dtype": "int16",
-    "fall": 12,
-    "gain": 95,
+    "dtype": "uint8",
+    "fall": -1,
+    "gain": 111,
     "kind": "one",
-    "larger": 3,
+    "larger": 5,
     "noise": 1,
-    "seed": 222772949,
-    "spots": 30
+    "seed": 1583524405,
+    "spots": 0
    }
   },
   "features": {
    "area": 1,
-   "atlas sigma": 4,
-   "averages": 256,
-   "blur": 1,
+   "atlas sigma": 2,
+   "averages": 16,
+   "blur": 0.5,
    "bright": 60,
-   "distance": 0.5,
-   "dt": 0.1,
-   "dtype": "int16",
-   "exp_k": 5,
+   "distance": 1,
+   "dt": 0.01,
+   "dtype": "uint8",
+   "exp_k": 40,
    "extreme": false,
-   "fall": 12,
-   "folds": 1,
-   "gain": 95,
+   "fall": -1,
+   "folds": 0,
+   "gain": 111,
    "head": "one",
-   "intensities": "i.txt",
-   "jacobian": 0.5,
-   "label": 2,
-   "label distance": 20,
-   "larger ventricles": 3,
+   "intensities": "j.txt",
+   "jacobian": 0,
+   "label": 0.5,
+   "label distance": 3,
+   "larger ventricles": 5,
    "last level": 1,
    "levels": 1,
-   "likelihood": 0.1,
+   "likelihood": 1,
    "longest": 2,
    "map": 0.5,
-   "momentum": 0,
+   "momentum": 0.95,
    "noise": 1,
    "option -A": false,
    "option -B": false,
@@ -64,14 +64,14 @@
    "option -FLASH_PARMS": true,
    "option -GSMOOTH": false,
    "option -INSERT": false,
-   "option -J": true,
-   "option -K": true,
+   "option -J": false,
+   "option -K": false,
    "option -LABEL_DIST": false,
    "option -LIKELIHOOD": false,
    "option -LL": false,
-   "option -L_LABEL": false,
+   "option -L_LABEL": true,
    "option -M": false,
-   "option -MAP": true,
+   "option -MAP": false,
    "option -MAX_GRAD": false,
    "option -MIN_AVGS": false,
    "option -NEG": false,
@@ -85,37 +85,37 @@
    "option -S": false,
    "option -SMOOTHNESS": false,
    "option -T2MASK": false,
-   "option -TL": false,
+   "option -TL": true,
    "option -TOL": false,
    "option -TWM": true,
    "option -USEVAR": false,
    "option -WM": false,
    "option -area": false,
    "option -histo-norm": false,
-   "option -mask": false,
+   "option -mask": true,
    "option -no-re-init": false,
-   "option -ri": false,
+   "option -ri": true,
    "option -scale_smoothness": false,
    "option -secondpassrenorm": false,
-   "option -side": true,
+   "option -side": false,
    "option -uncompress": false,
    "option -write_gca": false,
    "option way": false,
-   "own likelihood": 0.5,
-   "ratio": true,
-   "regular means": 0.2,
+   "own likelihood": 0.2,
+   "ratio": false,
+   "regular means": 0.5,
    "regular variances": 0.1,
-   "scaled": 0,
+   "scaled": 1,
    "searched steps": false,
-   "side": "-RH",
-   "sigma": 3,
-   "small steps": 2,
-   "smoothness": 0.1,
-   "spots": 30,
+   "side": "-LH",
+   "sigma": 1,
+   "small steps": 3,
+   "smoothness": 0,
+   "spots": 0,
    "start": "-T",
    "steps": 1,
-   "tolerance": 0.2,
-   "way": "-align-after"
+   "tolerance": 0.01,
+   "way": "-cross-sequence"
   },
   "groups": [
    {
@@ -151,25 +151,26 @@
    },
    {
     "args": [
-     "-K",
-     "5"
-    ],
-    "name": "-K",
-    "optional": true
-   },
-   {
-    "args": [
-     "-J",
+     "-LABEL",
      "0.5"
     ],
-    "name": "-J",
+    "name": "-L_LABEL",
     "optional": true
    },
    {
     "args": [
-     "-RH"
+     "-mask",
+     "m.mgh"
     ],
-    "name": "-side",
+    "name": "-mask",
+    "optional": true
+   },
+   {
+    "args": [
+     "-ri",
+     "j.txt"
+    ],
+    "name": "-ri",
     "optional": true
    },
    {
@@ -178,14 +179,6 @@
      "points.dat"
     ],
     "name": "-TWM",
-    "optional": true
-   },
-   {
-    "args": [
-     "-MAP",
-     "0.5"
-    ],
-    "name": "-MAP",
     "optional": true
    },
    {
@@ -200,6 +193,14 @@
      "30"
     ],
     "name": "-FLASH_PARMS",
+    "optional": true
+   },
+   {
+    "args": [
+     "-TL",
+     "a.gca"
+    ],
+    "name": "-TL",
     "optional": true
    },
    {
@@ -221,21 +222,21 @@
    }
   ],
   "inputs": {},
-  "n": 210,
+  "n": 552,
   "options": [
    "-FIXED",
    "-FLASH_PARMS",
-   "-J",
-   "-K",
-   "-MAP",
+   "-L_LABEL",
    "-N",
+   "-TL",
    "-TWM",
    "-VF",
    "-levels",
-   "-side",
+   "-mask",
+   "-ri",
    "start"
   ],
-  "seed": "20261231",
+  "seed": "20270101",
   "tool": "freesurfer-mri-ca-register"
  },
  "rule": null,

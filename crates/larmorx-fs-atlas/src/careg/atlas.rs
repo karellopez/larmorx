@@ -167,7 +167,10 @@ pub(crate) fn change(
     let points = match &s.temporal_points {
         Some(name) => {
             let aligned = s.transform.is_some();
-            Some(super::temporal::read(p, name, input, aligned, place)?)
+            let points = super::temporal::read(p, name, input, aligned, place)?;
+            // (from the atlas as it stands here, before `-FLASH_PARMS`; blurred with the other voxels)
+            super::temporal::fill(&points, input, atlas, l);
+            Some(points)
         }
         None => None,
     };
@@ -179,10 +182,6 @@ pub(crate) fn change(
             angle.map_or(input.flip_angle, |v| f64::from(v.to_radians() as f32)),
         );
         change::tissue_file(p, atlas, name, of, place)?;
-    }
-    // (from the atlas as it stands now; blurred with the other voxels)
-    if let Some(points) = &points {
-        super::temporal::fill(points, input, atlas, l);
     }
     if let Some(sigma) = s.blur {
         super::inputs::blur(p, input, sigma);

@@ -207,6 +207,11 @@ impl GcaMorph {
         self.now.len()
     }
 
+    /// Whether the morph holds a label for each node.
+    pub fn is_labelled(&self) -> bool {
+        self.labels.is_some()
+    }
+
     /// Whether the grid has no node.
     pub fn is_empty(&self) -> bool {
         self.now.is_empty()

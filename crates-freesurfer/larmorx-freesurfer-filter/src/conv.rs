@@ -1482,7 +1482,7 @@ fn smooth_ni(
         weights[ax] = Some(gm);
     }
     // the same bits many times faster, for the volumes it holds for
-    if !diag && gauss::smooth(g.threads, targ, &weights) {
+    if !diag && gauss::smooth(g.threads, targ, &mut weights) {
         return Ok(true);
     }
     let mut middle: [Option<Vec<f64>>; 3] = [None, None, None];

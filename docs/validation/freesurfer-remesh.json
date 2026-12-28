@@ -1,0 +1,574 @@
+{
+ "environment": {
+  "cpu": "AMD Ryzen 9 7945HX with Radeon Graphics",
+  "larmorx": "0.1.0rc1",
+  "larmorx_commit": "c0a6f6220942",
+  "larmorx_testdata_commit": "c9e326c56e38",
+  "logical_cpus": 32,
+  "os": "Linux-6.8.0-138-generic-x86_64-with-glibc2.35",
+  "packages": {
+   "numpy": "2.3.5"
+  },
+  "platform": "Linux x86_64",
+  "python": "3.12.16"
+ },
+ "oracle_cache": {
+  "differences": 0,
+  "fresh": {
+   "never cached: the key does not hold the folder's files": 362
+  },
+  "location": "<workspace>/oracles/cache",
+  "mode": "use",
+  "ran": 362,
+  "saved_seconds": 0.0,
+  "served": 0
+ },
+ "reference": "FreeSurfer 8.2.0's mris_remesh, run beside larmorx in a folder made for the case; recon-all's own surfaces",
+ "results": [
+  {
+   "case": "even",
+   "category": "lines",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "measured": {
+    "11 lines": 0
+   },
+   "reason": "",
+   "reported": {
+    "how they compare": 9
+   },
+   "seconds": 18.536,
+   "status": "pass"
+  },
+  {
+   "case": "count",
+   "category": "lines",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "measured": {
+    "15 lines": 0
+   },
+   "reason": "",
+   "reported": {
+    "how they compare": 10
+   },
+   "seconds": 18.286,
+   "status": "pass"
+  },
+  {
+   "case": "length",
+   "category": "lines",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "measured": {
+    "6 lines": 0
+   },
+   "reason": "",
+   "reported": {
+    "how they compare": 5
+   },
+   "seconds": 10.86,
+   "status": "pass"
+  },
+  {
+   "case": "messages",
+   "category": "lines",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "measured": {
+    "18 lines": 0
+   },
+   "reason": "",
+   "reported": {
+    "how they compare": 16
+   },
+   "seconds": 6.79,
+   "status": "pass"
+  },
+  {
+   "case": "random-smoke",
+   "category": "random",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "measured": {
+    "12 lines": 0
+   },
+   "reason": "",
+   "reported": {
+    "how they compare": 10
+   },
+   "seconds": 14.662,
+   "status": "pass"
+  },
+  {
+   "case": "random-standard",
+   "category": "random",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "measured": {
+    "300 lines": 0
+   },
+   "reason": "",
+   "reported": {
+    "how they compare": 252
+   },
+   "seconds": 341.876,
+   "status": "pass"
+  },
+  {
+   "case": "head-ds005454-sub-16-classic-lh-sub-16",
+   "category": "recorded",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 6.879,
+   "status": "pass"
+  },
+  {
+   "case": "head-ds005454-sub-16-classic-rh-sub-16",
+   "category": "recorded",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 7.138,
+   "status": "pass"
+  },
+  {
+   "case": "head-ds005454-sub-16-classic-1thread-lh-sub-16",
+   "category": "recorded",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 6.083,
+   "status": "pass"
+  },
+  {
+   "case": "head-ds005454-sub-16-classic-1thread-rh-sub-16",
+   "category": "recorded",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 5.574,
+   "status": "pass"
+  },
+  {
+   "case": "head-ds000114-sub-01-classic-tp1-lh-sub-01_ses-test",
+   "category": "recorded",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 6.849,
+   "status": "pass"
+  },
+  {
+   "case": "head-ds000114-sub-01-classic-tp1-rh-sub-01_ses-test",
+   "category": "recorded",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 6.846,
+   "status": "pass"
+  },
+  {
+   "case": "head-ds000114-sub-01-classic-base-lh-sub-01_base",
+   "category": "recorded",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 6.68,
+   "status": "pass"
+  },
+  {
+   "case": "head-ds000114-sub-01-classic-base-rh-sub-01_base",
+   "category": "recorded",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 7.239,
+   "status": "pass"
+  },
+  {
+   "case": "head-ds000114-sub-01-classic-tp2-lh-sub-01_ses-retest",
+   "category": "recorded",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 7.946,
+   "status": "pass"
+  },
+  {
+   "case": "head-ds000114-sub-01-classic-tp2-rh-sub-01_ses-retest",
+   "category": "recorded",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 7.401,
+   "status": "pass"
+  },
+  {
+   "case": "head-ds000256-sub-CTS203-classic-t2pial-lh-sub-CTS203",
+   "category": "recorded",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 8.02,
+   "status": "pass"
+  },
+  {
+   "case": "head-ds000256-sub-CTS203-classic-t2pial-rh-sub-CTS203",
+   "category": "recorded",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 8.969,
+   "status": "pass"
+  },
+  {
+   "case": "head-ds005454-sub-16-v8-lh-sub-16",
+   "category": "recorded",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 9.529,
+   "status": "pass"
+  },
+  {
+   "case": "head-ds005454-sub-16-v8-rh-sub-16",
+   "category": "recorded",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 7.627,
+   "status": "pass"
+  },
+  {
+   "case": "head-ds000228-sub-pixar008-v8-lh-sub-pixar008",
+   "category": "recorded",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 7.241,
+   "status": "pass"
+  },
+  {
+   "case": "head-ds000228-sub-pixar008-v8-rh-sub-pixar008",
+   "category": "recorded",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 7.157,
+   "status": "pass"
+  },
+  {
+   "case": "head-ds000005-sub-01-classic-lh-sub-01",
+   "category": "recorded",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 12.409,
+   "status": "pass"
+  },
+  {
+   "case": "head-ds000005-sub-01-classic-rh-sub-01",
+   "category": "recorded",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 11.145,
+   "status": "pass"
+  },
+  {
+   "case": "head-ds000005-sub-01-classic-1thread-lh-sub-01",
+   "category": "recorded",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 10.938,
+   "status": "pass"
+  },
+  {
+   "case": "head-ds000005-sub-01-classic-1thread-rh-sub-01",
+   "category": "recorded",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 11.259,
+   "status": "pass"
+  },
+  {
+   "case": "head-ds000228-sub-pixar008-classic-lh-sub-pixar008",
+   "category": "recorded",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 12.35,
+   "status": "pass"
+  },
+  {
+   "case": "head-ds000228-sub-pixar008-classic-rh-sub-pixar008",
+   "category": "recorded",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 11.253,
+   "status": "pass"
+  },
+  {
+   "case": "head-ds000228-sub-pixar008-classic-1thread-lh-sub-pixar008",
+   "category": "recorded",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 9.166,
+   "status": "pass"
+  },
+  {
+   "case": "head-ds000228-sub-pixar008-classic-1thread-rh-sub-pixar008",
+   "category": "recorded",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 12.314,
+   "status": "pass"
+  },
+  {
+   "case": "head-ds004173-sub-603309-classic-lh-sub-603309",
+   "category": "recorded",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 17.733,
+   "status": "pass"
+  },
+  {
+   "case": "head-ds004173-sub-603309-classic-rh-sub-603309",
+   "category": "recorded",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 11.599,
+   "status": "pass"
+  },
+  {
+   "case": "head-ds004173-sub-603309-classic-1thread-lh-sub-603309",
+   "category": "recorded",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 14.009,
+   "status": "pass"
+  },
+  {
+   "case": "head-ds004173-sub-603309-classic-1thread-rh-sub-603309",
+   "category": "recorded",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 12.816,
+   "status": "pass"
+  },
+  {
+   "case": "head-ds000005-sub-01-v8-lh-sub-01",
+   "category": "recorded",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 12.449,
+   "status": "pass"
+  },
+  {
+   "case": "head-ds000005-sub-01-v8-rh-sub-01",
+   "category": "recorded",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 12.834,
+   "status": "pass"
+  },
+  {
+   "case": "head-ds004173-sub-603309-v8-lh-sub-603309",
+   "category": "recorded",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 14.116,
+   "status": "pass"
+  },
+  {
+   "case": "head-ds004173-sub-603309-v8-rh-sub-603309",
+   "category": "recorded",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 14.041,
+   "status": "pass"
+  },
+  {
+   "case": "head-ds002422-sub-02-v8-lh-sub-02",
+   "category": "recorded",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 14.37,
+   "status": "pass"
+  },
+  {
+   "case": "head-ds002422-sub-02-v8-rh-sub-02",
+   "category": "recorded",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 12.024,
+   "status": "pass"
+  },
+  {
+   "case": "head-ds002422-sub-02-classic-lh-sub-02",
+   "category": "recorded",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 21.563,
+   "status": "pass"
+  },
+  {
+   "case": "head-ds002422-sub-02-classic-rh-sub-02",
+   "category": "recorded",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 24.126,
+   "status": "pass"
+  },
+  {
+   "case": "head-ds002422-sub-02-classic-1thread-lh-sub-02",
+   "category": "recorded",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 33.302,
+   "status": "pass"
+  },
+  {
+   "case": "head-ds002422-sub-02-classic-1thread-rh-sub-02",
+   "category": "recorded",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 28.869,
+   "status": "pass"
+  },
+  {
+   "case": "head-ds005003-sub-RS001-classic-lh-sub-RS001",
+   "category": "recorded",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 23.064,
+   "status": "pass"
+  },
+  {
+   "case": "head-ds005003-sub-RS001-classic-rh-sub-RS001",
+   "category": "recorded",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 19.346,
+   "status": "pass"
+  },
+  {
+   "case": "head-ds005003-sub-RS001-classic-1thread-lh-sub-RS001",
+   "category": "recorded",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 20.718,
+   "status": "pass"
+  },
+  {
+   "case": "head-ds005003-sub-RS001-classic-1thread-rh-sub-RS001",
+   "category": "recorded",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 15.397,
+   "status": "pass"
+  },
+  {
+   "case": "head-ds005003-sub-RS001-v8-lh-sub-RS001",
+   "category": "recorded",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 9.427,
+   "status": "pass"
+  },
+  {
+   "case": "head-ds005003-sub-RS001-v8-rh-sub-RS001",
+   "category": "recorded",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 9.559,
+   "status": "pass"
+  }
+ ],
+ "suite": "freesurfer-remesh",
+ "summary": {
+  "both-error": 0,
+  "expected-divergence": 0,
+  "fail": 0,
+  "pass": 50,
+  "skipped": 0
+ },
+ "tier": "standard"
+}

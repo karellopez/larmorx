@@ -16,6 +16,7 @@ mod registration;
 use larmorx_core::defects::{
     FS_07, FS_1177, FS_1178, FS_1179, FS_1180, FS_1181, FS_1182, FS_1183, FS_1747, FS_2194,
 };
+use larmorx_fs_core::files::{last_separator, path_of};
 use larmorx_fs_core::io::ftype;
 use larmorx_fs_core::maths::Returned;
 use larmorx_fs_core::maths::matrix::Matrix;
@@ -180,7 +181,7 @@ fn check(p: &mut Process, o: &mut Options) -> Result<i32, Stop> {
     if let Some(name) = o.subject_target.clone() {
         let folder = subject_folder(p, o)?;
         let mut target = checked_path(p, &[&folder, b"/mri/", &name])?;
-        if std::fs::File::open(larmorx_fs_core::files::path_of(&target)).is_err() {
+        if std::fs::File::open(path_of(&target)).is_err() {
             target = [&folder[..], b"/mri/orig"].concat();
         }
         say_all(p, &[b"Using ", &target, b" as targ volume"]);
@@ -276,13 +277,18 @@ fn check(p: &mut Process, o: &mut Options) -> Result<i32, Stop> {
 /// The output's folder made (§3.8).
 fn folder(p: &mut Process, name: &[u8]) -> Result<(), Stop> {
     const EXISTS: i32 = 17;
-    let end = name.iter().rposition(|&c| c == b'/');
-    let folder = match end {
+    let folder = match last_separator(name) {
         Some(0) => &b"/"[..],
         Some(end) => &name[..end],
         None => b".",
     };
-    match std::fs::create_dir(larmorx_fs_core::files::path_of(folder)) {
+    let path = path_of(folder);
+    if cfg!(windows) && path.is_dir() {
+        // (Windows does not say of a drive that it is there already.)
+        p.errno = EXISTS;
+        return Ok(());
+    }
+    match std::fs::create_dir(path) {
         Ok(()) => Ok(()),
         Err(e) => {
             p.errno = larmorx_fs_core::io::errno_of(&e);

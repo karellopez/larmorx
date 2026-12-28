@@ -5,12 +5,12 @@
 CLOSED TO FREESURFER CLEAN-ROOM IMPLEMENTERS (it reads the replica's probe results).
 
 Reads the logs of ``heads.py`` (both modes), of ``prog.py`` (``--golden``, ``--unit``, ``--placed``, ``--step``,
-``--defects``), the memory test's printed lines, ``time_place.sh``'s and ``again.py``'s JSON lines (the calls recon-all does
-not make, on a real head), and writes the record with the commit the runs were made from (a clean one: a record stamped
+``--defects``), the memory test's printed lines, ``validation/probes/fs-speed/time_steps.py``'s JSON files (its ``--base`` the
+clean room) and ``again.py``'s JSON lines (the calls recon-all does not make, on a real head), and writes the record with the commit the runs were made from (a clean one: a record stamped
 ``-dirty`` is redone).
 
     python -P validation/probes/fs-place-surface/record.py --heads <reproduce.log> <fix.log> --golden <log> --unit <log> \\
-        --placed <log> --step <log> --defects <log> --memory <log> --speed <log> --real <lines>
+        --placed <log> --step <log> --defects <log> --memory <log> --speed <times.json>... --speed-note "..." --real <lines>
 """
 
 from __future__ import annotations
@@ -21,10 +21,15 @@ import json
 import platform
 import re
 import subprocess
+import sys
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 REPO = HERE.parents[2]
+sys.path.insert(0, str(REPO / "validation" / "src"))
+
+from larmorx_validation.freesurfer import record_cases  # noqa: E402
+
 NAME = "freesurfer-mris-place-surface"
 GOLDEN = "crates-freesurfer/larmorx-freesurfer-cortex/tests/mris_place_surface_golden.rs"
 
@@ -55,7 +60,9 @@ def cases(p: Path, same: str, differ: str, end: str) -> dict:
 def heads(p: Path) -> dict:
     """The replays of one mode: placements (files and standard output) and maps."""
     lines = log(p)
-    out: dict = {"passed": "HEADS-PASS" in lines, "differ": []}
+    # (a log may hold several of ``heads.py``'s runs, one after the other)
+    ends = [x for x in lines if x.startswith("HEADS-")]
+    out: dict = {"passed": bool(ends) and set(ends) == {"HEADS-PASS"}, "differ": []}
     second = r"^(\S+) (\d+) placement: REPRODUCED.* ([\d.]+) s recorded, ([\d.]+) s now.*\(on the (\w+) image\)"
     out["second"] = [
         (f"{m[5]} (step {m[2]} of {m[1]})", m[3], m[4]) for x in lines if (m := re.match(second, x))
@@ -70,11 +77,88 @@ def heads(p: Path) -> dict:
     return out
 
 
+#: recon-all's calls by what they write: what each is.
+CALLS = {
+    "white.preaparc": "the first white surface",
+    "white": "the white surface, with the regions of the cortex known",
+    "pial.T1": "the pial surface",
+    "pial.T2": "the pial surface placed again on the T2-weighted image",
+    "pial.FLAIR": "the pial surface placed again on the FLAIR image",
+    "curv": "the white surface's curvature",
+    "curv.pial": "the pial surface's curvature",
+    "area": "the white surface's areas",
+    "area.pial": "the pial surface's areas",
+    "thickness": "the cortex's thickness",
+}
+
+
+def steps(logs: list[Path]) -> tuple[list[dict], dict]:
+    """Each recorded call of each mode's replay, and what each is: (description, command) by run and place."""
+    from larmorx_validation.freesurfer.recording import Recording
+    from larmorx_validation.oracle_cache.store import workspace
+
+    out, what = [], {}
+    for p in logs:
+        text = log(p)
+        mode = re.search(r"^(\w+), \d+ thread", "\n".join(text), re.M)[1]
+        for x in text:
+            m = re.match(r"(\S+) (\d+) (placement|map): (.*)", x)
+            if m:
+                good = "REPRODUCED;" in m[4] and (m[3] == "map" or "stream SAME" in m[4])
+                out.append({"run": m[1], "step": f"{int(m[2]):04d}-mris_place_surface", "mode": mode,
+                            "verdict": "reproduced" if good else "different"})  # fmt: skip
+    runs = workspace() / "oracles" / "freesurfer-8.2.0" / "runs"
+    order = record_cases.kinds(out)
+    for run in {s["run"] for s in out}:
+        for st in Recording(runs / run).steps:
+            place = order.get((run, st.label))
+            if place:
+                target = Path(st.argv[st.argv.index("--o") + 1] if "--o" in st.argv else st.argv[-1]).name  # fmt: skip
+                hemi, _, kind = target.partition(".")
+                side = "left" if hemi == "lh" else "right"
+                args = [a.removeprefix("../surf/").removeprefix("../label/") for a in st.argv[1:]]
+                what[f"{run}/{place}"] = (f"{CALLS.get(kind, kind)}, {side}", record_cases.command("mris_place_surface", args))  # fmt: skip
+    return out, what
+
+
+def case_list(a: argparse.Namespace, recorded: list[dict], what: dict) -> list[dict]:
+    """Every comparison, one entry each, for the documentation site."""
+    out = record_cases.recorded(recorded, what)
+    same = "FreeSurfer's exit status, lines and files, every one, in `reproduce`"
+    kinds = (
+        ("golden", a.golden, "a call that ends before a placement, or a map, on a small made head"),
+        ("placed", a.placed, "a whole placement on a small made head"),
+    )
+
+    def add(name: str, k: int, text: str, args: str, outcome: str, why: str) -> None:
+        out.append(record_cases.entry(f"options/{name}-{k:03d}", "options", text, f"mris_place_surface {args}", outcome,
+                                      "0/1" if outcome == "fail" else "1/1", why))  # fmt: skip
+
+    for name, path, text in kinds:
+        for x in log(path):
+            if m := re.match(r"case (\d+): exit (\d+) (SAME|DIFF|VARIES)[^:]*: (.*)", x):
+                good = m[3] == "SAME"
+                add(name, int(m[1]), text, m[4], "fail" if not good else "both-error" if m[2] != "0" else "pass", same if good else "not the same")  # fmt: skip
+    for x in log(a.unit):
+        if m := re.match(r"unit (\d+): exit (\d+).* runs (SAME|DIFF|VARIES)[^:]*: (.*)", x):
+            add("before", int(m[1]), "the surface before each positioning, on a small made head", m[4], "pass" if m[3] == "SAME" else "fail",
+                "24 numbers of every vertex as FreeSurfer's program holds them, every one, in `reproduce`")  # fmt: skip
+    for k, x in enumerate(y for y in log(a.defects) if re.match(r"(SAME|DIFF) ", y)):
+        m = re.match(r"(SAME|DIFF) \((.*?); default (.*?)\): (.*)", x) or re.match(r"(SAME|DIFF) ()()(.*)", x)  # fmt: skip
+        end = f"FreeSurfer crashes or reads memory it does not own ({m[2]}): `reproduce` ends the same way; the default: {m[3]}"  # fmt: skip
+        add("defect", k, "a call that crashes the original or makes it use memory never written", m[4], "corrected" if m[1] == "SAME" else "fail", end)  # fmt: skip
+    return out
+
+
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--heads", type=Path, nargs="+", required=True)
-    for name in ("golden", "unit", "placed", "step", "defects", "memory", "speed", "real"):
+    for name in ("golden", "unit", "placed", "step", "defects", "memory", "real"):
         ap.add_argument(f"--{name}", type=Path, required=True)
+    ap.add_argument("--speed", type=Path, nargs="+", required=True, help="time_steps.py's files")
+    ap.add_argument(
+        "--speed-note", required=True, help="where and beside what the times were taken"
+    )
     ap.add_argument("--commit", help="the clean commit the runs were made from (default: HEAD's)")
     a = ap.parse_args(argv)
 
@@ -87,26 +171,12 @@ def main(argv: list[str] | None = None) -> int:
             "\n".join(log(a.memory)),
         )
     ]
-    text = "\n".join(log(a.speed))
-    loads = [float(x) for x in re.findall(r" load ([\d.]+)$", text, re.M)]
-    rounds = len(loads) // 12
-    measured = (
-        f"{rounds} round{'s' if rounds > 1 else ''}, the machine's load {min(loads):.0f} to {max(loads):.0f}"
-        + (": first estimates" if max(loads) > 10 else "")
+    recorded, what = steps(a.heads)
+    speed = record_cases.speed_from(
+        a.speed,
+        {"1": "the first white surface, left", "5": "the pial surface, left"},
+        recorded,
     )
-    speed = [
-        {
-            "step": int(s),
-            "call": "white.preaparc" if k == 0 else "pial",
-            "threads": int(t),
-            "official_s": float(x),
-            "port_s": float(y),
-        }
-        for k, block in enumerate(re.findall(r"((?:^step .*\n){3})", text + "\n", re.M))
-        for s, t, x, y in re.findall(
-            r"step (\d+), (\d+) threads: FreeSurfer ([\d.]+) s, larmorx ([\d.]+) s", block
-        )
-    ]
     real = [json.loads(line) for line in log(a.real)]
     replays = [heads(p) for p in a.heads]
     prog = {
@@ -139,9 +209,10 @@ def main(argv: list[str] | None = None) -> int:
         "other_options_on_a_head": real,
         "golden_sums": sums,
         "memory": memory,
+        "steps": recorded,
+        "cases": case_list(a, recorded, what),
         "speed": speed,
-        "speed_same_surfaces": "the same surfaces" in text,
-        "speed_measured": measured,
+        "speed_note": a.speed_note,
     }
     out = REPO / "docs" / "validation" / f"{NAME}.json"
     out.write_text(json.dumps(rec, indent=1) + "\n", encoding="utf-8")
@@ -169,7 +240,8 @@ def main(argv: list[str] | None = None) -> int:
         "## recon-all's calls on the recorded heads",
         "",
         "`heads.py`: every recorded call (`white.preaparc`, `white`, `pial.T1`; the curvature, area and "
-        "thickness maps) on six heads in both streams and on a seventh, ds000256's sub-CTS203, whose "
+        "thickness maps) on six heads in both streams, on the two sessions, the template and the longitudinal run of "
+        "ds000114's sub-01, and on ds000256's sub-CTS203, whose "
         "classic recon-all was given its T2w image too (`-T2 ... -T2pial`: `pial.T2` besides, the pial "
         "surface placed on the T2). Each in a copy of its subject as it was before the step; the files "
         "it wrote against the recording's, and a placement's standard output (times and memory aside) "
@@ -248,18 +320,11 @@ def main(argv: list[str] | None = None) -> int:
         "",
         "## Speed",
         "",
-        "`time_place.sh`: recon-all's first white and pial placement of ds000005's left hemisphere, "
-        "both programs in turn in one memory box, the same thread count on both sides"
-        + f"; {measured}"
-        + (". Every surface was the same:" if rec["speed_same_surfaces"] else ":"),
+        "`validation/probes/fs-speed/time_steps.py`: recon-all's first white and its pial placement of a left "
+        "hemisphere, FreeSurfer, the replica and the clean room in turns in one memory box, the same thread count "
+        f"for all. {a.speed_note}",
         "",
-        "| Call | Threads | FreeSurfer (s) | larmorx (s) | Times faster |",
-        "|---|---|---|---|---|",
-    ]
-    md += [
-        f"| {s['call']} | {s['threads']} | {s['official_s']} | {s['port_s']} | "
-        f"{s['official_s'] / s['port_s']:.1f} |"
-        for s in speed
+        *record_cases.speed_lines(speed),
     ]
     md += [
         "",

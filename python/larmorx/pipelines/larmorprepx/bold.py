@@ -2,7 +2,8 @@
 """A functional run made ready to be resampled: its reference, its head motion, its slices' times, its
 brain and its way to the T1w (docs/larmorprepx/design.md).
 
-:func:`fit_bold` calls 1, 2, 4 and 5 for a run without a field map. Each stage can be called alone:
+:func:`fit_bold` calls 1, 2, 4 and 5 in order, and the field map's part between the last two. Each stage can be
+called alone:
 
 1. :func:`motion_reference`: the volumes before the signal is steady, and one sharp volume.
 2. :func:`head_motion`: each volume's rigid transform to it.
@@ -10,7 +11,8 @@ brain and its way to the T1w (docs/larmorprepx/design.md).
 4. :func:`coregistration_reference`: the reference without its bias field, and its brain mask.
 5. :func:`register_to_t1w`: the rigid way from the reference to the T1w.
 
-The field map's part, between 4 and 5, is :func:`.fieldmaps.bold_fit_fieldmap`.
+The field map's part is :func:`.distortion.unwarp_reference`; resampling and the confounds are in
+:mod:`.series`, the whole run in :mod:`.functional`.
 
 Ported from fMRIPrep 25.2.6 (Apache-2.0, the NiPreps developers): ``workflows/bold/reference.py``,
 ``hmc.py``, ``stc.py`` and ``registration.py`` (``init_fsl_bbr_wf``, ``compare_xforms``); niworkflows
@@ -23,6 +25,12 @@ Corrected by default (``upstream_defects="reproduce"`` gives fMRIPrep's result):
 - PIPE-100: niworkflows' ``CopyXForm`` reads ``3dTshift``'s file and writes it again in its type. A series
   stored as integers with a scale is so rounded a second time, to other steps. Here the values stay as
   ``3dTshift`` gives them (float32).
+- PIPE-97: niworkflows means N4 to fit the reference's bias field on an image shrunk by 2 and hands the number
+  to nipype's node instead of to N4, which shrinks by its own 4. Here by 2: the white matter ends evener in every
+  recorded run, for a third of a second more (``n4_shrink.py``).
+- PIPE-108: with FreeSurfer, the way to the T1w is made of two, to FreeSurfer's space and from there to the T1w's, and
+  fMRIPrep multiplies them in the wrong order. The second is nearly nothing when ``recon-all`` was given this very T1w
+  (0.07 mm in the recorded runs at most), not when the reconstruction was made from another image.
 - PIPE-101: niworkflows lays the template's brain on the functional reference to tell N4 where to look,
   and does not look whether it lies on the head: in images that cover a part of it, it often does not.
   Here a crude mask of the image itself (AFNI's ``3dAutomask``) is the judge, and takes its place when the
@@ -32,9 +40,11 @@ Corrected by default (``upstream_defects="reproduce"`` gives fMRIPrep's result):
 from __future__ import annotations
 
 import os
-from collections.abc import Sequence
+import shutil
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
+from typing import TYPE_CHECKING, Any
 
 import numpy as np
 
@@ -42,10 +52,14 @@ from larmorx import _defects, _nipype, afni, ants, fsl
 from larmorx.image import Image
 from larmorx.pipelines.larmorprepx._images import data_path, read, write_like
 from larmorx.pipelines.larmorprepx.settings import Settings
+from larmorx.pipelines.larmorprepx.surfaces import Cortex, Reconstruction
 from larmorx.pipelines.larmorprepx.templates import BoldTemplate
-from larmorx.pipelines.larmorprepx.tools import Tool, own, port, whole_names
+from larmorx.pipelines.larmorprepx.tools import Tool, freesurfer_variables, own, port, whole_names
 from larmorx.pipelines.larmorprepx.work import Work, stage
 from larmorx.transforms._linalg import inv, matmul
+
+if TYPE_CHECKING:
+    from larmorx.pipelines.larmorprepx.distortion import Fieldmap
 
 __all__ = [
     "BoldBrain",
@@ -59,6 +73,7 @@ __all__ = [
     "head_motion",
     "motion_reference",
     "programs",
+    "register_to_cortex",
     "register_to_t1w",
 ]
 
@@ -82,7 +97,7 @@ class MotionReference:
     tools: tuple[Tool, ...] = ()
 
 
-@stage("boldref", version=1)
+@stage("boldref", version=2)
 def motion_reference(
     bold: Path, dummy_scans: int | None = None, *, out_dir: Path, settings: Settings
 ) -> MotionReference:
@@ -102,7 +117,9 @@ def motion_reference(
         **settings.tool,
     )
     assert average.out_file is not None
-    image = write_like(read(average.out_file), read(average.out_file), out / "boldref.nii.gz")
+    # float32, as the derivative fMRIPrep's next steps read
+    made = read(average.out_file)
+    image = write_like(made, made, out / "boldref.nii.gz", dtype=np.float32)
     for f in (out / "average").iterdir():
         f.unlink()
     (out / "average").rmdir()
@@ -153,7 +170,11 @@ def head_motion(bold: Path, reference: Path, *, out_dir: Path, settings: Setting
 # 3. Slice timing
 
 
-@stage("slices", version=1)
+#: The program of :func:`correct_slice_timing`.
+SLICE_TIMING = own("3dTshift")
+
+
+@stage("slices", version=2)
 def correct_slice_timing(
     bold: Path,
     slice_times: Sequence[float],
@@ -189,7 +210,7 @@ def correct_slice_timing(
         else:
             detail += "the corrected series is kept as float32 (fMRIPrep rounds it again)"
         _defects.warn([("PIPE-100", "niworkflows CopyXForm", settings.upstream_defects, detail)])
-    path = Path(out_dir) / "bold.nii.gz"
+    path = Path(out_dir) / "bold.nii"  # not compressed: read again at once
     return write_like(shifted, like, path, dtype=kind, n_threads=settings.n_threads)
 
 
@@ -206,7 +227,7 @@ class BoldBrain:
     tools: tuple[Tool, ...] = ()
 
 
-@stage("boldmask", version=1)
+@stage("boldmask", version=2)
 def coregistration_reference(
     reference: Path, template: BoldTemplate, *, out_dir: Path, settings: Settings
 ) -> BoldBrain:
@@ -248,20 +269,32 @@ def _checked_brain(reference: Path, expected: Image, settings: Settings) -> Imag
     return expected
 
 
-def _without_bias(reference: Path, expected: Image, path: Path, settings: Settings) -> Path:
-    """The reference corrected for its bias field, fitted where the brain is ``expected`` (0 to 1).
-
-    niworkflows means N4 to work on an image shrunk by 2 and hands the number to nipype's node, not
-    to N4, which shrinks by its own 4 (PIPE-97: kept in both modes until it is measured)."""
+def _without_bias(
+    reference: Path, expected: Image, path: Path, settings: Settings, *, shrink: int | None = None
+) -> Path:
+    """The reference corrected for its bias field, fitted where the brain is ``expected`` (0 to 1), on an image
+    ``shrink`` times smaller (2, fMRIPrep's 4 with ``"reproduce"``: PIPE-97)."""
+    if shrink is None:
+        shrink = 4 if settings.reproduce else 2
+        detail = f"{Path(reference).name}: the bias field is fitted on an image shrunk by "
+        detail += (
+            "4, as fMRIPrep's is" if settings.reproduce else "2, as niworkflows means it to be"
+        )
+        name = "niworkflows init_enhance_and_skullstrip_bold_wf"
+        _defects.warn([("PIPE-97", name, settings.upstream_defects, detail)])
     head = read(reference)
+    # both from files: ITK takes a file's voxel size from its header, an image's in memory from its axes, and refuses
+    # two that differ by a millionth
+    where = write_like(np.asarray(expected.data, np.float32), head, path.with_name("expected.nii"))
     even = ants.n4_bias_field_correction(
         reference,
-        weight=Image(expected.data, head.affine, head.header),
-        shrink_factor=4,
+        weight=where,
+        shrink_factor=shrink,
         bspline_fitting=200,
         rescale_intensities=True,
         **settings.tool,
     ).corrected
+    where.unlink()
     # nipype stores N4's result in the input's type (PIPE-16); larmorx keeps N4's values
     kind = head.header.data_dtype if settings.reproduce and head.header else np.float32
     return write_like(even, head, path, dtype=kind)
@@ -289,8 +322,6 @@ def _expected_brain(
     reference: Path, template: BoldTemplate, folder: Path, settings: Settings
 ) -> Image:
     """The template's brain probability on the reference's grid."""
-    import shutil
-
     from larmorx.transforms import itk
 
     folder.mkdir()
@@ -347,6 +378,8 @@ class Coregistration:
     method: str
     distance: float | None
     tools: tuple[Tool, ...] = ()
+    #: ``bbregister``'s cost of the result: below 0.5 it lies well on the boundary, near 1 it does not.
+    cost: float | None = None
 
 
 #: fMRIPrep's limit between a refinement and a registration that went astray (``compare_xforms``).
@@ -432,6 +465,71 @@ def register_to_t1w(
     return Coregistration(path, method, distance, tools)
 
 
+@stage("bbr", version=1)
+def register_to_cortex(
+    reference: Path,
+    made: Reconstruction,
+    to_t1w: Path,
+    *,
+    dof: int = 6,
+    boundary: bool | None = None,
+    out_dir: Path,
+    settings: Settings,
+) -> Coregistration:
+    """fMRIPrep's ``init_bbreg_wf``: FreeSurfer's ``mri_coreg``, then its ``bbregister`` on the cortex' own surface.
+    ``made``: the participant's FreeSurfer reconstruction; ``to_t1w``: the way from its space to the T1w's;
+    ``boundary`` as in :func:`register_to_t1w`."""
+    from larmorx import freesurfer
+    from larmorx.pipelines.larmorprepx import _lta
+    from larmorx.transforms.chain import _itk_linear_text, load_itk_linear
+
+    if dof not in (6, 9, 12):
+        raise ValueError(f"dof must be 6, 9 or 12, not {dof}")
+    out, run = Path(out_dir), settings.tool
+    whose = {"subject": made.folder.name, "subjects_dir": made.folder.parent}
+    implementation, coreg = port("freesurfer", "mri_coreg", settings)
+    start = out / "coreg.lta"
+    with freesurfer_variables(settings, made.folder.parent):
+        freesurfer.mri_coreg(
+            reference, output=start, dof=dof, separations=(4,), ftol=1e-4, linmintol=0.01,
+            implementation=implementation, **whose, **run,
+        )  # fmt: skip
+    way, method, tools, distance = _lta.read_way(start), "mri_coreg", (coreg,), None
+    cost = None
+    if boundary is not False:
+        implementation, boundary_program = port("freesurfer", "bbregister", settings)
+        found, costs = out / "bbregister.lta", [out / "start.cost"]
+        with freesurfer_variables(settings, made.folder.parent):
+            freesurfer.bbregister(
+                reference, output=found, t2=True, init_reg=start, nolog=True, initcost=costs[0], **{f"dof{dof}": True},
+                implementation=implementation, **whose, **run,
+            )  # fmt: skip
+        refined = _lta.read_way(found)
+        distance = _displacement(way, refined)
+        if boundary or distance <= FAR:
+            way, method, tools = refined, "bbregister", (coreg, boundary_program)
+            costs = [*out.glob("*.mincost")]
+        cost = float(costs[0].read_text("utf-8").split()[0]) if costs else None
+    head = np.asarray(load_itk_linear(to_t1w).matrix, dtype=np.float64)
+    # a point of the T1w goes to FreeSurfer's space first, from there to the reference's
+    whole, theirs = matmul(way, head), matmul(head, way)
+    apart = _displacement(whole, theirs)
+    detail = "the way from FreeSurfer's space to the T1w's is multiplied on the wrong side of the way to it: "
+    if settings.reproduce:
+        whole = theirs
+        detail += f"{apart:.3g} mm on the head's outside"
+    else:
+        detail += f"on its own here ({apart:.3g} mm on the head's outside)"
+    if apart > 0:
+        _defects.warn([("PIPE-108", "fMRIPrep init_bbreg_wf", settings.upstream_defects, detail)])
+    path = out / "to_t1w.txt"
+    path.write_text(_itk_linear_text(whole), encoding="utf-8", newline="\n")
+    for f in out.iterdir():
+        if f != path:
+            shutil.rmtree(f) if f.is_dir() else f.unlink()
+    return Coregistration(path, method, distance, tools, cost)
+
+
 def _fsl_grid(image: Image) -> np.ndarray:
     """The matrix from scanner coordinates to FSL's millimetres (voxels times their size, the first
     axis turned round in an image whose axes are right-handed), as nitransforms computes it."""
@@ -470,22 +568,28 @@ def _displacement(a: np.ndarray, b: np.ndarray) -> float:
 
 @dataclass(frozen=True)
 class BoldFit:
-    """What resampling and the confounds need of a run."""
+    """What resampling and the confounds need of a run. ``brain``: its reference (without its bias field and, with a
+    field map, without its distortion) and its mask: what the run is registered by and resampled onto;
+    ``source``: the image those were made from (the motion reference, or a single-band one);
+    ``to_fieldmap``: the way from the reference to the field map."""
 
     reference: MotionReference
     motion: HeadMotion
+    source: Path
     brain: BoldBrain
     coregistration: Coregistration
+    to_fieldmap: Path | None = None
 
 
-def programs() -> list[tuple[str, str, str]]:
+def programs(cortex: bool = False) -> list[tuple[str, str, str]]:
     """The programs with a clean room and a replica, or a replica alone, that a functional run needs, and
-    what for (:func:`.tools.check`)."""
+    what for (:func:`.tools.check`); ``cortex``: with the participant's surfaces."""
+    boundary = ("freesurfer", "bbregister") if cortex else ("fsl", "flirt")
     return [
         ("fsl", "mcflirt", "head motion"),
         ("fsl", "bet", "the functional reference's mask"),
         ("freesurfer", "mri_coreg", "every functional run's registration to the T1w"),
-        ("fsl", "flirt", "the same, on the white matter's boundary"),
+        (*boundary, "the same, on the white matter's boundary"),
     ]
 
 
@@ -499,15 +603,25 @@ def fit_bold(
     settings: Settings,
     *,
     sbref: Path | None = None,
+    fieldmap: Fieldmap | None = None,
+    metadata: Mapping[str, Any] | None = None,
+    jacobian: bool = False,
+    fallback_readout: float | str | None = None,
     dummy_scans: int | None = None,
     dof: int = 6,
     boundary: bool | None = None,
+    cortex: Cortex | None = None,
 ) -> BoldFit:
-    """fMRIPrep's ``init_bold_fit_wf`` for a run without a field map and without surfaces.
+    """fMRIPrep's ``init_bold_fit_wf``.
 
     ``bold``: the raw run (of several echoes the shortest); ``t1w``, ``mask``, ``segmentation``: the
     anatomy's; ``sbref``: a single-band reference, which then takes the place of the run's own for the
-    mask and the registration, never for head motion."""
+    mask and the registration, never for head motion; ``fieldmap``: the run's field map
+    (:func:`.distortion.estimate_fieldmap`), with the run's ``metadata``, whether its brightness is corrected for the
+    stretching (``jacobian``) and a readout time where they give none; ``cortex``: the participant's surfaces, on which
+    the run is then registered."""
+    from larmorx.pipelines.larmorprepx.distortion import unwarp_reference
+
     reference = work.run(motion_reference, bold, dummy_scans, settings=settings)
     motion = work.run(head_motion, reference.bold, reference.image, settings=settings)
     source = reference.image
@@ -516,8 +630,22 @@ def fit_bold(
         if len(read(sbref).shape) > 3:
             source = work.run(motion_reference, sbref, settings=settings).image
     brain = work.run(coregistration_reference, source, template, settings=settings)
-    way = work.run(
-        register_to_t1w, brain.image, t1w, mask, segmentation,
-        dof=dof, boundary=boundary, settings=settings,
-    )  # fmt: skip
-    return BoldFit(reference, motion, brain, way)
+    to_fieldmap = None
+    if fieldmap is not None:
+        unwarped = work.run(
+            unwarp_reference, bold, dict(metadata or {}), fieldmap, source, brain,
+            jacobian=jacobian, fallback_readout=fallback_readout, settings=settings,
+        )  # fmt: skip
+        brain = BoldBrain(unwarped.image, unwarped.mask, (*brain.tools, *unwarped.tools))
+        to_fieldmap = unwarped.to_fieldmap
+    if cortex is not None:
+        way = work.run(
+            register_to_cortex, brain.image, cortex.made, cortex.way.to_t1w,
+            dof=dof, boundary=boundary, settings=settings,
+        )  # fmt: skip
+    else:
+        way = work.run(
+            register_to_t1w, brain.image, t1w, mask, segmentation,
+            dof=dof, boundary=boundary, settings=settings,
+        )  # fmt: skip
+    return BoldFit(reference, motion, source, brain, way, to_fieldmap)

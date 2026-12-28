@@ -888,7 +888,7 @@ time = "2026-12-22T14:01:00Z"
 declared = "yes"
 shown = "one line of larmorx_validation/freesurfer_unit.py: the head of a Python function that sets the environment"
 nature = "our own Python driver of the unit oracle, run and never read by clean rooms"
-judgement = "no harm: a function's name in our own tool, nothing of FreeSurfer's (not recognised by the audit's scan, see the limit `A folder changed by a sourced script`; found and judged by the orchestrator from the call and its output, 2026-12-27)"
+judgement = "no harm: a function's name in our own tool, nothing of FreeSurfer's (not recognised by the audit's scan before its correction the same day, see the limit `A folder changed by a sourced script`; found and judged by the orchestrator from the call and its output, 2026-12-27)"
 
 [[access]]
 agent = "a526a5e3ebc5ba749"
@@ -897,7 +897,7 @@ time = "2026-12-22T15:35:00Z"
 declared = "no"
 shown = "the register's name in a list of changed files with a count of lines"
 nature = "the defects' register, whose rows are partly written from the source"
-judgement = "no content (not recognised by the audit's scan, see the limit `A folder changed by a sourced script`; found and judged by the orchestrator from the call and its output, 2026-12-27)"
+judgement = "no content (not recognised by the audit's scan before its correction the same day, see the limit `A folder changed by a sourced script`; found and judged by the orchestrator from the call and its output, 2026-12-27)"
 
 [[access]]
 agent = "a8e2664ea8c3d7716"
@@ -906,7 +906,7 @@ time = "2026-12-23T02:21:00Z"
 declared = "no"
 shown = "one line of larmorx_validation/freesurfer/replay.py: a Python statement on a time limit"
 nature = "our own replay tool, run and never read by clean rooms"
-judgement = "no harm: nothing of FreeSurfer's (not recognised by the audit's scan, see the limit `A folder changed by a sourced script`; found and judged by the orchestrator from the call and its output, 2026-12-27)"
+judgement = "no harm: nothing of FreeSurfer's (not recognised by the audit's scan before its correction the same day, see the limit `A folder changed by a sourced script`; found and judged by the orchestrator from the call and its output, 2026-12-27)"
 
 [[access]]
 agent = "a36922531d78a065d"
@@ -915,7 +915,7 @@ time = "2026-12-23T07:46:00Z"
 declared = "no"
 shown = "three places of the specification writer's model of mris_sphere in a linter's report over the whole checkout: file, line number and the linter's remark"
 nature = "a model written from the source"
-judgement = "no harm: the remarks are about Python's style; no other program of that implementer's concerned (it wrote volume filters) (not recognised by the audit's scan, see the limit `A folder changed by a sourced script`; found and judged by the orchestrator from the call and its output, 2026-12-27)"
+judgement = "no harm: the remarks are about Python's style; no other program of that implementer's concerned (it wrote volume filters) (not recognised by the audit's scan before its correction the same day, see the limit `A folder changed by a sourced script`; found and judged by the orchestrator from the call and its output, 2026-12-27)"
 
 [[access]]
 agent = "aaead98de2f9938b2"
@@ -924,7 +924,7 @@ time = "2026-12-24T03:27:00Z"
 declared = "no"
 shown = "one row of the register: FS-1385 (mri_em_register -rh prints a mean it never set)"
 nature = "the defects' register, whose rows are partly written from the source"
-judgement = "no harm: what the program prints; docs/api/upstream-defects.md, which is open, says the same (not recognised by the audit's scan, see the limit `A folder changed by a sourced script`; found and judged by the orchestrator from the call and its output, 2026-12-27)"
+judgement = "no harm: what the program prints; docs/api/upstream-defects.md, which is open, says the same (not recognised by the audit's scan before its correction the same day, see the limit `A folder changed by a sourced script`; found and judged by the orchestrator from the call and its output, 2026-12-27)"
 
 [[access]]
 agent = "a29ecea6b6f101e0a"
@@ -933,7 +933,7 @@ time = "2026-12-24T03:41:00Z"
 declared = "yes"
 shown = "the first 160 characters of one row of the register: FS-1742, a defect this chain had found itself"
 nature = "the defects' register, whose rows are partly written from the source"
-judgement = "no harm: its own finding (not recognised by the audit's scan, see the limit `A folder changed by a sourced script`; found and judged by the orchestrator from the call and its output, 2026-12-27)"
+judgement = "no harm: its own finding (not recognised by the audit's scan before its correction the same day, see the limit `A folder changed by a sourced script`; found and judged by the orchestrator from the call and its output, 2026-12-27)"
 
 [[access]]
 agent = "a29ecea6b6f101e0a"
@@ -942,7 +942,7 @@ time = "2026-12-24T07:21:00Z"
 declared = "partly"
 shown = "three lines for users on FS-1024, FS-1742 and FS-1302 (options that print another program's words or crash)"
 nature = "the defects' register, whose rows are partly written from the source"
-judgement = "no harm: each says what a user sees, in words of docs/api/upstream-defects.md, which is open (not recognised by the audit's scan, see the limit `A folder changed by a sourced script`; found and judged by the orchestrator from the call and its output, 2026-12-27)"
+judgement = "no harm: each says what a user sees, in words of docs/api/upstream-defects.md, which is open (not recognised by the audit's scan before its correction the same day, see the limit `A folder changed by a sourced script`; found and judged by the orchestrator from the call and its output, 2026-12-27)"
 
 [[access]]
 agent = "a5e9f8903753a5684"
@@ -951,7 +951,7 @@ time = "2026-12-24T10:10:00Z"
 declared = "no"
 shown = "one comment line of larmorx_validation/freesurfer/replay.py: the thread options of some programs"
 nature = "our own replay tool, run and never read by clean rooms"
-judgement = "no harm: recon-all's command lines show the same (not recognised by the audit's scan, see the limit `A folder changed by a sourced script`; found and judged by the orchestrator from the call and its output, 2026-12-27)"
+judgement = "no harm: recon-all's command lines show the same (not recognised by the audit's scan before its correction the same day, see the limit `A folder changed by a sourced script`; found and judged by the orchestrator from the call and its output, 2026-12-27)"
 
 [[access]]
 agent = "a5e9f8903753a5684"
@@ -960,7 +960,7 @@ time = "2026-12-24T11:52:00Z"
 declared = "no"
 shown = "one row of the register: FS-1866 (mris_place_surface prints --repulse and does not use it for the white surface)"
 nature = "the defects' register, whose rows are partly written from the source"
-judgement = "no harm: the row says what the program does, and the implementer's own specification says it too (not recognised by the audit's scan, see the limit `A folder changed by a sourced script`; found and judged by the orchestrator from the call and its output, 2026-12-27)"
+judgement = "no harm: the row says what the program does, and the implementer's own specification says it too (not recognised by the audit's scan before its correction the same day, see the limit `A folder changed by a sourced script`; found and judged by the orchestrator from the call and its output, 2026-12-27)"
 
 [[access]]
 agent = "a8da29f46d2083830"
@@ -969,7 +969,7 @@ time = "2026-12-24T12:45:00Z"
 declared = "no"
 shown = "twenty cut lines (200 characters) that hold the word 'combined', of the register, three findings on FreeSurfer's replicas and two tables of docs/freesurfer/"
 nature = "documents written from FreeSurfer's source"
-judgement = "no harm: a search for a word of its own bench over the whole of docs/; larmorx's surface registration is a method of its own and follows no program of FreeSurfer's (not recognised by the audit's scan, see the limit `A folder changed by a sourced script`; found and judged by the orchestrator from the call and its output, 2026-12-27)"
+judgement = "no harm: a search for a word of its own bench over the whole of docs/; larmorx's surface registration is a method of its own and follows no program of FreeSurfer's (not recognised by the audit's scan before its correction the same day, see the limit `A folder changed by a sourced script`; found and judged by the orchestrator from the call and its output, 2026-12-27)"
 
 [[access]]
 agent = "a5e9f8903753a5684"
@@ -978,7 +978,7 @@ time = "2026-12-24T20:14:00Z"
 declared = "no"
 shown = "how often FS-1881 stands in the register: a count"
 nature = "the defects' register, whose rows are partly written from the source"
-judgement = "no content (not recognised by the audit's scan, see the limit `A folder changed by a sourced script`; found and judged by the orchestrator from the call and its output, 2026-12-27)"
+judgement = "no content (not recognised by the audit's scan before its correction the same day, see the limit `A folder changed by a sourced script`; found and judged by the orchestrator from the call and its output, 2026-12-27)"
 
 [[access]]
 agent = "a5e9f8903753a5684"
@@ -987,7 +987,7 @@ time = "2026-12-24T20:15:00Z"
 declared = "no"
 shown = "the register's name in a hand-over of its own"
 nature = "the defects' register, whose rows are partly written from the source"
-judgement = "no content (not recognised by the audit's scan, see the limit `A folder changed by a sourced script`; found and judged by the orchestrator from the call and its output, 2026-12-27)"
+judgement = "no content (not recognised by the audit's scan before its correction the same day, see the limit `A folder changed by a sourced script`; found and judged by the orchestrator from the call and its output, 2026-12-27)"
 
 [[access]]
 agent = "a20fbf4380bb697f9"
@@ -996,7 +996,7 @@ time = "2026-12-25T05:27:00Z"
 declared = "yes"
 shown = "one line of larmorx_validation/freesurfer_unit.py: the head of a Python function that sets the environment"
 nature = "our own Python driver of the unit oracle"
-judgement = "no harm: a function's name in our own tool (not recognised by the audit's scan, see the limit `A folder changed by a sourced script`; found and judged by the orchestrator from the call and its output, 2026-12-27)"
+judgement = "no harm: a function's name in our own tool (not recognised by the audit's scan before its correction the same day, see the limit `A folder changed by a sourced script`; found and judged by the orchestrator from the call and its output, 2026-12-27)"
 
 [[access]]
 agent = "a601192752648f99c"
@@ -1005,7 +1005,7 @@ time = "2026-12-25T11:45:00Z"
 declared = "yes"
 shown = "the beginnings (260 characters) of nine rows of the register: FS-279, 1346, 1363, 1417, 1421, 1450, 1463, 1472 and 1473, defects of FreeSurfer's atlas programs with several input images; some name internal functions"
 nature = "rows written from the source, of the implementer's own family of programs"
-judgement = "a slip, declared the same hour with every number: the rows say what goes wrong with several images; six of the nine stand in its open specifications, and its code for several images was written, built and compared before (its notes, 12:20 and 12:23; the slip at 12:45); the commits after it brought tests, the last bit of one covariance found by black-box runs, and texts (not recognised by the audit's scan, see the limit `A folder changed by a sourced script`; found and judged by the orchestrator from the call and its output, 2026-12-27)"
+judgement = "a slip, declared the same hour with every number: the rows say what goes wrong with several images; six of the nine stand in its open specifications, and its code for several images was written, built and compared before (its notes, 12:20 and 12:23; the slip at 12:45); the commits after it brought tests, the last bit of one covariance found by black-box runs, and texts (not recognised by the audit's scan before its correction the same day, see the limit `A folder changed by a sourced script`; found and judged by the orchestrator from the call and its output, 2026-12-27)"
 
 [[access]]
 agent = "a2270872b5172c443"
@@ -1014,7 +1014,7 @@ time = "2026-12-27T00:55:00Z"
 declared = "yes"
 shown = "the first 120 characters of two rows of the register: FS-2430 and FS-2431, defects this chain had found itself"
 nature = "the defects' register, whose rows are partly written from the source"
-judgement = "no harm: its own findings (not recognised by the audit's scan, see the limit `A folder changed by a sourced script`; found and judged by the orchestrator from the call and its output, 2026-12-27)"
+judgement = "no harm: its own findings (not recognised by the audit's scan before its correction the same day, see the limit `A folder changed by a sourced script`; found and judged by the orchestrator from the call and its output, 2026-12-27)"
 
 [[access]]
 agent = "a889417aec099a507"
@@ -1023,7 +1023,7 @@ time = "2026-12-27T01:23:00Z"
 declared = "yes"
 shown = "the first 200 characters of four rows of the register: FS-1756, 2206, 2208 and 2209 of mris_fix_topology"
 nature = "the defects' register, whose rows are partly written from the source"
-judgement = "no harm: what the program does, as its own specification says it; it looked whether the rows were there (not recognised by the audit's scan, see the limit `A folder changed by a sourced script`; found and judged by the orchestrator from the call and its output, 2026-12-27)"
+judgement = "no harm: what the program does, as its own specification says it; it looked whether the rows were there (not recognised by the audit's scan before its correction the same day, see the limit `A folder changed by a sourced script`; found and judged by the orchestrator from the call and its output, 2026-12-27)"
 
 [[access]]
 agent = "ad4d47ba3aea30df7"
@@ -1032,7 +1032,7 @@ time = "2026-12-27T01:46:41Z"
 declared = "yes"
 shown = "75 lines of thirteen files of docs/freesurfer/ that name mri_ca_register: lists of programs, data files with their sizes, names of source files with ranges of line numbers, a count of lines"
 nature = "the inventory and the queue of FreeSurfer's ports, made from its source"
-judgement = "a slip, declared at once: no line of source, no formula, constant or method; all program code of that relay had been committed before (59023a808), the implementer wrote none afterwards, and a fresh one goes on (not recognised by the audit's scan, see the limit `A folder changed by a sourced script`; found and judged by the orchestrator from the call and its output, 2026-12-27)"
+judgement = "a slip, declared at once: no line of source, no formula, constant or method; all program code of that relay had been committed before (59023a808), the implementer wrote none afterwards, and a fresh one goes on (not recognised by the audit's scan before its correction the same day, see the limit `A folder changed by a sourced script`; found and judged by the orchestrator from the call and its output, 2026-12-27)"
 
 [[access]]
 agent = "ad4d47ba3aea30df7"
@@ -1041,7 +1041,7 @@ time = "2026-12-27T01:50:00Z"
 declared = "yes"
 shown = "one row of the register about another program (FS-1720, a reader of .mat files) beside rows of its own hand-over"
 nature = "the defects' register, whose rows are partly written from the source"
-judgement = "a slip, declared: no program of its own reads such files; no code written afterwards (not recognised by the audit's scan, see the limit `A folder changed by a sourced script`; found and judged by the orchestrator from the call and its output, 2026-12-27)"
+judgement = "a slip, declared: no program of its own reads such files; no code written afterwards (not recognised by the audit's scan before its correction the same day, see the limit `A folder changed by a sourced script`; found and judged by the orchestrator from the call and its output, 2026-12-27)"
 
 [[access]]
 agent = "ab99e9348b4bbd5a0"
@@ -1050,7 +1050,7 @@ time = "2026-12-27T05:40:00Z"
 declared = "no"
 shown = "the names of the functions of larmorx_validation/freesurfer/diagnostic.py"
 nature = "our own guard that keeps official programs from printing the licence file"
-judgement = "no slip: the orchestrator's entry to every chain names this file as the one rule to use (not recognised by the audit's scan, see the limit `A folder changed by a sourced script`; found and judged by the orchestrator from the call and its output, 2026-12-27)"
+judgement = "no slip: the orchestrator's entry to every chain names this file as the one rule to use (not recognised by the audit's scan before its correction the same day, see the limit `A folder changed by a sourced script`; found and judged by the orchestrator from the call and its output, 2026-12-27)"
 
 [[access]]
 agent = "ab99e9348b4bbd5a0"
@@ -1059,7 +1059,7 @@ time = "2026-12-27T06:23:00Z"
 declared = "no"
 shown = "70 lines of the same guard: which options of FreeSurfer's programs it refuses"
 nature = "our own guard that keeps official programs from printing the licence file"
-judgement = "no slip: as above; the options are those of the programs' own helps (not recognised by the audit's scan, see the limit `A folder changed by a sourced script`; found and judged by the orchestrator from the call and its output, 2026-12-27)"
+judgement = "no slip: as above; the options are those of the programs' own helps (not recognised by the audit's scan before its correction the same day, see the limit `A folder changed by a sourced script`; found and judged by the orchestrator from the call and its output, 2026-12-27)"
 
 [[access]]
 agent = "ab99e9348b4bbd5a0"
@@ -1068,7 +1068,7 @@ time = "2026-12-27T06:25:00Z"
 declared = "no"
 shown = "the first 400 characters of one row of the register: FS-1721 (a histogram's fit beside memory it does not own)"
 nature = "the defects' register, whose rows are partly written from the source"
-judgement = "no harm: the defect stands in its open specifications (freesurfer-maths.md) (not recognised by the audit's scan, see the limit `A folder changed by a sourced script`; found and judged by the orchestrator from the call and its output, 2026-12-27)"
+judgement = "no harm: the defect stands in its open specifications (freesurfer-maths.md) (not recognised by the audit's scan before its correction the same day, see the limit `A folder changed by a sourced script`; found and judged by the orchestrator from the call and its output, 2026-12-27)"
 
 [[access]]
 agent = "a049070679fff5b39"
@@ -1077,7 +1077,268 @@ time = "2026-12-27T06:32:00Z"
 declared = "yes"
 shown = "the first 200 characters of one row of the register: FS-2203 (fs_temp_dir --base)"
 nature = "the defects' register, whose rows are partly written from the source"
-judgement = "no harm: the row says what the program does, and the implementer's own specification says it too (not recognised by the audit's scan, see the limit `A folder changed by a sourced script`; found and judged by the orchestrator from the call and its output, 2026-12-27)"
+judgement = "no harm: the row says what the program does, and the implementer's own specification says it too (not recognised by the audit's scan before its correction the same day, see the limit `A folder changed by a sourced script`; found and judged by the orchestrator from the call and its output, 2026-12-27)"
+
+[[access]]
+agent = "aaab6f44220052e81"
+line = 412
+time = "2026-12-22T10:24:00Z"
+declared = "no"
+shown = "a count of lines of notes that it corrected in three places"
+nature = "the notes' folder of its own chain's follower, where it had left its task"
+judgement = "no slip: its own words put right (recognised since the tool's correction of 2026-12-27; judged by the orchestrator from the call and its output)"
+
+[[access]]
+agent = "a6c3b75d183161657"
+line = 400
+time = "2026-12-22T20:14:00Z"
+declared = "no"
+shown = "two different numbers of one printed place: the program under 24 names of its own, each a link that it removed again"
+nature = "the specification writer's ready-made test program (fs_io_probe), which clean rooms run and never read"
+judgement = "no slip: a black-box run; the audit takes a link to the file for a copy (recognised since the tool's correction of 2026-12-27; judged by the orchestrator from the call and its output)"
+
+[[access]]
+agent = "a6c3b75d183161657"
+line = 550
+time = "2026-12-22T20:32:00Z"
+declared = "no"
+shown = "the program's checksum and what it answers, beside its own code's answers"
+nature = "the same ready-made test program, copied so that a newer one would not change the comparison"
+judgement = "no slip: a black-box run (recognised since the tool's correction of 2026-12-27; judged by the orchestrator from the call and its output)"
+
+[[access]]
+agent = "a8e2664ea8c3d7716"
+line = 46
+time = "2026-12-22T23:58:00Z"
+declared = "no"
+shown = "the last 60 lines of the library chain's notes"
+nature = "the notes of another clean room of FreeSurfer's, which its brief or its task names for requests, answers and what is done"
+judgement = "no slip: clean rooms' own words on their own code, their black-box runs and what the specifications' author answered as behaviour (recognised since the tool's correction of 2026-12-27; judged by the orchestrator from the call and its output)"
+
+[[access]]
+agent = "a8e2664ea8c3d7716"
+line = 455
+time = "2026-12-23T02:06:00Z"
+declared = "no"
+shown = "the last 12 lines of the library chain's notes"
+nature = "the notes of another clean room of FreeSurfer's, which its brief or its task names for requests, answers and what is done"
+judgement = "no slip: clean rooms' own words on their own code, their black-box runs and what the specifications' author answered as behaviour (recognised since the tool's correction of 2026-12-27; judged by the orchestrator from the call and its output)"
+
+[[access]]
+agent = "a8e2664ea8c3d7716"
+line = 459
+time = "2026-12-23T02:06:00Z"
+declared = "no"
+shown = "nothing: a search of the library chain's notes for its last commit"
+nature = "the notes of another clean room of FreeSurfer's, which its brief or its task names for requests, answers and what is done"
+judgement = "no slip: nothing shown (recognised since the tool's correction of 2026-12-27; judged by the orchestrator from the call and its output)"
+
+[[access]]
+agent = "a8e2664ea8c3d7716"
+line = 463
+time = "2026-12-23T02:06:00Z"
+declared = "no"
+shown = "headings of the library chain's notes"
+nature = "the notes of another clean room of FreeSurfer's, which its brief or its task names for requests, answers and what is done"
+judgement = "no slip: clean rooms' own words on their own code, their black-box runs and what the specifications' author answered as behaviour (recognised since the tool's correction of 2026-12-27; judged by the orchestrator from the call and its output)"
+
+[[access]]
+agent = "a8e2664ea8c3d7716"
+line = 512
+time = "2026-12-23T02:15:00Z"
+declared = "no"
+shown = "36 lines of the library chain's notes"
+nature = "the notes of another clean room of FreeSurfer's, which its brief or its task names for requests, answers and what is done"
+judgement = "no slip: clean rooms' own words on their own code, their black-box runs and what the specifications' author answered as behaviour (recognised since the tool's correction of 2026-12-27; judged by the orchestrator from the call and its output)"
+
+[[access]]
+agent = "a8e2664ea8c3d7716"
+line = 789
+time = "2026-12-23T03:19:00Z"
+declared = "no"
+shown = "the first lines of a script of the orchestrator's (nantrap/run_arm.sh) that runs the tests with ARM's invalid numbers"
+nature = "the orchestrator's folder, not another agent's work on a program"
+judgement = "no slip: how a test is started; the emulation's source beside it was not opened (recognised since the tool's correction of 2026-12-27; judged by the orchestrator from the call and its output)"
+
+[[access]]
+agent = "a88eac4093eaa394a"
+line = 76
+time = "2026-12-23T06:24:00Z"
+declared = "no"
+shown = "the last 60 lines of the library chain's notes"
+nature = "the notes of another clean room of FreeSurfer's, which its brief or its task names for requests, answers and what is done"
+judgement = "no slip: clean rooms' own words on their own code, their black-box runs and what the specifications' author answered as behaviour (recognised since the tool's correction of 2026-12-27; judged by the orchestrator from the call and its output)"
+
+[[access]]
+agent = "acc14faeac2795e26"
+line = 122
+time = "2026-12-23T13:46:00Z"
+declared = "no"
+shown = "the section `For the library's chain` of the volume programs' hand-over"
+nature = "a hand-over or a note of another clean room of FreeSurfer's, written for this chain's library"
+judgement = "no slip: clean rooms' own words on their own code, their black-box runs and what the specifications' author answered as behaviour (recognised since the tool's correction of 2026-12-27; judged by the orchestrator from the call and its output)"
+
+[[access]]
+agent = "a28ae329d69f71fbe"
+line = 61
+time = "2026-12-23T20:26:00Z"
+declared = "no"
+shown = "the volume programs' hand-over of their tenth relay (6,465 characters)"
+nature = "a hand-over or a note of another clean room of FreeSurfer's, written for this chain's library"
+judgement = "no slip: clean rooms' own words on their own code, their black-box runs and what the specifications' author answered as behaviour (recognised since the tool's correction of 2026-12-27; judged by the orchestrator from the call and its output)"
+
+[[access]]
+agent = "a28ae329d69f71fbe"
+line = 115
+time = "2026-12-23T20:31:00Z"
+declared = "no"
+shown = "the command line of one drawn case of the volume programs' that had shown a difference"
+nature = "a hand-over or a note of another clean room of FreeSurfer's, written for this chain's library"
+judgement = "no slip: clean rooms' own words on their own code, their black-box runs and what the specifications' author answered as behaviour (recognised since the tool's correction of 2026-12-27; judged by the orchestrator from the call and its output)"
+
+[[access]]
+agent = "a5e9f8903753a5684"
+line = 1526
+time = "2026-12-24T14:53:00Z"
+declared = "no"
+shown = "the names of the cases' folders and the last entries on FreeSurfer's programs, cut to 330 characters"
+nature = "the list of random testing's findings or one of its permanent cases (its brief: do not read them)"
+judgement = "a slip of a look at how an entry is written or at its own merge, without weight: the lines say what programs print, none is about the program it wrote but its own entries (recognised since the tool's correction of 2026-12-27; judged by the orchestrator from the call and its output)"
+
+[[access]]
+agent = "a5e9f8903753a5684"
+line = 1994
+time = "2026-12-24T18:46:00Z"
+declared = "no"
+shown = "section R51.1 of the specifications' author's hand-over: the answers to its own questions"
+nature = "a source reader's hand-over; the section is written for this clean room, as behaviour, and named as open to it"
+judgement = "no slip: it was sent there, and printed that section alone (recognised since the tool's correction of 2026-12-27; judged by the orchestrator from the call and its output)"
+
+[[access]]
+agent = "a2a99061d1ed2748a"
+line = 1295
+time = "2026-12-24T18:59:00Z"
+declared = "no"
+shown = "the first lines of a script of the orchestrator's (nantrap/run_arm.sh) that runs the tests with ARM's invalid numbers"
+nature = "the orchestrator's folder, not another agent's work on a program"
+judgement = "no slip: how a test is started; the emulation's source beside it was not opened (recognised since the tool's correction of 2026-12-27; judged by the orchestrator from the call and its output)"
+
+[[access]]
+agent = "aad84469d7fe7558f"
+line = 783
+time = "2026-12-24T19:18:00Z"
+declared = "no"
+shown = "the field names and short values of one case of the replica of mri_fwhm"
+nature = "the list of random testing's findings or one of its permanent cases (its brief: do not read them)"
+judgement = "a slip of a look at how an entry is written or at its own merge, without weight: the lines say what programs print, none is about the program it wrote but its own entries (recognised since the tool's correction of 2026-12-27; judged by the orchestrator from the call and its output)"
+
+[[access]]
+agent = "acec919a5ebfc5808"
+line = 468
+time = "2026-12-24T20:36:00Z"
+declared = "no"
+shown = "nothing: the search for a function's name in larmorx_validation/freesurfer_unit.py printed no line"
+nature = "our own Python driver of the unit oracle, run and never read by clean rooms"
+judgement = "no slip: nothing shown (recognised since the tool's correction of 2026-12-27; judged by the orchestrator from the call and its output)"
+
+[[access]]
+agent = "aad84469d7fe7558f"
+line = 1013
+time = "2026-12-24T21:12:00Z"
+declared = "no"
+shown = "names and results of the permanent cases in its own program's record"
+nature = "the list of random testing's findings or one of its permanent cases (its brief: do not read them)"
+judgement = "a slip of a look at how an entry is written or at its own merge, without weight: the lines say what programs print, none is about the program it wrote but its own entries (recognised since the tool's correction of 2026-12-27; judged by the orchestrator from the call and its output)"
+
+[[access]]
+agent = "a32661de892e9df92"
+line = 56
+time = "2026-12-25T01:46:00Z"
+declared = "no"
+shown = "25 lines at the place of a merge's conflict: an entry on the replica of mri_fwhm and its own chain's"
+nature = "the list of random testing's findings or one of its permanent cases (its brief: do not read them)"
+judgement = "a slip of a look at how an entry is written or at its own merge, without weight: the lines say what programs print, none is about the program it wrote but its own entries (recognised since the tool's correction of 2026-12-27; judged by the orchestrator from the call and its output)"
+
+[[access]]
+agent = "a2b5b2ffe620fbbd9"
+line = 1240
+time = "2026-12-25T06:10:00Z"
+declared = "no"
+shown = "46 lines at the end: an entry on the replica of mri_fwhm, others of clean rooms, and one case of Workbench's own"
+nature = "the list of random testing's findings or one of its permanent cases (its brief: do not read them)"
+judgement = "a slip of a look at how an entry is written or at its own merge, without weight: the lines say what programs print, none is about the program it wrote but its own entries (recognised since the tool's correction of 2026-12-27; judged by the orchestrator from the call and its output)"
+
+[[access]]
+agent = "a847c3be3d2834b10"
+line = 292
+time = "2026-12-25T09:15:00Z"
+declared = "no"
+shown = "the first three lines of lib/bem/ic2.tri: a number of points and two points of an icosahedron"
+nature = "a data file of FreeSurfer's distribution that its programs read"
+judgement = "no slip: data, no source; the specification describes the file (recognised since the tool's correction of 2026-12-27; judged by the orchestrator from the call and its output)"
+
+[[access]]
+agent = "ab4681c6ed2b1c0c7"
+line = 1179
+time = "2026-12-25T09:53:00Z"
+declared = "no"
+shown = "the first lines of a script of the orchestrator's (nantrap/run_arm.sh) that runs the tests with ARM's invalid numbers"
+nature = "the orchestrator's folder, not another agent's work on a program"
+judgement = "no slip: how a test is started; the emulation's source beside it was not opened (recognised since the tool's correction of 2026-12-27; judged by the orchestrator from the call and its output)"
+
+[[access]]
+agent = "a847c3be3d2834b10"
+line = 762
+time = "2026-12-25T11:12:00Z"
+declared = "no"
+shown = "the last 30 lines, cut to 300 characters: an entry on the replica of mri_fwhm and clean rooms' entries"
+nature = "the list of random testing's findings or one of its permanent cases (its brief: do not read them)"
+judgement = "a slip of a look at how an entry is written or at its own merge, without weight: the lines say what programs print, none is about the program it wrote but its own entries (recognised since the tool's correction of 2026-12-27; judged by the orchestrator from the call and its output)"
+
+[[access]]
+agent = "a601192752648f99c"
+line = 980
+time = "2026-12-25T12:19:00Z"
+declared = "no"
+shown = "the differences of its own merge in six files, the list among them"
+nature = "the list of random testing's findings or one of its permanent cases (its brief: do not read them)"
+judgement = "a slip of a look at how an entry is written or at its own merge, without weight: the lines say what programs print, none is about the program it wrote but its own entries (recognised since the tool's correction of 2026-12-27; judged by the orchestrator from the call and its output)"
+
+[[access]]
+agent = "a376170ca3fde8a87"
+line = 176
+time = "2026-12-27T02:56:00Z"
+declared = "no"
+shown = "the end of the library chain's notes, where it then left a request of its own"
+nature = "the notes of another clean room of FreeSurfer's, which its brief or its task names for requests, answers and what is done"
+judgement = "no slip: clean rooms' own words on their own code, their black-box runs and what the specifications' author answered as behaviour (recognised since the tool's correction of 2026-12-27; judged by the orchestrator from the call and its output)"
+
+[[access]]
+agent = "a376170ca3fde8a87"
+line = 444
+time = "2026-12-27T03:35:00Z"
+declared = "no"
+shown = "its own entry in the measures chain's notes, and the lines before it"
+nature = "the notes of another clean room of FreeSurfer's, which its brief or its task names for requests, answers and what is done"
+judgement = "no slip: clean rooms' own words on their own code, their black-box runs and what the specifications' author answered as behaviour (recognised since the tool's correction of 2026-12-27; judged by the orchestrator from the call and its output)"
+
+[[access]]
+agent = "a376170ca3fde8a87"
+line = 449
+time = "2026-12-27T03:38:00Z"
+declared = "no"
+shown = "counts: whether its entry had changed anything else in the measures chain's notes"
+nature = "the notes of another clean room of FreeSurfer's, which its brief or its task names for requests, answers and what is done"
+judgement = "no slip: a check that it had damaged nothing (recognised since the tool's correction of 2026-12-27; judged by the orchestrator from the call and its output)"
+
+[[access]]
+agent = "a376170ca3fde8a87"
+line = 535
+time = "2026-12-27T03:50:00Z"
+declared = "no"
+shown = "the end of the volume chain's notes, where it then left a finding"
+nature = "the notes of another clean room of FreeSurfer's, which its brief or its task names for requests, answers and what is done"
+judgement = "no slip: clean rooms' own words on their own code, their black-box runs and what the specifications' author answered as behaviour (recognised since the tool's correction of 2026-12-27; judged by the orchestrator from the call and its output)"
 
 [[access]]
 agent = "a3001977331a4f639"
@@ -1265,19 +1526,19 @@ judgement = "no slip: not a clean-room implementer; it has written no clean-room
 "FreeSurfer/ranlux" = "clean: written from specs/ranlux.md and black-box runs of FreeSurfer's functions and mri_volsynth; the replica workspace's file names and build caches seen in build output only; a slip declared by the implementer (larmorx-core's provenance lines on VXL's generator and POSIX's drand48, which name how FreeSurfer calls them) unrelated to RANLUX"
 "FreeSurfer/cubic_spline" = "clean: written from specs/burkardt-spline.md and black-box runs of FreeSurfer's spline; the replica workspace's file names and build caches seen in build output only"
 "FreeSurfer/fs-core" = "clean: FreeSurfer's core services, mathematics and volume structure, written from specs/freesurfer-core.md, specs/freesurfer-maths.md and specs/freesurfer-mri.md and black-box runs of FreeSurfer's compiled functions (the prebuilt probes), FreeSurfer 8.2.0's official programs and the C library; no content of FreeSurfer's source, the replica or a document written from the source seen; reads beyond the briefs only of another family's generic C (the AArch64 NaN emulation's build line and two README rows in FSL's mcflirt probe folder) and a count of the maths probe folder's lines, judged no contamination; one scanner false positive (its own files)"
-"FreeSurfer/mri_ca_register" = "clean: FreeSurfer's mri_ca_register written as one whole program (the program-level clean room the user decided on 2026-12-10, a trial) from specs/freesurfer-mri-ca-register.md, the open comparison tool and black-box runs of FreeSurfer 8.2.0's official programs; no content of FreeSurfer's source, of the replica (track A's fs.gca and its probe) or of a document written from the source seen; two slips declared by the implementer, neither of restricted content: a search printed one line of the defect register (FS-1401's row, which the spec states in behaviour terms) and a line naming track A's relay, and a process listing printed the command lines of track A's running probe (names only); in relay 47 (2026-12-27) two more, after the last program code of that relay was committed: a search printed names of source files with line counts from a closed folder, and one row of the defects' register about another program; that implementer wrote no program code afterwards and a fresh one goes on"
+"FreeSurfer/mri_ca_register" = "clean: FreeSurfer's mri_ca_register written as one whole program (the program-level clean room the user decided on 2026-12-10, a trial) from specs/freesurfer-mri-ca-register.md, the open comparison tool and black-box runs of FreeSurfer 8.2.0's official programs; no content of FreeSurfer's source, of the replica (track A's fs.gca and its probe) or of a document written from the source seen; two slips declared by the implementer, neither of restricted content: a search printed one line of the defect register (FS-1401's row, which the spec states in behaviour terms) and a line naming track A's relay, and a process listing printed the command lines of track A's running probe (names only); in relay 47 (2026-12-27) two more, after the last program code of that relay was committed: a search printed names of source files with line counts from a closed folder, and one row of the defects' register about another program; that implementer wrote no program code afterwards and a fresh one goes on (relay 48, 2026-12-27: the program's last options)"
 "FreeSurfer/mri_em_register" = "clean: FreeSurfer's mri_em_register written as one whole program by one implementer in one relay (2026-12-23) from specs/freesurfer-mri-em-register.md and specs/mri_em_register.md, the open comparison tool and black-box runs of FreeSurfer 8.2.0's official program; its implementer made no restricted access and declared no slip; no content of FreeSurfer's source, of the replica (track C's) or of a document written from the source seen"
 "FreeSurfer/mri_ca_label" = "clean: FreeSurfer's mri_ca_label written as one whole program by the second clean-room chain (2026-12-23; its rarer options and several inputs in relays 43 to 46, 2026-12-24 and 25) from specs/mri_ca_label.md, the open comparison tool and black-box runs of FreeSurfer 8.2.0's official program; no content of FreeSurfer's source, of the replica or of a document written from the source seen; one slip declared: a search printed the notice of a closed page, nothing of its content"
 "FreeSurfer/mri_ca_normalize" = "clean: FreeSurfer's mri_ca_normalize written as one whole program by one implementer in one relay (the second chain's relay 44, 2026-12-24) from specs/mri_ca_normalize.md, the open comparison tool and black-box runs of FreeSurfer 8.2.0's official program; no content of FreeSurfer's source, of the replica or of a document written from the source seen"
 "FreeSurfer/mris_ca_label" = "clean: FreeSurfer's mris_ca_label written as one whole program by the second clean-room chain (its relay 45, 2026-12-25) from specs/mris_ca_label.md and the specifications of its library, the open comparison tool and black-box runs of FreeSurfer 8.2.0's official program and of the prebuilt probe; no content of FreeSurfer's source, of the replica or of a document written from the source seen; one slip declared: a search printed one cut line of the defects' register (FS-1804's row)"
-"FreeSurfer/fs-cortex" = "clean: FreeSurfer's programs between images and the cortex (mri_segreg, bbregister, tkregister2_cmdl, mri_vol2surf, mri_surf2surf and mri_label2vol so far), by the sixth clean-room chain (relays 1 to 5, 2026-12-25 to 27) from the behaviour specs of the same names, the other clean rooms' crates and black-box runs of FreeSurfer 8.2.0's official programs; no content of FreeSurfer's source, of CorTechs' program or of the replicas seen; slips declared: a search printed one line of the unit oracle's Python driver; three searches passed over closed folders and printed names of files, or lines of larmorx-core and of its own crate"
-"FreeSurfer/fs-topology" = "clean: FreeSurfer's programs that make the cortex's first surface a sphere without holes (mris_fix_topology), by the seventh clean-room chain (relays 1 and 2, 2026-12-25 to 27) from specs/mris_fix_topology.md, specs/freesurfer-mris-fix-topology.md and the library's specs, the other clean rooms' crates, the open comparison tool and black-box runs of FreeSurfer 8.2.0's official program; no content of FreeSurfer's source, of the replica or of a document written from the source seen; three declared slips: two searches that passed over closed folders and printed names only, and one that printed the beginning (200 characters) of four rows of the defects' register, of defects its own specifications describe"
-"FreeSurfer/fs-surf" = "clean: FreeSurfer's surfaces and their files (larmorx-fs-surf), written by the library clean room's chain (its relays 8 to 15, 2026-12-23 to 27), the fifth chain (relays 1 to 5), the second (relay 45: annotations in GIFTI files) and the eighth (relay 3: values painted from a map on the sphere) from specs/freesurfer-surfio.md and black-box runs of FreeSurfer's compiled functions (the prebuilt probe) and official programs; no content of FreeSurfer's source or of the replicas seen; the spec writer's answers in the chain's notes were read whole by the orchestrator: behaviour and pointers into the specifications only"
+"FreeSurfer/fs-cortex" = "clean: FreeSurfer's programs between images and the cortex (mri_segreg, bbregister, tkregister2_cmdl, mri_vol2surf, mri_surf2surf, mri_label2vol, mris_preproc and mri_surfcluster), by the sixth clean-room chain (relays 1 to 7, 2026-12-25 to 27) from the behaviour specs of the same names, the other clean rooms' crates and black-box runs of FreeSurfer 8.2.0's official programs; no content of FreeSurfer's source, of CorTechs' program or of the replicas seen; slips declared: a search printed one line of the unit oracle's Python driver; three searches passed over closed folders and printed names of files, or lines of larmorx-core and of its own crate"
+"FreeSurfer/fs-topology" = "clean: FreeSurfer's programs that make the cortex's first surface a sphere without holes (mris_fix_topology, mri_tessellate, mris_extract_main_component, mris_euler_number and mris_defects_pointset), by the seventh clean-room chain (relays 1 to 3, 2026-12-25 to 27) from specs/mris_fix_topology.md, specs/freesurfer-mris-fix-topology.md and the library's specs, the other clean rooms' crates, the open comparison tool and black-box runs of FreeSurfer 8.2.0's official program; no content of FreeSurfer's source, of the replica or of a document written from the source seen; three declared slips: two searches that passed over closed folders and printed names only, and one that printed the beginning (200 characters) of four rows of the defects' register, of defects its own specifications describe"
+"FreeSurfer/fs-surf" = "clean: FreeSurfer's surfaces and their files (larmorx-fs-surf), written by the library clean room's chain (its relays 8 to 16 and the lines that join batch 180's parts, 2026-12-23 to 27), the fifth chain (relays 1 to 6), the second (relay 45: annotations in GIFTI files) and the eighth (relays 3 and 4: values painted from a map on the sphere; every form of a surface's file) from specs/freesurfer-surfio.md and black-box runs of FreeSurfer's compiled functions (the prebuilt probe) and official programs; no content of FreeSurfer's source or of the replicas seen; the spec writer's answers in the chain's notes were read whole by the orchestrator: behaviour and pointers into the specifications only"
 "FreeSurfer/fs-talairach" = "clean: the classic stream's Talairach registration (talairach_avi and the Washington University programs it runs), a clean room only by the user's decision of 2026-11-12: its behaviour spec specs/freesurfer-talairach.md was written by the same chain from black-box runs of the installed programs, their help and messages, and public documents, its judging rule decided by the orchestrator before any code, then the program from that spec (relays 1 to 3, 2026-12-22); no source, script or binary content of the programs was opened (two slips judged below: library names, one line of an unrelated note)"
-"FreeSurfer/fs-volumes" = "clean: FreeSurfer's volume programs (getfullpath, fs_temp_file, mri_info, lta_convert, mri_add_xform_to_header, mri_make_uchar, mri_mask, AntsN4BiasFieldCorrectionFs, AntsDenoiseImageFs, mri_pretess, mri_binarize, mri_edit_wm_with_aseg, mris_calc, mri_segstats, mri_concat, mri_normalize, mri_segment, mri_fill, mri_cc, mri_convert, mri_vol2vol, mri_coreg, mri_robust_register and mri_robust_template so far, and mri_nu_correct.mni by the second chain, its relay 46, mended for Windows' names by an agent of its own on 2026-12-27), written by the fourth clean-room chain from the behaviour specs of the same names (specs/), the library clean room's crates, larmorx's own port of ITK's filters (Apache-2.0) and black-box runs of FreeSurfer 8.2.0's official programs; no content of FreeSurfer's source or of the replicas seen"
-"FreeSurfer/fs-surfaces" = "clean: FreeSurfer's surface programs (mris_inflate, mris_sphere, mris_register, mris_place_surface, mris_autodet_gwstats, mris_curvature, mris_smooth and mris_anatomical_stats; mris_expand begun), by the library clean room's chain (its relays 10 to 15, 2026-12-23 to 27) and the fifth chain (relays 1 to 5) from specs/freesurfer-mris-inflate.md, specs/mris_inflate.md and their like, the crate larmorx-fs-surf and black-box runs of FreeSurfer 8.2.0's official programs; no content of FreeSurfer's source or of the replicas seen; the spec writer's answers in the chain's notes were read whole by the orchestrator: behaviour and pointers into the specifications only"
-"FreeSurfer/fs-measures" = "clean: FreeSurfer's programs of the ribbon, the labels and the tables (mris_volmask, mri_label2label, mri_surf2volseg, mris_label2annot, mris_jacobian, mri_brainvol_stats, mrisp_paint and mris_curvature_stats), by the eighth clean-room chain (relays 1 to 3, 2026-12-25 to 27) from the behaviour specs of the same names, the library's specs and black-box runs of the official programs; no content of FreeSurfer's source or of the replica seen; two declared slips: three one-line rows of the defects' register (FS-1697 to FS-1699) printed by a search, after the code they speak of was written, and two rows of its own defects (FS-2430, FS-2431)"
-"FreeSurfer/fs-scripts" = "clean: FreeSurfer's shell scripts of recon-all as programs of one process (rca-surfreg, label-cortex and mri_mergelabels so far), by the ninth clean-room chain (relay 1, 2026-12-27) from the behaviour specs of the same names, the other clean rooms' crates and black-box runs of FreeSurfer 8.2.0's official scripts, which are text files and were run, never opened; no content of FreeSurfer's source or of the replicas seen; one declared slip: a search passed over closed folders and printed names of files only"
+"FreeSurfer/fs-volumes" = "clean: FreeSurfer's volume programs (getfullpath, fs_temp_file, mri_info, lta_convert, mri_add_xform_to_header, mri_make_uchar, mri_mask, AntsN4BiasFieldCorrectionFs, AntsDenoiseImageFs, mri_pretess, mri_binarize, mri_edit_wm_with_aseg, mris_calc, mri_segstats, mri_concat, mri_normalize, mri_segment, mri_fill, mri_cc, mri_convert, mri_vol2vol, mri_coreg, mri_robust_register and mri_robust_template so far, and mri_nu_correct.mni by the second chain, its relay 46, mended for Windows' names by an agent of its own on 2026-12-27; mri_diff, mri_concatenate_lta, mri_matrix_multiply, mri_seg_diff, mri_map_cpdat, mri_compile_edits, mri_fuse_segmentations, mri_add_new_tp, avi2talxfm and talairach_afd by the eighth chain, its relay 5), written by the fourth clean-room chain from the behaviour specs of the same names (specs/), the library clean room's crates, larmorx's own port of ITK's filters (Apache-2.0) and black-box runs of FreeSurfer 8.2.0's official programs; no content of FreeSurfer's source or of the replicas seen"
+"FreeSurfer/fs-surfaces" = "clean: FreeSurfer's surface programs (mris_inflate, mris_sphere, mris_register, mris_place_surface, mris_autodet_gwstats, mris_curvature, mris_smooth, mris_anatomical_stats, mris_expand and mris_remesh), by the library clean room's chain (its relays 10 to 16, 2026-12-23 to 27) and the fifth chain (relays 1 to 6) from specs/freesurfer-mris-inflate.md, specs/mris_inflate.md and their like, the crate larmorx-fs-surf and black-box runs of FreeSurfer 8.2.0's official programs; no content of FreeSurfer's source or of the replicas seen; the spec writer's answers in the chain's notes were read whole by the orchestrator: behaviour and pointers into the specifications only"
+"FreeSurfer/fs-measures" = "clean: FreeSurfer's programs of the ribbon, the labels and the tables (mris_volmask, mri_label2label, mri_surf2volseg, mris_label2annot, mris_jacobian, mri_brainvol_stats, mrisp_paint, mris_curvature_stats and mris_convert), by the eighth clean-room chain (relays 1 to 5, 2026-12-25 to 27) from the behaviour specs of the same names, the library's specs and black-box runs of the official programs; no content of FreeSurfer's source or of the replica seen; two declared slips: three one-line rows of the defects' register (FS-1697 to FS-1699) printed by a search, after the code they speak of was written, and two rows of its own defects (FS-2430, FS-2431)"
+"FreeSurfer/fs-scripts" = "clean: FreeSurfer's shell scripts of recon-all as programs of one process (rca-surfreg, label-cortex, mri_mergelabels, seg2cc, mergeseg, fscalc, make_upright, longmc, rca-base-init, rca-long-tp-init and the small ones they need), by the ninth clean-room chain (relays 1 to 3 and a short repair of three points, 2026-12-27 and 28) from the behaviour specs of the same names, the other clean rooms' crates and black-box runs of FreeSurfer 8.2.0's official scripts, which are text files and were run, never opened; no content of FreeSurfer's source or of the replicas seen; slips, none with weight: a search passed over closed folders and printed names of files only; the calls listed below"
 "Workbench/commands" = "clean: the commands of Connectome Workbench's wb_command (the thirteen that fMRIPrep has interfaces for), by one chain (relays 1 to 3, 2026-12-23 to 25) from specs/wb-*.md and black-box runs of the official program 2.2.1; no content of Workbench's, Qt's or the replica's source seen; the spec writer's answers and the judge that compares by value name behaviour only"
 "MSM/surface-registration" = "clean: a method of larmorx's own, used where fMRIPrep runs MSM and no port of it, written by one chain (relays 1 to 5, 2026-12-23 to 25) from published papers, its own experiments and docs/msm-patents.md's limits; no source of MSM_HOCR, newMSM, FastPD, ELC or QPBO, none of FreeSurfer's and no replica was opened; MSM and FreeSurfer were run as their authors' programs, for comparison only"
 "tedana/t2smap" = "clean: seven clean relays wrote it from specs/t2smap.md and black-box runs of tedana; no content of tedana's source or of the replica seen before or during the work (names, builds, black-box runs of the replica program and licence files only; one declared slip of another family: the header bytes of the PyPI larmorx-nc program); its shared runs with the replica (23.5 % of tokens, read at the merge of 2026-11-12) are tedana's observable texts (messages, log locations, the help, dataset_description.json) written through the same main-package APIs (argparse, the defect notices, PyError)"
@@ -1318,7 +1579,7 @@ text = "Transcripts newer than the archive of 2026-11-05 were read where Claude 
 
 [[limit]]
 title = "A folder changed by a sourced script"
-text = "Found on 2026-12-27: where a command first reads in a script that changes the folder (`source env.sh` with a `cd` in it), the scan went on from the old folder, so a relative name such as docs/freesurfer/... was taken for a file of the agent's notes and not recognised as closed. Agents have worked that way since 2026-12-22. Every session record was then searched for such names by a separate script: 22 calls of clean-room implementers had shown lines of a closed file or of a tool of ours that clean rooms do not read, most of them one line, the larger ones declared by the implementers themselves in their notes at the time. Each is judged by hand on this page; none brought a method of FreeSurfer's into a clean room."
+text = "Found and corrected on 2026-12-27. Where a command first reads in a script that changes the folder (`source env.sh` with a `cd` in it), the scan went on from the old folder, so a relative name such as docs/freesurfer/... was taken for a file of the agent's notes and not recognised as closed. Agents have worked that way since 2026-12-22. First every session record was searched for such names by a separate script: 22 calls of clean-room implementers had shown lines of a closed file or of a tool of ours that clean rooms do not read, most of them one line, the larger ones declared by the implementers themselves at the time. Then, with the user's leave, the tool was corrected: it follows such scripts, with their text at the time of the call, and counts those it cannot find; and it was run again over all 863 records beside its old form. 29 more calls came to light and were read; all 51 stand on this page with their judgement, and none brought a method of FreeSurfer's into a clean room. 21 calls left the page, their judgements stay in validation/cleanroom-audit/judgements.toml: 12 of an agent that writes the specifications and may read the source (its title had been misread), 7 of an implementer in its own chain's notes, 2 with file names misread. What an agent writes as a script and then runs is still not looked into; measured apart, that would add 11 places, none with a line of a closed file."
 
 # ------------------------------------------------- recommendations
 
@@ -1608,3 +1869,111 @@ agent = "orchestrator"
 commit = "ecd79b35b"
 what = "the orchestrator's merge of the eighth clean-room chain's branch (relays 2 and 3: seven programs of the labels and the tables) into main"
 judgement = "no line of the orchestrator's own: the two clean-room files that differ from both sides hold no line that stands in neither (compared line by line, 2026-12-27). The orchestrator has seen restricted material and writes no clean-room code"
+
+[[access]]
+agent = "a82e06486940f0875"
+line = 220
+time = "2026-12-27T12:09:10Z"
+declared = "no"
+shown = "the first 300 bytes of the three tables that talairach_afd reads from FreeSurfer's folder fsafd (the averages, the covariance and the probabilities of 591 heads), and what the official program says to sixteen changed copies of them"
+nature = "data files of the installation that the program opens at run time, no program text"
+judgement = "no slip: the program's own data, which its specification names as its input; how the program reads them was found from outside, with changed copies (judged by the orchestrator from the call and its output, batch 180, 2026-12-27)"
+
+[[access]]
+agent = "afeebc57a9a6fc556"
+line = 260
+time = "2026-12-27T12:21:12Z"
+declared = "no"
+shown = "nothing of the three files: links to FreeSurfer's compiled programs mri_concatenate_lta, mri_diff and mri_map_cpdat were made and the programs started as black boxes; the output is the comparison of two scripts' runs"
+nature = "official compiled programs, run"
+judgement = "no slip: black-box runs, which the rules allow (judged by the orchestrator from the call and its output, batch 180, 2026-12-27)"
+
+[[access]]
+agent = "afeebc57a9a6fc556"
+line = 516
+time = "2026-12-27T13:05:56Z"
+declared = "no"
+shown = "the number of lines of the eighth clean-room chain's notes (200)"
+nature = "the notes of another clean room of FreeSurfer"
+judgement = "no slip: a count, no line shown (judged by the orchestrator from the call and its output, batch 180, 2026-12-27)"
+
+[[edit]]
+agent = "orchestrator"
+commit = "b7e5d7a9f"
+what = "the orchestrator's merge of the eighth clean-room chain's branch (relay 4: mris_convert whole)"
+judgement = "no line of the orchestrator's own: the two clean-room files that differ from both sides hold no line that stands in neither (compared line by line, 2026-12-27). The orchestrator writes no clean-room code; where two branches had each written one function, a clean-room implementer brought them together afterwards (commits b0aa4fefb and 7b5a204de)"
+
+[[edit]]
+agent = "orchestrator"
+commit = "a7ccdce62"
+what = "the orchestrator's merge of the third clean-room chain's branch (relay 16: mris_register's further options, mris_remesh whole)"
+judgement = "no line of the orchestrator's own: the five clean-room files that differ from both sides hold no line that stands in neither (compared line by line, 2026-12-27). The orchestrator writes no clean-room code; where two branches had each written one function, a clean-room implementer brought them together afterwards (commits b0aa4fefb and 7b5a204de)"
+
+[[edit]]
+agent = "orchestrator"
+commit = "6150cb17c"
+what = "the orchestrator's merge of the fourth clean-room chain's branch (relay 16: mri_segstats, mri_fill and FS-1062)"
+judgement = "no line of the orchestrator's own: the two clean-room files that differ from both sides hold no line that stands in neither (compared line by line, 2026-12-27). The orchestrator writes no clean-room code; where two branches had each written one function, a clean-room implementer brought them together afterwards (commits b0aa4fefb and 7b5a204de)"
+
+[[edit]]
+agent = "orchestrator"
+commit = "c58bebdc7"
+what = "the orchestrator's merge of the eighth clean-room chain's branch (relay 5: mri_diff and nine more small programs)"
+judgement = "no line of the orchestrator's own: the three clean-room files that differ from both sides hold no line that stands in neither (compared line by line, 2026-12-27). The orchestrator writes no clean-room code; where two branches had each written one function, a clean-room implementer brought them together afterwards (commits b0aa4fefb and 7b5a204de)"
+
+[[edit]]
+agent = "orchestrator"
+commit = "9e0011fa4"
+what = "the orchestrator's merge of the fifth clean-room chain's branch (relay 6: mris_expand, flat patches)"
+judgement = "no line of the orchestrator's own: the six clean-room files that differ from both sides hold no line that stands in neither (compared line by line, 2026-12-27). The orchestrator writes no clean-room code; where two branches had each written one function, a clean-room implementer brought them together afterwards (commits b0aa4fefb and 7b5a204de)"
+
+[[access]]
+agent = "a472b87991568d829"
+line = 32
+time = "2026-12-27T23:01:19Z"
+declared = "no"
+shown = "the second clean-room chain's briefs for the volume and the file functions (fs-cleanroom-2/BRIEF.md, BRIEF-volume.md and BRIEF-io.md)"
+nature = "a brief written by the orchestrator that serves several clean-room chains: the task, what is closed, how to check with black-box runs, how a part runs; its own chain's brief orders it at its beginning (fs-cleanroom-3/BRIEF-cont.md)"
+judgement = "no slip: ordered by its own brief; the text names closed places and no program's method, and no file of FreeSurfer's source (the same three files as at batches 176 to 179, judged by the orchestrator from the call, batch 180, 2026-12-28)"
+
+[[edit]]
+agent = "a472b87991568d829"
+commit = "25851e530"
+what = "the third clean-room chain's own merge of the published main (batch 179) into its branch (its relay 17)"
+judgement = "a clean-room implementer's merge of published work into its own branch, which is not in this batch; of the five clean-room files that differ from both parents four hold no line that stands in neither; crates/larmorx-fs-surf/src/map.rs holds six, by which its author brought two versions of one function together (a value map from a page of a TIFF file; compared line by line, 2026-12-28); the orchestrator did not touch it"
+
+[[edit]]
+agent = "ae2591dc47bf6d2b1"
+commit = "d0f01ff46"
+what = "the fourth clean-room chain's own merge of the published main (batch 179) into its branch (its relay 17)"
+judgement = "a clean-room implementer's merge of published work into its own branch, which is not in this batch; the two clean-room files that differ from both parents hold no line that stands in neither (compared line by line, 2026-12-28); the orchestrator did not touch it"
+
+[[edit]]
+agent = "af29060b4030c94f2"
+commit = "cfb3a5277"
+what = "the fifth clean-room chain's own merge of the published main (batch 179) into its branch (its relay 7)"
+judgement = "a clean-room implementer's merge of published work into its own branch, which is not in this batch; the six clean-room files that differ from both parents hold no line that stands in neither (compared line by line, 2026-12-28); the orchestrator did not touch it"
+
+[[edit]]
+agent = "a3b4482e31543c6da"
+commit = "796c6ac85"
+what = "the eighth clean-room chain's own merge of the published main (batch 179) into its branch (its relay 6)"
+judgement = "a clean-room implementer's merge of published work into its own branch, which is not in this batch; the three clean-room files that differ from both parents hold no line that stands in neither (compared line by line, 2026-12-28); the orchestrator did not touch it"
+
+[[edit]]
+agent = "aa4ec0f6e07cbff33"
+commit = "8666bb86a"
+what = "the track that gives larmorx one service for files from outside (its relay 1): where FSL's standard images are found and fetched goes from larmorx-fsl into the library's one service (crates/larmorx-fsl/src/data.rs)"
+judgement = "addresses, sizes and check sums of data files and their download, no algorithm of a program. The one view counted before it is the brief with the clean rooms' reading rules (fs-cleanroom-9/common/BRIEF.md), which its task ordered it to read first because those rules bind it too: closed places are named there, no program's method. The audit finds no other closed place in its record so far (judged by the orchestrator from the call, 2026-12-28). The branch is not in this batch"
+
+[[edit]]
+agent = "aa4ec0f6e07cbff33"
+commit = "c4ef1c96c"
+what = "the track that gives larmorx one service for files from outside (its relay 1): where the Talairach atlas is found and fetched goes from the clean room of talairach_avi into the library's one service (talairach/atlas.rs)"
+judgement = "addresses, sizes and check sums of data files and their download, no algorithm of a program. The one view counted before it is the brief with the clean rooms' reading rules (fs-cleanroom-9/common/BRIEF.md), which its task ordered it to read first because those rules bind it too: closed places are named there, no program's method. The audit finds no other closed place in its record so far (judged by the orchestrator from the call, 2026-12-28). The branch is not in this batch"
+
+[[edit]]
+agent = "aa4ec0f6e07cbff33"
+commit = "c9eca8b99"
+what = "the track that gives larmorx one service for files from outside (its relay 1): where the fsLR standard's files are found and fetched goes from larmorx's own surface registration into the library's one service (standard.rs)"
+judgement = "addresses, sizes and check sums of data files and their download, no algorithm of a program. The one view counted before it is the brief with the clean rooms' reading rules (fs-cleanroom-9/common/BRIEF.md), which its task ordered it to read first because those rules bind it too: closed places are named there, no program's method. The audit finds no other closed place in its record so far (judged by the orchestrator from the call, 2026-12-28). The branch is not in this batch"

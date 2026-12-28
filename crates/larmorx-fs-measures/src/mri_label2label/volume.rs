@@ -38,7 +38,7 @@ fn talairach(p: &mut Process, subject: &Option<Vec<u8>>) -> Result<Matrix, Stop>
     }
 }
 
-fn show(p: &mut Process, m: &Matrix) {
+pub(crate) fn show(p: &mut Process, m: &Matrix) {
     for r in 1..=4 {
         let mut line = String::new();
         for c in 1..=4 {

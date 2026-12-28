@@ -69,10 +69,44 @@ impl Value {
     }
 }
 
+/// Unicode's control, format and private characters, surrogates, separators and blanks other than
+/// the space (categories Cc, Cf, Co, Cs, Zl, Zp, Zs of Unicode 15), first and last of each run.
+const UNPRINTED: &[(u32, u32)] = &[
+    (0x0, 0x1f),
+    (0x7f, 0xa0),
+    (0xad, 0xad),
+    (0x600, 0x605),
+    (0x61c, 0x61c),
+    (0x6dd, 0x6dd),
+    (0x70f, 0x70f),
+    (0x890, 0x891),
+    (0x8e2, 0x8e2),
+    (0x1680, 0x1680),
+    (0x180e, 0x180e),
+    (0x2000, 0x200f),
+    (0x2028, 0x202f),
+    (0x205f, 0x2064),
+    (0x2066, 0x206f),
+    (0x3000, 0x3000),
+    (0xd800, 0xf8ff),
+    (0xfeff, 0xfeff),
+    (0xfff9, 0xfffb),
+    (0x110bd, 0x110bd),
+    (0x110cd, 0x110cd),
+    (0x13430, 0x1343f),
+    (0x1bca0, 0x1bca3),
+    (0x1d173, 0x1d17a),
+    (0xe0001, 0xe0001),
+    (0xe0020, 0xe007f),
+    (0xf0000, 0xffffd),
+    (0x100000, 0x10fffd),
+];
+
 /// Python's `repr(str)`: single quotes unless the text holds one and no double quote; `\\`,
-/// the quote, `\t`, `\n`, `\r` and other control characters escaped (`\xNN`, `\uNNNN`).
-/// Unicode's non-printable categories beyond the control characters are not escaped (a
-/// documented approximation).
+/// the quote, `\t`, `\n`, `\r` and every character Python does not print escaped (`\xNN`, `\uNNNN`,
+/// `\UNNNNNNNN`): the control, format and private characters and the blanks other than the space
+/// ([`UNPRINTED`]). Code points Unicode has given to no character yet, which Python escapes by its
+/// own version's table, are printed as they are.
 pub fn py_repr_str(s: &str) -> String {
     let q = if s.contains('\'') && !s.contains('"') {
         '"'
@@ -91,10 +125,17 @@ pub fn py_repr_str(s: &str) -> String {
                 out.push('\\');
                 out.push(c);
             }
-            c if (c as u32) < 0x20 || (0x7f..0xa0).contains(&(c as u32)) => {
-                out.push_str(&format!("\\x{:02x}", c as u32));
+            c if UNPRINTED
+                .iter()
+                .any(|&(a, b)| (a..=b).contains(&u32::from(c))) =>
+            {
+                let n = u32::from(c);
+                out.push_str(&match n {
+                    0..=0xff => format!("\\x{n:02x}"),
+                    0x100..=0xffff => format!("\\u{n:04x}"),
+                    _ => format!("\\U{n:08x}"),
+                });
             }
-            c if c.is_control() => out.push_str(&format!("\\u{:04x}", c as u32)),
             c => out.push(c),
         }
     }
@@ -1150,6 +1191,21 @@ fn is_negative_number(s: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_text_as_python_writes_it() {
+        for (text, shown) in [
+            ("it's", "\"it's\""),
+            ("a\\b\t\n", r"'a\\b\t\n'"),
+            ("\u{feff}RID", r"'\ufeffRID'"),
+            ("a\u{a0}b\u{ad}\u{7f}", r"'a\xa0b\xad\x7f'"),
+            ("\u{200b}\u{3000}\u{e000}", r"'\u200b\u3000\ue000'"),
+            ("\u{1d173}\u{f0000}", r"'\U0001d173\U000f0000'"),
+            ("\u{e9}\u{4e2d} \u{1f600}", "'\u{e9}\u{4e2d} \u{1f600}'"),
+        ] {
+            assert_eq!(py_repr_str(text), shown);
+        }
+    }
 
     fn demo() -> Parser {
         let mut p = Parser::new("prog", true);

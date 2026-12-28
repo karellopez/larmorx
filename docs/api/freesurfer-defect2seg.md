@@ -72,5 +72,6 @@ What larmorx does about each, and FreeSurfer's behaviour with `upstream_defects=
 - **FS-1506**: defect2seg --sd <dir> always ends the script with 'setenv: Too many arguments.' and exit status 0, before anything is done: a caller sees success and no outputs; larmorx sets SUBJECTS_DIR to <dir> by default.
 - **FS-1507**: defect2seg --lh and --rh with fewer than their four words say 'requires three arguments'; larmorx says four by default.
 - **FS-1508**: defect2seg --s ignores --log and --nolog: the log is always <subject>/scripts/defect2seg.log; larmorx honours them by default.
+- **FS-2203**: fs_temp_dir --base (which fscalc, mergeseg and defect2seg run on their output's folder) with a folder that does not exist, cannot be written or is a file makes its folder elsewhere without a message: in the next of TMPDIR, TMP, TEMP and TEMPDIR that is set and writable, else in /tmp; corrected: Can not write to temporary directory <base>, status 1.
 
 Those of FreeSurfer's library that every program shares are in [the register](../findings/upstream-defects.md).

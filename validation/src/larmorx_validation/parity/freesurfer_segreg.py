@@ -296,7 +296,7 @@ LINES = Lines(
     GROUPS,
     {"smoke": (25, 1), "standard": (400, 2)},
     draw,
-    {"mask": mask, "memory": MEMORY},
+    {"mask": mask, "memory": MEMORY, "before": True},
 )
 
 # ---------------------------------------------------------------- bbregister's calls on real heads

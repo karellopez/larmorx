@@ -37,7 +37,7 @@ def inputs(run: Recorded, ours: Path | None) -> dict[str, dict[str, Path]]:
     theirs = steps._brain_recorded(run)
     out = {"theirs": {k: theirs[k] for k in ("t1w", "mask")}}
     if ours is not None:
-        (brain,) = ours.glob("brain-*[0-9a-f]")
+        brain = max(ours.glob("brain-*[0-9a-f]"), key=lambda p: p.stat().st_mtime)
         out["ours"] = {"t1w": brain / "t1w.nii.gz", "mask": brain / "mask.nii.gz"}
     return out
 

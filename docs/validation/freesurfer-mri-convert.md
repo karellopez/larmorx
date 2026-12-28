@@ -39,3 +39,4 @@ fMRIPrep 25.2.6 runs `mri_convert` once, as its FreeSurfer licence check (`mri_c
 - conform (fix): 27 MiB, FreeSurfer 28 MiB.
 - nifti (reproduce): 22 MiB, FreeSurfer 23 MiB.
 - nifti (fix): 22 MiB, FreeSurfer 23 MiB.
+- `--fwhm 2` (2026-12-27, `test_mri_convert_fwhm_needs_no_more_memory_on_many_threads`): 26 MiB on one thread and on 32, FreeSurfer 23 and 24 MiB.

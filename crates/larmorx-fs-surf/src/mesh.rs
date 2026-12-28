@@ -45,6 +45,23 @@ impl<T> Lists<T> {
             .unwrap_or(0) as usize
     }
 
+    /// The lists without those of the vertices that are out, whose own are empty, and without these vertices in the others.
+    pub(crate) fn without(&self, out: &[bool]) -> Lists<u32>
+    where
+        T: Copy + Into<u32>,
+    {
+        let mut items = Vec::with_capacity(self.items.len());
+        let mut start = vec![0];
+        for (v, out_too) in out.iter().enumerate() {
+            if !out_too {
+                let own = self.of(v).iter().map(|&w| w.into());
+                items.extend(own.filter(|&w| !out[w as usize]));
+            }
+            start.push(items.len() as u32);
+        }
+        Lists { start, items }
+    }
+
     /// All lists' items, vertex by vertex.
     pub fn items(&self) -> &[T] {
         &self.items

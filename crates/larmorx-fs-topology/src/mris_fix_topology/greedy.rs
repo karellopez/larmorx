@@ -78,8 +78,8 @@ fn add_face(c: &mut Corrected, t: [u32; 3]) {
         c.corners[v as usize].push(corner(f, k));
     }
     for k in 0..3 {
-        let q = c.faces[f].map(|v| &c.sphere[v as usize]);
-        if looks_inwards(q, k) {
+        let [at, q] = [&c.current, &c.sphere].map(|of| c.faces[f].map(|v| &of[v as usize]));
+        if looks_inwards(at, q, k) {
             swap(c, f, (k + 2) % 3, (k + 1) % 3);
         }
     }
@@ -106,15 +106,18 @@ pub(crate) fn close(c: &mut Corrected, vertices: &[u32]) {
     }
 }
 
-/// Every face turned outwards on the sphere, and what still looks inwards told.
+/// Every face turned outwards on the sphere, and what still looks inwards told. Both are looked at after the surface was measured, which
+/// moves a vertex whose faces' directions cancel a little.
 pub(crate) fn orient(p: &mut Process, c: &mut Corrected) {
+    let at = c.settled(c.sphere.clone());
     for f in 0..c.faces.len() {
-        if is_turned(c.faces[f].map(|v| &c.sphere[v as usize])) {
+        if is_turned(c.faces[f].map(|v| &at[v as usize])) {
             swap(c, f, 1, 2);
         }
     }
+    let at = c.settled(at);
     let direction = |t: &[u32; 3]| {
-        let [a, b, d] = t.map(|v| c.sphere[v as usize]);
+        let [a, b, d] = t.map(|v| at[v as usize]);
         let (x, y): ([f32; 3], [f32; 3]) = (
             std::array::from_fn(|k| b[k] - a[k]),
             std::array::from_fn(|k| d[k] - a[k]),
@@ -136,12 +139,12 @@ pub(crate) fn orient(p: &mut Process, c: &mut Corrected) {
                 (0..3).for_each(|a| n[a] += f[a] / l);
             }
         }
-        if out(n, &c.sphere[v]) < 0.0 {
+        if out(n, &at[v]) < 0.0 {
             t += &format!("vertex {v} seems to have inverted normal!\n");
         }
         for k in corners {
             let f = k.face();
-            let q = c.faces[f].map(|v| &c.sphere[v as usize]);
+            let q = c.faces[f].map(|v| &at[v as usize]);
             if is_turned(q) {
                 t += &format!("face {f} seems to have negative area!\n");
             }

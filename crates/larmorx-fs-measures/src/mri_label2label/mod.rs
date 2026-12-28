@@ -26,6 +26,8 @@ mod paths;
 mod surface;
 mod volume;
 
+pub(crate) use volume::show;
+
 use options::{Asked, Method, Options, parse};
 
 const PROGRAM: &[u8] = b"mri_label2label";
@@ -281,11 +283,15 @@ fn needed(p: &mut Process, file: &[u8], standard_output: bool) -> Result<Surface
     if let Some(s) = mris_read(p, file, true)? {
         return Ok(s);
     }
+    Err(unread(p, file, standard_output))
+}
+
+fn unread(p: &mut Process, file: &[u8], standard_output: bool) -> Stop {
     let t = [b"ERROR: could not read ", file, b"\n"].concat();
     if standard_output {
         p.put_out(&t);
     } else {
         p.put_err(&t);
     }
-    Err(Stop::Exit(1))
+    Stop::Exit(1)
 }

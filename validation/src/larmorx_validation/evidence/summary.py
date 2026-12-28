@@ -281,6 +281,24 @@ PAGES = [
         ],
     ),
     (
+        "/evidence/freesurfer-mri-ca-normalize/",
+        "mri_ca_normalize",
+        "freesurfer",
+        [
+            ("replica", "freesurfer-mri-ca-normalize", "experimental", None, None),
+            ("clean room", "freesurfer-mri-ca-normalize-clean-room", "experimental", None, None),
+        ],
+    ),
+    (
+        "/evidence/freesurfer-mri-ca-label/",
+        "mri_ca_label",
+        "freesurfer",
+        [
+            ("replica", "freesurfer-mri-ca-label", "experimental", None, None),
+            ("clean room", "freesurfer-mri-ca-label-clean-room", "experimental", None, None),
+        ],
+    ),
+    (
         "/evidence/freesurfer-mri-segment/",
         "mri_segment",
         "freesurfer",
@@ -296,6 +314,15 @@ PAGES = [
         [
             ("replica", "freesurfer-mri-edit-wm-with-aseg", "experimental", None, None),
             ("clean room", "freesurfer-edit-wm", "experimental", None, None),
+        ],
+    ),
+    (
+        "/evidence/freesurfer-mri-pretess/",
+        "mri_pretess",
+        "freesurfer",
+        [
+            ("replica", "freesurfer-mri-pretess", "experimental", None, None),
+            ("clean room", "freesurfer-pretess", "experimental", None, None),
         ],
     ),
     (
@@ -341,6 +368,33 @@ PAGES = [
         [
             ("replica", "freesurfer-mris-curvature", "experimental", None, None),
             ("clean room", "freesurfer-curvature", "experimental", None, None),
+        ],
+    ),
+    (
+        "/evidence/freesurfer-mris-autodet-gwstats/",
+        "mris_autodet_gwstats",
+        "freesurfer",
+        [
+            ("replica", "freesurfer-mris-autodet-gwstats", "experimental", None, None),
+            ("clean room", "freesurfer-gwstats", "experimental", None, None),
+        ],
+    ),
+    (
+        "/evidence/freesurfer-mris-place-surface/",
+        "mris_place_surface",
+        "freesurfer",
+        [
+            ("replica", "freesurfer-mris-place-surface", "experimental", None, None),
+            ("clean room", "freesurfer-place", "experimental", None, None),
+        ],
+    ),
+    (
+        "/evidence/freesurfer-mris-volmask/",
+        "mris_volmask",
+        "freesurfer",
+        [
+            ("replica", "freesurfer-mris-volmask", "experimental", None, None),
+            ("clean room", "freesurfer-volmask", "experimental", None, None),
         ],
     ),
 ]

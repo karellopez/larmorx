@@ -5,7 +5,9 @@
 
 use larmorx_core::defects::{FS_17, FS_841};
 use larmorx_fs_core::clib::glob::file_name_from_wildcard;
+use larmorx_fs_core::clib::strerror;
 use larmorx_fs_core::io::{errno_of, ftype};
+use larmorx_fs_core::labels::label::Label;
 use larmorx_fs_core::mri::geom::VolGeom;
 use larmorx_fs_core::mri::{Mri, types};
 use larmorx_fs_core::process::codes;
@@ -14,6 +16,7 @@ use larmorx_fs_core::{Process, Stop};
 
 use crate::formats::AnyFormat;
 use crate::text::doubles;
+use crate::transform::apart;
 
 /// The variable that keeps the voxels that are not finite.
 const LEAVE: &str = "FS_LEAVE_NANS";
@@ -182,4 +185,28 @@ If you find problems, please let us know (freesurfer@nmr.mgh.harvard.edu).
     );
     p.put_err(&warning);
     width
+}
+
+/// A label's file (`LabelRead` without a subject).
+pub fn label(p: &mut Process, name: &[u8]) -> Result<Option<Label>, Stop> {
+    const INVALID: i32 = 22;
+    let (read, out, err) = apart(p, |p| p.label_read(None, name));
+    p.put_out(&out);
+    let perror = format!("{}\n", strerror(p.errno)).into_bytes();
+    if !matches!(read, Ok(None)) || !err.starts_with(&perror) {
+        p.put_err(&err);
+        return read;
+    }
+    // the C library's `perror`, the first to write on standard error, leaves another `errno`
+    // (observed), which the messages after it show
+    let shown = |e: i32| format!("error: {}\n", strerror(e)).into_bytes();
+    let (from, to) = (shown(p.errno), shown(INVALID));
+    let at = err.windows(from.len()).position(|w| w == from);
+    let at = at.unwrap_or(err.len());
+    p.put_err(&err[..at]);
+    if let Some(rest) = err.get(at + from.len()..) {
+        p.put_err(&[&to[..], rest].concat());
+    }
+    p.errno = INVALID;
+    read
 }

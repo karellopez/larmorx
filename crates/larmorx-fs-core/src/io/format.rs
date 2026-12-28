@@ -933,6 +933,8 @@ impl Process {
                 _ => {}
             }
         }
+        // (one of these tests leaves nothing waiting on standard output: observed with both streams in one pipe)
+        self.flush();
         for t in [
             BRUKER,
             COR,

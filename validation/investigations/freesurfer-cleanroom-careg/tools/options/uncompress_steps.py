@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 # ruff: noqa
-"""`-uncompress`: the sizes of its searched steps against ways to find them (none fits)."""
+"""`-uncompress`: the sizes of its searched steps against ways to find them (none fits: the
+search's centre hangs on the longest direction, the specification's §4.12)."""
 
 import os
 

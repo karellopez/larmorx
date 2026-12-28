@@ -3018,3 +3018,35 @@ Asked three questions, the user answered: "Yes to all".
 "We can put orchestrator and the code. The audits should be understandable for humans. If you just put a number without context, a reader wot understand." Every entry of the audit's page and of its check list says who it is in words, then the task, and last the code: *clean-room implementer, "Clean room relay 46: mri_ca_label whole, ..." (`a601192752648f99c`)*;
 the orchestrator with its session's code. The page begins with a table of who is who and how a name is read. A merge with changes of its own is named after the agent that made it: the check list called four of twelve "orchestrator" although the records name their agents. The strictness is the same: over the same records, without a judgement, the old and the new list
 stop at the same 87 and ask about the same 108 entries.
+
+## 2026-12-27: the clean-room audit follows the scripts that a command reads in, and knows the specifications' author (the user)
+- **What was found** (the orchestrator, at batch 179's audit): since 2026-12-22 agents begin a command with `source env.sh`, a script that changes the folder. The scan went on from the old folder and filed relative
+  names of closed files under the agent's notes. A separate search over all 861 session records found 22 calls of clean-room implementers that had shown lines of a closed file, or of a tool of ours they do not read, and
+  that the audit had not recognised; each was read and judged by hand and stands on the public page.
+- **The user**, asked whether the tool may be mended in two points and run again over all records: "Will that improve the audits?", then "Yes do it".
+- **What changed** (`cleanroom_audit/sourced.py`, `shell.py`, `accesses.py`, `transcripts.py`, `cli.py`, `verdicts.py`): (1) a script read in keeps its `cd` and its variables in force; its text is that of the call's time (the file when
+  unchanged since, else the newest version any agent wrote before, else today's file, the notes' hourly copy, the main checkout's); a script found nowhere is counted. A function's `cd` stays in the function. (2) `Track E relay ...` is
+  FreeSurfer's spec writer whatever else its title says. With (1) lines added to another agent's notes became visible; so a folder is an agent's own only when its brief names it or it made a file there.
+- **Compared with the old tool over the same records** (private: `<workspace>/archive/clean-room-audit/2026-12-27-tool-corrected`): names left with an unknown variable 88,767 before, 16,644 after; the script's text found for 98 % of some
+  77,000 `source` commands. 29 calls more were listed, read and judged (none a slip with weight); 21 left the page (12 of the spec writer, 7 of an implementer in its own chain's notes, 2 names misread); nothing else was lost. 39 clean rooms, nothing blocking.
+- **Measured and left as it is**: scripts that an agent writes with a here-document and then runs are not looked into. With them, the 200 clean-room implementers' records gain 11 places, none of which showed anything of a closed file; no
+  output showed a row of the register's closed sections cut short. The user was told.
+
+## 2026-12-27: recon-all's atlases without FreeSurfer: the decision of October confirmed and tried (the user)
+- D6 of 2026-10-26 stands: recon-all's atlases and `fsaverage` are fetched from FreeSurfer's own server on first use, each file's SHA-256 checked, never shipped by us. The user, told of it: "Yes? But how can they be downloaded and where?", then "Can
+  we test if that download works and if we get what we need?"
+- **It works** (`validation/investigations/freesurfer-data-download/`): 109 files of the classic stream, all right; of 192 recorded steps of a whole recon-all, 173 by the clean rooms give what FreeSurfer recorded with the installed folder and with the
+  downloaded files alone, no value other with the download; the 19 others are OTHER both ways (17 of programs that build did not have). With batch 180's programs 182 steps, eight of the ten others of programs without a clean room yet. The list lacked eight meshes of `lib/bem` (`mri_watershed` and `mris_ca_label` open three of them in every run): listed since.
+- **What follows**: the next entry; the download test again before a release.
+
+## 2026-12-27: outside files belong to larmorx, not to larmorprepx: automatic for every program, and one command for all of them (the user)
+- **The user**: "Remember that larmorx goes beyond preprocessing pipeline. So a User may only want to use recon-all without larmorprepx. So we should also have an automatic way to fetch things. And also a command that user can run to
+  download Every necessary asset from any software family, not only Freesurfer. So, user get external assets at once and everything works smoothly after."
+- **So**: (1) every program of the library, `recon-all` first, finds its files by itself: those of an installed original, else larmorx's cache, else fetched on first use from their owner, checked by SHA-256; larmorprepx uses the same service.
+  (2) `larmorx fetch all` brings everything every family needs at once, `larmorx fetch <family>` one family's; a list shows each set's size, licence, owner and whether it is there.
+- **Today** five places download on their own (FSL's standard images, the Talairach atlas, sdcflows' prior, fsLR for our surface registration, TemplateFlow's templates), and `larmorx fetch` knows FSL's images only. They become one table and one service.
+- The rules of 2026-11-04 and 2026-11-12 stay: nothing restricted is shipped by us, each file keeps its owner's licence, which is shown.
+
+## 2026-12-27: how many relays a day (the orchestrator, by the user's rule that the week must last)
+29 relays and everything around them took 26 % of the week in 17 hours; so about 13 relays a day, not 20, from 2026-12-28 until the week ends (2027-01-02 23:00). The live figure is read before each launch.
+

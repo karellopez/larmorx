@@ -47,6 +47,7 @@ label_small = _module(
 compare = _module(
     "careg_compare", HERE.parent / "freesurfer-mri-ca-register-compare" / "compare.py"
 )
+made = _module("careg_made", HERE / "made.py")
 from larmorx_validation import oracle_cache  # noqa: E402
 from larmorx_validation.parity import freesurfer_words  # noqa: E402
 
@@ -55,7 +56,13 @@ NEAR = 2e-4
 
 #: Files of this module's own, beside those of ``label_small``: control points in the temporal lobes, one a line.
 POINTS = "8 2 2\n-8 2 2\n6 6 -8\ninfo\nnumpoints 3\nuseRealRAS 0\n"
-OWN = {"points.dat": POINTS.encode()}
+OWN = {
+    "points.dat": lambda: POINTS.encode(),
+    "q.m3z": lambda: made.squeezed(label_small),
+    "w.gca": made.atlas,
+    "w.mgh": lambda: made.head(label_small, 5.0, True),
+    "wf.mgh": lambda: made.head(label_small, 6.0, False),
+}
 
 #: A registration of two fixed steps; the same with the nodes' displacements and class means written as text.
 F = "-levels 1 -N 2 -FIXED"
@@ -63,6 +70,8 @@ V = f"{F} -VF v.txt"
 END = "-T h.lta h.mgh a.gca o.m3z"
 TWO = "-T h.lta h.mgh h2.mgh two.gca o.m3z"
 GIVEN = "h.mgh a.gca o.m3z"
+#: The ventricles' registration alone.
+ALONE = "-levels 1 -N 0 -VF v.txt -bigventricles"
 #: Each case's arguments.
 CASES = {
     "plain": f"{V} {END}",
@@ -118,6 +127,19 @@ CASES = {
     "aligned-missing-array": f"{V} -align -no-re-init -read_lta {END}",
     "aligned-ends": f"EXIT_AFTER_INT=1 {F} -align -secondpassrenorm -no-re-init {END}",
     "aligned-after-ends": f"EXIT_AFTER_INT=1 {F} -align-after {END}",
+    # the new linear start of the nodes
+    "aligned-start": f"{V} -align -T h.lta g.mgh a.gca o.m3z",
+    "aligned-start-float": "-levels 2 -N 1 -FIXED -A 16 -VF v.txt -align -T h.lta f.mgh a.gca o.m3z",
+    "aligned-start-loose": "-levels 2 -N 1 -FIXED -tol 1 -align -write_gca q.gca -T h.lta g.mgh a.gca o.m3z",
+    # squeezed nodes relieved
+    "uncompress": f"{V} -uncompress -X q.m3z {GIVEN}",
+    "uncompress-searched": f"-levels 2 -N 40 -uncompress -VF v.txt -X q.m3z {GIVEN}",
+    "uncompress-nothing": f"{V} -uncompress -rthresh .7 {END}",
+    # the ventricles first
+    "ventricles": f"{ALONE} w.mgh w.gca o.m3z",
+    "ventricles-first-level": f"{ALONE} -MIN_AVGS 16384 wf.mgh w.gca o.m3z",
+    "ventricles-then-all": "-levels 1 -N 2 -FIXED -VF v.txt -bigventricles -MIN_AVGS 16384 wf.mgh w.gca o.m3z",
+    "ventricles-none": f"{ALONE} {END}",
     # the terms
     "map": f"{V} -MAP .5 {END}",
     "distance": f"{V} -DIST 1 {END}",
@@ -176,6 +198,16 @@ CASES = {
     "inverse-no-folder": "-invert-and-save h.m3z none/o.m3z",
 }
 
+#: The cases with searched steps: how far a node may lie from FreeSurfer's there, and how far a line's numbers, as a share. A step's
+#: size is a parabola's lowest point, which hangs on the last bits of its energies.
+SEARCHED = {
+    "uncompress": (3e-3, 5e-3),
+    "uncompress-searched": (3e-3, 5e-3),
+    "ventricles": (2e-2, 5e-3),
+    "ventricles-first-level": (1e-3, 5e-3),
+    "ventricles-then-all": (1e-3, 5e-3),
+}
+
 
 def call(name: str) -> tuple[dict[str, str], list[str]]:
     words = CASES[name].split() if name in CASES else shlex.split(name)
@@ -190,7 +222,7 @@ def names(argv: list[str]) -> list[str]:
 
 
 def data_of(name: str) -> bytes:
-    return OWN[name] if name in OWN else label_small.data_of(name)
+    return OWN[name]() if name in OWN else label_small.data_of(name)
 
 
 def inputs(d: Path, argv: list[str]) -> None:
@@ -199,6 +231,7 @@ def inputs(d: Path, argv: list[str]) -> None:
         (d / name).write_bytes(data_of(name))
 
 
+TIMER = r"\S+:\d+ interval took \d+ msec"
 MASKS = (
     (r"tsec [0-9.e+-]+", "tsec"),
     (r"(GCAMregister done in|GCAmapRenormalizeWithAlignment\(\) took) [0-9.e+-]+ min", r"\1"),
@@ -219,6 +252,8 @@ def masked(text: str, d: Path) -> str:
         "error: No such file or directory\nerror: TransformSample: gcam has not been inverted!\n",
         "",
     )
+    # (a developer's timer, which larmorx has not)
+    text = re.sub(rf"(?m)^{TIMER}\n", "", text)
     for a, b in MASKS:
         text = re.sub(a, b, text)
     return text
@@ -244,11 +279,29 @@ def read(d: Path, argv: list[str], p) -> dict[str, str | bytes]:
 RMS = re.compile(r"(rms=? ?)([0-9.e+-]+)", re.I)
 
 
-def same_lines(a: str, b: str) -> bool:
-    """Equal lines, the energies to five digits."""
+NUMBER = re.compile(r"(?<![\w.])-?\d+\.\d+(?:e[+-]?\d+)?")
+
+
+def same_lines(a: str, b: str, share: float = 0.0) -> bool:
+    """Equal lines, the energies to five digits; with a ``share`` every number that is not whole within it, or within
+    one of its last digit."""
     x, y = a.splitlines(), b.splitlines()
+    if share:
+        # (whether a fixed step's rise of 1e-8 is one: the last bits again)
+        x, y = ([v for v in w if not v.startswith("rms increased (dt=")] for w in (x, y))
     if len(x) != len(y):
         return False
+    if share:
+        for s, t in zip(x, y, strict=True):
+            if NUMBER.sub("#", s) != NUMBER.sub("#", t):
+                return False
+            for u, v in zip(NUMBER.findall(s), NUMBER.findall(t), strict=True):
+                last = 10.0 ** -len(u.split("e")[0].split(".")[1])
+                if "e" not in u and abs(float(u) - float(v)) > max(
+                    share * abs(float(u)), 1.01 * last
+                ):
+                    return False
+        return True
     for s, t in zip(x, y, strict=True):
         if s != t:
             u, v = RMS.search(s), RMS.search(t)
@@ -280,12 +333,22 @@ def volume_of(name: str, data: bytes) -> tuple[int, str, int] | None:
     return None
 
 
-def difference(name: str, a: str | bytes | None, b: str | bytes | None) -> str:
-    """What differs, an empty text where nothing does."""
+def without_affine(rest: bytes) -> tuple[bytes, np.ndarray]:
+    """What stands behind a morph's nodes without the numbers of its affine, and those."""
+    at = rest.find(b"Matrix")
+    if at < 0:
+        return rest, np.zeros(0)
+    end = rest.find(b"\0", at)
+    end = len(rest) if end < 0 else end
+    return rest[:at] + rest[end:], np.array([float(v) for v in rest[at + 6 : end].split()])
+
+
+def difference(name: str, a: str | bytes | None, b: str | bytes | None, near: float = NEAR, share: float = 0.0) -> str:  # fmt: skip
+    """What differs, an empty text where nothing does; ``near``: how far a node may lie, ``share``: :func:`same_lines`."""
     if a is None or b is None:
         return "FreeSurfer has none" if a is None else "missing"
     if name in ("output", "errors", "status"):
-        if a == b or (name == "output" and same_lines(a, b)):
+        if a == b or (name == "output" and same_lines(a, b, share)):
             return ""
         lines = difflib.unified_diff(a.splitlines(), b.splitlines(), "FreeSurfer", "ours", lineterm="", n=0)  # fmt: skip
         return "\n" + "\n".join("      " + s[:190] for s in list(lines)[2:14])
@@ -297,8 +360,11 @@ def difference(name: str, a: str | bytes | None, b: str | bytes | None) -> str:
         said = []
         for key, what in (("pos", "positions"), ("orig", "original positions")):
             e = np.abs(x[key] - y[key])
-            if e.max() > NEAR or not np.isfinite(e).all():
-                said.append(f"{what}: {(e.max(1) > NEAR).sum()} nodes, up to {e.max():.3g}, mean {e.mean():.2g}; FreeSurfer's moved {np.abs(x['pos'] - x['orig']).max():.3g}")  # fmt: skip
+            if e.max() > near or not np.isfinite(e).all():
+                said.append(f"{what}: {(e.max(1) > near).sum()} nodes, up to {e.max():.3g}, mean {e.mean():.2g}; FreeSurfer's moved {np.abs(x['pos'] - x['orig']).max():.3g}")  # fmt: skip
+        (x["rest"], u), (y["rest"], v) = (without_affine(m["rest"]) for m in (x, y))
+        if len(u) != len(v) or (np.abs(u - v) > 2e-5).any():
+            said.append(f"the affine: {u} against {v}")
         for key in ("head", "rest"):
             if x[key] != y[key]:
                 u, v = (np.frombuffer(m[key][: len(m[key]) // 4 * 4], ">i4") for m in (x, y))
@@ -306,20 +372,20 @@ def difference(name: str, a: str | bytes | None, b: str | bytes | None) -> str:
         if (x["node"] != y["node"]).any():
             said.append("node numbers")
         return "; ".join(said)
-    if name.startswith("v.") or name == "v":
+    if name == "v.txt":
         x, y = (np.array([s.split() for s in t.decode().splitlines()], dtype=float) for t in (a, b))
         if x.shape != y.shape:
             return f"{x.shape} against {y.shape}"
         e = np.abs(x[:, :3] - y[:, :3]).max()
         means = (x[:, 3] != y[:, 3]).sum()
-        return "" if e <= NEAR and not means else f"displacements up to {e:.3g}, {means} means (up to {np.abs(x[:, 3] - y[:, 3]).max():.3g})"  # fmt: skip
+        return "" if e <= near and not means else f"displacements up to {e:.3g}, {means} means (up to {np.abs(x[:, 3] - y[:, 3]).max():.3g})"  # fmt: skip
     if len(a) == len(b) and (at := volume_of(name, a)):
         # the places of the nodes as a volume's voxels, whatever stands before and after them
         first, kind, n = at
         u, v = (np.frombuffer(t, kind, count=n, offset=first).astype(float) for t in (a, b))
         rest = a[:first] == b[:first] and a[first + 4 * n :] == b[first + 4 * n :]
         e = np.abs(u - v).max()
-        return "" if rest and e <= NEAR else f"places up to {e:.3g}, the rest {'the same' if rest else 'not'}"  # fmt: skip
+        return "" if rest and e <= near else f"places up to {e:.3g}, the rest {'the same' if rest else 'not'}"  # fmt: skip
     if len(a) == len(b):
         u, v = (np.frombuffer(t[: len(t) // 4 * 4], ">f4") for t in (a, b))
         off = np.flatnonzero(u.view(">u4") != v.view(">u4"))
@@ -328,7 +394,7 @@ def difference(name: str, a: str | bytes | None, b: str | bytes | None) -> str:
 
 
 def policy() -> oracle_cache.Policy:
-    return oracle_cache.Policy(threads=1, family="freesurfer", formats="freesurfer", volatile=compare.VOLATILE)  # fmt: skip
+    return oracle_cache.Policy(threads=1, family="freesurfer", formats="freesurfer", volatile=(*compare.VOLATILE, TIMER))  # fmt: skip
 
 
 def root() -> Path:
@@ -352,14 +418,15 @@ def clean(d: Path) -> None:
             f.unlink()
 
 
-def differences(a: dict, b: dict) -> dict[str, str]:
+def differences(a: dict, b: dict, case: str = "") -> dict[str, str]:
     """What differs between FreeSurfer's run and another, by file or stream."""
+    near = SEARCHED.get(case, (NEAR, 0.0))
     if a["status"] == b["status"] == "139":
         # where both crash, FreeSurfer's last lines were still in its buffer
         lines = str(a["output"]).splitlines()[:-1]
         a = a | {"output": "\n".join(lines)}
         b = b | {"output": "\n".join(str(b["output"]).splitlines()[: len(lines)])}
-    return {k: t for k in {**a, **b} if (t := difference(k, a.get(k), b.get(k)))}
+    return {k: t for k in {**a, **b} if (t := difference(k, a.get(k), b.get(k), *near))}
 
 
 def one(d: Path, name: str, args: argparse.Namespace) -> tuple[bool, str]:
@@ -372,7 +439,7 @@ def one(d: Path, name: str, args: argparse.Namespace) -> tuple[bool, str]:
     env["PATH"] = "/usr/bin:/bin"
     env |= {k: v for k, v in os.environ.items() if k.startswith("LARMORX_CAREG_")}
     p = subprocess.run([*shlex.split(args.candidate), "--upstream-defects", args.mode, *argv], cwd=d, env=env, capture_output=True, text=True)  # fmt: skip
-    off = differences(a, read(d, argv, p))
+    off = differences(a, read(d, argv, p), name)
     text = f"{name}: status {a['status']}, {'same' if not off else 'DIFFERENT: ' + ', '.join(off)}"
     if ids := freesurfer_words.told(p.stderr):
         text += f" (told: {', '.join(ids)})"

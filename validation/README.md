@@ -19,7 +19,10 @@ A **suite** compares larmorx with a reference implementation (an *oracle*) on ev
 | `pass` | every check is within its threshold |
 | `both-error` | larmorx and the reference both reject the input |
 | `expected-divergence` | a deliberate, documented difference (the reason is in the report) |
-| `fail` | a check is outside its threshold, or only one side rejects the input |
+| `fail` | a check is outside its threshold, or only one side rejects the input; a case that makes no check |
+| `skipped` | the case could not run (a file is not there); under pytest a skipped test |
+
+The command ends with status 0 when every case compared agrees, 1 when one fails and **4 when nothing was compared**: the suite has no case on that tier (or none that `--case` matches), or every case was skipped. It says so, and writes no record; `--allow-none` gives status 0 and the record, which then says that nothing was compared. `pytest tests/parity` fails in the same two situations, and leaves no marker for `scripts/record_golden.py`.
 
 Thresholds follow PLAN.md §11.3; the report lists them. Suites so far:
 

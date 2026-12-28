@@ -1,0 +1,40 @@
+# SPDX-License-Identifier: Apache-2.0
+# The Python function lx.freesurfer.mri_concatenate_lta and its page, written by
+# `python -m larmorx_validation wrappers` (validation/wrappers/README.md says what each field is).
+program = "mri_concatenate_lta"
+title = "two linear transforms put together"
+does = "Makes one linear transform of two, one applied after the other, or inverts one."
+about = """
+The first maps volume 1 to volume 2, the second volume 2 to volume 3, and the result volume 1 to volume 3. `identity.nofile` as the second gives the first alone, inverted
+with `invert1`. `recon-all -long` and `-base` make their transforms with it."""
+spec = "specs/freesurfer-longitudinal.md"
+records = ["freesurfer-longitudinal"]
+returns = "The transform (`output`), or the distance between the two (`rmsdiff`)."
+example = """
+r = lx.freesurfer.mri_concatenate_lta("tp1_to_base.lta", "identity.nofile", "base_to_tp1.lta", invert1=True)
+r = lx.freesurfer.mri_concatenate_lta("tp1_to_base.lta", "base_to_tp2.lta")
+r.output.matrix                                                         # from tp1's scanner coordinates to tp2's
+"""
+
+[options]
+"-invert1" = "flag: The first one is inverted before."
+"-invert2" = "flag: The second one is."
+"-invertout" = "flag: The result is."
+"-out_type" = "int: What the output's matrix goes between: 0 voxels (it does), 1 scanner coordinates, 14 tkregister's."
+"-tal" = "volume volume: The volumes that a `talairach.xfm`, the second transform, goes between."
+"-subject" = "str: The subject's name in the output."
+"-rmsdiff" = { is = "float text: No transform: how far the two are apart in a ball of this radius, in mm (Jenkinson's formula).", out = true, instead = true }
+
+[arguments]
+first = "transform: The transform applied first."
+second = "transform: The one applied after it (`identity.nofile`: none)."
+output = { is = "transform: The two in one; a name ending in `.xfm` gives MINC's form.", out = true, main = true }
+
+[left_out]
+"-help" = "the usage"
+
+[clean_room]
+crate = "larmorx-fs-volumes"
+record = "freesurfer-small-transforms"
+about = """
+Its transforms are FreeSurfer's, byte for byte, of every kind of file."""

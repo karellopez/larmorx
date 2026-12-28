@@ -2,6 +2,7 @@
 //! The first rotation (`specs/mris_register.md` §4c): the angles that bring the whole sphere's folds nearest to the average ones, looked for
 //! on a grid, coarse first, then finer around the best.
 
+use std::cmp::Ordering;
 use std::collections::HashMap;
 use std::time::Instant;
 
@@ -101,7 +102,8 @@ pub(super) fn find(
                     let near = (0..3).all(|k| (here[k] - best[k]).abs() <= stride * angles / 3);
                     let better = match lowest {
                         None => near,
-                        Some(l) if near => l >= e,
+                        // (no number is as good as any)
+                        Some(l) if near => l.partial_cmp(&e) != Some(Ordering::Less),
                         Some(l) => l > e,
                     };
                     if better {

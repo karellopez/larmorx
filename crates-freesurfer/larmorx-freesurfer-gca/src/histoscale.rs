@@ -15,7 +15,8 @@
 use std::io::Write;
 use std::path::Path;
 
-use larmorx_core::defects::{FS_22, FS_1385};
+use larmorx_core::cfmt;
+use larmorx_core::defects::{FS_22, FS_1385, FS_2198};
 use larmorx_freesurfer_core::diag::check_finite;
 use larmorx_freesurfer_core::globals::Globals;
 use larmorx_freesurfer_core::histo::{
@@ -99,11 +100,15 @@ pub fn gca_label_mean(g: &mut Globals, gca: &Gca, label: i32) -> Vec<f32> {
 }
 
 /// `GCAlabelVar(gca, label, vars)`: as [`gca_label_mean`] with the classes' covariances: input
-/// `r`'s sum adds the entries of the covariance's row `r` from the diagonal on (`covars[v] *
-/// prior`, `float`; one input: the variance; more: the row's covariances too, as FreeSurfer
-/// sums them), divided by the summed priors (`double`); zeros when they sum to 0.
+/// `r`'s sum adds its variance (`covars[v] * prior`, `float`), divided by the summed priors
+/// (`double`); zeros when they sum to 0.
+///
+/// FS-2198: with several inputs FreeSurfer adds the row's covariances with the later inputs too
+/// (`reproduce`), so the first input's deviation, the one its callers use, is wrong or no number.
 pub fn gca_label_var(g: &mut Globals, gca: &Gca, label: i32) -> Vec<f32> {
     let nu = gca.ninputs.max(0) as usize;
+    // the rows' sums, as FreeSurfer's, and the variances alone
+    let mut rows = vec![0f32; nu.max(1)];
     let mut vars = vec![0f32; nu.max(1)];
     let mut wt = 0.0f64;
     for zn in 0..gca.node_depth {
@@ -121,8 +126,9 @@ pub fn gca_label_var(g: &mut Globals, gca: &Gca, label: i32) -> Vec<f32> {
                         wt = sse::add64(wt, f64::from(prior));
                         let mut v = 0usize;
                         for r in 0..nu {
+                            vars[r] = sse::add(vars[r], sse::mul(gc.covars[v], prior));
                             for _c in r..nu {
-                                vars[r] = sse::add(vars[r], sse::mul(gc.covars[v], prior));
+                                rows[r] = sse::add(rows[r], sse::mul(gc.covars[v], prior));
                                 v += 1;
                             }
                         }
@@ -131,6 +137,24 @@ pub fn gca_label_var(g: &mut Globals, gca: &Gca, label: i32) -> Vec<f32> {
             }
         }
     }
+    let reproduce = g.notices.reproduce();
+    if rows[0].to_bits() != vars[0].to_bits() {
+        let how = if reproduce {
+            "with its covariances, as in FreeSurfer"
+        } else {
+            "alone (FreeSurfer adds its covariances with the other inputs)"
+        };
+        g.notices.add(
+            &FS_2198,
+            format!(
+                "the deviation of {} from the first input's variance {how}: {} (the other way: {})",
+                cma_label_to_name(label),
+                spread(if reproduce { rows[0] } else { vars[0] }, wt),
+                spread(if reproduce { vars[0] } else { rows[0] }, wt),
+            ),
+        );
+    }
+    let mut vars = if reproduce { rows } else { vars };
     if wt.abs() < f64::from(f32::EPSILON) {
         return vars;
     }
@@ -138,6 +162,16 @@ pub fn gca_label_var(g: &mut Globals, gca: &Gca, label: i32) -> Vec<f32> {
         *m = sse::div64(f64::from(*m), wt) as f32;
     }
     vars
+}
+
+/// A deviation from its variance's weighted sum, for a notice.
+fn spread(sum: f32, wt: f64) -> String {
+    let v = f64::from(sum) / wt;
+    if v < 0.0 {
+        "no number".to_owned()
+    } else {
+        cfmt::g(v.sqrt(), 4)
+    }
 }
 
 /// `gcaGetLabelHistogram(gca, label, frame, 0)`: 256 bins of width 1 (`bins[b] = b`), each class

@@ -29,7 +29,7 @@ use larmorx_core::zlib::{
 use super::errno::{EINVAL, EISDIR};
 use super::errno_of;
 use super::inflate::{Fast, Status};
-use super::pargz::Convert;
+use super::pargz::{Convert, Visitor, plain_visit};
 use super::quickgz::{Fill, Quick};
 use crate::files::path_of;
 
@@ -439,6 +439,11 @@ impl Reader {
 
     /// The voxels that begin at `pos`, read on several threads ([`super::pargz`]): done, or nothing read.
     fn volume(&mut self, pos: u64, to: &mut [u8], convert: &Convert<'_>, threads: usize) -> bool {
+        self.on_threads(|f| super::pargz::gzip_volume(f, pos, to, convert, threads))
+    }
+
+    /// The data read by `whole`, which gives what follows them; or nothing read.
+    fn on_threads(&mut self, whole: impl FnOnce(&File) -> Option<Vec<u8>>) -> bool {
         // only while the reads so far are those of a whole file
         if self.fast.is_none() && !self.fresh || self.err != Err::Ok {
             return false;
@@ -449,13 +454,38 @@ impl Reader {
         let Ok(place) = f.stream_position() else {
             return false;
         };
-        let Some(after) = super::pargz::gzip_volume(f, pos, to, convert, threads) else {
+        let Some(after) = whole(f) else {
             // a read at a place moves the file's own on some systems
             let _ = f.seek(SeekFrom::Start(place));
             return false;
         };
         if let Src::File(f) = std::mem::replace(&mut self.src, Src::Memory(Vec::new(), 0, None)) {
             self.goes_on_with(after, Some(f));
+        }
+        true
+    }
+
+    /// As [`Reader::volume`], the numbers shown to a visitor; a plain file's too.
+    fn visit(&mut self, pos: u64, n: u64, size: usize, each: &Visitor<'_>, threads: usize) -> bool {
+        if self.on_threads(|f| super::pargz::gzip_visit(f, pos, n, size, each, threads)) {
+            return true;
+        }
+        let plain = self.fresh || self.how == How::Copy && !self.gzip_seen;
+        let Src::File(f) = &mut self.src else {
+            return false;
+        };
+        let Ok(place) = f.stream_position() else {
+            return false;
+        };
+        let done = plain && self.err == Err::Ok && plain_visit(f, pos, n, size, each, threads);
+        let to = if done { pos + n } else { place };
+        if f.seek(SeekFrom::Start(to)).is_err() || !done {
+            return false;
+        }
+        if let Src::File(f) = std::mem::replace(&mut self.src, Src::Memory(Vec::new(), 0, None)) {
+            *self = Reader::new(Src::File(f));
+            (self.fresh, self.how) = (false, How::Copy);
+            (self.size, self.inbuf, self.out) = (WANT, vec![0; WANT], vec![0; WANT << 1]);
         }
         true
     }
@@ -942,6 +972,23 @@ impl GzFile {
         done
     }
 
+    /// The file's next `n` bytes, numbers of `size` bytes each (at most 16), unpacked on several threads and handed on piece by piece instead
+    /// of being kept: a piece's place among the `n` bytes, and whole numbers. The pieces come in any order and from any thread. `true` when
+    /// every number was shown and the file is sound; else nothing was read, and what `each` saw may be anything: the caller then reads the
+    /// file as it would have done.
+    pub fn visit(&mut self, n: u64, size: usize, each: &Visitor<'_>, threads: usize) -> bool {
+        assert!((1..=16).contains(&size) && n.is_multiple_of(size as u64));
+        let pos = self.pos;
+        let Inner::Read(r) = &mut self.inner else {
+            return false;
+        };
+        if threads < 2 || n == 0 || !r.visit(pos, n, size, each, threads) {
+            return false;
+        }
+        self.pos += n;
+        true
+    }
+
     /// `gzread` of `len` bytes that nobody needs: what it returns.
     pub(crate) fn pass(&mut self, len: usize) -> i32 {
         self.read_bytes(None, len).0
@@ -1107,6 +1154,8 @@ impl GzFile {
 
 #[cfg(test)]
 mod tests {
+    use std::sync::Mutex;
+
     use super::*;
 
     struct Draw(u64);
@@ -1213,6 +1262,78 @@ mod tests {
         }
         let _ = std::fs::remove_dir_all(&dir);
     }
+
+    /// The numbers shown on several threads are the file's, wherever they begin, and reading goes on behind them.
+    #[test]
+    fn a_visitor_sees_every_number_once() {
+        let dir = std::env::temp_dir().join(format!("larmorx-visit-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).expect("a folder");
+        let mut r = Draw(0x1357_2468_9bdf_ace1);
+        let len = 3_000_000;
+        let data: Vec<u8> = (0..len)
+            .map(|i| match (i / 90_000) % 3 {
+                0 => (i / 7_000) as u8,
+                1 => r.below(9) as u8,
+                _ => (i % 253) as u8,
+            })
+            .collect();
+        for name in ["a.gz", "a.nii"] {
+            let path = dir.join(name);
+            let bytes = path.to_string_lossy().into_owned().into_bytes();
+            if name == "a.gz" {
+                let mut g = GzFile::open(&bytes, b"wb").expect("the file");
+                assert_eq!(g.gzwrite(&data), len as i32);
+                g.close().expect("closed");
+            } else {
+                std::fs::write(&path, &data).expect("the file");
+            }
+            for (head, size, threads) in [(0, 1, 2), (352, 2, 3), (353, 4, 8), (5, 16, 4)] {
+                let n = (len - head - 70) / size * size;
+                let seen = Mutex::new((vec![0u8; n], vec![0u8; n / size]));
+                let mut g = GzFile::open(&bytes, b"rb").expect("the file");
+                let mut b = vec![0; head];
+                assert_eq!(g.gzread(&mut b), head as i32);
+                let each = |at: u64, b: &[u8]| {
+                    let at = at as usize;
+                    assert!(at.is_multiple_of(size) && b.len().is_multiple_of(size));
+                    let mut seen = seen.lock().expect("no panic");
+                    seen.0[at..at + b.len()].copy_from_slice(b);
+                    seen.1[at / size..][..b.len() / size]
+                        .iter_mut()
+                        .for_each(|n| *n += 1);
+                };
+                assert!(g.visit(n as u64, size, &each, threads), "{name} {head}");
+                let (all, times) = seen.into_inner().expect("no panic");
+                assert!(all == data[head..head + n], "{name} {head}");
+                assert!(times.iter().all(|&n| n == 1), "{name} {head}");
+                let mut rest = vec![0; 200];
+                let left = len - head - n;
+                assert_eq!(g.gzread(&mut rest), left as i32, "{name} {head}");
+                assert!(rest[..left] == data[head + n..]);
+                assert_eq!(g.gztell(), len as i64);
+                // one thread, or more than the file holds: as if nothing had been asked
+                let mut g = GzFile::open(&bytes, b"rb").expect("the file");
+                assert_eq!(g.gzread(&mut b), head as i32);
+                assert!(!g.visit(n as u64, size, &each_nothing, 1));
+                assert!(!g.visit(((len + 1) * size) as u64, size, &each_nothing, threads));
+                let mut next = vec![0; 1_000];
+                assert_eq!(g.gzread(&mut next), 1_000);
+                assert!(next == data[head..head + 1_000], "{name} {head}");
+            }
+        }
+        // a damaged file: nothing is said to be read
+        let path = dir.join("a.gz");
+        let mut b = std::fs::read(&path).expect("the file");
+        let at = b.len() / 2;
+        b[at] ^= 4;
+        std::fs::write(&path, b).expect("the file");
+        let bytes = path.to_string_lossy().into_owned().into_bytes();
+        let mut g = GzFile::open(&bytes, b"rb").expect("the file");
+        assert!(!g.visit(2_900_000, 1, &each_nothing, 4));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    fn each_nothing(_: u64, _: &[u8]) {}
 
     #[test]
     fn a_large_file_is_the_same_for_every_thread_count_and_write() {

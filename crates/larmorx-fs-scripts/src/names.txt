@@ -1,0 +1,4 @@
+fname2stem filename
+  Converts the name of a file to a stem
+  Eg, f.mgh f.nii f.nii.gz would return f
+  The file does not need to exist. See also stem2fname

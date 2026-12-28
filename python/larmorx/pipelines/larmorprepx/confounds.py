@@ -48,10 +48,12 @@ Kept as fMRIPrep does it (documented, no switch):
   tCompCor and aCompCor metadata only), so the JSON lists the crown's components not retained
   as ``dropped_<k>``; fMRIPrep's documentation ("Entries that are not saved in the data file for
   denoising are still stored in metadata with the ``dropped`` prefix") describes that.
-- PIPE-79 (rule D, open: measured when fMRIPrep runs with FreeSurfer exist): ``acc_masks`` takes
-  ``is_aseg=freesurfer``, although the tissue maps are always FAST's partial-volume maps, so with
-  FreeSurfer the aseg path smooths them again and keeps as grey matter only the voxels of
-  fraction exactly 1. larmorx keeps fMRIPrep's wiring in both modes until it is measured.
+- PIPE-79 (rule C, measured 2026-12-27): ``acc_masks`` takes ``is_aseg=freesurfer``, although the
+  tissue maps are always FAST's partial-volume maps, so with FreeSurfer the aseg path smooths them
+  again and keeps as grey matter only the voxels of fraction exactly 1. On the seven recorded runs
+  with FreeSurfer the masks hold as little grey matter either way (at most 0.3 %), the white
+  matter's is 1.6 to 3.5 times as large, and neither way's components take less of the grey
+  matter's signal for both tissues: no gain in changing it (docs/findings/fmriprep-surfaces.md).
 
 The steps' own defects (PIPE-43 to PIPE-78, PD-01 to PD-03, NP-10, GLIBC-07, ...) follow the
 same switch in their ports; the libraries' versions (``fmriprep_version``,

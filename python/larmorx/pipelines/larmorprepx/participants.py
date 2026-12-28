@@ -13,6 +13,9 @@ Corrected by default (``upstream_defects="reproduce"`` gives fMRIPrep's result):
 - PIPE-96: in a participant with sessions, fMRIPrep 25.2 asks for the images of these sessions
   (``--track-sessions``, its default), so an image that names none, a T1w beside the sessions'
   folders for instance, is not found. Here it is the participant's like the others.
+- PIPE-104: of a run with two echoes fMRIPrep makes two runs whose files have the same names (the echo is
+  left out of them), so one overwrites the other; its own check for this case is never reached. Here such a run
+  is an error that says what to choose, in both modes: which echo's files stay is chance.
 - PIPE-98: fMRIPrep takes any mask of the anat folder (``*_roi``) for a lesion the registration leaves
   out, whatever its label says it is, and stops when there are two. Here the lesion is the mask
   labelled so (``label-lesion``) or one without a label.
@@ -21,6 +24,7 @@ Corrected by default (``upstream_defects="reproduce"`` gives fMRIPrep's result):
 from __future__ import annotations
 
 import json
+import os
 import re
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
@@ -32,7 +36,15 @@ from larmorx._defects import UpstreamDefectsName
 from larmorx.bids import BIDSLayout, Query
 from larmorx.bids.layout import listify
 
-__all__ = ["Group", "ParticipantError", "collect", "groups", "read_filters"]
+__all__ = [
+    "BoldRun",
+    "Group",
+    "ParticipantError",
+    "collect",
+    "functional_runs",
+    "groups",
+    "read_filters",
+]
 
 #: fMRIPrep's queries: what each kind of image is, in BIDS' words.
 QUERIES: dict[str, dict[str, Any]] = {
@@ -78,6 +90,77 @@ class Group:
         return found[0] if found else None
 
 
+@dataclass(frozen=True)
+class BoldRun:
+    """A functional run: its ``echoes`` (the shortest first; one, for most data), each one's BIDS metadata, and
+    its single-band references (``sbref``, the shortest echo first)."""
+
+    echoes: tuple[Path, ...]
+    metadata: tuple[Mapping[str, Any], ...]
+    sbref: tuple[Path, ...] = ()
+
+    @property
+    def file(self) -> Path:
+        """The run's first echo: head motion, the reference and the names of the outputs come from it."""
+        return self.echoes[0]
+
+    @property
+    def name(self) -> str:
+        """``task-rest_run-01``: the file's name without the participant, the echo and the suffix."""
+        parts = self.file.name.split("_")[1:-1]
+        return "_".join(p for p in parts if not (p.startswith("echo-") and len(self.echoes) > 1))
+
+    @property
+    def multi_echo(self) -> bool:
+        return len(self.echoes) > 1
+
+
+def functional_runs(
+    layout: BIDSLayout,
+    group: Group,
+    *,
+    echo: int | None = None,
+    use_sbref: bool = True,
+    filters: Mapping[str, Mapping[str, Any]] | None = None,
+) -> list[BoldRun]:
+    """``group``'s functional runs, in the order of their names: fMRIPrep's ``bold_runs`` and
+    ``get_sbrefs`` (``filters``: the ones of ``sbref`` apply). ``echo``: only this echo of every run."""
+
+    def metadata(path: Path) -> dict[str, Any]:
+        return dict(layout.get_metadata(os.fspath(path)))
+
+    together: dict[str, list[Path]] = {}
+    for path in group.images.get("bold", ()):
+        found = re.search(r"_echo-(\d+)", path.name)
+        if echo is not None and (found is None or int(found[1]) != echo):
+            continue
+        together.setdefault(re.sub(r"_echo-\d+", "", os.fspath(path)), []).append(path)
+    runs = []
+    for files in together.values():
+        known = {p: metadata(p) for p in files}
+        files = sorted(files, key=lambda p: known[p].get("EchoTime", 0))
+        if len(files) == 2:
+            raise ParticipantError(
+                f"{files[0].name} has two echoes: three or more can be combined, of two choose one "
+                "with --echo-idx (PIPE-104: fMRIPrep writes the files of both under the same names)"
+            )
+        sbref: list[Path] = []
+        if use_sbref:
+            from larmorx.bids import parse_file_entities
+
+            each = [parse_file_entities(os.fspath(p)) for p in files]
+            shared = {
+                k: sorted({e[k] for e in each if k in e}) for e in each for k in e if k != "echo"
+            }
+            query: dict[str, Any] = {k: v[0] if len(v) == 1 else v for k, v in shared.items()}
+            query |= {"suffix": "sbref", "extension": [".nii", ".nii.gz"]}
+            query |= dict((filters or {}).get("sbref", {}))
+            sbref = [Path(p) for p in layout.get(return_type="file", **query)]
+            sbref.sort(key=lambda p: metadata(p).get("EchoTime", 0))
+        runs.append(BoldRun(tuple(files), tuple(known[p] for p in files), tuple(sbref)))
+    return runs
+
+
 def groups(
     layout: BIDSLayout,
     participants: Sequence[str],
@@ -107,11 +190,13 @@ def collect(
     *,
     chosen: bool = False,
     filters: Mapping[str, Mapping[str, Any]] | None = None,
+    task: str | None = None,
     upstream_defects: UpstreamDefectsName = "fix",
 ) -> Group:
     """``group`` with its images. ``chosen``: its sessions were asked for, so images without a
     session are not its; ``filters``: more entities for a kind of image
-    (``--bids-filter-file``), which may choose among the sessions but not add one."""
+    (``--bids-filter-file``), which may choose among the sessions but not add one; ``task``: only this
+    task's functional runs."""
     sessions = list(group.sessions) if group.sessions is not None else None
     queries = {kind: dict(query) for kind, query in QUERIES.items()}
     for kind, entities in (filters or {}).items():
@@ -127,6 +212,8 @@ def collect(
                     f"with {', '.join(ours)}"
                 )
         queries[kind].update(entities)
+    if task is not None:
+        queries["bold"]["task"] = task
     common = {
         "return_type": "file",
         "subject": group.participant,

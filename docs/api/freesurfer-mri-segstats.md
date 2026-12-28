@@ -17,11 +17,10 @@ until its first release), and `"auto"` (the default) takes the replica where tha
 `"replica"` raises `larmorx.ReplicaNotFoundError` in Python and ends the command with exit status 127.
 
 With `upstream_defects="reproduce"` it gives FreeSurfer's exit status, output, messages and files on every case compared
-([the record](../validation/freesurfer-segstats.md)); recon-all's tables of 12 recorded runs are the same in every digit,
+([the record](../validation/freesurfer-segstats.md)); recon-all's tables of 17 recorded runs are the same in every digit,
 in both modes. By default it differs only where a defect below is corrected.
 
-**Not there yet** (one line says so, exit status 1): `--annot` and `--slabel` (the areas of a surface), and
-the brain's volumes when the subject has no `stats/brainvol.stats` or with `--no-cached` (they are measured on its
+**Not there yet** (one line says so, exit status 1): the brain's volumes when the subject has no `stats/brainvol.stats` or with `--no-cached` (they are measured on its
 surfaces; recon-all has written the file by then).
 
 **Speed.** FreeSurfer goes through the volume again for every label, and at each voxel on a label's border through the
@@ -58,6 +57,7 @@ decimals of FreeSurfer's table.
 | `mri_segstats` | Python | Meaning |
 |---|---|---|
 | `--seg <file>` | `segmentation` | the labels |
+| `--annot <subject> <hemisphere> <name>`; `--slabel <subject> <hemisphere> <label>` | | a surface's areas (an annotation), or one label on it, as the segmentation: the statistics count vertices and their areas |
 | `--in <file>`, `--i`; `--frame <n>` | `image`; `frame` | the image, and which of its volumes |
 | `--sum <file>`, `--o` | `output` | the summary table |
 | `--pv <file>`; `--segborder`, `--no-segborder` | `partial_volume` | volumes corrected for the partial volumes at the labels' borders |
@@ -102,4 +102,6 @@ decimals of FreeSurfer's table.
 - **FS-1105**: messages that name a wrong count of arguments. The right one.
 - **FS-1101**, **FS-1102**, **FS-1109**: long names and lists past 1,000 entries are cut or written over other memory. Used whole.
 - **FS-469**: at the border of a label below 0, the mean of that label comes from memory contents. Its mean in the window, in both modes.
+- **FS-1849**: `--annot` with a `--segbase` below 0 writes a colour table with negative numbers that it cannot read: a crash or a
+  message about a badly formed file. An error, exit status 1.
 - Kept: label 0's corrected volume also takes from voxels that touch 0 at an edge or corner only.

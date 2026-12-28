@@ -1,12 +1,12 @@
 # Parity: FreeSurfer mri_mask: the clean room
 
-**All cases agree.** 30 cases on the `standard` tier: 30 pass, 0 rejected by both, 0 expected divergences, 0 failures.
+**All cases agree.** 35 cases on the `standard` tier: 35 pass, 0 rejected by both, 0 expected divergences, 0 failures.
 
 - **Validated:** larmorx freesurfer mri_mask (the clean room, crates/larmorx-fs-volumes)
 - **Reference:** FreeSurfer 8.2.0's mri_mask, run beside larmorx in a folder made for the case
-- **Test data:** larmorx-testdata `52e371aab0ac`, tier `standard`
-- **Generated:** 2026-12-24 on Linux x86_64, with `python -m larmorx_validation parity freesurfer-mask --tier standard`
-- **Original programs:** 5217 runs: 0 from the oracle cache, 5217 run (5217 never cached: the original varies); cache `<workspace>/oracles/cache`, mode `use`
+- **Test data:** larmorx-testdata `c9e326c56e38`, tier `standard`
+- **Generated:** 2026-12-27 on Linux x86_64, with `python -m larmorx_validation parity freesurfer-mask --tier standard`
+- **Original programs:** 5227 runs: 0 from the oracle cache, 5227 run (5227 never cached: the original varies); cache `<workspace>/oracles/cache`, mode `use`
 
 **Compared:** 1965 chosen lines (every option, kind of volume, mask and transform, and the failures), seeded lines, and recon-all's calls on the recorded heads: exit status, both streams and every file written.
 
@@ -38,14 +38,14 @@
 |---|---|---|---|---|---|
 | lines | 10 | 10 | 0 | 0 | 0 |
 | random | 2 | 2 | 0 | 0 | 0 |
-| recorded | 18 | 18 | 0 | 0 | 0 |
+| recorded | 23 | 23 | 0 | 0 | 0 |
 
 ## Environment
 
 | Component | Version |
 |---|---|
-| larmorx | 0.1.0rc1 (8eb5062cfc97) |
-| larmorx-testdata | 52e371aab0ac |
+| larmorx | 0.1.0rc1 (1ce9bc285e56) |
+| larmorx-testdata | c9e326c56e38 |
 | Python | 3.12.16 |
 | Platform | Linux x86_64 (Linux-6.8.0-138-generic-x86_64-with-glibc2.35) |
 | CPU | AMD Ryzen 9 7945HX with Radeon Graphics, 32 logical CPUs |
@@ -74,9 +74,14 @@ The clean room was written from `specs/mri_mask.md` and runs of FreeSurfer's pro
 | `calls-ds000005-sub-01-classic` | pass | 2/2 | recon-all's calls on a recorded head |
 | `calls-ds000005-sub-01-classic-1thread` | pass | 2/2 | recon-all's calls on a recorded head |
 | `calls-ds000005-sub-01-v8` | pass | 9/9 | recon-all's calls on a recorded head |
+| `calls-ds000114-sub-01-classic-base` | pass | 3/3 | recon-all's calls on a recorded head |
+| `calls-ds000114-sub-01-classic-long` | pass | 5/5 | recon-all's calls on a recorded head |
+| `calls-ds000114-sub-01-classic-tp1` | pass | 2/2 | recon-all's calls on a recorded head |
+| `calls-ds000114-sub-01-classic-tp2` | pass | 2/2 | recon-all's calls on a recorded head |
 | `calls-ds000228-sub-pixar008-classic` | pass | 2/2 | recon-all's calls on a recorded head |
 | `calls-ds000228-sub-pixar008-classic-1thread` | pass | 2/2 | recon-all's calls on a recorded head |
 | `calls-ds000228-sub-pixar008-v8` | pass | 9/9 | recon-all's calls on a recorded head |
+| `calls-ds000256-sub-CTS203-classic-t2pial` | pass | 2/2 | recon-all's calls on a recorded head |
 | `calls-ds002422-sub-02-classic` | pass | 2/2 | recon-all's calls on a recorded head |
 | `calls-ds002422-sub-02-classic-1thread` | pass | 2/2 | recon-all's calls on a recorded head |
 | `calls-ds002422-sub-02-v8` | pass | 9/9 | recon-all's calls on a recorded head |

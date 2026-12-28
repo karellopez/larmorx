@@ -1,0 +1,26 @@
+# SPDX-License-Identifier: Apache-2.0
+# The Python function lx.freesurfer.avi2talxfm and its page, written by
+# `python -m larmorx_validation wrappers` (validation/wrappers/README.md says what each field is).
+program = "avi2talxfm"
+title = "a registration between voxels as a talairach.xfm"
+does = "Makes a `talairach.xfm` of a transform between the voxels of two volumes."
+about = """
+The matrix is the one that Washington University's registration leaves (`talairach_avi`): from the target's voxels to the volume's."""
+spec = "specs/freesurfer-classic-small.md"
+records = ["freesurfer-classic-small"]
+returns = "The transform (`output`), MINC's text."
+example = """
+r = lx.freesurfer.avi2talxfm("orig_nu.mgz", "mni305.cor.mgz", "vox2vox.txt", "talairach.auto.xfm")
+"""
+
+[arguments]
+volume = "volume: The volume that was registered."
+target = "volume: What it was registered to."
+vox2vox = "file: The matrix, four rows of numbers; lines with a `#` are passed over."
+output = { is = "text: From the volume's scanner coordinates to the target's.", out = true, main = true }
+
+[clean_room]
+crate = "larmorx-fs-volumes"
+record = "freesurfer-small-transforms"
+about = """
+Its transforms are FreeSurfer's, digit for digit; by default it ends with an error where FreeSurfer writes a wrong transform (a volume or a matrix that is not there)."""

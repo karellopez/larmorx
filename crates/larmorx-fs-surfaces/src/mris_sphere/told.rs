@@ -123,10 +123,10 @@ impl Unfolding<'_> {
         let n = (0..s.vertices()).filter(|&v| !s.is_ripped(v)).count() as f64;
         let mut t = String::new();
         let there = |q: &&Part| q.weight + q.polar != 0.0;
-        for (i, q) in f.parts.iter().filter(there).enumerate() {
+        for q in f.parts.iter().filter(there) {
             let e = q.target.error(p, s, &q.own);
             let root = text("%2.3f", (e / n).sqrt());
-            t += &format!("  ({i}: {} : {root})", text("%2.3f", e));
+            t += &format!("  ({}: {} : {root})", q.given, text("%2.3f", e));
         }
         p.put_out((t + "\n").as_bytes());
     }

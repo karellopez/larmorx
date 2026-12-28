@@ -21,6 +21,9 @@ use crate::program::{Run, map_of};
 use crate::reg::Reg;
 use crate::renorm::{self, Scales, Stores};
 
+/// The structures' affines, by their labels.
+pub(crate) type Structures = Vec<(u16, Rows)>;
+
 /// How the program goes on after it.
 pub(crate) enum Next {
     /// `EXIT_AFTER_INT`: it ends.
@@ -36,7 +39,7 @@ fn once(
     atlas: &mut Atlas,
     reg: &Reg<'_>,
     map: &[u32],
-    apart: Option<(&mut Vec<(u16, Rows)>, bool)>,
+    apart: Option<(&mut Structures, bool)>,
 ) -> Result<Option<Scales>, End> {
     if several::images(atlas) != atlas.ninputs {
         // (reached with `reproduce` alone: FS-2328)
@@ -135,14 +138,14 @@ pub(crate) fn by_morph(
     Ok(goes.map_or(Next::Ends, |_| Next::Goes))
 }
 
-/// `-align`'s, before registration 1.
+/// `-align`'s, before registration 1; the structures' affines where the program goes on.
 pub(crate) fn before(
     p: &mut Process,
     run: &Run<'_>,
     atlas: &mut Atlas,
     reg: &Reg<'_>,
     kept: &mut Option<Vec<u32>>,
-) -> Result<Next, End> {
+) -> Result<Option<Structures>, End> {
     let place = &run.opts.place;
     let name = [run.base, b"_array.lta"].concat();
     if run.s.read_transforms {
@@ -155,7 +158,7 @@ pub(crate) fn before(
     let twice = run.s.second_pass;
     let apart = (!run.given).then_some((&mut transforms, !twice));
     let Some(first) = once(p, run, atlas, reg, map, apart)? else {
-        return Ok(Next::Ends);
+        return Ok(None);
     };
     let mut both = None;
     if twice {
@@ -165,7 +168,7 @@ pub(crate) fn before(
         );
         let apart = (!run.given).then_some((&mut transforms, true));
         let Some(mut second) = once(p, run, atlas, reg, map, apart)? else {
-            return Ok(Next::Ends);
+            return Ok(None);
         };
         for (a, b) in second.scale.iter_mut().zip(&first.scale) {
             *a *= b;
@@ -196,5 +199,5 @@ pub(crate) fn before(
     if let Some(name) = &run.s.write_gca {
         options::write_gca(p, atlas, name, place);
     }
-    Ok(Next::Goes)
+    Ok(Some(transforms))
 }

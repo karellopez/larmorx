@@ -2,8 +2,9 @@
 
 Some programs read files that LARMORX does not hold: atlases, standard images, templates. They belong to others
 (FreeSurfer, FSL, the Human Connectome Project, sdcflows) and stay on their owners' servers. LARMORX fetches them
-by itself: **each program brings the files it needs at its first use**, once, and says in one line what it fetches,
-from where, how large it is, whose it is and under which licence. Nothing has to be prepared.
+by itself: **a program brings the files it needs at its first use**, once, and says in one line what it fetches,
+from where, how large it is, whose it is and under which licence. Nothing has to be prepared
+([which programs do so already](#the-sets)).
 
 `larmorx fetch` brings them ahead: everything at once before a journey, or on a computer with a network for one
 without.
@@ -42,6 +43,11 @@ out, and the archive is removed.
 
 The owners' terms bind the use of their files, whichever program reads them. LARMORX copies none of them into its
 packages.
+
+**Which programs ask by themselves today:** `talairach_avi`, `bet` (`-S`, `-B`, `-A`, `-A2`), `standard_space_roi`, sdcflows' method without a
+field map, and `surface register --reference fsLR`. FreeSurfer's other programs follow one after the other; until then, for a
+computer without FreeSurfer, bring the files with `larmorx fetch freesurfer` and give the programs their folder:
+`FREESURFER_HOME=<the data cache>/freesurfer-8.2.0`. larmorprepx's templates come through TemplateFlow's own client.
 
 ## Where they are looked for
 

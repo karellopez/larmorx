@@ -46,7 +46,7 @@ pub struct Watershed {
     pub brightest: u8,
     pub white: White,
     /// By what the volume was scaled when it was too dark.
-    pub scale: f32,
+    pub scale: f64,
 }
 
 /// The numbers of the head's place.
@@ -107,6 +107,12 @@ fn histogram(v: &[u8], size: Size) -> [u64; 256] {
     counts
 }
 
+/// Each voxel of a volume that is too dark, `scale` times as bright.
+pub fn brighter(v: &mut [u8], scale: f64) {
+    let to: [u8; 256] = std::array::from_fn(|v| (scale * v as f64).min(255.0) as u8);
+    v.iter_mut().for_each(|v| *v = to[usize::from(*v)]);
+}
+
 /// §3: the basins of `v` (changed on the way), or the end of the program; none where the strip fails.
 pub fn find(
     p: &mut Process,
@@ -120,7 +126,7 @@ pub fn find(
     p.put_out(b"\n*************************WATERSHED**************************");
     p.put_out(b"\nSorting...");
     let main = normalized(p, o, v, size, guide.is_some(), input)?;
-    let (mut scale, mut scaled) = (1f32, None);
+    let (mut scale, mut scaled) = (1f64, None);
     let (head, csf, brightest, white) = loop {
         let (csf, brightest, head) = place(p, o, v, size)?;
         let half = (head.radius / 2.0) as i32;
@@ -152,15 +158,14 @@ pub fn find(
             if (scale - 1.0).abs() > 0.001 {
                 return Ok(None);
             }
-            scale = 160.0 / white.max as f32;
-            scaled = Some(white.max as f32 * scale);
+            scale = 160.0 / f64::from(white.max);
+            scaled = Some((f64::from(white.max) * scale) as f32);
             p.put_out(b"\nmean intensity too low !");
             p.put_out(&doubles(
                 "\nModification of the image: intensity*%2.2f",
-                &[f64::from(scale)],
+                &[scale],
             ));
-            v.iter_mut()
-                .for_each(|v| *v = (scale * f32::from(*v)).min(255.0) as u8);
+            brighter(v, scale);
             continue;
         }
         break (head, csf, brightest, (white, table, cube));

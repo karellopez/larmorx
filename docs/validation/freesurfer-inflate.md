@@ -5,7 +5,7 @@
 - **Validated:** larmorx freesurfer mris_inflate (the clean room, crates/larmorx-fs-surfaces)
 - **Reference:** FreeSurfer 8.2.0's mris_inflate, run beside larmorx in a folder made for the case; recon-all's own files
 - **Test data:** larmorx-testdata `c9e326c56e38`, tier `standard`
-- **Generated:** 2026-12-27 on Linux x86_64, with `python -m larmorx_validation parity freesurfer-inflate --tier standard`
+- **Generated:** 2026-12-28 on Linux x86_64, with `python -m larmorx_validation parity freesurfer-inflate --tier standard`
 - **Original programs:** 898 runs: 0 from the oracle cache, 898 run (898 never cached: the original varies); cache `<workspace>/oracles/cache`, mode `use`
 
 **Compared:** 258 chosen lines (every option, kind of surface and failure), seeded surfaces with seeded options, and recon-all's four calls on the recorded heads, on 1 to 8 threads: exit status, both streams and every file written.
@@ -30,7 +30,7 @@
 
 | Component | Version |
 |---|---|
-| larmorx | 0.1.0rc1 (22f718c2e6ae) |
+| larmorx | 0.1.0rc1 (906e8e844688) |
 | larmorx-testdata | c9e326c56e38 |
 | Python | 3.12.16 |
 | Platform | Linux x86_64 (Linux-6.8.0-138-generic-x86_64-with-glibc2.35) |

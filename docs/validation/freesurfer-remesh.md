@@ -5,10 +5,10 @@
 - **Validated:** larmorx freesurfer mris_remesh (the clean room, crates/larmorx-fs-surfaces)
 - **Reference:** FreeSurfer 8.2.0's mris_remesh, run beside larmorx in a folder made for the case; recon-all's own surfaces
 - **Test data:** larmorx-testdata `c9e326c56e38`, tier `standard`
-- **Generated:** 2026-12-27 on Linux x86_64, with `python -m larmorx_validation parity freesurfer-remesh --tier standard`
-- **Original programs:** 362 runs: 0 from the oracle cache, 362 run (362 never cached: the original varies); cache `<workspace>/oracles/cache`, mode `use`
+- **Generated:** 2026-12-28 on Linux x86_64, with `python -m larmorx_validation parity freesurfer-remesh --tier standard`
+- **Original programs:** 365 runs: 0 from the oracle cache, 365 run (365 never cached: the original varies); cache `<workspace>/oracles/cache`, mode `use`
 
-**Compared:** 50 chosen calls (every target, option and failure, on cubes whose many equal edges test the order of the steps), seeded surfaces with seeded targets, and recon-all's call on the recorded heads.
+**Compared:** 53 chosen calls (every target, option and failure, on cubes whose many equal edges test the order of the steps), seeded surfaces with seeded targets, and recon-all's call on the recorded heads.
 
 ## Thresholds
 
@@ -30,7 +30,7 @@
 
 | Component | Version |
 |---|---|
-| larmorx | 0.1.0rc1 (c0a6f6220942) |
+| larmorx | 0.1.0rc1 (906e8e844688) |
 | larmorx-testdata | c9e326c56e38 |
 | Python | 3.12.16 |
 | Platform | Linux x86_64 (Linux-6.8.0-138-generic-x86_64-with-glibc2.35) |

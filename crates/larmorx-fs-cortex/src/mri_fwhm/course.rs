@@ -6,7 +6,7 @@
 
 use larmorx_core::wide::{self, Kernel};
 use larmorx_fs_core::maths::matrix::Matrix;
-use larmorx_fs_core::sse::{add32, mul32, sub32};
+use larmorx_fs_core::sse::{add32, div32, mul32, sub32};
 use larmorx_fs_core::{Process, Stop};
 use larmorx_fs_surf::threads::{each, pieces};
 
@@ -80,7 +80,7 @@ impl Kernel for Add<'_> {
 /// `values - Σ_k weights[k] x[k]`, the sum from +0 in the regressors' order.
 struct Without<'a> {
     values: &'a mut [f32],
-    weights: &'a [&'a [f32]],
+    weights: &'a [Vec<f32>],
     x: &'a [f32],
 }
 
@@ -88,16 +88,18 @@ impl Kernel for Without<'_> {
     type Out = ();
     #[inline(always)]
     fn run<const BYTES: usize>(self) {
-        const N: usize = 64;
+        const N: usize = 1024;
+        let mut t = [0f32; N];
         for (c, v) in self.values.chunks_mut(N).enumerate() {
-            let mut t = [0f32; N];
+            let t = &mut t[..v.len()];
+            t.fill(0.0);
             for (w, &x) in self.weights.iter().zip(self.x) {
-                for (t, &w) in t.iter_mut().zip(&w[c * N..][..v.len()]) {
+                for (t, &w) in t.iter_mut().zip(&w[c * N..]) {
                     *t += w * x;
                 }
             }
-            for (v, t) in v.iter_mut().zip(&t) {
-                *v -= t;
+            for (v, t) in v.iter_mut().zip(t) {
+                *v -= *t;
             }
         }
     }
@@ -157,27 +159,57 @@ impl Trend {
         })
     }
 
-    /// Takes the trend out of frame `f` of a box.
-    fn take_out(&self, values: &mut [f32], part: &Part, f: usize) {
+    /// The regressors' weights in a box, a list a regressor.
+    fn within(&self, part: &Part) -> Vec<Vec<f32>> {
         let voxels: usize = part.grid.iter().product();
+        let of = self.weights.chunks(voxels.max(1));
+        of.map(|w| part.out_of(w)).collect()
+    }
+
+    /// Takes the trend out of frame `f` of a box; `weights`: the regressors' there.
+    fn take_out(&self, values: &mut [f32], weights: &[Vec<f32>], f: usize) {
         let x: Vec<f32> = (1..=self.of.cols)
             .map(|c| self.of.at(f as i32 + 1, c))
             .collect();
-        let of: Vec<&[f32]> = self.weights.chunks(voxels.max(1)).collect();
-        for (at, row) in part.rows().zip(values.chunks_mut(part.n[0].max(1))) {
-            let weights: Vec<&[f32]> = of.iter().map(|w| &w[at..at + row.len()]).collect();
-            if self.odd {
-                for (i, v) in row.iter_mut().enumerate() {
-                    let terms = weights.iter().zip(&x);
-                    let fit = terms.fold(0f32, |t, (w, &x)| add32(mul32(w[i], x), t));
-                    *v = sub32(*v, fit);
+        if self.odd {
+            for (i, v) in values.iter_mut().enumerate() {
+                let terms = weights.iter().zip(&x);
+                let fit = terms.fold(0f32, |t, (w, &x)| add32(mul32(w[i], x), t));
+                *v = sub32(*v, fit);
+            }
+        } else {
+            wide::run(Without {
+                values,
+                weights,
+                x: &x,
+            });
+        }
+    }
+}
+
+/// The voxels outside the mask made 0, the others divided by the smoothed mask where there is one.
+struct Inside<'a> {
+    values: &'a mut [f32],
+    inside: &'a [bool],
+    by: Option<&'a [f32]>,
+}
+
+impl Kernel for Inside<'_> {
+    type Out = ();
+    #[inline(always)]
+    fn run<const BYTES: usize>(self) {
+        let list = self.values.iter_mut().zip(self.inside);
+        match self.by {
+            None => {
+                for (v, &i) in list {
+                    *v = if i { *v } else { 0.0 };
                 }
-            } else {
-                wide::run(Without {
-                    values: row,
-                    weights: &weights,
-                    x: &x,
-                });
+            }
+            Some(by) => {
+                for ((v, &i), &by) in list.zip(by) {
+                    let q = *v / by;
+                    *v = if i { q } else { 0.0 };
+                }
             }
         }
     }
@@ -236,17 +268,24 @@ impl Steps {
                 Step::Everywhere(gauss) => gauss.smooth(v, spare, self.part.n, odd, threads),
                 Step::Motion(blur) => blur.apply(v, spare, threads),
                 Step::Within(gauss, mask) => {
-                    for (v, &i) in v.iter_mut().zip(&self.inside) {
-                        *v = if i { *v } else { 0.0 };
-                    }
+                    let inside = &self.inside[..];
+                    wide::run(Inside {
+                        values: v,
+                        inside,
+                        by: None,
+                    });
                     gauss.smooth(v, spare, self.part.n, odd, threads);
-                    for ((v, &m), &i) in v.iter_mut().zip(mask).zip(&self.inside) {
-                        *v = match i {
-                            true if odd => larmorx_fs_core::sse::div32(*v, m),
-                            true => *v / m,
-                            false => 0.0,
-                        };
+                    if odd {
+                        for ((v, &m), &i) in v.iter_mut().zip(mask).zip(inside) {
+                            *v = if i { div32(*v, m) } else { 0.0 };
+                        }
+                        continue;
                     }
+                    wide::run(Inside {
+                        values: v,
+                        inside,
+                        by: Some(mask),
+                    });
                 }
             }
         }
@@ -291,8 +330,8 @@ fn shared(threads: usize, frames: usize) -> (usize, usize) {
 }
 
 impl Series<'_> {
-    /// Frame `f`'s box, its trend taken out.
-    fn frame(&self, part: &Part, f: usize, v: &mut Vec<f32>) {
+    /// Frame `f`'s box, its trend taken out; `weights`: the trend's in the box.
+    fn frame(&self, part: &Part, f: usize, weights: &[Vec<f32>], v: &mut Vec<f32>) {
         let voxels: usize = self.grid.iter().product();
         let frame = &self.values[f * voxels..][..voxels];
         v.clear();
@@ -302,7 +341,7 @@ impl Series<'_> {
             v.extend(row.iter().map(|b| f32::from_le_bytes(*b)));
         }
         if let Some(t) = self.trend {
-            t.take_out(v, part, f);
+            t.take_out(v, weights, f);
         }
     }
 
@@ -316,6 +355,8 @@ impl Series<'_> {
         let mut room: Vec<(Vec<f32>, Vec<f32>)> = vec![Default::default(); size];
         let mut ready: Vec<Vec<f32>> = Vec::with_capacity(size);
         let (many, each_ones) = shared(threads, size);
+        let weights = self.trend.map(|t| t.within(&steps.part));
+        let weights = weights.unwrap_or_default();
         let mut first = 0;
         while first < self.frames {
             let count = size.min(self.frames - first);
@@ -323,7 +364,7 @@ impl Series<'_> {
                 many,
                 room[..count].iter_mut().enumerate().collect(),
                 |(k, (v, spare)): (usize, &mut (Vec<f32>, Vec<f32>))| {
-                    self.frame(&steps.part, first + k, v);
+                    self.frame(&steps.part, first + k, &weights, v);
                     steps.done(v, spare, self.is_odd(), each_ones);
                 },
             );
@@ -360,6 +401,7 @@ pub(super) fn in_place(
     let (many, each_ones) = shared(threads, frames.len());
     let odd = odd || trend.is_some_and(|t| t.odd);
     let room = std::sync::Mutex::new(Vec::<(Vec<f32>, Vec<f32>)>::new());
+    let weights = trend.map(|t| t.within(&steps.part)).unwrap_or_default();
     let lock = || {
         room.lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
@@ -373,9 +415,9 @@ pub(super) fn in_place(
             trend: None,
             odd,
         };
-        one.frame(&steps.part, 0, &mut v);
+        one.frame(&steps.part, 0, &[], &mut v);
         if let Some(t) = trend {
-            t.take_out(&mut v, &steps.part, f);
+            t.take_out(&mut v, &weights, f);
         }
         steps.done(&mut v, &mut spare, odd, each_ones);
         steps.part.put(&v, frame);

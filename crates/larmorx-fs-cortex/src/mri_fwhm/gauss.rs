@@ -33,7 +33,8 @@ pub(super) struct Gauss {
     pub regular: bool,
 }
 
-/// `out[x] = Σ_i from[i stride + x] weights[i]`, each sum from +0 in the weights' order.
+/// `out[x] = Σ_i from[i stride + x] weights[i]`, each sum from +0 in the weights' order. `from` holds [`VECTOR`] values more than the sums
+/// need.
 struct Sums<'a> {
     from: &'a [f32],
     stride: usize,
@@ -41,13 +42,25 @@ struct Sums<'a> {
     out: &'a mut [f32],
 }
 
-/// The sums that run side by side.
+/// The most sums that run side by side; the last ones of a row run with as many beyond its end as fill a vector.
 const TILE: usize = 64;
+const VECTOR: usize = 16;
 
 impl Kernel for Sums<'_> {
     type Out = ();
     #[inline(always)]
     fn run<const BYTES: usize>(self) {
+        #[inline(always)]
+        fn tile<const N: usize>(from: &[f32], stride: usize, weights: &[f32], out: &mut [f32]) {
+            let mut t = [0f32; N];
+            for (i, &w) in weights.iter().enumerate() {
+                let r = &from[i * stride..][..N];
+                for x in 0..N {
+                    t[x] += r[x] * w;
+                }
+            }
+            out.copy_from_slice(&t[..out.len()]);
+        }
         let Sums {
             from,
             stride,
@@ -55,23 +68,13 @@ impl Kernel for Sums<'_> {
             out,
         } = self;
         for (c, o) in out.chunks_mut(TILE).enumerate() {
-            let (at, n) = (c * TILE, o.len());
-            let mut t = [0f32; TILE];
-            if n == TILE {
-                for (i, &w) in weights.iter().enumerate() {
-                    let r = &from[at + i * stride..][..TILE];
-                    for x in 0..TILE {
-                        t[x] += r[x] * w;
-                    }
-                }
-            } else {
-                for (i, &w) in weights.iter().enumerate() {
-                    for (t, &v) in t.iter_mut().zip(&from[at + i * stride..][..n]) {
-                        *t += v * w;
-                    }
-                }
+            let from = &from[c * TILE..];
+            match o.len().div_ceil(VECTOR) {
+                1 => tile::<16>(from, stride, weights, o),
+                2 => tile::<32>(from, stride, weights, o),
+                3 => tile::<48>(from, stride, weights, o),
+                _ => tile::<64>(from, stride, weights, o),
             }
-            o.copy_from_slice(&t[..n]);
         }
     }
 }
@@ -207,6 +210,7 @@ impl Gauss {
             return;
         }
         let [along, down, across] = &self.axes;
+        let count = v.len();
         if along.is_some() || down.is_some() {
             each(threads, v.chunks_mut(w * h).collect(), |slice| {
                 if let Some(row) = along {
@@ -218,7 +222,8 @@ impl Gauss {
             });
         }
         if let Some(row) = across {
-            spare.resize(v.len(), 0.0);
+            v.resize(count + VECTOR, 0.0);
+            spare.resize(count, 0.0);
             let mut tiles: Vec<Vec<&mut [f32]>> = (0..h.div_ceil(ROWS))
                 .map(|_| Vec::with_capacity(d))
                 .collect();
@@ -264,7 +269,7 @@ impl Row {
     }
 
     fn along(&self, slice: &mut [f32], w: usize) {
-        let mut wider = vec![0f32; w + 2 * self.reach];
+        let mut wider = vec![0f32; w + 2 * self.reach + VECTOR];
         for row in slice.chunks_mut(w) {
             wider[self.reach..self.reach + w].copy_from_slice(row);
             wide::run(Sums {
@@ -277,7 +282,9 @@ impl Row {
     }
 
     fn down(&self, slice: &mut [f32], [w, h]: [usize; 2]) {
-        let before = slice.to_vec();
+        let mut before = Vec::with_capacity(slice.len() + VECTOR);
+        before.extend_from_slice(slice);
+        before.resize(slice.len() + VECTOR, 0.0);
         for (y, out) in slice.chunks_mut(w).enumerate() {
             let (first, weights) = self.span(y, h);
             wide::run(Sums {

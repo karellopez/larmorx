@@ -400,7 +400,7 @@ impl<'a> Run<'a> {
         let known = matches!(how, Some(Interpolation::Nearest | Interpolation::Trilinear));
         let changed = o.fwhm > 0.0 || o.fractions.is_some() || o.shift_map.is_some();
         let named = name.ends_with(b".nii") || name.ends_with(b".nii.gz");
-        if self.threads > 1 || !known || changed || o.frame_given || !named {
+        if !known || changed || o.frame_given || !named {
             return None;
         }
         let nowhere = || Box::new(std::io::sink());

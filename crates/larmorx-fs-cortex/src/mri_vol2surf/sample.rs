@@ -196,6 +196,11 @@ impl Table {
         (table, touched)
     }
 
+    /// The rows of some voxels at a time.
+    pub(super) fn rows(&mut self, voxels: usize) -> impl Iterator<Item = &mut [f32]> {
+        self.values.chunks_mut((voxels * self.frames).max(1))
+    }
+
     /// Puts some volumes' values of all its voxels, a volume after the other, into the frames from `first` on.
     pub(super) fn put(&mut self, first: usize, volumes: &[f32]) {
         let n = self.values.len() / self.frames.max(1);

@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import base64
 import zlib
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -18,7 +18,7 @@ import numpy as np
 
 from larmorx.pipelines.larmorprepx.report.grids import Grid, apply
 
-__all__ = ["Blobs", "ordered_mesh", "rounded"]
+__all__ = ["Blobs", "ordered_mesh", "rounded", "unpacked"]
 
 
 def rounded(values: np.ndarray, step: float, dtype: Any) -> np.ndarray:
@@ -106,6 +106,29 @@ class Blobs:
             "step": step,
             "affine": [[round(float(v), 6) for v in row] for row in affine[:3]],
         }
+
+
+def unpacked(spec: Mapping[str, Any], text: str) -> np.ndarray:
+    """The numbers of a part of the page, as its scripts read them (whole numbers before their ``step``)."""
+    raw = zlib.decompress(base64.b64decode(text))
+    shape = tuple(spec["shape"])
+    if spec["type"] == "i1":
+        return np.frombuffer(raw, np.int8).reshape(shape)
+    if spec["type"] == "f8":
+        return np.frombuffer(raw, np.uint8).reshape(8, -1).T.copy().view("<f8").reshape(shape)
+    planes = np.frombuffer(raw, np.uint8, offset=1).reshape(raw[0], -1).astype(np.int64)
+    v = (planes << (8 * np.arange(raw[0]))[:, None]).sum(axis=0)
+    v = (v >> 1) ^ -(v & 1)
+    if spec["type"] == "along":
+        return np.cumsum(v).reshape(shape)
+    if spec["type"] in ("volume", "labels"):
+        out = v.reshape(shape, order="F")
+        if spec["type"] == "volume":
+            for x, y, z in np.ndindex(*shape):
+                before = (out[x - 1, y, z] if x else 0) + (out[x, y - 1, z] if y else 0) + (out[x, y, z - 1] if z else 0)  # fmt: skip
+                out[x, y, z] += before // 3
+        return out
+    return v.reshape(shape)
 
 
 def ordered_mesh(faces: np.ndarray, sphere: np.ndarray) -> tuple[np.ndarray, np.ndarray]:

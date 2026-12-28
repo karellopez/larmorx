@@ -36,16 +36,31 @@ const WHOLE: u8 = 1;
 const OPEN: u8 = 2;
 /// Another step than its own, since a neighbour stands too near.
 const ASIDE: u8 = 3;
-/// A vertex: its place and the end of its whole step, each with a fourth number: when its turn is, and the vertex's own.
+/// A vertex: its place and the end of its whole step, each with a fourth number: when its turn is, and how far from its place it may end where it
+/// may be turned aside, 0 where it may not.
 #[derive(Clone, Copy, Default)]
 #[repr(align(32))]
-struct Spot([Four; 2]);
+pub(super) struct Spot(pub [Four; 2]);
 
 impl Spot {
     #[inline(always)]
     fn turn(&self) -> u32 {
         self.0[0][3].to_bits()
     }
+
+    #[inline(always)]
+    pub fn place(&self) -> [f64; 3] {
+        let p = &self.0[0];
+        [p[0], p[1], p[2]].map(f64::from)
+    }
+}
+
+/// How a vertex's turn ended.
+pub(super) enum End {
+    Whole,
+    Stays,
+    /// The place it went to and the step it made.
+    Aside([[f32; 3]; 2]),
 }
 
 /// The place a vertex turned aside goes to, and the step it makes.
@@ -58,8 +73,8 @@ const SHARES: usize = 8;
 pub(super) struct Given<'a> {
     pub near: &'a Layout,
     pub tries: &'a Tries,
-    /// Where the vertices are, and the steps they shall make.
-    pub at: &'a [Four],
+    pub spots: &'a [Spot],
+    /// The steps the vertices shall make.
     pub step: &'a [Four],
     pub ahead: &'a Ahead,
     pub bundles: &'a Bundles,
@@ -76,7 +91,6 @@ pub(super) struct Given<'a> {
 
 pub(super) struct Turns<'a> {
     of: Given<'a>,
-    spots: Vec<Spot>,
     fates: Vec<AtomicU8>,
     /// The vertices that may be turned aside, by their numbers.
     asides: Vec<(u32, Aside)>,
@@ -384,14 +398,7 @@ impl<'a> Turns<'a> {
     pub fn new(given: Given<'a>, threads: usize) -> Turns<'a> {
         let frail = Frail::new(&given, threads);
         let near = given.near;
-        let spots = filled(threads, given.at.len(), |v| {
-            let (p, o) = (&given.at[v], &given.step[v]);
-            Spot([
-                [p[0], p[1], p[2], f32::from_bits(given.tries.turn[v])],
-                [p[0] + o[0], p[1] + o[1], p[2] + o[2], p[3]],
-            ])
-        });
-        let fates = filled(threads, given.at.len(), |v| {
+        let fates = filled(threads, given.spots.len(), |v| {
             let is_free = || {
                 near.star(v as u32).iter().all(|c| {
                     let f = c.face();
@@ -413,7 +420,6 @@ impl<'a> Turns<'a> {
         Turns {
             of: given,
             fates: fates.into_iter().map(AtomicU8::new).collect(),
-            spots,
             asides,
             frail,
             is_away: AtomicBool::new(false),
@@ -423,7 +429,7 @@ impl<'a> Turns<'a> {
     /// Works out what becomes of every vertex. By their turns: nobody hangs on one that comes later, and whose turns follow each other lie near
     /// each other (the parts of the box one after the other, and the numbers of a surface's file run from one end of it to the other).
     pub fn settle(&self, threads: usize) {
-        let n = self.spots.len();
+        let n = self.fates.len();
         let at: Vec<AtomicU32> = (0..n).map(|_| AtomicU32::new(NEVER)).collect();
         let pieces = (0..n.div_ceil(8192)).collect();
         each(threads, pieces, |k: usize| {
@@ -472,7 +478,7 @@ impl<'a> Turns<'a> {
     #[inline(always)]
     fn at(&self, w: u32, now: u32, waits: &Waits) -> Four {
         // (which of the two comes first is a toss of a coin: no branch for it)
-        let spot = &self.spots[w as usize];
+        let spot = &self.of.spots[w as usize];
         let fate = self.fates[w as usize].load(Acquire);
         let before = spot.turn() < now;
         if before & (fate >= OPEN) {
@@ -491,7 +497,7 @@ impl<'a> Turns<'a> {
         {
             return [p[0], p[1], p[2], 0.0];
         }
-        self.spots[w as usize].0[0]
+        self.of.spots[w as usize].0[0]
     }
 
     /// The corners of a face as a vertex sees them that would have moved.
@@ -513,7 +519,7 @@ impl<'a> Turns<'a> {
         let of = &self.of;
         let i = v as usize;
         let now = of.tries.turn[i];
-        let end = self.spots[i].0[1];
+        let end = self.of.spots[i].0[1];
         let mut by = Asker {
             v,
             now,
@@ -526,7 +532,7 @@ impl<'a> Turns<'a> {
                 return OPEN;
             }
             if let Some(d) = aside {
-                let p = &self.spots[i].0[0];
+                let p = &self.of.spots[i].0[0];
                 by.to = [p[0] + d[0], p[1] + d[1], p[2] + d[2]];
             }
         }
@@ -553,7 +559,7 @@ impl<'a> Turns<'a> {
     fn turned_aside(&self, v: u32, now: u32, waits: &Waits) -> Option<[f32; 3]> {
         let of = &self.of;
         let i = v as usize;
-        let (p, o) = (&self.spots[i].0[0], &of.step[i]);
+        let (p, o) = (&self.of.spots[i].0[0], &of.step[i]);
         let mut d = [o[0], o[1], o[2]];
         let mut turned = false;
         for &w in of.near.around(i) {
@@ -707,7 +713,7 @@ impl<'a> Turns<'a> {
             return false;
         }
         let face = &self.of.near.faces()[self.frail.faces[i as usize].0 as usize];
-        let mut t = face.map(|w| self.spots[w as usize].0[0]);
+        let mut t = face.map(|w| self.of.spots[w as usize].0[0]);
         let turn = |k: usize| self.of.tries.turn[face[k] as usize];
         let mut order = [0, 1, 2];
         order.sort_unstable_by_key(|&k| turn(k));
@@ -739,22 +745,17 @@ impl<'a> Turns<'a> {
         self.is_away.load(Relaxed)
     }
 
-    /// Where a vertex ended, the step it made, and whether a face held it back.
-    pub fn end(&self, v: u32) -> ([f32; 3], [f32; 3], bool) {
-        let Spot([p, end]) = &self.spots[v as usize];
-        let from = [p[0], p[1], p[2]];
-        match self.fates[v as usize].load(Acquire) {
-            WHOLE => {
-                let o = &self.of.step[v as usize];
-                ([end[0], end[1], end[2]], [o[0], o[1], o[2]], false)
-            }
+    /// How the turn of a vertex ended.
+    #[inline(always)]
+    pub fn end(&self, v: u32) -> End {
+        match self.fates[v as usize].load(Relaxed) {
+            WHOLE => End::Whole,
             ASIDE => {
                 let i = self.asides.binary_search_by_key(&v, |(w, _)| *w);
                 let end = i.ok().and_then(|i| self.asides[i].1.get());
-                let [q, d] = end.copied().unwrap_or([from, [0.0; 3]]);
-                (q, d, false)
+                end.map_or(End::Stays, |end| End::Aside(*end))
             }
-            _ => (from, [0.0; 3], true),
+            _ => End::Stays,
         }
     }
 }

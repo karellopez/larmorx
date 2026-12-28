@@ -31,7 +31,7 @@ mod plain;
 mod turns;
 
 use bundles::{Areas, Bundles};
-use turns::{Given, Turns};
+use turns::{End, Given, Spot, Turns};
 
 /// What a program's step is like: the longest move of a vertex in one of them, and the width of the voxels of FreeSurfer's table, mm.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -339,23 +339,19 @@ impl Tries {
     }
 }
 
-/// The vertices' steps: `dt` times their pull, none longer than `longest`; the fourth number is the step's length.
-fn steps(pull: &[Four], dt: f32, longest: f64, threads: usize) -> Vec<Four> {
-    let mut o = vec![[0f32; 4]; pull.len()];
-    each(threads, pieces(&mut o, 8192), |(first, to)| {
-        for (o, d) in to.iter_mut().zip(&pull[first..]) {
-            let e = [dt * d[0], dt * d[1], dt * d[2]];
-            let long = f64::from(((e[0] * e[0] + e[1] * e[1]) + e[2] * e[2]).sqrt());
-            let by = longest / long;
-            let cut = long > longest;
-            *o = [0, 1, 2, 3].map(|k| match k {
-                3 => long.min(longest) as f32,
-                k if cut => (f64::from(e[k]) * by) as f32,
-                k => e[k],
-            });
-        }
-    });
-    o
+/// A vertex's step: `dt` times its pull, not longer than `longest`; the fourth number is the step's length.
+#[inline(always)]
+fn one_step(d: &Four, dt: f32, longest: f64) -> Four {
+    let e = [dt * d[0], dt * d[1], dt * d[2]];
+    let long = f64::from(((e[0] * e[0] + e[1] * e[1]) + e[2] * e[2]).sqrt());
+    if long > longest {
+        let by = longest / long;
+        let [x, y, z] = e.map(|c| (f64::from(c) * by) as f32);
+        [x, y, z, longest as f32]
+    } else {
+        // (one that is no number is as long as can be)
+        [e[0], e[1], e[2], long.min(longest) as f32]
+    }
 }
 
 /// The box between a vertex's place and where its step ends.
@@ -368,27 +364,25 @@ fn way(p: &Four, o: &Four) -> Bounds {
     }
 }
 
-/// The vertices that may find a neighbour closer than `touching` when their turn comes. A neighbour is then where it was or where its step
-/// ends, unless it is such a vertex itself, whose step may be turned aside.
-fn tight(near: &Layout, at: &[Four], step: &[Four], touching: f32, threads: usize) -> Vec<bool> {
-    let far = |v: usize, q: [f32; 3]| {
-        let p = &at[v];
+/// Whether a vertex may find a neighbour closer than `close` when its turn comes. A neighbour is then where it was or where its step ends,
+/// unless it may be turned aside itself, which [`all_tight`] looks after.
+#[inline(always)]
+fn is_tight(near: &Layout, at: &[Four], step: &[Four], close: f32, v: usize) -> bool {
+    let p = &at[v];
+    let square = |e: [f32; 3]| e[0] * e[0] + e[1] * e[1] + e[2] * e[2];
+    near.around(v).iter().any(|&w| {
+        let (q, o) = (&at[w as usize], &step[w as usize]);
         let e = [q[0] - p[0], q[1] - p[1], q[2] - p[2]];
-        (e[0] * e[0] + e[1] * e[1] + e[2] * e[2]).sqrt()
-    };
-    let close = touching + 1e-3;
-    let mut tight = vec![false; step.len()];
-    each(threads, pieces(&mut tight, 4096), |(first, tight)| {
-        for (i, tight) in tight.iter_mut().enumerate() {
-            let v = first + i;
-            *tight = !near.still[v]
-                && near.around(v).iter().any(|&w| {
-                    let (q, o) = (&at[w as usize], &step[w as usize]);
-                    far(v, [q[0], q[1], q[2]]) <= close
-                        || far(v, [q[0] + o[0], q[1] + o[1], q[2] + o[2]]) <= close
-                });
-        }
-    });
+        // (nearly all are further away than that and the step together)
+        let reach = close + o[3];
+        square(e) <= reach * reach * 1.001
+            && (square(e) <= close * close
+                || square([e[0] + o[0], e[1] + o[1], e[2] + o[2]]) <= close * close)
+    })
+}
+
+/// Beside the vertices that are tight those that a neighbour of theirs may come too near to where it is turned aside.
+fn all_tight(near: &Layout, at: &[Four], step: &[Four], close: f32, tight: &mut [bool]) {
     let mut open: Vec<u32> = (0..step.len() as u32)
         .filter(|&v| tight[v as usize])
         .collect();
@@ -396,41 +390,36 @@ fn tight(near: &Layout, at: &[Four], step: &[Four], touching: f32, threads: usiz
         let q = at[w as usize];
         for &v in near.around(w as usize) {
             let u = v as usize;
-            if !tight[u]
-                && !near.still[u]
-                && far(u, [q[0], q[1], q[2]]) <= close + step[w as usize][3]
-            {
+            let p = &at[u];
+            let e = [q[0] - p[0], q[1] - p[1], q[2] - p[2]];
+            let far = (e[0] * e[0] + e[1] * e[1] + e[2] * e[2]).sqrt();
+            if !tight[u] && !near.still[u] && far <= close + step[w as usize][3] {
                 tight[u] = true;
                 open.push(v);
             }
         }
     }
-    tight
 }
 
 /// The order of the moves: part by part the vertices that see none of another part's, then the others, each list by number. Gives each
-/// vertex's turn and the first of a vertex of no part. The verge grows with the distance `touching`, so with the volume's voxels (observed:
-/// 1.3 mm).
+/// vertex's turn, by the layout's numbers, and the first of a vertex of no part. `all`: the box around the ways of all vertices; `way_of`: one's
+/// way. The verge grows with the distance `touching`, so with the volume's voxels (observed: 1.3 mm).
 fn order(
     near: &Layout,
-    ways: &[Bounds],
+    all: Bounds,
+    way_of: impl Fn(usize) -> Bounds + Sync,
     touching: f32,
     threads: usize,
 ) -> (plain::Parts, Vec<u32>, u32) {
-    let mut some = vec![Bounds::NONE; ways.len().div_ceil(8192)];
-    each(threads, pieces(&mut some, 1), |(k, to)| {
-        let ways = ways.chunks(8192).nth(k).unwrap_or_default();
-        to[0] = ways.iter().fold(Bounds::NONE, |a, b| a.and(b));
-    });
-    let all = some.iter().fold(Bounds::NONE, |a, b| a.and(b));
+    let n = near.new_of.len();
     let long: [f32; 3] = std::array::from_fn(|k| (all.high[k] - all.low[k]) / PARTS as f32);
     let verge = long.map(|l| (f64::from(l) * 0.02) as f32 + touching);
     const NONE: u8 = 255;
     const CELLS: usize = PARTS * PARTS * PARTS;
     // the part a vertex stays in with its verge. A face's lowest and highest corners lie in one part when its vertices' do: the part of a
     // coordinate never falls as the coordinate grows
-    let of = filled(threads, ways.len(), |v| {
-        let b = &ways[v];
+    let of = filled(threads, n, |v| {
+        let b = way_of(v);
         let mut at = 0;
         let mut whole = true;
         for k in 0..3 {
@@ -450,7 +439,7 @@ fn order(
         if a == b && a == c { a } else { NONE }
     });
     // the list a vertex goes into: its part's when all of its faces lie in it, the last when not, none when it stays
-    let list_of = filled(threads, ways.len(), |v| {
+    let list_of = filled(threads, n, |v| {
         let own = of[v];
         if near.still[v] {
             NONE
@@ -461,7 +450,6 @@ fn order(
         }
     });
     // (by the file's numbers: how many of each list every piece holds, then where its own begin)
-    let n = near.new_of.len();
     let by_file = filled(threads, n, |v| list_of[near.new_of[v] as usize]);
     let mut counts = vec![[0u32; CELLS + 1]; n.div_ceil(8192)];
     each(threads, pieces(&mut counts, 1), |(k, to)| {
@@ -564,15 +552,11 @@ impl Ahead {
     }
 }
 
-/// A vertex's place and its step, each with a fourth number: 0, and how far the vertex may end from there (for a step that may be turned
-/// aside, whose own numbers are then 0).
-type Way = [Four; 2];
-
 /// Pairs of faces between which no plane stands for the whole step, wherever each corner is on its way.
 struct NotApart<'a> {
     pairs: &'a [Pair],
     faces: &'a [[u32; 3]],
-    ways: &'a [Way],
+    spots: &'a [Spot],
     tiny: &'a [bool],
     to: &'a mut Vec<Pair>,
 }
@@ -594,22 +578,22 @@ fn dot(a: &Triple<Many>, b: &Triple<Many>) -> Many {
     a[0].mul(b[0]).add(a[1].mul(b[1])).add(a[2].mul(b[2]))
 }
 
-/// The corners of up to sixteen things of `N` vertices: their places, their steps, and what the steps may add.
+/// The corners of up to sixteen things of `N` vertices: their places, their steps' ends, and how much further they may go.
 #[inline(always)]
 fn gather<const N: usize>(
-    ways: &[Way],
+    spots: &[Spot],
     corners: impl Iterator<Item = [u32; N]>,
 ) -> ([Triple<Many>; N], [Triple<Many>; N], [Many; N]) {
     // (whole rows first, turned round then: number by number it takes three times as long)
     let mut rows = [[[[0f32; 4]; LANES]; 2]; N];
     for (l, corners) in corners.enumerate().take(LANES) {
         for c in 0..N {
-            let [p, o] = &ways[corners[c] as usize];
+            let Spot([p, q]) = &spots[corners[c] as usize];
             rows[c][0][l] = *p;
-            rows[c][1][l] = *o;
+            rows[c][1][l] = *q;
         }
     }
-    let (mut at, mut by, mut more) = ([NOTHING; N], [NOTHING; N], [NOTHING[0]; N]);
+    let (mut at, mut end, mut more) = ([NOTHING; N], [NOTHING; N], [NOTHING[0]; N]);
     for c in 0..N {
         let turned = |of: &[Four; LANES]| {
             let mut t = [[0f32; LANES]; 4];
@@ -624,15 +608,10 @@ fn gather<const N: usize>(
         let [x, y, z, _] = turned(&rows[c][0]);
         at[c] = [x, y, z];
         let [x, y, z, far] = turned(&rows[c][1]);
-        by[c] = [x, y, z];
+        end[c] = [x, y, z];
         more[c] = far;
     }
-    (at, by, more)
-}
-
-#[inline(always)]
-fn add(a: &Triple<Many>, b: &Triple<Many>) -> Triple<Many> {
-    [a[0].add(b[0]), a[1].add(b[1]), a[2].add(b[2])]
+    (at, end, more)
 }
 
 impl Kernel for NotApart<'_> {
@@ -644,9 +623,9 @@ impl Kernel for NotApart<'_> {
                 let (f, g) = (&self.faces[*f as usize], &self.faces[*g as usize]);
                 [f[0], f[1], f[2], g[0], g[1], g[2]]
             });
-            let (mut at, by, more) = gather::<6>(self.ways, corners);
+            let (mut at, mut end, more) = gather::<6>(self.spots, corners);
             let origin = at[0];
-            for p in &mut at {
+            for p in at.iter_mut().chain(&mut end) {
                 *p = less(*p, origin);
             }
             let mut open = [true; LANES];
@@ -674,14 +653,12 @@ impl Kernel for NotApart<'_> {
                 let mut low = [[f32::INFINITY; LANES]; 2];
                 let mut high = [[f32::NEG_INFINITY; LANES]; 2];
                 for c in 0..6 {
-                    let (p, o) = (dot(n, &at[c]).0, dot(n, &by[c]).0);
+                    let (p, q) = (dot(n, &at[c]).0, dot(n, &end[c]).0);
                     let r = more[c].mul(long).0;
                     let (low, high) = (&mut low[c / 3], &mut high[c / 3]);
                     for l in 0..LANES {
-                        let a = p[l] + if o[l] < 0.0 { o[l] } else { 0.0 } - r[l];
-                        let b = p[l] + if o[l] > 0.0 { o[l] } else { 0.0 } + r[l];
-                        low[l] = if a < low[l] { a } else { low[l] };
-                        high[l] = if b > high[l] { b } else { high[l] };
+                        low[l] = lesser(lesser(p[l], q[l]) - r[l], low[l]);
+                        high[l] = greater(greater(p[l], q[l]) + r[l], high[l]);
                     }
                 }
                 for l in 0..LANES {
@@ -710,44 +687,65 @@ pub(crate) fn step(
 ) {
     let threads = s.threads;
     let near = &tries.layout;
-    let at = near.arranged(&s.at, threads);
-    let step = steps(
-        &near.arranged(pull, threads),
-        dt,
-        tries.rule.longest,
-        threads,
-    );
-    let ways = filled(threads, step.len(), |v| way(&at[v], &step[v]));
-    let (parts, turns, border) = order(near, &ways, tries.touching, threads);
-    // (a still vertex's step counts for the order alone)
-    let step = filled(threads, step.len(), |v| {
-        if near.still[v] { [0.0; 4] } else { step[v] }
+    // (a try begins where the step did)
+    let at = &tries.start;
+    let longest = tries.rule.longest;
+    let step_of = |v: usize| one_step(&pull[near.old_of[v] as usize], dt, longest);
+    let mut step = vec![[0f32; 4]; at.len()];
+    let mut boxes = vec![Bounds::NONE; at.len().div_ceil(4096)];
+    let jobs = pieces(&mut step, 4096).into_iter().zip(&mut boxes);
+    each(threads, jobs.collect(), |((first, step), all)| {
+        for (i, to) in step.iter_mut().enumerate() {
+            let v = first + i;
+            let o = step_of(v);
+            *all = all.and(&way(&at[v], &o));
+            // (a still vertex's step counts for the order alone)
+            if !near.still[v] {
+                *to = o;
+            }
+        }
     });
-    // T:mv-order
-    tries.turn = turns;
-    let near = &tries.layout;
-    let faces = near.faces();
-    // a step turned aside by a vertex too near ends elsewhere, no further away
-    let tight = tight(near, &at, &step, tries.touching, threads);
-    // T:mv-tight
-    let paths: Vec<Way> = filled(threads, step.len(), |v| {
-        let o = &step[v];
-        let o = if tight[v] {
-            [0.0, 0.0, 0.0, o[3] + 1e-3]
+    let all = boxes.iter().fold(Bounds::NONE, |a, b| a.and(b));
+    let way_of = |v: usize| {
+        if near.still[v] {
+            way(&at[v], &step_of(v))
         } else {
-            [o[0], o[1], o[2], 0.0]
-        };
-        [at[v], o]
+            way(&at[v], &step[v])
+        }
+    };
+    let (parts, turns, border) = order(near, all, way_of, tries.touching, threads);
+    tries.turn = turns;
+    // T:mv-order
+    let (near, at) = (&tries.layout, &tries.start);
+    let faces = near.faces();
+    let close = tries.touching + 1e-3;
+    let mut tight = vec![false; step.len()];
+    each(threads, pieces(&mut tight, 4096), |(first, tight)| {
+        for (i, tight) in tight.iter_mut().enumerate() {
+            let v = first + i;
+            *tight = !near.still[v] && is_tight(near, at, &step, close, v);
+        }
     });
+    all_tight(near, at, &step, close, &mut tight);
+    let spots = filled(threads, step.len(), |v| {
+        let (p, o) = (&at[v], &step[v]);
+        // a step turned aside by a vertex too near ends elsewhere, no further away
+        let aside = if tight[v] { o[3] + 1e-3 } else { 0.0 };
+        Spot([
+            [p[0], p[1], p[2], f32::from_bits(tries.turn[v])],
+            [p[0] + o[0], p[1] + o[1], p[2] + o[2], aside],
+        ])
+    });
+    // T:mv-tight
     let mut bundles = std::mem::take(&mut tries.bundles);
     let whole = |f: &[u32; 3], b: Bounds| tries.whole_voxels(f, b.grown(-VERGE / 2.0));
-    let Areas { tiny, kept } = bundles.renew(faces, &at, &paths, whole, threads);
+    let Areas { tiny, kept } = bundles.renew(faces, &spots, whole, threads);
     // T:mv-boxes
     let keep = |pairs: &[Pair], to: &mut Vec<Pair>| {
         wide::run(NotApart {
             pairs,
             faces,
-            ways: &paths,
+            spots: &spots,
             tiny: &tiny,
             to,
         });
@@ -761,7 +759,7 @@ pub(crate) fn step(
         Given {
             near,
             tries,
-            at: &at,
+            spots: &spots,
             step: &step,
             ahead: &ahead,
             bundles: &bundles,
@@ -800,19 +798,30 @@ pub(crate) fn step(
         .into_iter()
         .zip(pull.chunks_mut(4096))
         .zip(refused.chunks_mut(4096));
+    let begun = &*s;
     each(
         threads,
         jobs.collect(),
         |(((first, moved), pull), refused)| {
             for (i, q) in moved.iter_mut().enumerate() {
-                let v = near.new_of[first + i];
-                let (end, made, blocked) = turns.end(v);
-                *q = [end[0], end[1], end[2], s.at[first + i][3]];
+                let p = &begun.at[first + i];
+                *q = *p;
                 // (one that stays keeps the last step it made)
-                if !near.still[v as usize] {
-                    pull[i] = [made[0], made[1], made[2], 0.0];
-                    refused[i] = blocked;
+                if begun.is_ripped(first + i) {
+                    continue;
                 }
+                let v = near.new_of[first + i];
+                let (end, made, blocked) = match turns.end(v) {
+                    End::Whole => {
+                        let o = one_step(&pull[i], dt, longest);
+                        ([p[0] + o[0], p[1] + o[1], p[2] + o[2]], o, false)
+                    }
+                    End::Stays => ([p[0], p[1], p[2]], [0.0; 4], true),
+                    End::Aside([q, d]) => (q, [d[0], d[1], d[2], 0.0], false),
+                };
+                *q = [end[0], end[1], end[2], p[3]];
+                pull[i] = [made[0], made[1], made[2], 0.0];
+                refused[i] = blocked;
             }
         },
     );

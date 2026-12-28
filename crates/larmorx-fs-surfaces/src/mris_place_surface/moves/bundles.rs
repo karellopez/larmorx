@@ -13,12 +13,11 @@
 
 use larmorx_core::wide::{self, Kernel};
 use larmorx_fs_surf::closeby::{Bounds, Pair};
-use larmorx_fs_surf::crossing::{TINY, VERGE, corners, is_tiny};
+use larmorx_fs_surf::crossing::{TINY, VERGE, is_tiny};
 use larmorx_fs_surf::lanes::{LANES, Many, Number, Triple, cross, less};
-use larmorx_fs_surf::shape::Four;
 use larmorx_fs_surf::threads::{each, pieces};
 
-use super::{Way, add, dot, gather, greater, lesser};
+use super::{Spot, dot, gather, greater, lesser};
 
 /// Sixteen intervals along each of `N` directions: their low ends and their high ones, in steps of 1 / 64 mm. (Half the memory of numbers with
 /// a point, and it is the memory that a step waits for.) What is further out than 500 mm counts as being there.
@@ -68,13 +67,12 @@ pub(super) struct Areas {
 }
 
 impl Bundles {
-    /// Every face's intervals for a step in which the vertices go the ways `ways` from `at`. A tiny face's are those of the box `whole` makes
+    /// Every face's intervals for a step of the vertices `spots`. A tiny face's are those of the box `whole` makes
     /// of its own: all that meets that has to do with it.
     pub fn renew(
         &mut self,
         faces: &[[u32; 3]],
-        at: &[Four],
-        ways: &[Way],
+        spots: &[Spot],
         whole: impl Fn(&[u32; 3], Bounds) -> Bounds + Sync,
         threads: usize,
     ) -> Areas {
@@ -109,22 +107,21 @@ impl Bundles {
             |(((((first, axes), more), boxes), tiny), kept)| {
                 wide::run(Stretch {
                     faces: &faces[first * LANES..][..kept.len()],
-                    ways,
+                    spots,
                     axes,
                     more,
                     kept,
                 });
                 for (i, tiny) in tiny.iter_mut().enumerate() {
                     let f = first * LANES + i;
-                    if !kept[i] && is_tiny(&corners(at, &faces[f])) {
+                    if !kept[i] && is_tiny(&faces[f].map(|v| spots[v as usize].place())) {
                         *tiny = true;
                         let (b, l) = (i / LANES, i % LANES);
                         let all = faces[f].map(|v| {
-                            let [p, o] = &ways[v as usize];
-                            let q = [0, 1, 2].map(|k| p[k] + o[k]);
+                            let Spot([p, q]) = &spots[v as usize];
                             Bounds {
-                                low: [0, 1, 2].map(|k| p[k].min(q[k]) - o[3]),
-                                high: [0, 1, 2].map(|k| p[k].max(q[k]) + o[3]),
+                                low: [0, 1, 2].map(|k| p[k].min(q[k]) - q[3]),
+                                high: [0, 1, 2].map(|k| p[k].max(q[k]) + q[3]),
                             }
                         });
                         let all = whole(&faces[f], all[0].and(&all[1]).and(&all[2]));
@@ -310,7 +307,7 @@ fn write(axes: &mut Along<3>, more: &mut Along<MORE>, l: usize, b: &Bounds) {
 /// The intervals of some faces, and which of them keep their area.
 struct Stretch<'a> {
     faces: &'a [[u32; 3]],
-    ways: &'a [Way],
+    spots: &'a [Spot],
     axes: &'a mut [Along<3>],
     more: &'a mut [Along<MORE>],
     kept: &'a mut [bool],
@@ -322,8 +319,7 @@ impl Kernel for Stretch<'_> {
     fn run<const BYTES: usize>(self) {
         let jobs = self.faces.chunks(LANES).zip(self.kept.chunks_mut(LANES));
         for ((faces, kept), (axes, more)) in jobs.zip(self.axes.iter_mut().zip(self.more)) {
-            let (at, by, aside) = gather::<3>(self.ways, faces.iter().copied());
-            let end: [Triple<Many>; 3] = [0, 1, 2].map(|c| add(&at[c], &by[c]));
+            let (at, end, aside) = gather::<3>(self.spots, faces.iter().copied());
             let count = faces.len();
             for k in 0..3 {
                 let ends = [

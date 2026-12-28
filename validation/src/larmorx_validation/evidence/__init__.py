@@ -69,6 +69,11 @@ TOOLS: dict[str, str] = {
     "freesurfer-volumes-compared": "freesurfer_volumes_compared",
     "freesurfer-transforms": "freesurfer_transforms",
     "freesurfer-longitudinal": "freesurfer_longitudinal",
+    "freesurfer-surface-registration": "freesurfer_surface_registration",
+    "freesurfer-contrast-volume": "freesurfer_contrast_volume",
+    "freesurfer-segmentation-scripts": "freesurfer_segmentation_scripts",
+    "freesurfer-longitudinal-scripts": "freesurfer_longitudinal_scripts",
+    "freesurfer-fslregister": "freesurfer_fslregister",
     "dcm2niix": "dcm2niix",
 }
 

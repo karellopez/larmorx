@@ -78,7 +78,7 @@ def export(ctx: core.Context) -> dict:
                shows="Every voxel is FreeSurfer's here too."),
         regions(ctx, "aparc-ds000005", "ds000005-sub-01-classic", 2, "aparc+aseg.mgz", "aseg.mgz", view="volume", plane="coronal", sides=SIDES,
                 title="The regions of the cortex in the volume: aparc+aseg.mgz", caption="the crosshair in the cortex, whose one label becomes a region's.",
-                summary="Before the call the cortex has one label on each side. The regions are known on the surface, vertex by vertex. Each voxel of the cortex gets the region of the vertex it belongs to. fMRIPrep reads this volume.",
+                summary="Before the call the cortex has one label on each side. The regions are known on the surface, vertex by vertex. Each voxel of the cortex gets the region of the vertex it belongs to. fMRIPrep takes this volume over into its results.",
                 shows="{changed} voxels get another label, all of them the ones FreeSurfer gives.", command=f"{SEG} --o aparc+aseg.mgz --label-cortex --i aseg.mgz --threads 4 {HEMIS}",
                 at=lambda a: clean.most((a["fs"] != a["before"]) & (a["fs"] > 1000), "coronal", 0.55)),
         regions(ctx, "wmparc-ds005003", "ds005003-sub-RS001-classic", 5, "wmparc.mgz", "aparc+aseg.mgz", view="slices", plane="axial", sides=SIDES,

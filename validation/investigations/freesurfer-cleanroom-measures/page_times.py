@@ -49,7 +49,7 @@ STEPS = (
     ("talairach_afd", "a head", ADULT, "talairach_afd:1"),
 )
 HEAD = ("mri/nu.mgz", "mri/norm.mgz", "mri/aseg.mgz", "mri/aseg.auto.mgz", "mri/aseg.auto_noCCseg.mgz", "mri/brain.mgz", "mri/wm.mgz", "mri/brainmask.mgz", "mri/brainmask.auto.mgz", "mri/brain.finalsurfs.mgz",
-        "mri/transforms/talairach.m3z", "mri/transforms/talairach.xfm", "surf/lh.white", "surf/lh.pial", "surf/lh.thickness")  # fmt: skip
+        "mri/transforms/talairach.m3z", "mri/transforms/talairach.xfm", "surf/lh.white", "surf/lh.pial", "surf/lh.thickness", "label/lh.cortex.label")  # fmt: skip
 #: The exit status that is an answer: mri_diff's for volumes whose values differ.
 ANSWER = {("mri_diff", "two volumes, sums and the difference"): 106}
 #: Two sessions of one person, their way to the template and the first one in its space.
@@ -100,13 +100,19 @@ def main() -> None:
         **freesurfer_env(),
     }
     program = Path(freesurfer_env()["FREESURFER_HOME"]) / "bin"
-    data = (
-        json.loads(out.read_text(encoding="utf-8"))
-        if out.is_file() and args.only
-        else {"calls": []}
-    )
-    data["calls"] = [c for c in data["calls"] if c["program"] != args.only]
+    data = json.loads(out.read_text(encoding="utf-8")) if out.is_file() else {"calls": []}
     load = [os.getloadavg()[0]]
+
+    def keep(row: dict) -> None:
+        """A call's times into the file at once, in the place of those it had."""
+        same = [k for k, c in enumerate(data["calls"]) if (c["program"], c["label"]) == (row["program"], row["label"])]  # fmt: skip
+        if same:
+            data["calls"][same[0]] = row
+        else:
+            data["calls"].append(row)
+        loads = [*load, *([float(x) for x in data["load"].split(" to ")] if args.only and "load" in data else [])]  # fmt: skip
+        data.update({"date": datetime.date.today().isoformat(), "rounds": args.rounds, "quiet": args.quiet, "load": f"{min(loads):.0f} to {max(loads):.0f}", "threads": args.threads})  # fmt: skip
+        out.write_text(json.dumps(data, indent=1) + "\n", encoding="utf-8")
 
     def timed(
         name: str, label: str, words: list[str], cwd: Path, env: dict[str, str], folder: Path
@@ -136,7 +142,7 @@ def main() -> None:
                 best["clean-room"] = min(best["clean-room"], once(own, n))
             row["seconds"][str(n)] = {k: round(v, 3) for k, v in best.items()}
         load.append(os.getloadavg()[0])
-        data["calls"].append(row)
+        keep(row)
         print(name, label, row["seconds"], flush=True)
 
     for name, label, run, step in STEPS:
@@ -176,8 +182,6 @@ def main() -> None:
                 folder,
             )
     shutil.rmtree(folder)
-    data |= {"date": datetime.date.today().isoformat(), "rounds": args.rounds, "quiet": args.quiet, "load": f"{min(load):.0f} to {max(load):.0f}", "threads": args.threads}  # fmt: skip
-    out.write_text(json.dumps(data, indent=1) + "\n", encoding="utf-8")
 
 
 if __name__ == "__main__":

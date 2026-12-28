@@ -21,8 +21,8 @@ The checks (every one a problem that stops the export):
 - the ports a record names are the ones the replica registry lists (or the entry's ``ports``,
   for a program the registry does not list);
 - every record, API page and Python name exists; with a site, every evidence page too;
-- every API page of ``docs/api/`` but the register's (``upstream-defects.md``) is some entry's
-  ``api``, so a new module or API page without an entry is caught;
+- every API page of ``docs/api/`` but the register's (``upstream-defects.md``) and the data files'
+  (``fetch.md``) is some entry's ``api``, so a new module or API page without an entry is caught;
 - what a program does has one source: where its API page holds the program's reference block
   (:mod:`larmorx_validation.reference.apipage`), the first sentence of its "what it does" text,
   and the entry gives no ``does`` of its own; elsewhere the entry's ``does``;
@@ -52,7 +52,7 @@ LICENCE_WORDS = {
 }
 OUT = "data/programs.yml"
 #: API pages that describe no program or module (Validation links the register).
-NOT_PROGRAMS = {"docs/api/upstream-defects.md"}
+NOT_PROGRAMS = {"docs/api/upstream-defects.md", "docs/api/fetch.md"}
 #: The day the statuses got their present definition: *validated* when every case of the record
 #: passes and the extensive evidence of the final validation phase exists (the writing guide, §1).
 DEFINED = "2026-11-12"

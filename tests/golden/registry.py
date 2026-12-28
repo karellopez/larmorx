@@ -6625,8 +6625,10 @@ def _(ctx: Context) -> dict[str, Any]:
     bad.write_bytes(b"not FSL's package")
     with _offline_cache(ctx) as cache:
         sets = [
-            (a.name, a.family, a.description, a.owner, a.licence, a.files, a.size, a.download)
-            + (a.present, a.folder.relative_to(cache).as_posix(), a.installed)
+            (
+                *(a.name, a.family, a.description, a.owner, a.licence, a.files, a.size, a.download),
+                *(a.present, a.folder.relative_to(cache).as_posix(), a.installed),
+            )
             for a in lx.assets()
         ]
         try:

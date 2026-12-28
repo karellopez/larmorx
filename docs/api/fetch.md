@@ -7,15 +7,27 @@ from where, how large it is, whose it is and under which licence. Nothing has to
 ([which programs do so already](#the-sets)).
 
 `larmorx fetch` brings them ahead: everything at once before a journey, or on a computer with a network for one
-without.
+without. Without a word it lists what there is, how large, whose, and what is there already:
 
 ```bash
-larmorx fetch                    # what there is, how large, whose, and what is there already
-larmorx fetch all                # everything (about 970 MB travel, 460 MB stay)
-larmorx fetch freesurfer         # one software family
-larmorx fetch fsl-standard       # one set
-larmorx fetch --check            # every checksum again; nothing is fetched
+larmorx fetch
 ```
+
+Everything (about 970 MB travel, 460 MB stay), or one software family, or one set:
+
+```bash
+larmorx fetch all
+larmorx fetch freesurfer
+larmorx fetch fsl-standard
+```
+
+Every checksum again, nothing fetched:
+
+```bash
+larmorx fetch --check
+```
+
+The same in Python:
 
 ```python
 import larmorx as lx

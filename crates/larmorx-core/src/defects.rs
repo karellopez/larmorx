@@ -5249,6 +5249,8 @@ defects! {
         "mri_fill -topofix with intensities of another extent than the fill's reads them at the fill's voxels: other voxels' values, memory that is not the volume's, or a crash; an error in both modes";
     FS_1851 = "FS-1851", "FreeSurfer", true,
         "mri_watershed on a volume that it has to conform first: the surfaces are fitted and written in coordinates in which the conformed volume's centre lies at the scanner's origin, so the files of -surf, -brainsurf, -shk_br_surf lie off by the volume's centre (their voxels are the right ones, the brain differs by last bits); larmorx writes them in the volume's own scanner space by default (rule A), noted; reproduce: FreeSurfer's coordinates";
+    FS_1852 = "FS-1852", "FreeSurfer", true,
+        "mri_segstats --annot writes the regions' colours into a new file tmp.XXXXXX.ctab of the temporary folder and leaves it there, one for every call (recon-all's pctsurfcon makes two); larmorx removes it at its end by default (rule A), not noted, as no result changes; reproduce: it stays";
     FS_1648 = "FS-1648", "FreeSurfer", true,
         "mris_label2annot takes a label's vertex number equal to the surface's number of vertices (one past the last) for a vertex and writes outside its memory (an abort, or what it holds of the first vertex changed, as its memory falls); larmorx ends with the program's own message for a vertex out of range and status 1 by default (reproduce: the point left out)";
     FS_1649 = "FS-1649", "FreeSurfer", true,

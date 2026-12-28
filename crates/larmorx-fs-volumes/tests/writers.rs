@@ -738,6 +738,16 @@ fn areas_of_a_surface() {
         let counts = table.map(|l| l.split_whitespace().nth(2).unwrap());
         assert_eq!(counts.collect::<Vec<_>>(), wanted, "{text}");
     }
+    // the file of the regions' colours goes with the program; FreeSurfer leaves it
+    let left = || {
+        let files = std::fs::read_dir(f.path("")).unwrap();
+        let names = files.map(|e| e.unwrap().file_name().into_string().unwrap());
+        names.filter(|n| n.starts_with("tmp.")).count()
+    };
+    assert_eq!(left(), 0);
+    let line = format!("--sd {all} --annot s lh made --sum @out.txt");
+    assert_eq!(f.run("mri_segstats", &line, Reproduce).0, 0);
+    assert_eq!(left(), 1);
 }
 
 #[test]

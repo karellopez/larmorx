@@ -23,6 +23,13 @@ pub(crate) trait Voxel: Copy + Send + Sync + PartialEq {
     /// The voxels at the corners of eight cells, each cell by its first voxel's place: the four of the lower side on the first axis in the
     /// order of [`Grid::at`]'s sum, then those behind them. `row` and `slice`: the places from one voxel to the next on the other axes.
     fn corners(voxels: &[Self], at: &[u32; 8], row: usize, slice: usize) -> [Eight; 8];
+    /// The greatest difference between the voxels of two lists, one by one.
+    fn furthest_apart(a: &[Self], b: &[Self]) -> f64 {
+        let pairs = a.iter().zip(b);
+        pairs.fold(0.0, |most, (a, b)| {
+            most.max((a.number() - b.number()).abs())
+        })
+    }
 }
 
 /// Eight numbers.
@@ -36,6 +43,12 @@ impl Voxel for u8 {
     }
     fn of(v: f32) -> u8 {
         v as u8
+    }
+    fn furthest_apart(a: &[u8], b: &[u8]) -> f64 {
+        let pairs = a.iter().zip(b);
+        pairs
+            .fold(0u8, |most, (a, b)| most.max(a.abs_diff(*b)))
+            .into()
     }
     #[inline(always)]
     fn corners(voxels: &[u8], at: &[u32; 8], row: usize, slice: usize) -> [Eight; 8] {

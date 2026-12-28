@@ -166,7 +166,8 @@ impl<'a> Freeze<'a> {
             if m != n {
                 return Err(refuse(p, &format!("ripsurf dim mismatch {m} {n}")));
             }
-            let shape = Shape::measured(p, &surface, s.threads)?;
+            let mut shape = Shape::with_neighbours(&surface, 1, s.threads);
+            shape.measure_but_distances(p)?;
             let mut regions = None;
             if let Some(name) = &o.still_parcellation {
                 say(p, &[b"Reading in aparc ", name, b" for ripsurf"]);

@@ -11,7 +11,7 @@ use larmorx_fs_core::{Process, Stop, sse};
 use larmorx_fs_surf::lanes::{self, LANES, Many, Number};
 use larmorx_fs_surf::mesh::Order;
 use larmorx_fs_surf::shape::{Four, Shape};
-use larmorx_fs_surf::threads::{each, pieces};
+use larmorx_fs_surf::threads::{each, filled, pieces};
 
 use super::buckets::Buckets;
 use super::edges::{self, Edges};
@@ -107,7 +107,7 @@ pub(crate) struct Sources<'a, T> {
     pub sigma: f64,
     /// The surface's area when the scale began.
     pub first_area: f32,
-    pub other: Option<&'a Other>,
+    pub other: Option<&'a (&'a Other, Buckets)>,
     /// The vertices a face held back at their last step.
     pub refused: &'a [bool],
     pub averages: i32,
@@ -161,10 +161,7 @@ pub(crate) fn pull<T: Voxel>(
             feels.push(feel);
         }
     }
-    let away = of
-        .other
-        .filter(|_| terms.other_repulsion > 0.0)
-        .map(|o| (o, Buckets::new(&o.at, 1.0, |v| !s.is_ripped(v))));
+    let away = of.other.filter(|_| terms.other_repulsion > 0.0);
     let mut to = vec![[0f32; 4]; s.vertices()];
     each(s.threads, pieces(&mut to, PIECE), |(first, to)| {
         if terms.location != 0.0 {
@@ -184,7 +181,7 @@ pub(crate) fn pull<T: Voxel>(
                 to,
             });
         }
-        let Some((o, near)) = &away else {
+        let Some((o, near)) = away else {
             return;
         };
         for (i, d) in to.iter_mut().enumerate() {
@@ -254,7 +251,8 @@ pub(crate) fn pull<T: Voxel>(
         }
     }
     // T:pull-average
-    let near = (terms.repulsion > 0.0).then(|| Buckets::new(&s.at, 1.0, |v| !s.is_ripped(v)));
+    let near =
+        (terms.repulsion > 0.0).then(|| Buckets::new(&s.at, 1.0, |v| !s.is_ripped(v), s.threads));
     let sheet_weights = [
         terms.curvature,
         terms.normal_spring,
@@ -848,6 +846,8 @@ pub(crate) struct Errors {
 pub(crate) struct Stand {
     pub places: Vec<Four>,
     pub values: Vec<f64>,
+    /// How many neighbours the free vertices have together, and how many free vertices have a target: the same as long as nothing else stays.
+    pub counts: Option<[usize; 2]>,
     /// FreeSurfer's table did not reach to a free vertex (FS-910).
     pub beyond: bool,
 }
@@ -866,8 +866,19 @@ pub(crate) fn errors<T: Voxel>(
     let Stand {
         places,
         values,
+        counts,
         beyond,
     } = stand;
+    let [neighbours, aimed] = *counts.get_or_insert_with(|| {
+        let mut some = vec![[0usize; 2]; n.div_ceil(PIECE)];
+        each(s.threads, pieces(&mut some, 1), |(k, to)| {
+            for v in (k * PIECE..n.min((k + 1) * PIECE)).filter(|&v| !s.is_ripped(v)) {
+                to[0][0] += s.rings.within(v, in_use(s)).len();
+                to[0][1] += usize::from(targets[v].value >= 0.0);
+            }
+        });
+        some.iter().fold([0; 2], |a, b| [a[0] + b[0], a[1] + b[1]])
+    });
     places.resize(n, [0.0; 4]);
     values.resize(n, 0.0);
     let scale = f64::from(first_area / s.totals.area);
@@ -925,8 +936,6 @@ pub(crate) fn errors<T: Voxel>(
         let mut sum: f64 = reaches.iter().map(|r| r.0).sum();
         let least = reaches.iter().fold(f32::INFINITY, |a, r| a.min(r.1));
         // T:er-sums
-        let free = || (0..n).filter(|&v| !s.is_ripped(v));
-        let count: usize = free().map(|v| s.rings.within(v, in_use(s)).len()).sum();
         // (numbers of 24 bits: when the smallest is large enough no sum of 53 bits is ever rounded, and every order gives the same. Else
         // the pieces one after the other: whole where that holds of a piece and nothing is lost when it is added, number by number elsewhere)
         let enough = sum * 2f64.powi(-28);
@@ -954,16 +963,23 @@ pub(crate) fn errors<T: Voxel>(
         } else {
             Buckets::new
         };
-        let near = make(&s.at, (sum / count as f64) as f32, |v| !s.is_ripped(v));
-        *beyond |= free().any(|v| near.is_beyond(&s.at[v]));
+        let near = make(
+            &s.at,
+            (sum / neighbours as f64) as f32,
+            |v| !s.is_ripped(v),
+            s.threads,
+        );
+        let mut out = vec![false; n.div_ceil(PIECE)];
         // T:er-buckets
-        each(s.threads, pieces(&mut parts, PIECE), |(first, parts)| {
+        let jobs = pieces(&mut parts, PIECE).into_iter().zip(&mut out);
+        each(s.threads, jobs.collect(), |((first, parts), out)| {
             for (i, part) in parts.iter_mut().enumerate() {
                 let v = first + i;
                 if s.is_ripped(v) {
                     continue;
                 }
                 let p = &s.at[v];
+                *out |= near.is_beyond(p);
                 for w in near.around(p) {
                     if w as usize == v || is_known(s, v, w) {
                         continue;
@@ -974,6 +990,7 @@ pub(crate) fn errors<T: Voxel>(
                 }
             }
         });
+        *beyond |= out.contains(&true);
         // T:er-repel
     }
     let mut sums = [0f64; 3];
@@ -1012,11 +1029,8 @@ pub(crate) fn errors<T: Voxel>(
             sum,
         };
     }
-    let n = (0..n)
-        .filter(|&v| !s.is_ripped(v) && targets[v].value >= 0.0)
-        .count();
     Errors {
-        rms: sse::sqrt64(sse::div64(missed, n as f64)),
+        rms: sse::sqrt64(sse::div64(missed, aimed as f64)),
         sum,
     }
 }
@@ -1146,25 +1160,24 @@ pub(crate) fn normals(s: &Shape, at: &[Four]) -> Vec<Four> {
         if l > 0.0 { e.map(|c| c / l) } else { e }
     };
     let faces = s.mesh.faces();
-    (0..at.len())
-        .map(|v| {
-            let mut n = [0f32; 3];
-            for c in s.mesh.corners().of(v) {
-                let (f, k) = (faces[c.face()], c.place());
-                let corner = |i: usize| &at[f[i % 3] as usize];
-                let (a, b) = (
-                    unit(corner(k), corner(k + 2)),
-                    unit(corner(k + 1), corner(k)),
-                );
-                n[0] += a[1] * b[2] - b[1] * a[2];
-                n[1] += a[2] * b[0] - b[2] * a[0];
-                n[2] += a[0] * b[1] - b[0] * a[1];
-            }
-            let l = (n[2] * n[2] + (n[0] * n[0] + n[1] * n[1])).sqrt();
-            if l > 0.0 {
-                n = n.map(|c| c / l);
-            }
-            [n[0], n[1], n[2], 0.0]
-        })
-        .collect()
+    s.mesh.corners();
+    filled(s.threads, at.len(), |v| {
+        let mut n = [0f32; 3];
+        for c in s.mesh.corners().of(v) {
+            let (f, k) = (faces[c.face()], c.place());
+            let corner = |i: usize| &at[f[i % 3] as usize];
+            let (a, b) = (
+                unit(corner(k), corner(k + 2)),
+                unit(corner(k + 1), corner(k)),
+            );
+            n[0] += a[1] * b[2] - b[1] * a[2];
+            n[1] += a[2] * b[0] - b[2] * a[0];
+            n[2] += a[0] * b[1] - b[0] * a[1];
+        }
+        let l = (n[2] * n[2] + (n[0] * n[0] + n[1] * n[1])).sqrt();
+        if l > 0.0 {
+            n = n.map(|c| c / l);
+        }
+        [n[0], n[1], n[2], 0.0]
+    })
 }

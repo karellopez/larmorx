@@ -24,7 +24,7 @@ use larmorx_fs_surf::crossing::{
 use larmorx_fs_surf::lanes::{LANES, Many, Number, Triple, cross, less};
 use larmorx_fs_surf::mesh::Corner;
 use larmorx_fs_surf::shape::{Four, Shape};
-use larmorx_fs_surf::threads::{each, filled, pieces};
+use larmorx_fs_surf::threads::{each, pieces};
 
 mod bundles;
 mod plain;
@@ -50,6 +50,25 @@ impl Default for Rule {
         }
     }
 }
+/// So many vertices or faces are given to a thread together: few enough that all threads come to an end at the same time.
+const SOME: usize = 2048;
+
+/// A list of `n` things, each made from its number, on up to `threads` threads.
+#[inline(always)]
+fn filled<T: Copy + Default + Send>(
+    threads: usize,
+    n: usize,
+    make: impl Fn(usize) -> T + Sync,
+) -> Vec<T> {
+    let mut list = vec![T::default(); n];
+    each(threads, pieces(&mut list, SOME), |(first, to)| {
+        for (i, to) in to.iter_mut().enumerate() {
+            *to = make(first + i);
+        }
+    });
+    list
+}
+
 /// The parts of the surface's box, per axis, whose insides do not see each other.
 const PARTS: usize = 4;
 
@@ -383,9 +402,14 @@ fn is_tight(near: &Layout, at: &[Four], step: &[Four], close: f32, v: usize) -> 
 
 /// Beside the vertices that are tight those that a neighbour of theirs may come too near to where it is turned aside.
 fn all_tight(near: &Layout, at: &[Four], step: &[Four], close: f32, tight: &mut [bool]) {
-    let mut open: Vec<u32> = (0..step.len() as u32)
-        .filter(|&v| tight[v as usize])
-        .collect();
+    let mut open: Vec<u32> = Vec::new();
+    for (k, some) in tight.chunks(64).enumerate() {
+        // (hardly one of them)
+        if some.iter().fold(false, |a, b| a | b) {
+            let all = some.iter().zip(64 * k as u32..);
+            open.extend(all.filter(|(t, _)| **t).map(|(_, v)| v));
+        }
+    }
     while let Some(w) = open.pop() {
         let q = at[w as usize];
         for &v in near.around(w as usize) {
@@ -451,9 +475,9 @@ fn order(
     });
     // (by the file's numbers: how many of each list every piece holds, then where its own begin)
     let by_file = filled(threads, n, |v| list_of[near.new_of[v] as usize]);
-    let mut counts = vec![[0u32; CELLS + 1]; n.div_ceil(8192)];
+    let mut counts = vec![[0u32; CELLS + 1]; n.div_ceil(SOME)];
     each(threads, pieces(&mut counts, 1), |(k, to)| {
-        for &list in &by_file[k * 8192..n.min((k + 1) * 8192)] {
+        for &list in &by_file[k * SOME..n.min((k + 1) * SOME)] {
             if list != NONE {
                 to[0][usize::from(list)] += 1;
             }
@@ -468,7 +492,7 @@ fn order(
         }
     }
     let mut turns = vec![NEVER; n];
-    let jobs = pieces(&mut turns, 8192).into_iter().zip(counts);
+    let jobs = pieces(&mut turns, SOME).into_iter().zip(counts);
     each(threads, jobs.collect(), |((first, turns), mut next)| {
         for (turn, &list) in turns.iter_mut().zip(&by_file[first..]) {
             if list != NONE {
@@ -692,8 +716,8 @@ pub(crate) fn step(
     let longest = tries.rule.longest;
     let step_of = |v: usize| one_step(&pull[near.old_of[v] as usize], dt, longest);
     let mut step = vec![[0f32; 4]; at.len()];
-    let mut boxes = vec![Bounds::NONE; at.len().div_ceil(4096)];
-    let jobs = pieces(&mut step, 4096).into_iter().zip(&mut boxes);
+    let mut boxes = vec![Bounds::NONE; at.len().div_ceil(SOME)];
+    let jobs = pieces(&mut step, SOME).into_iter().zip(&mut boxes);
     each(threads, jobs.collect(), |((first, step), all)| {
         for (i, to) in step.iter_mut().enumerate() {
             let v = first + i;
@@ -720,7 +744,7 @@ pub(crate) fn step(
     let faces = near.faces();
     let close = tries.touching + 1e-3;
     let mut tight = vec![false; step.len()];
-    each(threads, pieces(&mut tight, 4096), |(first, tight)| {
+    each(threads, pieces(&mut tight, SOME), |(first, tight)| {
         for (i, tight) in tight.iter_mut().enumerate() {
             let v = first + i;
             *tight = !near.still[v] && is_tight(near, at, &step, close, v);
@@ -794,10 +818,10 @@ pub(crate) fn step(
         return;
     }
     let mut moved = vec![[0f32; 4]; s.at.len()];
-    let jobs = pieces(&mut moved, 4096)
+    let jobs = pieces(&mut moved, SOME)
         .into_iter()
-        .zip(pull.chunks_mut(4096))
-        .zip(refused.chunks_mut(4096));
+        .zip(pull.chunks_mut(SOME))
+        .zip(refused.chunks_mut(SOME));
     let begun = &*s;
     each(
         threads,

@@ -24,9 +24,9 @@ use larmorx_fs_surf::crossing::{
 };
 use larmorx_fs_surf::lanes::{LANES, Many, Number, Triple, cross, less};
 use larmorx_fs_surf::shape::Four;
-use larmorx_fs_surf::threads::{each, filled, pieces};
+use larmorx_fs_surf::threads::{each, pieces};
 
-use super::{Ahead, Bundles, Layout, NEVER, Tries, dot, greater, lesser, plain};
+use super::{Ahead, Bundles, Layout, NEVER, SOME, Tries, dot, filled, greater, lesser, plain};
 
 /// What became of a vertex.
 const STAYS: u8 = 0;
@@ -129,9 +129,9 @@ struct Frail {
 impl Frail {
     fn new(given: &Given, threads: usize) -> Frail {
         let faces = given.near.faces();
-        let mut lists: Vec<Vec<(u32, Bounds)>> = vec![Vec::new(); faces.len().div_ceil(4096)];
+        let mut lists: Vec<Vec<(u32, Bounds)>> = vec![Vec::new(); faces.len().div_ceil(SOME)];
         each(threads, pieces(&mut lists, 1), |(k, to)| {
-            for f in k * 4096..faces.len().min((k + 1) * 4096) {
+            for f in k * SOME..faces.len().min((k + 1) * SOME) {
                 if !given.kept[f] && !given.tiny[f] {
                     let voxels = given.tries.whole_voxels(&faces[f], given.bundles.bounds(f));
                     to[0].push((f as u32, voxels));
@@ -413,10 +413,9 @@ impl<'a> Turns<'a> {
                 OPEN
             }
         });
-        let asides = (0..given.tight.len() as u32)
-            .filter(|&v| given.tight[v as usize])
-            .map(|v| (v, Aside::new()))
-            .collect();
+        let asides = given.tight.iter().zip(0..);
+        let asides = asides.filter(|(t, _)| **t);
+        let asides = asides.map(|(_, v)| (v, Aside::new())).collect();
         Turns {
             of: given,
             fates: fates.into_iter().map(AtomicU8::new).collect(),
@@ -431,11 +430,11 @@ impl<'a> Turns<'a> {
     pub fn settle(&self, threads: usize) {
         let n = self.fates.len();
         let at: Vec<AtomicU32> = (0..n).map(|_| AtomicU32::new(NEVER)).collect();
-        let pieces = (0..n.div_ceil(8192)).collect();
+        let pieces = (0..n.div_ceil(SOME)).collect();
         each(threads, pieces, |k: usize| {
-            let some = self.fates[k * 8192..].iter().take(8192);
+            let some = self.fates[k * SOME..].iter().take(SOME);
             for (i, fate) in some.enumerate() {
-                let v = k * 8192 + i;
+                let v = k * SOME + i;
                 if fate.load(Relaxed) == OPEN {
                     at[self.of.tries.turn[v] as usize].store(v as u32, Relaxed);
                 }

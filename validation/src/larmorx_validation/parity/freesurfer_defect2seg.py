@@ -29,19 +29,23 @@ SUITE = "freesurfer-defect2seg-clean-room"
 PROGRAM = "defect2seg"
 
 
-def fill(where: Path) -> None:
-    """Subjects: ``s1`` with uncorrected surfaces and three defects each; ``bare`` and ``half`` with a part missing; ``bad`` whose segmentation is cut short;
-    the left hemisphere's files beside them."""
-    rng = np.random.default_rng(3)
-    s = where / "s1"
-    head(s, rng, times=3)
-    unit, faces = sphere(3)
+def uncorrected(s: Path, rng: np.random.Generator, times: int = 3, size: int = 48) -> None:
+    """A subject's surfaces before their correction with some defects each, its segmentation and `orig`."""
+    head(s, rng, times, size)
+    unit, faces = sphere(times)
     for side in ("lh", "rh"):
         (s / "surf" / f"{side}.white.preaparc").rename(s / "surf" / f"{side}.orig.nofix")
         number = np.zeros(len(unit))
         for k, at in enumerate(rng.normal(size=(3, 3)), 1):
             number[unit @ (at / np.linalg.norm(at)) > 0.95] = k
         (s / "surf" / f"{side}.defect_labels").write_bytes(values(number, len(faces)))
+
+
+def fill(where: Path) -> None:
+    """Subjects: ``s1`` with uncorrected surfaces and three defects each; ``bare`` and ``half`` with a part missing; ``bad`` whose segmentation is cut short;
+    the left hemisphere's files beside them."""
+    s = where / "s1"
+    uncorrected(s, np.random.default_rng(3))
     for name in ("bare", "half", "bad"):
         shutil.copytree(s, where / name)
     (where / "bare/mri/orig.mgz").unlink()

@@ -97,6 +97,7 @@ const CLEAN_ROOMS: &[CleanRoom] = &[
     volumes("avi2talxfm"),
     cortex("bbregister"),
     script("csvprint"),
+    script("defect2seg"),
     script("fname2stem"),
     script("fs-check-os"),
     script("fs-check-version"),
@@ -206,6 +207,7 @@ const CLEAN_ROOMS: &[CleanRoom] = &[
     surfaces("mris_register"),
     surfaces("mris_remesh"),
     surfaces("mris_sphere"),
+    script("pctsurfcon"),
     script("rca-base-init"),
     script("rca-config"),
     script("rca-config2csh"),
@@ -240,6 +242,7 @@ const CLEAN_ROOMS: &[CleanRoom] = &[
             })
         },
     },
+    script("vertexvol"),
 ];
 
 /// The family's tools: the clean rooms, and the programs with a replica only that have a page and a

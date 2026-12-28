@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 """The clean rooms of ``crates/larmorx-fs-scripts`` under random testing: `rca-surfreg`, `label-cortex`, `mri_mergelabels`, `fscalc`, `mergeseg`,
-`seg2cc`, `mri_cor2label`, `mri_relabel_hypointensities`, `mri_volsynth`, the small scripts of names, tables and parameters and those of the
+`seg2cc`, `vertexvol`, `pctsurfcon`, `defect2seg`, `mri_cor2label`, `mri_relabel_hypointensities`, `mri_volsynth`, the small scripts of names, tables and parameters and those of the
 longitudinal stream, by their implementers (FreeSurfer's scripts and programs are run, never opened).
 
 A case is a line of options as the script's suite draws them, in a folder made for the case from a seed: other surfaces, spheres and atlases for
@@ -122,6 +122,43 @@ def _cortices(folder: Path, r: np.random.Generator) -> None:
     suite.drawn(r, folder)
 
 
+def _measured(folder: Path, r: np.random.Generator) -> None:
+    """Other surfaces, areas and thicknesses of the subjects, and other voxels of the images: some without a value."""
+    import nibabel as nib
+
+    files = nib.freesurfer
+    for surf in {p.parent for p in folder.glob("*/surf/?h.white")}:
+        for side in ("lh", "rh"):
+            at, faces, info = files.read_geometry(surf / f"{side}.white", read_metadata=True)
+            middle = at.mean(0)
+            out = (at - middle) * (1 + r.normal(0, r.choice([0, 0.01, 0.1]), len(at)))[:, None]
+            files.write_geometry(surf / f"{side}.white", middle + out, faces, "made by larmorx", info)  # fmt: skip
+            if (surf / f"{side}.pial").is_file():
+                files.write_geometry(surf / f"{side}.pial", middle + out * r.uniform(0.9, 1.3), faces, "made by larmorx", info)  # fmt: skip
+            for name, scale in (("area", 1), ("area.pial", 1), ("thickness", 5)):
+                if (surf / f"{side}.{name}").is_file():
+                    files.write_morph_data(surf / f"{side}.{name}", (r.random(len(at)) * scale).astype(np.float32))  # fmt: skip
+    for name in ("t1.mgz", "bold.mgz", "four.mgz", "s1/mri/rawavg.mgz", "part/mri/rawavg.mgz"):
+        if (path := folder / name).is_file():
+            image = nib.load(path)
+            v = np.asarray(image.dataobj, np.float32)
+            v = np.where(r.random(v.shape) < 0.02, 0, v + r.normal(0, 20, v.shape))
+            nib.save(nib.MGHImage(v.astype(np.float32), image.affine), path)
+
+
+def _defects(folder: Path, r: np.random.Generator) -> None:
+    """Another head before the correction of its surfaces, with other defects."""
+    made = folder / "other"
+    _suite("freesurfer_defect2seg").uncorrected(made, r, int(r.choice([2, 3])), int(r.choice([32, 40, 48])))  # fmt: skip
+    for name in ("s1", "bare", "half", "bad"):
+        for p in [p for p in made.rglob("*") if p.is_file()]:
+            at = folder / name / p.relative_to(made)
+            if at.is_file() and at.stat().st_size > 1000:
+                at.write_bytes(p.read_bytes())
+    for name in ("surf/lh.orig.nofix", "surf/lh.defect_labels", "mri/orig.mgz"):
+        (folder / name.rsplit("/", 1)[1]).write_bytes((made / name).read_bytes())
+
+
 def _grids(folder: Path, r: np.random.Generator) -> None:
     """Other volumes as grids: their sizes, voxels, directions, types and frames."""
     mgh = _suite("freesurfer_mgh")
@@ -142,6 +179,9 @@ SCRIPTS: dict[str, tuple[str, str, World]] = {
     "fscalc": ("freesurfer_fscalc", "FREESURFER_HOME=fs TZ=UTC", _volumes),
     "mergeseg": ("freesurfer_mergeseg", "SUBJECTS_DIR=@D FREESURFER_HOME=fs TZ=UTC", _volumes),
     "seg2cc": ("freesurfer_seg2cc", "SUBJECTS_DIR=@D FREESURFER_HOME=@D/fs TZ=UTC", _callosum),
+    "vertexvol": ("freesurfer_vertexvol", "SUBJECTS_DIR=@D FREESURFER_HOME=@D/fs TZ=UTC", _measured),
+    "pctsurfcon": ("freesurfer_pctsurfcon", "SUBJECTS_DIR=@D FREESURFER_HOME=fs TZ=UTC", _measured),
+    "defect2seg": ("freesurfer_defect2seg", "SUBJECTS_DIR=@D FREESURFER_HOME=fs TZ=UTC FREESURFER_SEED=1234", _defects),
     "mri_cor2label": ("freesurfer_cor2label", "SUBJECTS_DIR=@D", _overlays),
     "mri_relabel_hypointensities": ("freesurfer_relabel_hypos", "", _cortices),
     "mri_volsynth": ("freesurfer_volsynth", "SUBJECTS_DIR=@D", _grids),
@@ -161,7 +201,7 @@ def _tool(script: str, weight: float, timeout: int) -> Tool:
             if w.startswith("-") or not groups:
                 groups.append([])
             groups[-1].append(w)
-        kept = ("--s", "--tif-path", "--tif-name", "-o", "--src", "--merge", "--o", "--i", "--l", "--surf", "--surf-path")  # fmt: skip
+        kept = ("--s", "--mov", "--reg", "--tif-path", "--tif-name", "-o", "--src", "--merge", "--o", "--i", "--l", "--surf", "--surf-path")  # fmt: skip
         return {
             "groups": [(required if g[0] in kept else group)(g[0].lstrip("-"), *g) for g in groups],
             "options": [g[0] for g in groups],
@@ -246,6 +286,9 @@ MERGELABELS = _tool("mri_mergelabels", 0.5, 300)
 FSCALC = _tool("fscalc", 1.0, 300)
 MERGESEG = _tool("mergeseg", 1.0, 300)
 SEG2CC = _tool("seg2cc", 1.0, 300)
+VERTEXVOL = _tool("vertexvol", 1.0, 300)
+PCTSURFCON = _tool("pctsurfcon", 1.0, 300)
+DEFECT2SEG = _tool("defect2seg", 1.0, 300)
 COR2LABEL = _tool("mri_cor2label", 1.0, 300)
 RELABEL_HYPOS = _tool("mri_relabel_hypointensities", 1.0, 300)
 VOLSYNTH = _tool("mri_volsynth", 1.0, 300)

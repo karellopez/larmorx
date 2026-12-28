@@ -31,3 +31,14 @@ rh_area = { is = "values: The right hemisphere's.", path = "{subjects_dir}/{subj
 "--o" = "another name for the volume: use the command line"
 "--log, --nolog, --no-log, --tmp, --tmpdir, --cleanup, --nocleanup" = "read, and without an effect on anything"
 "--debug" = "for looking at its work"
+
+[clean_room]
+crate = "larmorx-fs-scripts"
+record = "freesurfer-vertexvol-clean-room"
+about = """
+The script is a function here: no shell and no other program is started. Both files are FreeSurfer's, byte for byte, on the recorded heads of both streams.
+
+**Speed**, a first estimate on a busy machine: a hemisphere of a recorded head in 0.2 s (FreeSurfer: 2 s).
+
+With GIFTI's names (`FS_GII=.gii`) the area cannot be written yet: the script says so and ends. A `subjects_dir` that is not a whole path works (FS-1976: from
+the folder that FreeSurfer's script goes to, it leads nowhere)."""

@@ -1853,6 +1853,48 @@ reference = "FreeSurfer 8.2.0's `mergeseg`, run beside larmorx in a folder made 
 status = "`experimental` ({freesurfer-mergeseg-clean-room.pass} of {freesurfer-mergeseg-clean-room.compared} cases identical)"
 
 [[tool]]
+id = "freesurfer-vertexvol-clean-room"
+title = "FreeSurfer's vertexvol (the cortex's volume at each vertex)"
+eco = "freesurfer"
+use = ["larmorx freesurfer vertexvol", "lx.freesurfer.vertexvol"]
+how = "clean room, `experimental` (2026-12-28: every option, message, exit status and failure case of `specs/vertexvol.md`; GIFTI's names with `FS_GII` wait for that format's writer; the replica in `larmorx-freesurfer`, not released yet; FS-1976, FS-1977 and FS-1274 corrected by default)"
+validation = "[{freesurfer-vertexvol-clean-room.pass} of {freesurfer-vertexvol-clean-room.compared}](record:freesurfer-vertexvol-clean-room) cases: the same exit status, output, files and log with `reproduce`; by default the same, or the defect named; recon-all's two files on the recorded heads, every byte"
+
+[[record]]
+id = "freesurfer-vertexvol-clean-room"
+larmorx = "`lx.freesurfer.vertexvol` and `larmorx freesurfer vertexvol` (clean room, `crates/larmorx-fs-scripts`)"
+reference = "FreeSurfer 8.2.0's `vertexvol`, run beside larmorx in a folder made for the case; recon-all's own files"
+status = "`experimental` ({freesurfer-vertexvol-clean-room.pass} of {freesurfer-vertexvol-clean-room.compared} cases identical)"
+
+[[tool]]
+id = "freesurfer-pctsurfcon-clean-room"
+title = "FreeSurfer's pctsurfcon (the contrast between white and gray matter)"
+eco = "freesurfer"
+use = ["larmorx freesurfer pctsurfcon", "lx.freesurfer.pctsurfcon"]
+how = "clean room, `experimental` (2026-12-28: every option, message, exit status and failure case of `specs/pctsurfcon.md`; the replica in `larmorx-freesurfer`, not released yet; FS-1274 corrected by default)"
+validation = "[{freesurfer-pctsurfcon-clean-room.pass} of {freesurfer-pctsurfcon-clean-room.compared}](record:freesurfer-pctsurfcon-clean-room) cases: the same exit status, output, files and log with `reproduce`; by default the same, or the defect named; recon-all's map on the recorded heads, every value, and its table"
+
+[[record]]
+id = "freesurfer-pctsurfcon-clean-room"
+larmorx = "`lx.freesurfer.pctsurfcon` and `larmorx freesurfer pctsurfcon` (clean room, `crates/larmorx-fs-scripts`)"
+reference = "FreeSurfer 8.2.0's `pctsurfcon`, run beside larmorx in a folder made for the case; recon-all's own files"
+status = "`experimental` ({freesurfer-pctsurfcon-clean-room.pass} of {freesurfer-pctsurfcon-clean-room.compared} cases identical)"
+
+[[tool]]
+id = "freesurfer-defect2seg-clean-room"
+title = "FreeSurfer's defect2seg (a surface's defects as a volume)"
+eco = "freesurfer"
+use = ["larmorx freesurfer defect2seg", "lx.freesurfer.defect2seg"]
+how = "clean room, `experimental` (2026-12-28: every option, message, exit status and failure case of `specs/defect2seg.md`; the replica in `larmorx-freesurfer`, not released yet; FS-1503 to FS-1508 and FS-1274 corrected by default)"
+validation = "[{freesurfer-defect2seg-clean-room.pass} of {freesurfer-defect2seg-clean-room.compared}](record:freesurfer-defect2seg-clean-room) cases: the same exit status, output, files and log with `reproduce`; by default the same, or the defect named; recon-all's labels, points and volume on the recorded heads, every byte and voxel, and every line of its log"
+
+[[record]]
+id = "freesurfer-defect2seg-clean-room"
+larmorx = "`lx.freesurfer.defect2seg` and `larmorx freesurfer defect2seg` (clean room, `crates/larmorx-fs-scripts`)"
+reference = "FreeSurfer 8.2.0's `defect2seg`, run beside larmorx in a folder made for the case; recon-all's own files"
+status = "`experimental` ({freesurfer-defect2seg-clean-room.pass} of {freesurfer-defect2seg-clean-room.compared} cases identical)"
+
+[[tool]]
 id = "freesurfer-seg2cc-clean-room"
 title = "FreeSurfer's seg2cc (the corpus callosum's labels in a segmentation)"
 eco = "freesurfer"

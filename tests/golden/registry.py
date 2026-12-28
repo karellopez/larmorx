@@ -15216,7 +15216,7 @@ def _fs_script(ctx: Context, script: str, lines: Sequence[str], left: Sequence[s
         for name in sorted(here, key=len, reverse=True):
             text = text.replace(name + os.sep, "<dir>/").replace(name, "<dir>")
         text = re.sub(
-            r"(tmpdir\.(?:label-cortex|seg2cc)\.)[\d.]+",
+            r"(tmpdir\.(?:label-cortex|seg2cc)\.|tmp\.pctsurfcon\.)[\d.]+",
             r"\1*",
             re.sub(_SCRIPT_HIDDEN, r"\1\2 *", text),
         )
@@ -15228,7 +15228,14 @@ def _fs_script(ctx: Context, script: str, lines: Sequence[str], left: Sequence[s
         "FREESURFER_HOME": "fsh", "FREESURFER": "fsh", "SUBJECTS_DIR": ".", "FS_TIME_ALLOW": "0", "HOST": "somewhere", "USER": "someone", "HOME": "/nowhere", "TZ": "UTC",
     }  # fmt: skip
     with _fs_files(ctx):
-        for name in ("PWD", "FS_V8_XOPTS", "FS_GII", "PBS_JOBID", "SLURM_JOB_ID"):
+        for name in (
+            "PWD",
+            "FS_V8_XOPTS",
+            "FS_GII",
+            "PBS_JOBID",
+            "SLURM_JOB_ID",
+            "FREESURFER_SEED",
+        ):
             os.environ.pop(name, None)
         for k, line in enumerate(lines):
             globals_ = ["--n-threads", "2", *(["--upstream-defects", "reproduce"] if line[:1] == "!" else [])]  # fmt: skip
@@ -15238,7 +15245,8 @@ def _fs_script(ctx: Context, script: str, lines: Sequence[str], left: Sequence[s
                 name, _, value = words.pop(0).partition("=")
                 os.environ[name] = value
             code, *streams = _core.cli_main(["larmorx", *globals_, "freesurfer", script, *words], [], None)  # fmt: skip
-            os.environ.pop("FS_V8_XOPTS", None)
+            for name in ("FS_V8_XOPTS", "FS_GII", "FREESURFER_SEED"):
+                os.environ.pop(name, None)
             out.update(_status_outputs(f"{k}", (code, *map(masked, streams))))
             for log in sorted(ctx.dir.rglob("*.log")):
                 name = re.sub(r"Y\d{4}\S*M\d\d(?=\.log)", "<minute>", log.relative_to(ctx.dir).as_posix())  # fmt: skip
@@ -15255,6 +15263,9 @@ def _fs_script(ctx: Context, script: str, lines: Sequence[str], left: Sequence[s
                     # (a volume: its content, without the command lines in its tags, which name the machine)
                     b = gzip.decompress(b) if b[:2] == b"\x1f\x8b" else b
                     b = re.sub(rb"\0\0\0\x03.{8}ProgramName: .*?CompilerVersion: [^\0]*", b"<command line>", b, flags=re.DOTALL)  # fmt: skip
+                if path.suffix == ".stats":
+                    # (a table of statistics: without the lines that describe the run)
+                    b = re.sub(rb"(?m)^# (cmdline|ColorTable|sysname|hostname|machine|user|SUBJECTS_DIR|\S*Time[Ss]tamp).*\n", b"", b)  # fmt: skip
                 out[f"{k}:{path.relative_to(ctx.dir).as_posix()}"] = np.frombuffer(b, np.uint8)
             for path in {p for pattern in left for p in ctx.dir.glob(pattern)}:
                 path.unlink()
@@ -15349,6 +15360,79 @@ def _(ctx: Context) -> dict[str, Any]:
         "FS_V8_XOPTS=1 --s s --hip-amyg", "!--s s --lh --o made --nocleanup", "--s d --lh", "!--s d --dontrun --fix-ga --force --thresh 0.5", "--s d --lh --o d/label --hip-amyg --dontrun", "!--s d --lh --o d/label --hip-amyg", "FS_V8_XOPTS=1 FREESURFER=none --s s --hip-amyg",
         "", "--version", "-help", "!--s a-version", "--foo", "--s", "--s none", "--s s --fix-ga", "--s d --lh --fix-ga --force", "--s s --lh --log none/my.log",
     ], ["s/label/*.label", "made/*.label"])  # fmt: skip
+
+
+def _fs_whole_subject(where: Path) -> None:
+    """:func:`_cortex`'s subject ``s`` with what a subject has when recon-all measures it: its outer surfaces, their areas, `rawavg`, defects of the surfaces
+    before their correction (``?h.orig.nofix``) and a segmentation around them; ``d``, whose results are made."""
+    _cortex(where)
+    for name in ("s/scripts", "s/stats", "fsh"):
+        (where / name).mkdir()
+    s = where / "s"
+    for k, (side, away) in enumerate((("lh", -14), ("rh", 14))):
+        white = (s / f"surf/{side}.white").read_bytes()
+        begin = white.index(b"\n\n") + 2
+        count, faces = struct.unpack(">2i", white[begin : begin + 8])
+        at = np.frombuffer(white, ">f4", 3 * count, begin + 8).reshape(-1, 3)
+        pial = ((at - (away, 0, 0)) * 1.25 + (away, 0, 0)).astype(">f4").tobytes()
+        (s / f"surf/{side}.pial").write_bytes(white[: begin + 8] + pial + white[begin + 8 + 12 * count :])  # fmt: skip
+        (s / f"surf/{side}.orig.nofix").write_bytes(white)
+        v = np.arange(count) * 7919 * (k + 1)
+        numbers = np.where(np.arange(count) % 61 < 7, np.arange(count) // 61 % 4, 0)
+        for name, values in (("area", v % 97 / 64), ("area.pial", v % 89 / 64), ("defect_labels", numbers)):  # fmt: skip
+            head = b"\xff\xff\xff" + struct.pack(">3i", count, faces, 1)
+            (s / f"surf/{side}.{name}").write_bytes(head + values.astype(">f4").tobytes())
+    (s / "mri/rawavg.mgz").write_bytes(gzip.compress((where / "mov.mgh").read_bytes(), mtime=0))
+    x, y, z = np.meshgrid(*[2 * np.arange(24) - 24] * 3, indexing="ij")
+    far = [abs(-x + away) + abs(y) + abs(z) for away in (-14, 14)]
+    labels = np.where(-x > 0, np.select([far[0] < 9, far[0] < 14], [41, 42], 0), np.select([far[1] < 9, far[1] < 14], [2, 3], 0))  # fmt: skip
+    labels[(abs(x) < 6) & (abs(y) < 5) & (abs(z) < 5)] = 16
+    _fs_grid(s / "mri/aseg.presurf.mgz", labels.astype(np.int32), 1, 2.0)
+    aseg = s / "mri/aseg.presurf.mgz"
+    aseg.write_bytes(gzip.compress(aseg.read_bytes(), mtime=0))
+    (where / "fsh/build-stamp.txt").write_bytes(b"made by larmorx\n")
+    (where / "fsh/sources.csh").write_bytes(b"")
+    shutil.copytree(s, where / "d")
+    for made in ("area.mid", "volume"):
+        shutil.copyfile(s / "surf/lh.area", where / f"d/surf/lh.{made}")
+    for path in (where / "d").rglob("*.*"):
+        os.utime(path, (10**9, 10**9))
+
+
+@case("cli.freesurfer.vertexvol", covers=("cli:freesurfer vertexvol",))
+def _(ctx: Context) -> dict[str, Any]:
+    """``larmorx freesurfer vertexvol``: the space between the surfaces and the area times the thickness, other names, what is made already, a folder of the
+    subjects' that is not whole, both ways (FS-1976), GIFTI's names, messages."""
+    _fs_whole_subject(ctx.dir)
+    return _fs_script(ctx, "vertexvol", [
+        "--s d --lh", "--s s --lh", "--s s --rh --no-th3", "--s s --lh --o v --no-th3", "--s s --rh --o rh.v.mgh", "!--s s --lh", "--s d --lh --o area.mid", "FS_GII=.gii --s s --lh --no-th3",
+        "", "--help", "--version", "!--s a-help --lh", "--foo x", "--o", "--lh", "--s s", "--s none --lh", "--s fsh --lh", "!--s fsh --lh",
+    ], ["s/surf/*.volume*", "s/surf/*.mid*", "s/surf/*v*.crv", "s/surf/rh.v.mgh", "d/surf/lh.area.mid"])  # fmt: skip
+
+
+@case("cli.freesurfer.pctsurfcon", covers=("cli:freesurfer pctsurfcon",))
+def _(ctx: Context) -> dict[str, Any]:
+    """``larmorx freesurfer pctsurfcon``: recon-all's call of both hemispheres and every option that changes the numbers, another image with its registration,
+    a log that is there already, messages."""
+    _fs_whole_subject(ctx.dir)
+    return _fs_script(ctx, "pctsurfcon", [
+        "--s s", "--s s --rh-only --neg --pial --no-mask --mgz --nearest --gm-proj-abs 1.5 --wm-proj-abs 2 --b x", "!--mov mov.mgh --reg start.dat --no-rh --gm-proj-frac 0.5 --nolog",
+        "", "--version", "--help", "!--s a-version", "--foo", "--b", "--lh-only", "--s none", "--s s --fsvol none", "--s s --reg none", "--s s --gm-proj-abs 1 --gm-proj-frac 0.2", "--s s --lh-only --tmp t --wm-proj-abs x",
+    ], ["s/surf/*.w-g.pct.*", "s/surf/rh.x.mgz", "s/stats/*.stats"])  # fmt: skip
+
+
+@case("cli.freesurfer.defect2seg", covers=("cli:freesurfer defect2seg",))
+def _(ctx: Context) -> dict[str, Any]:
+    """``larmorx freesurfer defect2seg``: recon-all's call, each file by its name, one hemisphere, a log and a temporary folder of the user's, what FreeSurfer's
+    script does wrong both ways, messages."""
+    _fs_whole_subject(ctx.dir)
+    (ctx.dir / "d/mri/aseg.presurf.mgz").unlink()
+    left = "--lh s/surf/lh.orig.nofix s/surf/lh.defect_labels lh.points"
+    seed = "FREESURFER_SEED=7"
+    return _fs_script(ctx, "defect2seg", [
+        f"{seed} --s s --cortex", f"!{seed} --s s --lh-only --log my.log --tmp t", f"{seed} --s s --rh-only --nolog", f"{seed} --o new/out.mgh --t s/mri/orig.mgz {left} 100 --rh s/surf/rh.orig.nofix s/surf/rh.defect_labels rh.points 200",
+        "", "--help", "--version", "--foo", "--s", "--s none", "--s d --cortex", f"{left} 1", "--o a.mgz --t s/mri/orig.mgz", f"--o a.mgz {left} 1", f"{left}", f"!{left}", "!--s s --sd .", f"--o a.mgh --t s/mri/orig.mgz {left} 1 --cortex", f"!--o a.mgh --t s/mri/orig.mgz {left} 1 --cortex",
+    ], ["s/mri/*surface.defects.mgz", "new/out.mgh", "s/surf/*.pointset", "?h.points", "s/label/*.nofix.cortex.label"])  # fmt: skip
 
 
 @case("cli.freesurfer.mri_mergelabels", covers=("cli:freesurfer mri_mergelabels",))
@@ -15639,6 +15723,21 @@ def _(ctx: Context) -> dict[str, Any]:
     _fs_hypos(ctx.dir)
     r = lx.freesurfer.mri_relabel_hypointensities(ctx.dir / "labels.mgh", ctx.dir / "wide", n_threads=3, implementation="clean-room")  # fmt: skip
     return {"labels": r.output.data}
+
+
+@case("py.freesurfer.measure_scripts", covers=("lx.freesurfer.vertexvol", "lx.freesurfer.pctsurfcon", "lx.freesurfer.defect2seg"))  # fmt: skip
+def _(ctx: Context) -> dict[str, Any]:
+    """``lx.freesurfer``'s ``vertexvol`` and ``pctsurfcon`` of one hemisphere, and ``defect2seg`` of both."""
+    _fs_whole_subject(ctx.dir)
+    room: dict[str, Any] = {"implementation": "clean-room", "subjects_dir": ctx.dir, "n_threads": 2}  # fmt: skip
+    space = lx.freesurfer.vertexvol("s", left=True, **room)
+    contrast = lx.freesurfer.pctsurfcon("s", rh_only=True, gm_proj_frac=0.5, **room)
+    defects = lx.freesurfer.defect2seg("s", cortex=True, **room)
+    return {
+        "volume": lx.freesurfer.read_values(space.lh_volume), "area": lx.freesurfer.read_values(space.lh_area),
+        "contrast": np.asarray(lx.load(contrast.rh_map).data), "mean": np.asarray(lx.freesurfer.read_stats(contrast.rh_table).columns["Mean"]),
+        "defects": np.asarray(lx.load(defects.volume).data),
+    }  # fmt: skip
 
 
 @case("py.freesurfer.label_scripts", covers=("lx.freesurfer.label_cortex", "lx.freesurfer.mri_mergelabels"))  # fmt: skip

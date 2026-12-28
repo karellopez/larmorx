@@ -1,0 +1,893 @@
+defect2seg: FreeSurfer 8.2.0's answers (compare.py --program defect2seg --table)
+
+## none
+$ defect2seg
+status 1
+|
+| defect2seg
+|   --o outputseg
+|   --t template
+|   --lh lh_surf lh_defect_labels lh_pointset lhoffset
+|   --rh rh_surf rh_defect_labels rh_pointset rhoffset
+|   --s subject
+|      sets template to orig.mgz
+|      sets output to surface.defects.mgz
+|      sets lh.orig lh.defect_labels lh.defects.pointset 1000
+|      sets rh.orig rh.defect_labels rh.defects.pointset 2000
+|   --lh-only, --rh-only
+|   --cortex : constrain to defects within cortex (also --no-cortex)
+|     Note: does not renumber the defects
+|   These only apply to --s. Changes the ouutput to ?h.surface.defects.mgz
+|
+|
+
+## help
+$ defect2seg --help
+status 1
+|
+| defect2seg
+|   --o outputseg
+|   --t template
+|   --lh lh_surf lh_defect_labels lh_pointset lhoffset
+|   --rh rh_surf rh_defect_labels rh_pointset rhoffset
+|   --s subject
+|      sets template to orig.mgz
+|      sets output to surface.defects.mgz
+|      sets lh.orig lh.defect_labels lh.defects.pointset 1000
+|      sets rh.orig rh.defect_labels rh.defects.pointset 2000
+|   --lh-only, --rh-only
+|   --cortex : constrain to defects within cortex (also --no-cortex)
+|     Note: does not renumber the defects
+|   These only apply to --s. Changes the ouutput to ?h.surface.defects.mgz
+|
+|
+| defect2seg 8.2.0
+|
+| Converts surface defect labels into a segmentation volume and
+| pointsets to make it easier to examine and evaluate.
+|
+| The most simple way to run it is with --s. You can then
+| view it in freeview with something like
+|
+| tkmeditfv $subject brain.finalsurfs.mgz -defect
+|
+| This script is similar to defect-seg but does not create annotations
+| or sample onto fsaverage.
+|
+|
+|
+
+## version
+$ defect2seg --version
+status 0
+| defect2seg 8.2.0
+
+## no-value
+$ defect2seg --o
+status 1
+| ERROR: flag --o requires one argument
+
+## three-values
+$ defect2seg --lh a b c
+status 1
+| ERROR: flag --lh requires three arguments
+
+## unknown
+$ defect2seg --s s1 --both
+status 1
+| ERROR: Flag --both unrecognized.
+| --s s1 --both
+
+## no-such-subject
+$ defect2seg --s s9
+status 1
+| ERROR: cannot find s9
+
+## no-surface-words
+$ defect2seg --o out/seg.mgz --t t.mgz --tmp @DIR@/tmp1
+status 1
+| ERROR: must spec at least one surf
+
+## no-template
+$ defect2seg --o o.mgz --lh s1/surf/lh.orig.nofix s1/surf/lh.defect_labels lh.points 10
+status 1
+| ERROR: must spec template
+
+## missing-surface
+$ defect2seg --o out/seg.mgz --t t.mgz --tmp @DIR@/tmp1 --lh x y z 1
+status 1
+| ERROR: cannot find x
+
+## subject
+$ defect2seg --s s1 --tmp @DIR@/tmp1
+status 0
+| <date>
+|
+| setenv SUBJECTS_DIR @DIR@
+| cd @DIR@
+| @FS@/bin/defect2seg --s s1 --tmp @DIR@/tmp1
+|
+| freesurfer-linux-ubuntu22_x86_64-8.2.0-20260314-d932c45
+| defect2seg 8.2.0
+| <uname -a>
+| pid <n>
+| mri_label2vol --defects @DIR@/s1/surf/lh.orig.nofix @DIR@/s1/surf/lh.defect_labels @DIR@/s1/mri/orig.mgz 1000 0 @DIR@/s1/mri/surface.defects.mgz
+| stand-in mri_label2vol --defects @DIR@/s1/surf/lh.orig.nofix @DIR@/s1/surf/lh.defect_labels @DIR@/s1/mri/orig.mgz 1000 0 @DIR@/s1/mri/surface.defects.mgz
+| mris_defects_pointset -s @DIR@/s1/surf/lh.orig.nofix -d @DIR@/s1/surf/lh.defect_labels -o @DIR@/s1/surf/lh.defects.pointset
+| stand-in mris_defects_pointset -s @DIR@/s1/surf/lh.orig.nofix -d @DIR@/s1/surf/lh.defect_labels -o @DIR@/s1/surf/lh.defects.pointset
+| mri_label2vol --defects @DIR@/s1/surf/rh.orig.nofix @DIR@/s1/surf/rh.defect_labels @DIR@/s1/mri/surface.defects.mgz 2000 1 @DIR@/s1/mri/surface.defects.mgz
+| stand-in mri_label2vol --defects @DIR@/s1/surf/rh.orig.nofix @DIR@/s1/surf/rh.defect_labels @DIR@/s1/mri/surface.defects.mgz 2000 1 @DIR@/s1/mri/surface.defects.mgz
+| mris_defects_pointset -s @DIR@/s1/surf/rh.orig.nofix -d @DIR@/s1/surf/rh.defect_labels -o @DIR@/s1/surf/rh.defects.pointset
+| stand-in mris_defects_pointset -s @DIR@/s1/surf/rh.orig.nofix -d @DIR@/s1/surf/rh.defect_labels -o @DIR@/s1/surf/rh.defects.pointset
+|  <
+| Started at <date> <
+| Ended   at <date>
+| Defect2seg-Run-Time-Sec <n>
+| Defect2seg-Run-Time-Min <n>
+| Defect2seg-Run-Time-Hours <n>
+|  <
+| tkmeditfv s1 brain.finalsurfs.mgz -defect
+| defect2seg Done
+files:
+  calls.txt: the calls
+  s1/mri/surface.defects.mgz:
+  | mri_label2vol
+  s1/scripts/defect2seg.log:
+  | Log file for defect2seg
+  | <date>
+  |
+  | setenv SUBJECTS_DIR @DIR@
+  | cd @DIR@
+  | @FS@/bin/defect2seg --s s1 --tmp @DIR@/tmp1
+  |
+  | freesurfer-linux-ubuntu22_x86_64-8.2.0-20260314-d932c45
+  | defect2seg 8.2.0
+  | <uname -a>
+  | pid <n>
+  | mri_label2vol --defects @DIR@/s1/surf/lh.orig.nofix @DIR@/s1/surf/lh.defect_labels @DIR@/s1/mri/orig.mgz 1000 0 @DIR@/s1/mri/surface.defects.mgz
+  | stand-in mri_label2vol --defects @DIR@/s1/surf/lh.orig.nofix @DIR@/s1/surf/lh.defect_labels @DIR@/s1/mri/orig.mgz 1000 0 @DIR@/s1/mri/surface.defects.mgz
+  | mris_defects_pointset -s @DIR@/s1/surf/lh.orig.nofix -d @DIR@/s1/surf/lh.defect_labels -o @DIR@/s1/surf/lh.defects.pointset
+  | stand-in mris_defects_pointset -s @DIR@/s1/surf/lh.orig.nofix -d @DIR@/s1/surf/lh.defect_labels -o @DIR@/s1/surf/lh.defects.pointset
+  | mri_label2vol --defects @DIR@/s1/surf/rh.orig.nofix @DIR@/s1/surf/rh.defect_labels @DIR@/s1/mri/surface.defects.mgz 2000 1 @DIR@/s1/mri/surface.defects.mgz
+  | stand-in mri_label2vol --defects @DIR@/s1/surf/rh.orig.nofix @DIR@/s1/surf/rh.defect_labels @DIR@/s1/mri/surface.defects.mgz 2000 1 @DIR@/s1/mri/surface.defects.mgz
+  | mris_defects_pointset -s @DIR@/s1/surf/rh.orig.nofix -d @DIR@/s1/surf/rh.defect_labels -o @DIR@/s1/surf/rh.defects.pointset
+  | stand-in mris_defects_pointset -s @DIR@/s1/surf/rh.orig.nofix -d @DIR@/s1/surf/rh.defect_labels -o @DIR@/s1/surf/rh.defects.pointset
+  |  <
+  | Started at <date> <
+  | Ended   at <date>
+  | Defect2seg-Run-Time-Sec <n>
+  | Defect2seg-Run-Time-Min <n>
+  | Defect2seg-Run-Time-Hours <n>
+  |  <
+  | defect2seg Done
+  s1/surf/lh.defects.pointset:
+  | mris_defects_pointset
+  s1/surf/rh.defects.pointset:
+  | mris_defects_pointset
+
+## subject-cortex
+$ defect2seg --s s1 --cortex --tmp @DIR@/tmp1
+status 0
+| <date>
+|
+| setenv SUBJECTS_DIR @DIR@
+| cd @DIR@
+| @FS@/bin/defect2seg --s s1 --cortex --tmp @DIR@/tmp1
+|
+| freesurfer-linux-ubuntu22_x86_64-8.2.0-20260314-d932c45
+| defect2seg 8.2.0
+| <uname -a>
+| pid <n>
+| mri_label2label --label-cortex @DIR@/s1/surf/lh.orig.nofix @DIR@/s1/mri/aseg.presurf.mgz 0 @DIR@/s1/label/lh.nofix.cortex.label
+| stand-in mri_label2label --label-cortex @DIR@/s1/surf/lh.orig.nofix @DIR@/s1/mri/aseg.presurf.mgz 0 @DIR@/s1/label/lh.nofix.cortex.label
+| mri_label2vol --defects @DIR@/s1/surf/lh.orig.nofix @DIR@/s1/surf/lh.defect_labels @DIR@/s1/mri/orig.mgz 1000 0 @DIR@/s1/mri/surface.defects.mgz @DIR@/s1/label/lh.nofix.cortex.label
+| stand-in mri_label2vol --defects @DIR@/s1/surf/lh.orig.nofix @DIR@/s1/surf/lh.defect_labels @DIR@/s1/mri/orig.mgz 1000 0 @DIR@/s1/mri/surface.defects.mgz @DIR@/s1/label/lh.nofix.cortex.label
+| mris_defects_pointset -s @DIR@/s1/surf/lh.orig.nofix -d @DIR@/s1/surf/lh.defect_labels -o @DIR@/s1/surf/lh.defects.pointset --label @DIR@/s1/label/lh.nofix.cortex.label
+| stand-in mris_defects_pointset -s @DIR@/s1/surf/lh.orig.nofix -d @DIR@/s1/surf/lh.defect_labels -o @DIR@/s1/surf/lh.defects.pointset --label @DIR@/s1/label/lh.nofix.cortex.label
+| mri_label2label --label-cortex @DIR@/s1/surf/rh.orig.nofix @DIR@/s1/mri/aseg.presurf.mgz 0 @DIR@/s1/label/rh.nofix.cortex.label
+| stand-in mri_label2label --label-cortex @DIR@/s1/surf/rh.orig.nofix @DIR@/s1/mri/aseg.presurf.mgz 0 @DIR@/s1/label/rh.nofix.cortex.label
+| mri_label2vol --defects @DIR@/s1/surf/rh.orig.nofix @DIR@/s1/surf/rh.defect_labels @DIR@/s1/mri/surface.defects.mgz 2000 1 @DIR@/s1/mri/surface.defects.mgz @DIR@/s1/label/rh.nofix.cortex.label
+| stand-in mri_label2vol --defects @DIR@/s1/surf/rh.orig.nofix @DIR@/s1/surf/rh.defect_labels @DIR@/s1/mri/surface.defects.mgz 2000 1 @DIR@/s1/mri/surface.defects.mgz @DIR@/s1/label/rh.nofix.cortex.label
+| mris_defects_pointset -s @DIR@/s1/surf/rh.orig.nofix -d @DIR@/s1/surf/rh.defect_labels -o @DIR@/s1/surf/rh.defects.pointset --label @DIR@/s1/label/rh.nofix.cortex.label
+| stand-in mris_defects_pointset -s @DIR@/s1/surf/rh.orig.nofix -d @DIR@/s1/surf/rh.defect_labels -o @DIR@/s1/surf/rh.defects.pointset --label @DIR@/s1/label/rh.nofix.cortex.label
+|  <
+| Started at <date> <
+| Ended   at <date>
+| Defect2seg-Run-Time-Sec <n>
+| Defect2seg-Run-Time-Min <n>
+| Defect2seg-Run-Time-Hours <n>
+|  <
+| tkmeditfv s1 brain.finalsurfs.mgz -defect
+| defect2seg Done
+files:
+  calls.txt: the calls
+  s1/label/lh.nofix.cortex.label:
+  | mri_label2label
+  s1/label/rh.nofix.cortex.label:
+  | mri_label2label
+  s1/mri/surface.defects.mgz:
+  | mri_label2vol
+  s1/scripts/defect2seg.log:
+  | Log file for defect2seg
+  | <date>
+  |
+  | setenv SUBJECTS_DIR @DIR@
+  | cd @DIR@
+  | @FS@/bin/defect2seg --s s1 --cortex --tmp @DIR@/tmp1
+  |
+  | freesurfer-linux-ubuntu22_x86_64-8.2.0-20260314-d932c45
+  | defect2seg 8.2.0
+  | <uname -a>
+  | pid <n>
+  | mri_label2label --label-cortex @DIR@/s1/surf/lh.orig.nofix @DIR@/s1/mri/aseg.presurf.mgz 0 @DIR@/s1/label/lh.nofix.cortex.label
+  | stand-in mri_label2label --label-cortex @DIR@/s1/surf/lh.orig.nofix @DIR@/s1/mri/aseg.presurf.mgz 0 @DIR@/s1/label/lh.nofix.cortex.label
+  | mri_label2vol --defects @DIR@/s1/surf/lh.orig.nofix @DIR@/s1/surf/lh.defect_labels @DIR@/s1/mri/orig.mgz 1000 0 @DIR@/s1/mri/surface.defects.mgz @DIR@/s1/label/lh.nofix.cortex.label
+  | stand-in mri_label2vol --defects @DIR@/s1/surf/lh.orig.nofix @DIR@/s1/surf/lh.defect_labels @DIR@/s1/mri/orig.mgz 1000 0 @DIR@/s1/mri/surface.defects.mgz @DIR@/s1/label/lh.nofix.cortex.label
+  | mris_defects_pointset -s @DIR@/s1/surf/lh.orig.nofix -d @DIR@/s1/surf/lh.defect_labels -o @DIR@/s1/surf/lh.defects.pointset --label @DIR@/s1/label/lh.nofix.cortex.label
+  | stand-in mris_defects_pointset -s @DIR@/s1/surf/lh.orig.nofix -d @DIR@/s1/surf/lh.defect_labels -o @DIR@/s1/surf/lh.defects.pointset --label @DIR@/s1/label/lh.nofix.cortex.label
+  | mri_label2label --label-cortex @DIR@/s1/surf/rh.orig.nofix @DIR@/s1/mri/aseg.presurf.mgz 0 @DIR@/s1/label/rh.nofix.cortex.label
+  | stand-in mri_label2label --label-cortex @DIR@/s1/surf/rh.orig.nofix @DIR@/s1/mri/aseg.presurf.mgz 0 @DIR@/s1/label/rh.nofix.cortex.label
+  | mri_label2vol --defects @DIR@/s1/surf/rh.orig.nofix @DIR@/s1/surf/rh.defect_labels @DIR@/s1/mri/surface.defects.mgz 2000 1 @DIR@/s1/mri/surface.defects.mgz @DIR@/s1/label/rh.nofix.cortex.label
+  | stand-in mri_label2vol --defects @DIR@/s1/surf/rh.orig.nofix @DIR@/s1/surf/rh.defect_labels @DIR@/s1/mri/surface.defects.mgz 2000 1 @DIR@/s1/mri/surface.defects.mgz @DIR@/s1/label/rh.nofix.cortex.label
+  | mris_defects_pointset -s @DIR@/s1/surf/rh.orig.nofix -d @DIR@/s1/surf/rh.defect_labels -o @DIR@/s1/surf/rh.defects.pointset --label @DIR@/s1/label/rh.nofix.cortex.label
+  | stand-in mris_defects_pointset -s @DIR@/s1/surf/rh.orig.nofix -d @DIR@/s1/surf/rh.defect_labels -o @DIR@/s1/surf/rh.defects.pointset --label @DIR@/s1/label/rh.nofix.cortex.label
+  |  <
+  | Started at <date> <
+  | Ended   at <date>
+  | Defect2seg-Run-Time-Sec <n>
+  | Defect2seg-Run-Time-Min <n>
+  | Defect2seg-Run-Time-Hours <n>
+  |  <
+  | defect2seg Done
+  s1/surf/lh.defects.pointset:
+  | mris_defects_pointset
+  s1/surf/rh.defects.pointset:
+  | mris_defects_pointset
+
+## subject-left
+$ defect2seg --subject s1 --lh-only --cortex --tmp @DIR@/tmp1
+status 0
+| <date>
+|
+| setenv SUBJECTS_DIR @DIR@
+| cd @DIR@
+| @FS@/bin/defect2seg --subject s1 --lh-only --cortex --tmp @DIR@/tmp1
+|
+| freesurfer-linux-ubuntu22_x86_64-8.2.0-20260314-d932c45
+| defect2seg 8.2.0
+| <uname -a>
+| pid <n>
+| mri_label2label --label-cortex @DIR@/s1/surf/lh.orig.nofix @DIR@/s1/mri/aseg.presurf.mgz 0 @DIR@/s1/label/lh.nofix.cortex.label
+| stand-in mri_label2label --label-cortex @DIR@/s1/surf/lh.orig.nofix @DIR@/s1/mri/aseg.presurf.mgz 0 @DIR@/s1/label/lh.nofix.cortex.label
+| mri_label2vol --defects @DIR@/s1/surf/lh.orig.nofix @DIR@/s1/surf/lh.defect_labels @DIR@/s1/mri/orig.mgz 1000 0 @DIR@/s1/mri/lh.surface.defects.mgz @DIR@/s1/label/lh.nofix.cortex.label
+| stand-in mri_label2vol --defects @DIR@/s1/surf/lh.orig.nofix @DIR@/s1/surf/lh.defect_labels @DIR@/s1/mri/orig.mgz 1000 0 @DIR@/s1/mri/lh.surface.defects.mgz @DIR@/s1/label/lh.nofix.cortex.label
+| mris_defects_pointset -s @DIR@/s1/surf/lh.orig.nofix -d @DIR@/s1/surf/lh.defect_labels -o @DIR@/s1/surf/lh.defects.pointset --label @DIR@/s1/label/lh.nofix.cortex.label
+| stand-in mris_defects_pointset -s @DIR@/s1/surf/lh.orig.nofix -d @DIR@/s1/surf/lh.defect_labels -o @DIR@/s1/surf/lh.defects.pointset --label @DIR@/s1/label/lh.nofix.cortex.label
+|  <
+| Started at <date> <
+| Ended   at <date>
+| Defect2seg-Run-Time-Sec <n>
+| Defect2seg-Run-Time-Min <n>
+| Defect2seg-Run-Time-Hours <n>
+|  <
+| tkmeditfv s1 brain.finalsurfs.mgz -defect
+| defect2seg Done
+files:
+  calls.txt: the calls
+  s1/label/lh.nofix.cortex.label:
+  | mri_label2label
+  s1/mri/lh.surface.defects.mgz:
+  | mri_label2vol
+  s1/scripts/defect2seg.log:
+  | Log file for defect2seg
+  | <date>
+  |
+  | setenv SUBJECTS_DIR @DIR@
+  | cd @DIR@
+  | @FS@/bin/defect2seg --subject s1 --lh-only --cortex --tmp @DIR@/tmp1
+  |
+  | freesurfer-linux-ubuntu22_x86_64-8.2.0-20260314-d932c45
+  | defect2seg 8.2.0
+  | <uname -a>
+  | pid <n>
+  | mri_label2label --label-cortex @DIR@/s1/surf/lh.orig.nofix @DIR@/s1/mri/aseg.presurf.mgz 0 @DIR@/s1/label/lh.nofix.cortex.label
+  | stand-in mri_label2label --label-cortex @DIR@/s1/surf/lh.orig.nofix @DIR@/s1/mri/aseg.presurf.mgz 0 @DIR@/s1/label/lh.nofix.cortex.label
+  | mri_label2vol --defects @DIR@/s1/surf/lh.orig.nofix @DIR@/s1/surf/lh.defect_labels @DIR@/s1/mri/orig.mgz 1000 0 @DIR@/s1/mri/lh.surface.defects.mgz @DIR@/s1/label/lh.nofix.cortex.label
+  | stand-in mri_label2vol --defects @DIR@/s1/surf/lh.orig.nofix @DIR@/s1/surf/lh.defect_labels @DIR@/s1/mri/orig.mgz 1000 0 @DIR@/s1/mri/lh.surface.defects.mgz @DIR@/s1/label/lh.nofix.cortex.label
+  | mris_defects_pointset -s @DIR@/s1/surf/lh.orig.nofix -d @DIR@/s1/surf/lh.defect_labels -o @DIR@/s1/surf/lh.defects.pointset --label @DIR@/s1/label/lh.nofix.cortex.label
+  | stand-in mris_defects_pointset -s @DIR@/s1/surf/lh.orig.nofix -d @DIR@/s1/surf/lh.defect_labels -o @DIR@/s1/surf/lh.defects.pointset --label @DIR@/s1/label/lh.nofix.cortex.label
+  |  <
+  | Started at <date> <
+  | Ended   at <date>
+  | Defect2seg-Run-Time-Sec <n>
+  | Defect2seg-Run-Time-Min <n>
+  | Defect2seg-Run-Time-Hours <n>
+  |  <
+  | defect2seg Done
+  s1/surf/lh.defects.pointset:
+  | mris_defects_pointset
+
+## subject-right
+$ defect2seg --s s1 --rh-only --cortex --no-cortex --tmp @DIR@/tmp1
+status 0
+| <date>
+|
+| setenv SUBJECTS_DIR @DIR@
+| cd @DIR@
+| @FS@/bin/defect2seg --s s1 --rh-only --cortex --no-cortex --tmp @DIR@/tmp1
+|
+| freesurfer-linux-ubuntu22_x86_64-8.2.0-20260314-d932c45
+| defect2seg 8.2.0
+| <uname -a>
+| pid <n>
+| mri_label2vol --defects @DIR@/s1/surf/rh.orig.nofix @DIR@/s1/surf/rh.defect_labels @DIR@/s1/mri/orig.mgz 2000 0 @DIR@/s1/mri/rh.surface.defects.mgz
+| stand-in mri_label2vol --defects @DIR@/s1/surf/rh.orig.nofix @DIR@/s1/surf/rh.defect_labels @DIR@/s1/mri/orig.mgz 2000 0 @DIR@/s1/mri/rh.surface.defects.mgz
+| mris_defects_pointset -s @DIR@/s1/surf/rh.orig.nofix -d @DIR@/s1/surf/rh.defect_labels -o @DIR@/s1/surf/rh.defects.pointset
+| stand-in mris_defects_pointset -s @DIR@/s1/surf/rh.orig.nofix -d @DIR@/s1/surf/rh.defect_labels -o @DIR@/s1/surf/rh.defects.pointset
+|  <
+| Started at <date> <
+| Ended   at <date>
+| Defect2seg-Run-Time-Sec <n>
+| Defect2seg-Run-Time-Min <n>
+| Defect2seg-Run-Time-Hours <n>
+|  <
+| tkmeditfv s1 brain.finalsurfs.mgz -defect
+| defect2seg Done
+files:
+  calls.txt: the calls
+  s1/mri/rh.surface.defects.mgz:
+  | mri_label2vol
+  s1/scripts/defect2seg.log:
+  | Log file for defect2seg
+  | <date>
+  |
+  | setenv SUBJECTS_DIR @DIR@
+  | cd @DIR@
+  | @FS@/bin/defect2seg --s s1 --rh-only --cortex --no-cortex --tmp @DIR@/tmp1
+  |
+  | freesurfer-linux-ubuntu22_x86_64-8.2.0-20260314-d932c45
+  | defect2seg 8.2.0
+  | <uname -a>
+  | pid <n>
+  | mri_label2vol --defects @DIR@/s1/surf/rh.orig.nofix @DIR@/s1/surf/rh.defect_labels @DIR@/s1/mri/orig.mgz 2000 0 @DIR@/s1/mri/rh.surface.defects.mgz
+  | stand-in mri_label2vol --defects @DIR@/s1/surf/rh.orig.nofix @DIR@/s1/surf/rh.defect_labels @DIR@/s1/mri/orig.mgz 2000 0 @DIR@/s1/mri/rh.surface.defects.mgz
+  | mris_defects_pointset -s @DIR@/s1/surf/rh.orig.nofix -d @DIR@/s1/surf/rh.defect_labels -o @DIR@/s1/surf/rh.defects.pointset
+  | stand-in mris_defects_pointset -s @DIR@/s1/surf/rh.orig.nofix -d @DIR@/s1/surf/rh.defect_labels -o @DIR@/s1/surf/rh.defects.pointset
+  |  <
+  | Started at <date> <
+  | Ended   at <date>
+  | Defect2seg-Run-Time-Sec <n>
+  | Defect2seg-Run-Time-Min <n>
+  | Defect2seg-Run-Time-Hours <n>
+  |  <
+  | defect2seg Done
+  s1/surf/rh.defects.pointset:
+  | mris_defects_pointset
+
+## subject-log
+$ defect2seg --s s1 --log my.log --tmp @DIR@/tmp1
+status 0
+| <date>
+|
+| setenv SUBJECTS_DIR @DIR@
+| cd @DIR@
+| @FS@/bin/defect2seg --s s1 --log my.log --tmp @DIR@/tmp1
+|
+| freesurfer-linux-ubuntu22_x86_64-8.2.0-20260314-d932c45
+| defect2seg 8.2.0
+| <uname -a>
+| pid <n>
+| mri_label2vol --defects @DIR@/s1/surf/lh.orig.nofix @DIR@/s1/surf/lh.defect_labels @DIR@/s1/mri/orig.mgz 1000 0 @DIR@/s1/mri/surface.defects.mgz
+| stand-in mri_label2vol --defects @DIR@/s1/surf/lh.orig.nofix @DIR@/s1/surf/lh.defect_labels @DIR@/s1/mri/orig.mgz 1000 0 @DIR@/s1/mri/surface.defects.mgz
+| mris_defects_pointset -s @DIR@/s1/surf/lh.orig.nofix -d @DIR@/s1/surf/lh.defect_labels -o @DIR@/s1/surf/lh.defects.pointset
+| stand-in mris_defects_pointset -s @DIR@/s1/surf/lh.orig.nofix -d @DIR@/s1/surf/lh.defect_labels -o @DIR@/s1/surf/lh.defects.pointset
+| mri_label2vol --defects @DIR@/s1/surf/rh.orig.nofix @DIR@/s1/surf/rh.defect_labels @DIR@/s1/mri/surface.defects.mgz 2000 1 @DIR@/s1/mri/surface.defects.mgz
+| stand-in mri_label2vol --defects @DIR@/s1/surf/rh.orig.nofix @DIR@/s1/surf/rh.defect_labels @DIR@/s1/mri/surface.defects.mgz 2000 1 @DIR@/s1/mri/surface.defects.mgz
+| mris_defects_pointset -s @DIR@/s1/surf/rh.orig.nofix -d @DIR@/s1/surf/rh.defect_labels -o @DIR@/s1/surf/rh.defects.pointset
+| stand-in mris_defects_pointset -s @DIR@/s1/surf/rh.orig.nofix -d @DIR@/s1/surf/rh.defect_labels -o @DIR@/s1/surf/rh.defects.pointset
+|  <
+| Started at <date> <
+| Ended   at <date>
+| Defect2seg-Run-Time-Sec <n>
+| Defect2seg-Run-Time-Min <n>
+| Defect2seg-Run-Time-Hours <n>
+|  <
+| tkmeditfv s1 brain.finalsurfs.mgz -defect
+| defect2seg Done
+files:
+  calls.txt: the calls
+  s1/mri/surface.defects.mgz:
+  | mri_label2vol
+  s1/scripts/defect2seg.log:
+  | Log file for defect2seg
+  | <date>
+  |
+  | setenv SUBJECTS_DIR @DIR@
+  | cd @DIR@
+  | @FS@/bin/defect2seg --s s1 --log my.log --tmp @DIR@/tmp1
+  |
+  | freesurfer-linux-ubuntu22_x86_64-8.2.0-20260314-d932c45
+  | defect2seg 8.2.0
+  | <uname -a>
+  | pid <n>
+  | mri_label2vol --defects @DIR@/s1/surf/lh.orig.nofix @DIR@/s1/surf/lh.defect_labels @DIR@/s1/mri/orig.mgz 1000 0 @DIR@/s1/mri/surface.defects.mgz
+  | stand-in mri_label2vol --defects @DIR@/s1/surf/lh.orig.nofix @DIR@/s1/surf/lh.defect_labels @DIR@/s1/mri/orig.mgz 1000 0 @DIR@/s1/mri/surface.defects.mgz
+  | mris_defects_pointset -s @DIR@/s1/surf/lh.orig.nofix -d @DIR@/s1/surf/lh.defect_labels -o @DIR@/s1/surf/lh.defects.pointset
+  | stand-in mris_defects_pointset -s @DIR@/s1/surf/lh.orig.nofix -d @DIR@/s1/surf/lh.defect_labels -o @DIR@/s1/surf/lh.defects.pointset
+  | mri_label2vol --defects @DIR@/s1/surf/rh.orig.nofix @DIR@/s1/surf/rh.defect_labels @DIR@/s1/mri/surface.defects.mgz 2000 1 @DIR@/s1/mri/surface.defects.mgz
+  | stand-in mri_label2vol --defects @DIR@/s1/surf/rh.orig.nofix @DIR@/s1/surf/rh.defect_labels @DIR@/s1/mri/surface.defects.mgz 2000 1 @DIR@/s1/mri/surface.defects.mgz
+  | mris_defects_pointset -s @DIR@/s1/surf/rh.orig.nofix -d @DIR@/s1/surf/rh.defect_labels -o @DIR@/s1/surf/rh.defects.pointset
+  | stand-in mris_defects_pointset -s @DIR@/s1/surf/rh.orig.nofix -d @DIR@/s1/surf/rh.defect_labels -o @DIR@/s1/surf/rh.defects.pointset
+  |  <
+  | Started at <date> <
+  | Ended   at <date>
+  | Defect2seg-Run-Time-Sec <n>
+  | Defect2seg-Run-Time-Min <n>
+  | Defect2seg-Run-Time-Hours <n>
+  |  <
+  | defect2seg Done
+  s1/surf/lh.defects.pointset:
+  | mris_defects_pointset
+  s1/surf/rh.defects.pointset:
+  | mris_defects_pointset
+
+## both
+$ defect2seg --o out/seg.mgz --t t.mgz --tmp @DIR@/tmp1 --lh s1/surf/lh.orig.nofix s1/surf/lh.defect_labels lh.points 10 --rh s1/surf/rh.orig.nofix s1/surf/rh.defect_labels rh.points 20
+status 0
+| <date>
+|
+| setenv SUBJECTS_DIR @DIR@
+| cd @DIR@
+| @FS@/bin/defect2seg --o out/seg.mgz --t t.mgz --tmp @DIR@/tmp1 --lh s1/surf/lh.orig.nofix s1/surf/lh.defect_labels lh.points 10 --rh s1/surf/rh.orig.nofix s1/surf/rh.defect_labels rh.points 20
+|
+| freesurfer-linux-ubuntu22_x86_64-8.2.0-20260314-d932c45
+| defect2seg 8.2.0
+| <uname -a>
+| pid <n>
+| mri_label2vol --defects s1/surf/lh.orig.nofix s1/surf/lh.defect_labels t.mgz 10 0 out/seg.mgz
+| stand-in mri_label2vol --defects s1/surf/lh.orig.nofix s1/surf/lh.defect_labels t.mgz 10 0 out/seg.mgz
+| mris_defects_pointset -s s1/surf/lh.orig.nofix -d s1/surf/lh.defect_labels -o lh.points
+| stand-in mris_defects_pointset -s s1/surf/lh.orig.nofix -d s1/surf/lh.defect_labels -o lh.points
+| mri_label2vol --defects s1/surf/rh.orig.nofix s1/surf/rh.defect_labels out/seg.mgz 20 1 out/seg.mgz
+| stand-in mri_label2vol --defects s1/surf/rh.orig.nofix s1/surf/rh.defect_labels out/seg.mgz 20 1 out/seg.mgz
+| mris_defects_pointset -s s1/surf/rh.orig.nofix -d s1/surf/rh.defect_labels -o rh.points
+| stand-in mris_defects_pointset -s s1/surf/rh.orig.nofix -d s1/surf/rh.defect_labels -o rh.points
+|  <
+| Started at <date> <
+| Ended   at <date>
+| Defect2seg-Run-Time-Sec <n>
+| Defect2seg-Run-Time-Min <n>
+| Defect2seg-Run-Time-Hours <n>
+|  <
+| tkmeditfv  brain.finalsurfs.mgz -defect
+| defect2seg Done
+files:
+  calls.txt: the calls
+  lh.points:
+  | mris_defects_pointset
+  out/defect2seg.log:
+  | Log file for defect2seg
+  | <date>
+  |
+  | setenv SUBJECTS_DIR @DIR@
+  | cd @DIR@
+  | @FS@/bin/defect2seg --o out/seg.mgz --t t.mgz --tmp @DIR@/tmp1 --lh s1/surf/lh.orig.nofix s1/surf/lh.defect_labels lh.points 10 --rh s1/surf/rh.orig.nofix s1/surf/rh.defect_labels rh.points 20
+  |
+  | freesurfer-linux-ubuntu22_x86_64-8.2.0-20260314-d932c45
+  | defect2seg 8.2.0
+  | <uname -a>
+  | pid <n>
+  | mri_label2vol --defects s1/surf/lh.orig.nofix s1/surf/lh.defect_labels t.mgz 10 0 out/seg.mgz
+  | stand-in mri_label2vol --defects s1/surf/lh.orig.nofix s1/surf/lh.defect_labels t.mgz 10 0 out/seg.mgz
+  | mris_defects_pointset -s s1/surf/lh.orig.nofix -d s1/surf/lh.defect_labels -o lh.points
+  | stand-in mris_defects_pointset -s s1/surf/lh.orig.nofix -d s1/surf/lh.defect_labels -o lh.points
+  | mri_label2vol --defects s1/surf/rh.orig.nofix s1/surf/rh.defect_labels out/seg.mgz 20 1 out/seg.mgz
+  | stand-in mri_label2vol --defects s1/surf/rh.orig.nofix s1/surf/rh.defect_labels out/seg.mgz 20 1 out/seg.mgz
+  | mris_defects_pointset -s s1/surf/rh.orig.nofix -d s1/surf/rh.defect_labels -o rh.points
+  | stand-in mris_defects_pointset -s s1/surf/rh.orig.nofix -d s1/surf/rh.defect_labels -o rh.points
+  |  <
+  | Started at <date> <
+  | Ended   at <date>
+  | Defect2seg-Run-Time-Sec <n>
+  | Defect2seg-Run-Time-Min <n>
+  | Defect2seg-Run-Time-Hours <n>
+  |  <
+  | defect2seg Done
+  out/seg.mgz:
+  | mri_label2vol
+  rh.points:
+  | mris_defects_pointset
+
+## right-first
+$ defect2seg --o out/seg.mgz --t t.mgz --tmp @DIR@/tmp1 --rh s1/surf/rh.orig.nofix s1/surf/rh.defect_labels rh.points 20 --lh s1/surf/lh.orig.nofix s1/surf/lh.defect_labels lh.points 10
+status 0
+| <date>
+|
+| setenv SUBJECTS_DIR @DIR@
+| cd @DIR@
+| @FS@/bin/defect2seg --o out/seg.mgz --t t.mgz --tmp @DIR@/tmp1 --rh s1/surf/rh.orig.nofix s1/surf/rh.defect_labels rh.points 20 --lh s1/surf/lh.orig.nofix s1/surf/lh.defect_labels lh.points 10
+|
+| freesurfer-linux-ubuntu22_x86_64-8.2.0-20260314-d932c45
+| defect2seg 8.2.0
+| <uname -a>
+| pid <n>
+| mri_label2vol --defects s1/surf/lh.orig.nofix s1/surf/lh.defect_labels t.mgz 10 0 out/seg.mgz
+| stand-in mri_label2vol --defects s1/surf/lh.orig.nofix s1/surf/lh.defect_labels t.mgz 10 0 out/seg.mgz
+| mris_defects_pointset -s s1/surf/lh.orig.nofix -d s1/surf/lh.defect_labels -o lh.points
+| stand-in mris_defects_pointset -s s1/surf/lh.orig.nofix -d s1/surf/lh.defect_labels -o lh.points
+| mri_label2vol --defects s1/surf/rh.orig.nofix s1/surf/rh.defect_labels out/seg.mgz 20 1 out/seg.mgz
+| stand-in mri_label2vol --defects s1/surf/rh.orig.nofix s1/surf/rh.defect_labels out/seg.mgz 20 1 out/seg.mgz
+| mris_defects_pointset -s s1/surf/rh.orig.nofix -d s1/surf/rh.defect_labels -o rh.points
+| stand-in mris_defects_pointset -s s1/surf/rh.orig.nofix -d s1/surf/rh.defect_labels -o rh.points
+|  <
+| Started at <date> <
+| Ended   at <date>
+| Defect2seg-Run-Time-Sec <n>
+| Defect2seg-Run-Time-Min <n>
+| Defect2seg-Run-Time-Hours <n>
+|  <
+| tkmeditfv  brain.finalsurfs.mgz -defect
+| defect2seg Done
+files:
+  calls.txt: the calls
+  lh.points:
+  | mris_defects_pointset
+  out/defect2seg.log:
+  | Log file for defect2seg
+  | <date>
+  |
+  | setenv SUBJECTS_DIR @DIR@
+  | cd @DIR@
+  | @FS@/bin/defect2seg --o out/seg.mgz --t t.mgz --tmp @DIR@/tmp1 --rh s1/surf/rh.orig.nofix s1/surf/rh.defect_labels rh.points 20 --lh s1/surf/lh.orig.nofix s1/surf/lh.defect_labels lh.points 10
+  |
+  | freesurfer-linux-ubuntu22_x86_64-8.2.0-20260314-d932c45
+  | defect2seg 8.2.0
+  | <uname -a>
+  | pid <n>
+  | mri_label2vol --defects s1/surf/lh.orig.nofix s1/surf/lh.defect_labels t.mgz 10 0 out/seg.mgz
+  | stand-in mri_label2vol --defects s1/surf/lh.orig.nofix s1/surf/lh.defect_labels t.mgz 10 0 out/seg.mgz
+  | mris_defects_pointset -s s1/surf/lh.orig.nofix -d s1/surf/lh.defect_labels -o lh.points
+  | stand-in mris_defects_pointset -s s1/surf/lh.orig.nofix -d s1/surf/lh.defect_labels -o lh.points
+  | mri_label2vol --defects s1/surf/rh.orig.nofix s1/surf/rh.defect_labels out/seg.mgz 20 1 out/seg.mgz
+  | stand-in mri_label2vol --defects s1/surf/rh.orig.nofix s1/surf/rh.defect_labels out/seg.mgz 20 1 out/seg.mgz
+  | mris_defects_pointset -s s1/surf/rh.orig.nofix -d s1/surf/rh.defect_labels -o rh.points
+  | stand-in mris_defects_pointset -s s1/surf/rh.orig.nofix -d s1/surf/rh.defect_labels -o rh.points
+  |  <
+  | Started at <date> <
+  | Ended   at <date>
+  | Defect2seg-Run-Time-Sec <n>
+  | Defect2seg-Run-Time-Min <n>
+  | Defect2seg-Run-Time-Hours <n>
+  |  <
+  | defect2seg Done
+  out/seg.mgz:
+  | mri_label2vol
+  rh.points:
+  | mris_defects_pointset
+
+## right-alone
+$ defect2seg --o out/seg.mgz --t t.mgz --tmp @DIR@/tmp1 --rh s1/surf/rh.orig.nofix s1/surf/rh.defect_labels rh.points 20 --nolog
+status 0
+| <date>
+|
+| setenv SUBJECTS_DIR @DIR@
+| cd @DIR@
+| @FS@/bin/defect2seg --o out/seg.mgz --t t.mgz --tmp @DIR@/tmp1 --rh s1/surf/rh.orig.nofix s1/surf/rh.defect_labels rh.points 20 --nolog
+|
+| freesurfer-linux-ubuntu22_x86_64-8.2.0-20260314-d932c45
+| defect2seg 8.2.0
+| <uname -a>
+| pid <n>
+| mri_label2vol --defects s1/surf/rh.orig.nofix s1/surf/rh.defect_labels t.mgz 20 0 out/seg.mgz
+| stand-in mri_label2vol --defects s1/surf/rh.orig.nofix s1/surf/rh.defect_labels t.mgz 20 0 out/seg.mgz
+| mris_defects_pointset -s s1/surf/rh.orig.nofix -d s1/surf/rh.defect_labels -o rh.points
+| stand-in mris_defects_pointset -s s1/surf/rh.orig.nofix -d s1/surf/rh.defect_labels -o rh.points
+|  <
+| Started at <date> <
+| Ended   at <date>
+| Defect2seg-Run-Time-Sec <n>
+| Defect2seg-Run-Time-Min <n>
+| Defect2seg-Run-Time-Hours <n>
+|  <
+| tkmeditfv  brain.finalsurfs.mgz -defect
+| defect2seg Done
+files:
+  calls.txt: the calls
+  out/seg.mgz:
+  | mri_label2vol
+  rh.points:
+  | mris_defects_pointset
+
+## own-log
+$ defect2seg --o out/seg.mgz --t t.mgz --tmp @DIR@/tmp1 --lh s1/surf/lh.orig.nofix s1/surf/lh.defect_labels lh.points 10 --log my.log
+status 0
+| <date>
+|
+| setenv SUBJECTS_DIR @DIR@
+| cd @DIR@
+| @FS@/bin/defect2seg --o out/seg.mgz --t t.mgz --tmp @DIR@/tmp1 --lh s1/surf/lh.orig.nofix s1/surf/lh.defect_labels lh.points 10 --log my.log
+|
+| freesurfer-linux-ubuntu22_x86_64-8.2.0-20260314-d932c45
+| defect2seg 8.2.0
+| <uname -a>
+| pid <n>
+| mri_label2vol --defects s1/surf/lh.orig.nofix s1/surf/lh.defect_labels t.mgz 10 0 out/seg.mgz
+| stand-in mri_label2vol --defects s1/surf/lh.orig.nofix s1/surf/lh.defect_labels t.mgz 10 0 out/seg.mgz
+| mris_defects_pointset -s s1/surf/lh.orig.nofix -d s1/surf/lh.defect_labels -o lh.points
+| stand-in mris_defects_pointset -s s1/surf/lh.orig.nofix -d s1/surf/lh.defect_labels -o lh.points
+|  <
+| Started at <date> <
+| Ended   at <date>
+| Defect2seg-Run-Time-Sec <n>
+| Defect2seg-Run-Time-Min <n>
+| Defect2seg-Run-Time-Hours <n>
+|  <
+| tkmeditfv  brain.finalsurfs.mgz -defect
+| defect2seg Done
+files:
+  calls.txt: the calls
+  lh.points:
+  | mris_defects_pointset
+  my.log:
+  | Log file for defect2seg
+  | <date>
+  |
+  | setenv SUBJECTS_DIR @DIR@
+  | cd @DIR@
+  | @FS@/bin/defect2seg --o out/seg.mgz --t t.mgz --tmp @DIR@/tmp1 --lh s1/surf/lh.orig.nofix s1/surf/lh.defect_labels lh.points 10 --log my.log
+  |
+  | freesurfer-linux-ubuntu22_x86_64-8.2.0-20260314-d932c45
+  | defect2seg 8.2.0
+  | <uname -a>
+  | pid <n>
+  | mri_label2vol --defects s1/surf/lh.orig.nofix s1/surf/lh.defect_labels t.mgz 10 0 out/seg.mgz
+  | stand-in mri_label2vol --defects s1/surf/lh.orig.nofix s1/surf/lh.defect_labels t.mgz 10 0 out/seg.mgz
+  | mris_defects_pointset -s s1/surf/lh.orig.nofix -d s1/surf/lh.defect_labels -o lh.points
+  | stand-in mris_defects_pointset -s s1/surf/lh.orig.nofix -d s1/surf/lh.defect_labels -o lh.points
+  |  <
+  | Started at <date> <
+  | Ended   at <date>
+  | Defect2seg-Run-Time-Sec <n>
+  | Defect2seg-Run-Time-Min <n>
+  | Defect2seg-Run-Time-Hours <n>
+  |  <
+  | defect2seg Done
+  out/seg.mgz:
+  | mri_label2vol
+
+## cleanup-after-tmp
+$ defect2seg --o out/seg.mgz --t t.mgz --tmp @DIR@/tmp1 --lh s1/surf/lh.orig.nofix s1/surf/lh.defect_labels lh.points 10 --cleanup
+status 0
+| <date>
+|
+| setenv SUBJECTS_DIR @DIR@
+| cd @DIR@
+| @FS@/bin/defect2seg --o out/seg.mgz --t t.mgz --tmp @DIR@/tmp1 --lh s1/surf/lh.orig.nofix s1/surf/lh.defect_labels lh.points 10 --cleanup
+|
+| freesurfer-linux-ubuntu22_x86_64-8.2.0-20260314-d932c45
+| defect2seg 8.2.0
+| <uname -a>
+| pid <n>
+| mri_label2vol --defects s1/surf/lh.orig.nofix s1/surf/lh.defect_labels t.mgz 10 0 out/seg.mgz
+| stand-in mri_label2vol --defects s1/surf/lh.orig.nofix s1/surf/lh.defect_labels t.mgz 10 0 out/seg.mgz
+| mris_defects_pointset -s s1/surf/lh.orig.nofix -d s1/surf/lh.defect_labels -o lh.points
+| stand-in mris_defects_pointset -s s1/surf/lh.orig.nofix -d s1/surf/lh.defect_labels -o lh.points
+|  <
+| Started at <date> <
+| Ended   at <date>
+| Defect2seg-Run-Time-Sec <n>
+| Defect2seg-Run-Time-Min <n>
+| Defect2seg-Run-Time-Hours <n>
+|  <
+| tkmeditfv  brain.finalsurfs.mgz -defect
+| defect2seg Done
+files:
+  calls.txt: the calls
+  lh.points:
+  | mris_defects_pointset
+  out/defect2seg.log:
+  | Log file for defect2seg
+  | <date>
+  |
+  | setenv SUBJECTS_DIR @DIR@
+  | cd @DIR@
+  | @FS@/bin/defect2seg --o out/seg.mgz --t t.mgz --tmp @DIR@/tmp1 --lh s1/surf/lh.orig.nofix s1/surf/lh.defect_labels lh.points 10 --cleanup
+  |
+  | freesurfer-linux-ubuntu22_x86_64-8.2.0-20260314-d932c45
+  | defect2seg 8.2.0
+  | <uname -a>
+  | pid <n>
+  | mri_label2vol --defects s1/surf/lh.orig.nofix s1/surf/lh.defect_labels t.mgz 10 0 out/seg.mgz
+  | stand-in mri_label2vol --defects s1/surf/lh.orig.nofix s1/surf/lh.defect_labels t.mgz 10 0 out/seg.mgz
+  | mris_defects_pointset -s s1/surf/lh.orig.nofix -d s1/surf/lh.defect_labels -o lh.points
+  | stand-in mris_defects_pointset -s s1/surf/lh.orig.nofix -d s1/surf/lh.defect_labels -o lh.points
+  |  <
+  | Started at <date> <
+  | Ended   at <date>
+  | Defect2seg-Run-Time-Sec <n>
+  | Defect2seg-Run-Time-Min <n>
+  | Defect2seg-Run-Time-Hours <n>
+  |  <
+  | defect2seg Done
+  out/seg.mgz:
+  | mri_label2vol
+
+## cortex-fails
+$ FAIL=mri_label2label defect2seg --s s1 --cortex --tmp @DIR@/tmp1
+status 1
+| <date>
+|
+| setenv SUBJECTS_DIR @DIR@
+| cd @DIR@
+| @FS@/bin/defect2seg --s s1 --cortex --tmp @DIR@/tmp1
+|
+| freesurfer-linux-ubuntu22_x86_64-8.2.0-20260314-d932c45
+| defect2seg 8.2.0
+| <uname -a>
+| pid <n>
+| mri_label2label --label-cortex @DIR@/s1/surf/lh.orig.nofix @DIR@/s1/mri/aseg.presurf.mgz 0 @DIR@/s1/label/lh.nofix.cortex.label
+| stand-in mri_label2label --label-cortex @DIR@/s1/surf/lh.orig.nofix @DIR@/s1/mri/aseg.presurf.mgz 0 @DIR@/s1/label/lh.nofix.cortex.label
+| stand-in mri_label2label fails
+| ERROR:
+files:
+  calls.txt: the calls
+  s1/scripts/defect2seg.log:
+  | Log file for defect2seg
+  | <date>
+  |
+  | setenv SUBJECTS_DIR @DIR@
+  | cd @DIR@
+  | @FS@/bin/defect2seg --s s1 --cortex --tmp @DIR@/tmp1
+  |
+  | freesurfer-linux-ubuntu22_x86_64-8.2.0-20260314-d932c45
+  | defect2seg 8.2.0
+  | <uname -a>
+  | pid <n>
+  | mri_label2label --label-cortex @DIR@/s1/surf/lh.orig.nofix @DIR@/s1/mri/aseg.presurf.mgz 0 @DIR@/s1/label/lh.nofix.cortex.label
+  | stand-in mri_label2label --label-cortex @DIR@/s1/surf/lh.orig.nofix @DIR@/s1/mri/aseg.presurf.mgz 0 @DIR@/s1/label/lh.nofix.cortex.label
+  | stand-in mri_label2label fails
+
+## volume-fails
+$ FAIL=mri_label2vol:2 defect2seg --s s1 --tmp @DIR@/tmp1
+status 1
+| <date>
+|
+| setenv SUBJECTS_DIR @DIR@
+| cd @DIR@
+| @FS@/bin/defect2seg --s s1 --tmp @DIR@/tmp1
+|
+| freesurfer-linux-ubuntu22_x86_64-8.2.0-20260314-d932c45
+| defect2seg 8.2.0
+| <uname -a>
+| pid <n>
+| mri_label2vol --defects @DIR@/s1/surf/lh.orig.nofix @DIR@/s1/surf/lh.defect_labels @DIR@/s1/mri/orig.mgz 1000 0 @DIR@/s1/mri/surface.defects.mgz
+| stand-in mri_label2vol --defects @DIR@/s1/surf/lh.orig.nofix @DIR@/s1/surf/lh.defect_labels @DIR@/s1/mri/orig.mgz 1000 0 @DIR@/s1/mri/surface.defects.mgz
+| mris_defects_pointset -s @DIR@/s1/surf/lh.orig.nofix -d @DIR@/s1/surf/lh.defect_labels -o @DIR@/s1/surf/lh.defects.pointset
+| stand-in mris_defects_pointset -s @DIR@/s1/surf/lh.orig.nofix -d @DIR@/s1/surf/lh.defect_labels -o @DIR@/s1/surf/lh.defects.pointset
+| mri_label2vol --defects @DIR@/s1/surf/rh.orig.nofix @DIR@/s1/surf/rh.defect_labels @DIR@/s1/mri/surface.defects.mgz 2000 1 @DIR@/s1/mri/surface.defects.mgz
+| stand-in mri_label2vol --defects @DIR@/s1/surf/rh.orig.nofix @DIR@/s1/surf/rh.defect_labels @DIR@/s1/mri/surface.defects.mgz 2000 1 @DIR@/s1/mri/surface.defects.mgz
+| stand-in mri_label2vol fails
+| ERROR:
+files:
+  calls.txt: the calls
+  s1/mri/surface.defects.mgz:
+  | mri_label2vol
+  s1/scripts/defect2seg.log:
+  | Log file for defect2seg
+  | <date>
+  |
+  | setenv SUBJECTS_DIR @DIR@
+  | cd @DIR@
+  | @FS@/bin/defect2seg --s s1 --tmp @DIR@/tmp1
+  |
+  | freesurfer-linux-ubuntu22_x86_64-8.2.0-20260314-d932c45
+  | defect2seg 8.2.0
+  | <uname -a>
+  | pid <n>
+  | mri_label2vol --defects @DIR@/s1/surf/lh.orig.nofix @DIR@/s1/surf/lh.defect_labels @DIR@/s1/mri/orig.mgz 1000 0 @DIR@/s1/mri/surface.defects.mgz
+  | stand-in mri_label2vol --defects @DIR@/s1/surf/lh.orig.nofix @DIR@/s1/surf/lh.defect_labels @DIR@/s1/mri/orig.mgz 1000 0 @DIR@/s1/mri/surface.defects.mgz
+  | mris_defects_pointset -s @DIR@/s1/surf/lh.orig.nofix -d @DIR@/s1/surf/lh.defect_labels -o @DIR@/s1/surf/lh.defects.pointset
+  | stand-in mris_defects_pointset -s @DIR@/s1/surf/lh.orig.nofix -d @DIR@/s1/surf/lh.defect_labels -o @DIR@/s1/surf/lh.defects.pointset
+  | mri_label2vol --defects @DIR@/s1/surf/rh.orig.nofix @DIR@/s1/surf/rh.defect_labels @DIR@/s1/mri/surface.defects.mgz 2000 1 @DIR@/s1/mri/surface.defects.mgz
+  | stand-in mri_label2vol --defects @DIR@/s1/surf/rh.orig.nofix @DIR@/s1/surf/rh.defect_labels @DIR@/s1/mri/surface.defects.mgz 2000 1 @DIR@/s1/mri/surface.defects.mgz
+  | stand-in mri_label2vol fails
+  s1/surf/lh.defects.pointset:
+  | mris_defects_pointset
+
+## points-fail
+$ FAIL=mris_defects_pointset defect2seg --s s1 --tmp @DIR@/tmp1
+status 1
+| <date>
+|
+| setenv SUBJECTS_DIR @DIR@
+| cd @DIR@
+| @FS@/bin/defect2seg --s s1 --tmp @DIR@/tmp1
+|
+| freesurfer-linux-ubuntu22_x86_64-8.2.0-20260314-d932c45
+| defect2seg 8.2.0
+| <uname -a>
+| pid <n>
+| mri_label2vol --defects @DIR@/s1/surf/lh.orig.nofix @DIR@/s1/surf/lh.defect_labels @DIR@/s1/mri/orig.mgz 1000 0 @DIR@/s1/mri/surface.defects.mgz
+| stand-in mri_label2vol --defects @DIR@/s1/surf/lh.orig.nofix @DIR@/s1/surf/lh.defect_labels @DIR@/s1/mri/orig.mgz 1000 0 @DIR@/s1/mri/surface.defects.mgz
+| mris_defects_pointset -s @DIR@/s1/surf/lh.orig.nofix -d @DIR@/s1/surf/lh.defect_labels -o @DIR@/s1/surf/lh.defects.pointset
+| stand-in mris_defects_pointset -s @DIR@/s1/surf/lh.orig.nofix -d @DIR@/s1/surf/lh.defect_labels -o @DIR@/s1/surf/lh.defects.pointset
+| stand-in mris_defects_pointset fails
+| ERROR:
+files:
+  calls.txt: the calls
+  s1/mri/surface.defects.mgz:
+  | mri_label2vol
+  s1/scripts/defect2seg.log:
+  | Log file for defect2seg
+  | <date>
+  |
+  | setenv SUBJECTS_DIR @DIR@
+  | cd @DIR@
+  | @FS@/bin/defect2seg --s s1 --tmp @DIR@/tmp1
+  |
+  | freesurfer-linux-ubuntu22_x86_64-8.2.0-20260314-d932c45
+  | defect2seg 8.2.0
+  | <uname -a>
+  | pid <n>
+  | mri_label2vol --defects @DIR@/s1/surf/lh.orig.nofix @DIR@/s1/surf/lh.defect_labels @DIR@/s1/mri/orig.mgz 1000 0 @DIR@/s1/mri/surface.defects.mgz
+  | stand-in mri_label2vol --defects @DIR@/s1/surf/lh.orig.nofix @DIR@/s1/surf/lh.defect_labels @DIR@/s1/mri/orig.mgz 1000 0 @DIR@/s1/mri/surface.defects.mgz
+  | mris_defects_pointset -s @DIR@/s1/surf/lh.orig.nofix -d @DIR@/s1/surf/lh.defect_labels -o @DIR@/s1/surf/lh.defects.pointset
+  | stand-in mris_defects_pointset -s @DIR@/s1/surf/lh.orig.nofix -d @DIR@/s1/surf/lh.defect_labels -o @DIR@/s1/surf/lh.defects.pointset
+  | stand-in mris_defects_pointset fails
+
+## ending
+$ FS_GII=.gii defect2seg --s s1 --lh-only --tmp @DIR@/tmp1
+status 0
+| <date>
+|
+| setenv SUBJECTS_DIR @DIR@
+| cd @DIR@
+| @FS@/bin/defect2seg --s s1 --lh-only --tmp @DIR@/tmp1
+|
+| freesurfer-linux-ubuntu22_x86_64-8.2.0-20260314-d932c45
+| defect2seg 8.2.0
+| <uname -a>
+| pid <n>
+| mri_label2vol --defects @DIR@/s1/surf/lh.orig.nofix.gii @DIR@/s1/surf/lh.defect_labels.gii @DIR@/s1/mri/orig.mgz 1000 0 @DIR@/s1/mri/lh.surface.defects.mgz
+| stand-in mri_label2vol --defects @DIR@/s1/surf/lh.orig.nofix.gii @DIR@/s1/surf/lh.defect_labels.gii @DIR@/s1/mri/orig.mgz 1000 0 @DIR@/s1/mri/lh.surface.defects.mgz
+| mris_defects_pointset -s @DIR@/s1/surf/lh.orig.nofix.gii -d @DIR@/s1/surf/lh.defect_labels.gii -o @DIR@/s1/surf/lh.defects.pointset
+| stand-in mris_defects_pointset -s @DIR@/s1/surf/lh.orig.nofix.gii -d @DIR@/s1/surf/lh.defect_labels.gii -o @DIR@/s1/surf/lh.defects.pointset
+|  <
+| Started at <date> <
+| Ended   at <date>
+| Defect2seg-Run-Time-Sec <n>
+| Defect2seg-Run-Time-Min <n>
+| Defect2seg-Run-Time-Hours <n>
+|  <
+| tkmeditfv s1 brain.finalsurfs.mgz -defect
+| defect2seg Done
+files:
+  calls.txt: the calls
+  s1/mri/lh.surface.defects.mgz:
+  | mri_label2vol
+  s1/scripts/defect2seg.log:
+  | Log file for defect2seg
+  | <date>
+  |
+  | setenv SUBJECTS_DIR @DIR@
+  | cd @DIR@
+  | @FS@/bin/defect2seg --s s1 --lh-only --tmp @DIR@/tmp1
+  |
+  | freesurfer-linux-ubuntu22_x86_64-8.2.0-20260314-d932c45
+  | defect2seg 8.2.0
+  | <uname -a>
+  | pid <n>
+  | mri_label2vol --defects @DIR@/s1/surf/lh.orig.nofix.gii @DIR@/s1/surf/lh.defect_labels.gii @DIR@/s1/mri/orig.mgz 1000 0 @DIR@/s1/mri/lh.surface.defects.mgz
+  | stand-in mri_label2vol --defects @DIR@/s1/surf/lh.orig.nofix.gii @DIR@/s1/surf/lh.defect_labels.gii @DIR@/s1/mri/orig.mgz 1000 0 @DIR@/s1/mri/lh.surface.defects.mgz
+  | mris_defects_pointset -s @DIR@/s1/surf/lh.orig.nofix.gii -d @DIR@/s1/surf/lh.defect_labels.gii -o @DIR@/s1/surf/lh.defects.pointset
+  | stand-in mris_defects_pointset -s @DIR@/s1/surf/lh.orig.nofix.gii -d @DIR@/s1/surf/lh.defect_labels.gii -o @DIR@/s1/surf/lh.defects.pointset
+  |  <
+  | Started at <date> <
+  | Ended   at <date>
+  | Defect2seg-Run-Time-Sec <n>
+  | Defect2seg-Run-Time-Min <n>
+  | Defect2seg-Run-Time-Hours <n>
+  |  <
+  | defect2seg Done
+  s1/surf/lh.defects.pointset:
+  | mris_defects_pointset

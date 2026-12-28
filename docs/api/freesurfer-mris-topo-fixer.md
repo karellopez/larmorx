@@ -22,8 +22,9 @@ With `upstream_defects="reproduce"` it finds FreeSurfer's loops, cuts and correc
 heads the same faces, the vertices within two last digits. By default the same but for options without a value (FS-1541), a folder's name of 1,024 bytes
 or more (FS-1543), a defect inside another one (FS-1545) and two cases of the search no head reached (FS-1547, FS-1548). FS-1546 cannot come up: only closed surfaces get so far.
 
-**Speed**, first estimates on a busy machine: the hemispheres of recorded heads 7 to 24 s on four threads and 20 s on one, where FreeSurfer takes 166 to 366 s:
-a cut is held against the image only near its faces, the surface around it is measured once, and the tries of a batch are judged side by side.
+**Speed**, first estimates beside other work: a hemisphere of 93,364 vertices with 19 defects 16.5, 7.8 and 6.0 s on one, four and eight threads, where
+FreeSurfer takes 112 to 116 s on any of them; two others 15 and 24 s on four threads (FreeSurfer 224 and 366 s). A cut is held against the image only
+near its faces, the surface around it is measured once, and the tries of a batch are judged side by side.
 
 ## Python
 

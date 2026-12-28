@@ -1,0 +1,376 @@
+{
+ "environment": {
+  "cpu": "AMD Ryzen 9 7945HX with Radeon Graphics",
+  "larmorx": "0.1.0rc1",
+  "larmorx_commit": "7b2798a1dd74",
+  "larmorx_testdata_commit": "c9e326c56e38",
+  "logical_cpus": 32,
+  "os": "Linux-6.8.0-138-generic-x86_64-with-glibc2.35",
+  "packages": {
+   "numpy": "2.3.5"
+  },
+  "platform": "Linux x86_64",
+  "python": "3.12.16"
+ },
+ "oracle_cache": {
+  "differences": 0,
+  "fresh": {
+   "never cached: the key does not hold the folder's files": 172
+  },
+  "location": "<workspace>/oracles/cache",
+  "mode": "use",
+  "ran": 172,
+  "saved_seconds": 0.0,
+  "served": 0
+ },
+ "reference": "FreeSurfer 8.2.0's mri_watershed, run beside larmorx in a folder made for the case",
+ "results": [
+  {
+   "case": "messages",
+   "category": "lines",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "measured": {
+    "35 lines": 0
+   },
+   "reason": "",
+   "reported": {
+    "how they compare": 34
+   },
+   "seconds": 14.622,
+   "status": "pass"
+  },
+  {
+   "case": "values",
+   "category": "lines",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "measured": {
+    "25 lines": 0
+   },
+   "reason": "",
+   "reported": {
+    "how they compare": 14
+   },
+   "seconds": 14.5,
+   "status": "pass"
+  },
+  {
+   "case": "files",
+   "category": "lines",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "measured": {
+    "18 lines": 0
+   },
+   "reason": "",
+   "reported": {
+    "how they compare": 17
+   },
+   "seconds": 32.228,
+   "status": "pass"
+  },
+  {
+   "case": "basins",
+   "category": "lines",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "measured": {
+    "21 lines": 0
+   },
+   "reason": "",
+   "reported": {
+    "how they compare": 19
+   },
+   "seconds": 132.268,
+   "status": "pass"
+  },
+  {
+   "case": "made",
+   "category": "lines",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "measured": {
+    "14 lines": 0
+   },
+   "reason": "",
+   "reported": {
+    "how they compare": 12
+   },
+   "seconds": 348.897,
+   "status": "pass"
+  },
+  {
+   "case": "real",
+   "category": "lines",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "measured": {
+    "15 lines": 0
+   },
+   "reason": "",
+   "reported": {
+    "how they compare": 8
+   },
+   "seconds": 240.057,
+   "status": "pass"
+  },
+  {
+   "case": "random-smoke",
+   "category": "random",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "measured": {
+    "3 lines": 0
+   },
+   "reason": "",
+   "reported": {
+    "how they compare": 1
+   },
+   "seconds": 54.723,
+   "status": "pass"
+  },
+  {
+   "case": "random-standard",
+   "category": "random",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "measured": {
+    "40 lines": 0
+   },
+   "reason": "",
+   "reported": {
+    "how they compare": 35
+   },
+   "seconds": 516.424,
+   "status": "pass"
+  },
+  {
+   "case": "calls-ds000005-sub-01-classic",
+   "category": "recorded",
+   "checks_passed": 4,
+   "checks_total": 4,
+   "failed_checks": [],
+   "measured": {
+    "-T1 -brain_atlas $FREESURFER_HOME/average/RB_all_withskull_2020_01_02.gca transforms/talairach_with_skull.lta T1.mgz brainmask.auto.mgz (fix, 4 threads): the recorded volume, every byte": 0,
+    "-T1 -brain_atlas $FREESURFER_HOME/average/RB_all_withskull_2020_01_02.gca transforms/talairach_with_skull.lta T1.mgz brainmask.auto.mgz (reproduce, 1 threads): the recorded volume, every byte": 0
+   },
+   "reason": "",
+   "seconds": 3.478,
+   "status": "pass"
+  },
+  {
+   "case": "calls-ds000005-sub-01-v8",
+   "category": "recorded",
+   "checks_passed": 0,
+   "checks_total": 0,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 0.018,
+   "status": "pass"
+  },
+  {
+   "case": "calls-ds000114-sub-01-classic-base",
+   "category": "recorded",
+   "checks_passed": 0,
+   "checks_total": 0,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 0.037,
+   "status": "pass"
+  },
+  {
+   "case": "calls-ds000114-sub-01-classic-long",
+   "category": "recorded",
+   "checks_passed": 0,
+   "checks_total": 0,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 0.015,
+   "status": "pass"
+  },
+  {
+   "case": "calls-ds000114-sub-01-classic-tp1",
+   "category": "recorded",
+   "checks_passed": 4,
+   "checks_total": 4,
+   "failed_checks": [],
+   "measured": {
+    "-T1 -brain_atlas $FREESURFER_HOME/average/RB_all_withskull_2020_01_02.gca transforms/talairach_with_skull.lta T1.mgz brainmask.auto.mgz (fix, 4 threads): the recorded volume, every byte": 0,
+    "-T1 -brain_atlas $FREESURFER_HOME/average/RB_all_withskull_2020_01_02.gca transforms/talairach_with_skull.lta T1.mgz brainmask.auto.mgz (reproduce, 1 threads): the recorded volume, every byte": 0
+   },
+   "reason": "",
+   "seconds": 3.459,
+   "status": "pass"
+  },
+  {
+   "case": "calls-ds000114-sub-01-classic-tp2",
+   "category": "recorded",
+   "checks_passed": 4,
+   "checks_total": 4,
+   "failed_checks": [],
+   "measured": {
+    "-T1 -brain_atlas $FREESURFER_HOME/average/RB_all_withskull_2020_01_02.gca transforms/talairach_with_skull.lta T1.mgz brainmask.auto.mgz (fix, 4 threads): the recorded volume, every byte": 0,
+    "-T1 -brain_atlas $FREESURFER_HOME/average/RB_all_withskull_2020_01_02.gca transforms/talairach_with_skull.lta T1.mgz brainmask.auto.mgz (reproduce, 1 threads): the recorded volume, every byte": 0
+   },
+   "reason": "",
+   "seconds": 3.425,
+   "status": "pass"
+  },
+  {
+   "case": "calls-ds000228-sub-pixar008-classic",
+   "category": "recorded",
+   "checks_passed": 4,
+   "checks_total": 4,
+   "failed_checks": [],
+   "measured": {
+    "-T1 -brain_atlas $FREESURFER_HOME/average/RB_all_withskull_2020_01_02.gca transforms/talairach_with_skull.lta T1.mgz brainmask.auto.mgz (fix, 4 threads): the recorded volume, every byte": 0,
+    "-T1 -brain_atlas $FREESURFER_HOME/average/RB_all_withskull_2020_01_02.gca transforms/talairach_with_skull.lta T1.mgz brainmask.auto.mgz (reproduce, 1 threads): the recorded volume, every byte": 0
+   },
+   "reason": "",
+   "seconds": 2.854,
+   "status": "pass"
+  },
+  {
+   "case": "calls-ds000228-sub-pixar008-v8",
+   "category": "recorded",
+   "checks_passed": 0,
+   "checks_total": 0,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 0.031,
+   "status": "pass"
+  },
+  {
+   "case": "calls-ds000256-sub-CTS203-classic-t2pial",
+   "category": "recorded",
+   "checks_passed": 4,
+   "checks_total": 4,
+   "failed_checks": [],
+   "measured": {
+    "-T1 -brain_atlas $FREESURFER_HOME/average/RB_all_withskull_2020_01_02.gca transforms/talairach_with_skull.lta T1.mgz brainmask.auto.mgz (fix, 4 threads): the recorded volume, every byte": 0,
+    "-T1 -brain_atlas $FREESURFER_HOME/average/RB_all_withskull_2020_01_02.gca transforms/talairach_with_skull.lta T1.mgz brainmask.auto.mgz (reproduce, 1 threads): the recorded volume, every byte": 0
+   },
+   "reason": "",
+   "seconds": 3.527,
+   "status": "pass"
+  },
+  {
+   "case": "calls-ds002422-sub-02-classic",
+   "category": "recorded",
+   "checks_passed": 4,
+   "checks_total": 4,
+   "failed_checks": [],
+   "measured": {
+    "-T1 -brain_atlas $FREESURFER_HOME/average/RB_all_withskull_2020_01_02.gca transforms/talairach_with_skull.lta T1.mgz brainmask.auto.mgz (fix, 4 threads): the recorded volume, every byte": 0,
+    "-T1 -brain_atlas $FREESURFER_HOME/average/RB_all_withskull_2020_01_02.gca transforms/talairach_with_skull.lta T1.mgz brainmask.auto.mgz (reproduce, 1 threads): the recorded volume, every byte": 0
+   },
+   "reason": "",
+   "seconds": 3.864,
+   "status": "pass"
+  },
+  {
+   "case": "calls-ds002422-sub-02-v8",
+   "category": "recorded",
+   "checks_passed": 0,
+   "checks_total": 0,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 0.018,
+   "status": "pass"
+  },
+  {
+   "case": "calls-ds004173-sub-603309-classic",
+   "category": "recorded",
+   "checks_passed": 3,
+   "checks_total": 3,
+   "failed_checks": [],
+   "measured": {
+    "-T1 -brain_atlas $FREESURFER_HOME/average/RB_all_withskull_2020_01_02.gca transforms/talairach_with_skull.lta T1.mgz brainmask.auto.mgz (reproduce, 1 threads): the recorded volume, every byte": 0
+   },
+   "reason": "",
+   "reported": {
+    "-T1 -brain_atlas $FREESURFER_HOME/average/RB_all_withskull_2020_01_02.gca transforms/talairach_with_skull.lta T1.mgz brainmask.auto.mgz (fix, 4 threads): FS-1663 corrected": 21243
+   },
+   "seconds": 3.349,
+   "status": "pass"
+  },
+  {
+   "case": "calls-ds004173-sub-603309-v8",
+   "category": "recorded",
+   "checks_passed": 0,
+   "checks_total": 0,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 0.019,
+   "status": "pass"
+  },
+  {
+   "case": "calls-ds005003-sub-RS001-classic",
+   "category": "recorded",
+   "checks_passed": 4,
+   "checks_total": 4,
+   "failed_checks": [],
+   "measured": {
+    "-T1 -brain_atlas $FREESURFER_HOME/average/RB_all_withskull_2020_01_02.gca transforms/talairach_with_skull.lta T1.mgz brainmask.auto.mgz (fix, 4 threads): the recorded volume, every byte": 0,
+    "-T1 -brain_atlas $FREESURFER_HOME/average/RB_all_withskull_2020_01_02.gca transforms/talairach_with_skull.lta T1.mgz brainmask.auto.mgz (reproduce, 1 threads): the recorded volume, every byte": 0
+   },
+   "reason": "",
+   "seconds": 3.766,
+   "status": "pass"
+  },
+  {
+   "case": "calls-ds005003-sub-RS001-v8",
+   "category": "recorded",
+   "checks_passed": 0,
+   "checks_total": 0,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 0.019,
+   "status": "pass"
+  },
+  {
+   "case": "calls-ds005454-sub-16-classic",
+   "category": "recorded",
+   "checks_passed": 3,
+   "checks_total": 3,
+   "failed_checks": [],
+   "measured": {
+    "-T1 -brain_atlas $FREESURFER_HOME/average/RB_all_withskull_2020_01_02.gca transforms/talairach_with_skull.lta T1.mgz brainmask.auto.mgz (reproduce, 1 threads): the recorded volume, every byte": 0
+   },
+   "reason": "",
+   "reported": {
+    "-T1 -brain_atlas $FREESURFER_HOME/average/RB_all_withskull_2020_01_02.gca transforms/talairach_with_skull.lta T1.mgz brainmask.auto.mgz (fix, 4 threads): FS-1661 corrected": 249767
+   },
+   "seconds": 4.818,
+   "status": "pass"
+  },
+  {
+   "case": "calls-ds005454-sub-16-v8",
+   "category": "recorded",
+   "checks_passed": 0,
+   "checks_total": 0,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 0.02,
+   "status": "pass"
+  }
+ ],
+ "suite": "freesurfer-watershed",
+ "summary": {
+  "both-error": 0,
+  "expected-divergence": 0,
+  "fail": 0,
+  "pass": 25,
+  "skipped": 0
+ },
+ "tier": "standard"
+}

@@ -346,7 +346,7 @@ class Gatherer:
                 half["maps"][k] = {**self.blobs.whole(f"{k}-{h}", rounded(values[order], step, np.int16)), "step": step}  # fmt: skip
                 if k == "thickness":
                     thick.append(values[cortex])
-            half |= self._parcels(h, points, order, freesurfer)
+            half |= self._parcels(h, points, faces, order, freesurfer)
             a, b, c = (points["white"][faces[:, k]].astype(np.float64) for k in range(3))
             size = np.linalg.norm(np.cross(b - a, c - a), axis=1) / 2
             area += float(size[cortex[faces].all(axis=1)].sum())
@@ -360,9 +360,9 @@ class Gatherer:
         }  # fmt: skip
         return out
 
-    def _parcels(self, h: str, points: Mapping[str, np.ndarray], order: np.ndarray, freesurfer: Path | None) -> dict[str, Any]:  # fmt: skip
+    def _parcels(self, h: str, points: Mapping[str, np.ndarray], faces: np.ndarray, order: np.ndarray, freesurfer: Path | None) -> dict[str, Any]:  # fmt: skip
         """The Desikan-Killiany parcel of each vertex: FreeSurfer's own annotation when its folder is there, else what the
-        segmentation holds in the middle of the cortex."""
+        segmentation holds in the middle of the cortex, a vertex between others' parcels given the one most of its neighbours are of."""
         names: list[list[str]] = []
         if freesurfer is not None and (path := freesurfer / f"label/{'lh' if h == 'L' else 'rh'}.aparc.annot").is_file():  # fmt: skip
             from larmorx.freesurfer.formats import read_annotation
@@ -382,6 +382,7 @@ class Gatherer:
                 found = sample(segmentation, at, order=0) - base
                 good = (found > 0) & (found < 100)
                 which[left[good]] = found[good]
+            which = _agreed(which, faces)
             table = self._names()
             top = int(which.max(initial=0))
             names = [list(table.get(base + k, ("", "#888888"))) for k in range(top + 1)]
@@ -398,7 +399,8 @@ class Gatherer:
             mask = load(files["mask"].path, np.uint8, self.n_threads).data > 0 if "mask" in files else field.data != 0  # fmt: skip
             near = grown(mask, field.sizes, MARGIN)
             name = f"fmap-{key}"
-            self.numbers(name, field, "Field", "Hz", 0.1, near, range=[-120, 120], diverging=True)
+            top = float(np.ceil(np.percentile(np.abs(field.data[mask]), 99) / 10) * 10) or 10.0
+            self.numbers(name, field, "Field", "Hz", 0.1, near, range=[-top, top], diverging=True)
             entry: dict[str, Any] = {
                 "id": key, "field": name, "frame": frame(field.affine), "mask": self.labels(f"{name}-mask", field.like(mask.astype(np.uint8)), "Brain mask of the field map"),
                 "for": [re.sub(r"_(echo-\d+_)?bold\.nii(\.gz)?$", "", Path(p).name).split("_", 1)[-1] for p in about.get("IntendedFor", []) if isinstance(p, str)],
@@ -468,8 +470,8 @@ class Gatherer:
         if table and table_file is not None:
             measured["motion"] = measure.motion(table)
             entry |= self._signals(key, table_file, table)
-        entry |= self._film(key, run, reference, inside, place, measured, most)
         entry["repetition"] = about.get("RepetitionTime") or self._repetition(run)
+        entry |= self._film(key, run, reference, inside, place, measured, most, entry["repetition"], entry.get("components", {}))  # fmt: skip
         entry["numbers"] = json.loads(json.dumps(measured), parse_float=lambda v: _r(float(v)))
         return entry
 
@@ -498,8 +500,10 @@ class Gatherer:
             values = sorted(v for _, v, _ in rows)
             parts[kind] = {"share": [round(v, 5) for v in values], "kept": sum(k for _, _, k in rows)}  # fmt: skip
         chosen = [c for c in select_cols(file.path) if c in names]
+        fd = table.get("framewise_displacement")
+        worst = {} if fd is None or not np.isfinite(fd).any() else {"worst": int(np.nanargmax(fd))}
         return {
-            "volumes": len(next(iter(table.values()))),
+            **worst, "volumes": len(next(iter(table.values()))),
             "signals": {"names": names, **self.blobs.numbers(f"{key}-signals", np.stack([table[c] for c in names]))},
             "marked": marks, "unsteady": unsteady, "components": parts, "correlated": self._correlated(table, chosen, unsteady),
         }  # fmt: skip
@@ -518,7 +522,7 @@ class Gatherer:
         top = sorted(found, key=lambda n: -found[n])[:20]
         return [n for n in found if n in top]
 
-    def _film(self, key: str, run: Run, reference: Grid, inside: np.ndarray, place: np.ndarray, measured: dict[str, Any], most: int) -> dict[str, Any]:  # fmt: skip
+    def _film(self, key: str, run: Run, reference: Grid, inside: np.ndarray, place: np.ndarray, measured: dict[str, Any], most: int, repetition: float | None, components: dict[str, Any]) -> dict[str, Any]:  # fmt: skip
         """The run's volumes, its mean and steadiness, and where its components come from."""
         out: dict[str, Any] = {}
         file = run.find("bold", desc="preproc", space=None)
@@ -531,10 +535,13 @@ class Gatherer:
         kinds = np.zeros(inside.shape, np.uint8)
         skip = int(measured.get("motion", {}).get("unsteady", 0))
         if way is not None and mask_file is not None and t1w_mask is not None and None not in maps:
-            kinds = regions.component_regions(
+            kinds, shares = regions.component_regions(
                 None if series is None else series.data, mask_file.path, t1w_mask.path, [m.path for m in maps if m is not None], way.path,
-                reconstructed=self.structures is not None, skip=skip, n_threads=self.n_threads,
+                reconstructed=self.structures is not None, file=None if series is None or file is None else file.path, repetition=repetition, skip=skip, n_threads=self.n_threads,
             )  # fmt: skip
+            for name, share in shares.items():  # (the table of confounds names the kept ones alone)
+                if name in components:
+                    components[name]["share"] = [round(x, 5) for x in share]
             out["regions"] = self.labels(f"{key}-regions", reference.like(kinds), "Where the components come from", bits=True)  # fmt: skip
         if series is None:
             self.left_out.append(f"{run.name}: its volumes are not in the output (the space 'func' was not asked for), so there is no carpet and no steadiness")  # fmt: skip
@@ -609,6 +616,21 @@ class Gatherer:
             "step": step, "level": _r(level), "joined": list(joined), "volumes": volumes,
             "groups": [[g, GROUPS[g], int((cells == g).sum())] for g in present],
         }  # fmt: skip
+
+
+def _agreed(labels: np.ndarray, faces: np.ndarray, times: int = 3) -> np.ndarray:
+    """Labels read from a volume, where the voxels leave a grain on the surface: each vertex gets the label that most of its neighbours and
+    itself have (-1: none, which does not count)."""
+    pairs = np.concatenate([faces[:, [0, 1]], faces[:, [1, 2]], faces[:, [2, 0]]]).astype(np.int64)
+    pairs = np.concatenate([pairs, pairs[:, ::-1]])
+    n, out = len(labels), labels.astype(np.int64)
+    top = int(out.max(initial=0)) + 2
+    for _ in range(times):
+        at = np.concatenate([pairs[:, 0], np.arange(n)])
+        votes = np.bincount(at * top + np.concatenate([out[pairs[:, 1]], out]) + 1, minlength=n * top).reshape(n, top)  # fmt: skip
+        votes[:, 0] = 0
+        out = np.where(votes.max(axis=1) > 0, votes.argmax(axis=1) - 1, -1)
+    return out
 
 
 def _joined(groups: np.ndarray, by: Sequence[int]) -> tuple[np.ndarray, tuple[np.ndarray, ...]]:

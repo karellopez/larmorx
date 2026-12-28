@@ -59,7 +59,6 @@ NO_MEANING: dict[tuple[str, ...], int | str] = {
 #: fMRIPrep's options larmorprepx does not have (yet).
 NOT_THERE: dict[tuple[str, ...], int | str] = {
     ("-d", "--derivatives"): "+",
-    ("--reports-only",): 0,
     ("--boilerplate-only", "--boilerplate_only"): 0,
     ("--config-file",): 1,
     ("--debug",): "+",
@@ -324,6 +323,18 @@ def build_parser() -> argparse.ArgumentParser:
         "'--upstream-defects reproduce')",
     )  # fmt: skip
 
+    g = parser.add_argument_group("the report (a pilot: its form may change)")
+    g.add_argument(
+        "--report-pilot", action="store_true",
+        help="write OUTPUT/sub-01_report.html as well: one file that opens without a network, with every image to look through, the runs "
+        "over time, a verdict where its limit was measured, and where each file comes from; and its numbers as sub-01_report.json. "
+        "About a minute a participant, 10 to 60 MB",
+    )  # fmt: skip
+    g.add_argument(
+        "--reports-only", action="store_true",
+        help="make these reports from a finished OUTPUT, larmorprepx's or fMRIPrep's, and nothing else",
+    )  # fmt: skip
+
     g = parser.add_argument_group("the computer")
     g.add_argument(
         "-w", "--work-dir", type=Path, default=Path("work"), metavar="FOLDER",
@@ -514,6 +525,38 @@ def _request(args: argparse.Namespace, words: Sequence[str]) -> Any:
     )
 
 
+def _write_reports(args: argparse.Namespace, names: Sequence[str], log: logging.Logger) -> int:
+    """A report for each participant of ``names`` that left something to report; how many could not be made."""
+    from larmorx.pipelines.larmorprepx.report import FolderError, PrivateError, write_report
+    from larmorx.pipelines.larmorprepx.templates import templates_of
+
+    failed = 0
+    for label in dict.fromkeys(n.removeprefix("sub-").split("_")[0] for n in names):
+        try:
+            made = write_report(
+                args.output_dir, label, templates=templates_of(args.templates), n_threads=args.n_threads or _processors()
+            )  # fmt: skip
+        except (FolderError, PrivateError, OSError, ValueError) as exc:
+            log.error("no report of sub-%s: %s", label, exc)
+            failed += 1
+            continue
+        beyond = "" if not made.beyond else f"; {made.beyond} number{'s' * (made.beyond > 1)} beyond a limit: look there"  # fmt: skip
+        log.info("report: %s (%.0f MB, %.0f s)%s", made.page, made.size / 1e6, made.seconds, beyond)  # fmt: skip
+    return failed
+
+
+def _reports(args: argparse.Namespace, log: logging.Logger) -> int:
+    """``--reports-only``."""
+    from larmorx.pipelines.larmorprepx.report import participants
+
+    there = participants(args.output_dir)
+    names = args.participant_label or there
+    if not there:
+        log.error("larmorprepx: %s holds no participant (no folder sub-...)", args.output_dir)
+        return 2
+    return 1 if _write_reports(args, names, log) else 0
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     """Console-script entry point of ``larmorprepx``; returns the exit code: 0, 1 when a participant
     failed, 2 when the command cannot run as it is, 127 when a program is missing, 130 when it was
@@ -567,6 +610,8 @@ def _main(args: argparse.Namespace, words: Sequence[str], log: logging.Logger) -
             "fsLR: the way is refined by the folds with larmorx's own registration, in the place of fMRIPrep's MSM: a vertex of "
             "the CIFTI files lies some millimetres from the same vertex of fMRIPrep's (--no-msm: FreeSurfer's registration alone)"
         )  # fmt: skip
+    if args.reports_only:
+        return _reports(args, log)
     try:
         request = _request(args, words)
         outcomes = run(request)
@@ -579,6 +624,8 @@ def _main(args: argparse.Namespace, words: Sequence[str], log: logging.Logger) -
     failed = [o for o in outcomes if o.error is not None]
     for o in failed:
         log.error("%s failed: %s", o.name, o.error)
+    if args.report_pilot:
+        _write_reports(args, [o.name for o in outcomes], log)
     done = len(outcomes) - len(failed)
     log.info("%d of %d done; the results are in %s", done, len(outcomes), request.output)
     return 1 if failed else 0

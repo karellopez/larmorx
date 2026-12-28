@@ -25,6 +25,7 @@ file's header and voxels; by default it may differ only where it names the defec
 
 from __future__ import annotations
 
+import gzip
 import importlib.util
 import shutil
 import sys
@@ -104,6 +105,18 @@ def larmorx(args: list[str], env: dict[str, str], cwd: Path, mode: str, threads:
     return _core.freesurfer_run(TOOL, args, list(env.items()), str(cwd))
 
 
+def _without_empty_frames(file: Path) -> Path:
+    """The volume ``file``, a copy of the case's, without its frames' tag where that holds nothing (FS-441: of a volume
+    without frames, which `-c` writes when no control point is asked for, FreeSurfer writes it or not by what its memory
+    holds: 339 or 351 bytes in seven runs of one call)."""
+    if file.suffix == ".mgz":
+        raw = gzip.decompress(file.read_bytes())
+        empty = b"\x00\x00\x00\x2a" + bytes(8)
+        if raw[:4] == b"\x00\x00\x00\x01" and raw[16:20] == bytes(4) and raw.endswith(empty):
+            file.write_bytes(gzip.compress(raw.removesuffix(empty)))
+    return file
+
+
 def _apart(probe: ModuleType, a: tuple, b: tuple, folders: tuple[Path, Path], before: tuple[dict, dict]) -> list[str]:  # fmt: skip
     """What two runs differ in: FreeSurfer's (``a``) and the clean room's."""
     off = [] if a[0] == b[0] else [f"exit status {a[0]} / {b[0]}"]
@@ -123,7 +136,8 @@ def _apart(probe: ModuleType, a: tuple, b: tuple, folders: tuple[Path, Path], be
         off.append(f"files {sorted(wrote[0])} / {sorted(wrote[1])}")
     ctx = probe.fsfiles.Context(any_directory=True)
     for name in sorted(set(wrote[0]) & set(wrote[1])):
-        c = probe.fsfiles.compare(wrote[0][name], wrote[1][name], ctx, name=Path(name).name)
+        x, y = (_without_empty_frames(w[name]) for w in wrote)
+        c = probe.fsfiles.compare(x, y, ctx, name=Path(name).name)
         if not c.same:
             off.append(f"{name}: {c.verdict} {c.detail[:200]}")
     return off

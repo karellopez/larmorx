@@ -279,6 +279,7 @@ fn quick(_: &str) -> Manners {
         pause: Duration::ZERO,
         tries: 3,
         wait: Duration::from_millis(10),
+        closed: Duration::ZERO,
     }
 }
 
@@ -541,6 +542,7 @@ fn a_person_can_stop_it_and_a_server_is_given_its_pause() {
         pause: Duration::from_millis(700),
         tries: 6,
         wait: Duration::from_secs(20),
+        closed: Duration::ZERO,
     };
     // (it says that it waits 20 seconds, and does not)
     assert!(service.download(&item).unwrap_err().stopped);
@@ -552,6 +554,7 @@ fn a_person_can_stop_it_and_a_server_is_given_its_pause() {
         pause: Duration::from_millis(700),
         tries: 1,
         wait: Duration::ZERO,
+        closed: Duration::ZERO,
     };
     let start = std::time::Instant::now();
     service
@@ -567,8 +570,9 @@ fn a_person_can_stop_it_and_a_server_is_given_its_pause() {
         start.elapsed()
     );
     let m = manners("surfer.nmr.mgh.harvard.edu");
-    assert_eq!((m.pause.as_secs(), m.tries, m.wait.as_secs()), (3, 6, 20));
-    assert_eq!(manners("fsl.fmrib.ox.ac.uk").pause, Duration::ZERO);
+    assert_eq!((m.pause.as_secs(), m.closed.as_secs()), (10, 1800));
+    let m = manners("fsl.fmrib.ox.ac.uk");
+    assert!(m.pause.is_zero() && m.closed.is_zero());
 }
 
 #[test]
@@ -1001,4 +1005,81 @@ fn files_that_a_caller_names() {
         said[0].starts_with(&first) && said[0].ends_with("; owner: the test; licence: its licence"),
         "{said:?}"
     );
+}
+
+/// (Windows drops a connection to a closed port, where the other systems refuse it.)
+#[cfg(unix)]
+#[test]
+fn a_server_that_shuts_us_out_is_left_alone() {
+    let whole = body(1000);
+    let sum = sha256(&whole);
+    for tool in each_tool() {
+        let tmp = tempfile::tempdir().unwrap();
+        let to = tmp.path().join("set").join("f");
+        // (a port that was open a moment ago)
+        let closed = TcpListener::bind("127.0.0.1:0").unwrap();
+        let at = closed.local_addr().unwrap();
+        drop(closed);
+        let url = format!("http://{at}/f");
+        let item = Item {
+            url: &url,
+            bytes: 1000,
+            sha256: &sum,
+            to: &to,
+        };
+        let get = |manners: fn(&str) -> Manners| {
+            let vars = [(CACHE_ENV, tmp.path())];
+            let (r, said) = with(&vars, &[], vec![tool.clone()], |s| {
+                s.manners = manners;
+                s.download(&item)
+            });
+            (r.map_err(|e| e.message), said.len())
+        };
+        // most servers: asked again as after any other failure
+        let (r, said) = get(quick);
+        assert!(
+            r.is_err_and(|e| e.contains("(asked 3 times)")) && said == 2,
+            "{tool:?}"
+        );
+        // one that shuts a computer out: asked once, then not at all, whoever calls
+        std::fs::remove_dir_all(tmp.path().join("downloads")).unwrap();
+        let strict = |_: &str| Manners {
+            closed: Duration::from_secs(1800),
+            ..quick("")
+        };
+        let (r, said) = get(strict);
+        let e = r.unwrap_err();
+        assert!(
+            e.contains("refuses this computer") && e.contains("in 30 minutes"),
+            "{tool:?} {e}"
+        );
+        assert_eq!(said, 0);
+        // (it would answer now)
+        let listener = TcpListener::bind(at).unwrap();
+        let seen = Requests::default();
+        let answers = vec![("/f", whole.clone(), vec![Does::Gives])];
+        let requests = seen.clone();
+        std::thread::spawn(move || {
+            let mut count = HashMap::new();
+            for stream in listener.incoming().flatten() {
+                let _ = answer(stream, &answers, &mut count, &requests);
+            }
+        });
+        let e = get(strict).0.unwrap_err();
+        assert!(
+            e.contains("left alone for 30 minutes more") && e.contains(".lock"),
+            "{e}"
+        );
+        assert!(seen.lock().unwrap().is_empty());
+        // half an hour later
+        let lock = tmp
+            .path()
+            .join("downloads")
+            .join(format!("127.0.0.1-{}.lock", at.port()));
+        let file = std::fs::File::options().write(true).open(&lock).unwrap();
+        file.set_modified(std::time::SystemTime::now() - Duration::from_secs(1801))
+            .unwrap();
+        assert_eq!(get(strict), (Ok(()), 0), "{tool:?}");
+        assert_eq!(std::fs::read(&lock).unwrap(), b"asked");
+    }
 }

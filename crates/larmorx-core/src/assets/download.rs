@@ -10,7 +10,7 @@
 
 use std::ffi::{OsStr, OsString};
 use std::fs::{self, OpenOptions, TryLockError};
-use std::io;
+use std::io::{self, Read, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::time::{Duration, SystemTime};
@@ -26,22 +26,28 @@ pub struct Manners {
     pub tries: u32,
     /// The wait before the second try; each further one waits this much longer.
     pub wait: Duration,
+    /// How long a server that refuses the connection is left alone, by every larmorx process that uses
+    /// the same data cache; zero: it is asked again as after any other failure.
+    pub closed: Duration,
 }
 
-/// The manners for the server `host`. FreeSurfer's refuses clients that ask quickly: one request after
-/// the other, 3 seconds apart, brought 109 files without a refusal (measured 2026-12-27).
+/// The manners for the server `host`. FreeSurfer's shuts out a computer that asks quickly: ten requests
+/// 3.6 seconds apart were enough on 2026-12-28, and it refused every connection for more than a
+/// quarter of an hour, asked again or not.
 pub fn manners(host: &str) -> Manners {
     if host == "surfer.nmr.mgh.harvard.edu" {
         Manners {
-            pause: Duration::from_secs(3),
+            pause: Duration::from_secs(10),
             tries: 6,
             wait: Duration::from_secs(20),
+            closed: Duration::from_secs(1800),
         }
     } else {
         Manners {
             pause: Duration::ZERO,
             tries: 3,
             wait: Duration::from_secs(1),
+            closed: Duration::ZERO,
         }
     }
 }
@@ -94,6 +100,8 @@ enum End {
     /// Nothing that another try would mend: what the program says.
     Hopeless(String),
     Broken(String),
+    /// The server took no connection.
+    Refused(String),
     Stopped,
     /// The program is not installed.
     NoSuchTool,
@@ -163,7 +171,20 @@ pub(super) fn fetch(
         format!("-{}", std::process::id())
     };
     let part = folder.join(format!("{}-{server}{own}.part", item.sha256));
-    let end = ask(item, &part, tools, manners, &lock, talk).and_then(|()| finish(&part));
+    let end = match closed_for(&lock, manners.closed) {
+        Some(left) if fs::metadata(&part).map_or(0, |m| m.len()) < item.bytes => Err(Failure {
+            goes_on: true,
+            ..Failure::new(format!(
+                "{host} refused this computer a while ago, as it does when it is asked too often, so it is \
+                 left alone for {} minutes more; what has arrived is kept: call again then (to ask it at \
+                 once, remove {})",
+                left.as_secs().div_ceil(60),
+                path.display()
+            ))
+        }),
+        _ => ask(item, &part, tools, manners, &lock, talk),
+    }
+    .and_then(|()| finish(&part));
     match &end {
         // what a stop or a broken line left is where the next call goes on
         Err(f) if f.goes_on && locked && fs::metadata(&part).is_ok_and(|m| m.len() > 0) => {}
@@ -201,11 +222,8 @@ fn ask(
         } else {
             since_the_last(lock, manners.pause, talk)?;
             let end = request(item, part, start, tools, lock);
-            // (the lock file's time is the last request's: a byte in it says that there was one)
-            if lock.metadata().is_ok_and(|m| m.len() == 0) {
-                let _ = io::Write::write_all(&mut &*lock, b".");
-            }
-            let _ = lock.set_modified(SystemTime::now());
+            let refused = matches!(end, Ok(End::Refused(_)));
+            note(lock, if refused { REFUSED } else { ASKED });
             match end? {
                 // (the keyboard's signal ends the program that fetches, too)
                 end if end != End::Whole && talk.stop() => End::Stopped,
@@ -256,6 +274,17 @@ fn ask(
             End::Status(s) if (400..500).contains(&s) && ![403, 408, 429].contains(&s) => {
                 return Err(Failure::new(format!("{url}: the server answers {s}")));
             }
+            End::Refused(why) if !manners.closed.is_zero() => {
+                return Err(Failure {
+                    goes_on: true,
+                    ..Failure::new(format!(
+                        "{host} refuses this computer ({why}), as it does for a while when it is asked too \
+                         often; what has arrived is kept: call again in {} minutes",
+                        manners.closed.as_secs().div_ceil(60)
+                    ))
+                });
+            }
+            End::Refused(why) => why,
             End::Status(s) => format!("the server answers {s}"),
             End::Broken(why) => match length() {
                 0 => why,
@@ -403,6 +432,16 @@ impl Tool {
         if unknown.iter().any(|w| all.contains(w)) {
             return Ok(End::Hopeless(said));
         }
+        // (a connection refused by the server itself, not by a proxy; Windows' number for it)
+        let server = host(item.url).split(':').next().unwrap_or_default();
+        let curl = matches!(self, Tool::Curl(_));
+        let refused = match curl {
+            true => done.status.code() == Some(7) && all.contains(server),
+            false => all.contains("onnection refused") || all.contains("10061"),
+        };
+        if refused {
+            return Ok(End::Refused(said));
+        }
         let printed = String::from_utf8_lossy(&done.stdout);
         let status = |text: &str| text.trim().parse::<u16>().ok().filter(|s| *s >= 400);
         let code = done.status.code();
@@ -453,6 +492,28 @@ fn interrupted(status: std::process::ExitStatus) -> bool {
     return std::os::unix::process::ExitStatusExt::signal(&status) == Some(2);
     #[cfg(not(unix))]
     return status.code() == Some(0xC000_013A_u32 as i32);
+}
+
+/// What a server's lock file holds after a request; its time is the request's.
+const ASKED: &str = "asked";
+const REFUSED: &str = "refused";
+
+/// Notes a request in the server's lock file.
+fn note(mut lock: &fs::File, what: &str) {
+    let _ = lock.set_len(0);
+    let _ = lock.seek(SeekFrom::Start(0));
+    let _ = lock.write_all(what.as_bytes());
+    let _ = lock.set_modified(SystemTime::now());
+}
+
+/// How long a server that refused the last request is to be left alone yet, of `closed` in all.
+fn closed_for(mut lock: &fs::File, closed: Duration) -> Option<Duration> {
+    let mut what = String::new();
+    lock.seek(SeekFrom::Start(0)).ok()?;
+    lock.read_to_string(&mut what).ok()?;
+    let ago = lock.metadata().ok()?.modified().ok()?.elapsed().ok()?;
+    let left = closed.checked_sub(ago)?;
+    (what == REFUSED && !left.is_zero()).then_some(left)
 }
 
 /// Waits until `pause` has gone by since the last request that any process made to this server.

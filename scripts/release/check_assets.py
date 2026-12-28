@@ -4,8 +4,9 @@ a file of the expected size: before a release, by hand (never in CI: it asks oth
 
     python -P scripts/release/check_assets.py [--family NAME] [--pause SECONDS]
 
-Only the headers are asked for (``HEAD``), one address after the other, FreeSurfer's server with 3 seconds
-between two requests (it refuses clients that ask quickly) and once more after 20 seconds when it refuses.
+Only the headers are asked for (``HEAD``), one address after the other, FreeSurfer's server with 10 seconds
+between two requests (about five minutes in all): asked every 3.6 seconds it shut this computer out after ten
+(2026-12-28), for more than a quarter of an hour. When it refuses, its other addresses are not asked.
 Prints a line for each address that is wrong and a count; exit status 1 when there is one. larmorx must be
 importable (its table is read from ``larmorx._core``).
 """
@@ -42,7 +43,7 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--family", help="one software family's addresses only")
     parser.add_argument(
-        "--pause", type=float, default=3.0, help=f"seconds between two requests to {SLOW}"
+        "--pause", type=float, default=10.0, help=f"seconds between two requests to {SLOW}"
     )
     args = parser.parse_args()
     wanted: dict[str, int] = {}
@@ -53,18 +54,24 @@ def main() -> int:
             if url is not None:
                 wanted[url] = size if archive is None else archive[1]
     wrong = 0
+    shut = False
     for url, size in wanted.items():
         slow = url.split("/")[2] == SLOW
+        if slow and shut:
+            wrong += 1
+            continue
         got = ask(url)
-        if got != size and slow and got != "HTTP 404":
-            time.sleep(20)
-            got = ask(url)
+        if slow and "refused" in str(got):
+            shut = True
+            print(
+                f"{SLOW} refuses this computer: its other addresses are not asked; try again in an hour"
+            )
         if got != size:
             wrong += 1
             print(f"{url}: {got}" + ("" if isinstance(got, str) else f" bytes, not {size}"))
         if slow:
             time.sleep(args.pause)
-    print(f"{len(wanted)} addresses, {wrong} wrong")
+    print(f"{len(wanted)} addresses, {wrong} wrong or not asked")
     return int(wrong > 0)
 
 

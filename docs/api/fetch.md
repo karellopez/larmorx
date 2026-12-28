@@ -90,9 +90,10 @@ places it looked in and the `larmorx fetch` that would bring it. (`0` or an empt
 - **A stopped download goes on.** What has arrived is kept in the cache's `downloads` folder, for 30 days, and the next call asks for
   the rest.
 - **Several programs at once.** One process at a time asks a server; the others wait, then find the file there.
-- **Patience with the servers.** FreeSurfer's server refuses clients that ask quickly: between two requests LARMORX waits 3
-  seconds, and when it is refused it tries up to six times, each time waiting 20 seconds longer. Its three sets take a few minutes
-  on a fast line (3 measured on 2026-12-28; about 10 a day earlier).
+- **Patience with the servers.** FreeSurfer's server shuts a computer out when it is asked quickly (ten requests in half a minute
+  were enough on 2026-12-28). Between two requests to it LARMORX therefore waits 10 seconds, whichever of its programs asks, so
+  its three sets take five to ten minutes. When it refuses all the same, no program that uses the same cache asks it for half an hour: the
+  message says so, what has arrived is kept, and the same command goes on later. Any other failure is tried again, a few times.
 - **Nothing about you.** A request names the program that asks (`larmorx/<version>`) and nothing else.
 
 The download itself is made by `curl` (part of Windows 10 and later, of macOS and of most Linux systems), else `wget`, else

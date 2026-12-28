@@ -66,7 +66,8 @@ impl Job {
             given(p, "the gentle pass", made)?
         } else {
             p.put_out(b"Copying mri_dst from mri_src\n");
-            src
+            // (FreeSurfer's copy does not know how the phase was encoded)
+            Mri { pedir: None, ..src }
         };
         // (the distances serve the ridges and the edges; else the voxels so deep inside are all that is asked for)
         let mut distance = None;

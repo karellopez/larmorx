@@ -738,6 +738,16 @@ fn areas_of_a_surface() {
         let counts = table.map(|l| l.split_whitespace().nth(2).unwrap());
         assert_eq!(counts.collect::<Vec<_>>(), wanted, "{text}");
     }
+    // the file of the regions' colours goes with the program; FreeSurfer leaves it
+    let left = || {
+        let files = std::fs::read_dir(f.path("")).unwrap();
+        let names = files.map(|e| e.unwrap().file_name().into_string().unwrap());
+        names.filter(|n| n.starts_with("tmp.")).count()
+    };
+    assert_eq!(left(), 0);
+    let line = format!("--sd {all} --annot s lh made --sum @out.txt");
+    assert_eq!(f.run("mri_segstats", &line, Reproduce).0, 0);
+    assert_eq!(left(), 1);
 }
 
 #[test]
@@ -1657,4 +1667,66 @@ fn a_transform_beside_a_surface() {
     assert_eq!(err.matches(said).count(), 2, "{err}");
     let table = String::from_utf8(f.read("out.txt")).unwrap();
     assert!(table.contains("SurfaceHoles"), "{table}");
+}
+
+/// `mri_watershed` on a ball of white matter in grey matter, fluid, bone and skin: the options that end the program
+/// at once, and the watershed alone, which leaves the ball and the grey matter.
+#[test]
+fn a_head_without_its_skull() {
+    let f = Folder::new();
+    let far = |[x, y, z]: [usize; 3]| {
+        [x, y, z]
+            .iter()
+            .map(|&v| (v as i32 - 128) * (v as i32 - 128))
+            .sum::<i32>()
+    };
+    f.volume("head.mgh", [256; 3], |at| match far(at) {
+        r if r < 34 * 34 => 110,
+        r if r < 38 * 38 => 70,
+        r if r < 42 * 42 => 18,
+        r if r < 45 * 45 => 8,
+        r if r < 49 * 49 => 95,
+        _ => 0,
+    });
+    let run = |words: &str, mode| f.run("mri_watershed", words, mode);
+    let (status, said, _) = run("-T1 -wat @head.mgh @out.mgh", Reproduce);
+    assert_eq!(status, 0, "{said}");
+    assert!(said.contains("Main component: "));
+    let brain = f.voxels("out.mgh", 1 << 24);
+    let kept = |r: std::ops::Range<i32>| {
+        let there = (0..1 << 24).filter(|&k| r.contains(&far([k % 256, k / 256 % 256, k >> 16])));
+        let (mut on, mut n) = (0, 0);
+        for k in there {
+            n += 1;
+            on += usize::from(brain[k] != 0);
+        }
+        on as f64 / f64::from(n)
+    };
+    assert_eq!(kept(0..34 * 34), 1.0);
+    assert!(kept(34 * 34..38 * 38) > 0.99);
+    assert_eq!(kept(46 * 46..60 * 60), 0.0);
+    // whole names, whatever a system writes between their parts
+    let (status, ..) = run("-copy @head.mgh @same.mgh", Fix);
+    assert_eq!(
+        (status, f.voxels("same.mgh", 1 << 24)),
+        (0, f.voxels("head.mgh", 1 << 24))
+    );
+    f.volume("mask.mgh", [256; 3], |[x, ..]| u8::from(x < 128));
+    let (status, said, _) = run("-sa-xmask @head.mgh @out.mgh @mask.mgh", Fix);
+    assert_eq!(status, 0);
+    assert!(said.contains(&format!("Reading 4 {}\n", f.path("mask.mgh"))));
+    assert!(
+        f.voxels("out.mgh", 1 << 24)
+            .chunks(256)
+            .all(|row| row[..128].iter().all(|&v| v == 0))
+    );
+    // values that are missing: FreeSurfer's crash, or an error
+    assert_eq!(run("-man 3", Reproduce).0, 139);
+    let (status, said, error) = run("-man 3", Fix);
+    assert_eq!(status, 1);
+    assert!(error.contains("option -man needs 3 values"));
+    assert!(said.contains("mri_watershed"));
+    let (status, said, _) = run("-T1 -s 1 2 300 @head.mgh @out.mgh", Fix);
+    assert_eq!(status, 1);
+    assert!(said.contains("seed point outside the volume"));
 }

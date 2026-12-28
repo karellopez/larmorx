@@ -5948,6 +5948,34 @@
    "9:stderr": {"bytes": 0, "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"},
    "9:stdout": {"bytes": 362, "sha256": "1f5084fee474eb6280011a081b4debbea05f8ed8bcd9cf82f2e94cbeba1fde3e"}
   },
+  "cli.freesurfer.mri_watershed": {
+   "0:out.mgz": {"dtype": "|u1", "sample": "0000007010000000", "sha256": "8c531eebf8bf045d7902295e8a29f9204734b341d7026e0023b62cdb1a2c2514", "shape": [33107], "sum": "784754.0"},
+   "0:out_brain_surface": {"dtype": "|u1", "sample": "ff04c4031500004e", "sha256": "6516dd0651c940a04e03d051b5c75bd3027697d842fa1dbc0a1fd65c012ffb49", "shape": [369402], "sum": "24032404.0"},
+   "0:out_inner_skull_surface": {"dtype": "|u1", "sample": "ffecaf031500004e", "sha256": "75f49b5dca49c528bb8c26a223a52fc0604c0f2fe6f0edbc67fab27307dc7420", "shape": [369402], "sum": "24085290.0"},
+   "0:out_outer_skin_surface": {"dtype": "|u1", "sample": "ff6ec6031500004e", "sha256": "7965edcd992b03e65629de5b817a662187c73fb84111c2a437fc0b77fccd0d4c", "shape": [369402], "sum": "24347973.0"},
+   "0:out_outer_skull_surface": {"dtype": "|u1", "sample": "ff22aa031500004e", "sha256": "3d819f1c8ef3df2ccca538a837d2ad5757cf2ecda628d6aa1080258d83720a04", "shape": [369402], "sum": "24258922.0"},
+   "0:status": {"dtype": "<f8", "sample": "0000000000000000", "sha256": "af5570f5a1810b7af78caf4bc70a660f0df51e42baf91d4de5b2328de0e83dfc", "shape": [], "sum": "0.0"},
+   "0:stderr": {"bytes": 528, "sha256": "7efe30d146e6e1fc536c2f6be0587c0bfdf1e839494848cfca24bff1747eed41"},
+   "0:stdout": {"bytes": 5115, "sha256": "08a0e96ee1b5c61381fbb362bd6551027728fc876b2c92b74415bfde8329f8b6"},
+   "1:status": {"dtype": "<f8", "sample": "000000000000f03f", "sha256": "6c3c396ed6b5c36dcae172271f462051b1266b851e92df3deea8ac65478fd712", "shape": [], "sum": "1.0"},
+   "1:stderr": {"bytes": 0, "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"},
+   "1:stdout": {"bytes": 3747, "sha256": "5ebac804b8158d2c4984cc818f4a7c77bfd2425d972490b4af6f3eb60cc43394"},
+   "2:status": {"dtype": "<f8", "sample": "000000000000f03f", "sha256": "6c3c396ed6b5c36dcae172271f462051b1266b851e92df3deea8ac65478fd712", "shape": [], "sum": "1.0"},
+   "2:stderr": {"bytes": 0, "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"},
+   "2:stdout": {"bytes": 3781, "sha256": "9a439b9f7379c561a8630242ec6eef0a475c4c33c28774af878dd5f836676daf"},
+   "3:status": {"dtype": "<f8", "sample": "000000000000f03f", "sha256": "6c3c396ed6b5c36dcae172271f462051b1266b851e92df3deea8ac65478fd712", "shape": [], "sum": "1.0"},
+   "3:stderr": {"bytes": 171, "sha256": "96f97b238c76afd0992b64ebdc82b2bb5632766cf62af784dde0f092191e5f9f"},
+   "3:stdout": {"bytes": 3747, "sha256": "5ebac804b8158d2c4984cc818f4a7c77bfd2425d972490b4af6f3eb60cc43394"},
+   "4:status": {"dtype": "<f8", "sample": "000000000000f03f", "sha256": "6c3c396ed6b5c36dcae172271f462051b1266b851e92df3deea8ac65478fd712", "shape": [], "sum": "1.0"},
+   "4:stderr": {"bytes": 0, "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"},
+   "4:stdout": {"bytes": 149, "sha256": "6a71f2d919fd359e523fa791312bf94b64d3193002c94ae84481e43840b3e541"},
+   "5:status": {"dtype": "<f8", "sample": "000000000000f03f", "sha256": "6c3c396ed6b5c36dcae172271f462051b1266b851e92df3deea8ac65478fd712", "shape": [], "sum": "1.0"},
+   "5:stderr": {"bytes": 0, "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"},
+   "5:stdout": {"bytes": 246, "sha256": "482b4964d7e6a1e88d1fd706d3990dd3e130e2fbca94f93347173a9b09b6770f"},
+   "6:status": {"dtype": "<f8", "sample": "000000000000f03f", "sha256": "6c3c396ed6b5c36dcae172271f462051b1266b851e92df3deea8ac65478fd712", "shape": [], "sum": "1.0"},
+   "6:stderr": {"bytes": 249, "sha256": "ae90798ff2cb657206f7867c3653dc021ee0e0d378a138f7d57060c68a6484d7"},
+   "6:stdout": {"bytes": 126, "sha256": "9e79bda68251ca3d7e694b47d7e54f655f0ec318e5922f092dba4903d5731cd9"}
+  },
   "cli.freesurfer.mris_anatomical_stats": {
    "0:c.txt": {"bytes": 216, "sha256": "07e0c219d961228d76e230c39853f0fc9eb054865d2acf9948244219d41bb53f"},
    "0:status": {"dtype": "<f8", "sample": "0000000000000000", "sha256": "af5570f5a1810b7af78caf4bc70a660f0df51e42baf91d4de5b2328de0e83dfc", "shape": [], "sum": "0.0"},
@@ -10464,6 +10492,10 @@
    "affine": {"dtype": "<f8", "sample": "000000000000f2bf000000000000d83f000000000000d03f000000000000ecbf0000000000000000000000000000c8bf0000000000402340000000000000f03f", "sha256": "6e1758a2e7bd6d7464360598325aeb1afc44ecfef648d3c0f0c9791119409376", "shape": [4, 4], "sum": "9.4375"},
    "like": {"dtype": "<f4", "sample": "000000000000000000000000000000000000803f000000000000000000000000", "sha256": "622c37e9e64af646737a3fdd3da8c57ece50237672ed68cb1baa980bb1f787eb", "shape": [14, 12, 10], "sum": "123.0"},
    "own": {"dtype": "<f4", "sample": "2bf58dbe3b01953eb05c66be5641d7bdbd17a8bf794cae3f5e370ebf3054873f", "sha256": "d6f15326c33fac201c5330b1e05ae510f7a39bd8533bf3031c5a2a29b3c9f081", "shape": [6, 5, 4, 2], "sum": "-0.5993836631532758"}
+  },
+  "py.freesurfer.mri_watershed": {
+   "affine": {"dtype": "<f8", "sample": "00000000000018c00000000000000000000000000000000000000000000018c0000000000000000000000000000000000000000000805840000000000000f03f", "sha256": "4b839616da341951abe8e453af44adc9f1f20811dbf6e8eecd0810fe2375adde", "shape": [4, 4], "sum": "91.5"},
+   "brain": {"dtype": "|u1", "sample": "0000000000000000", "sha256": "769fd87605ba41f30e590b23585cd88a6d21cbd89a5f1f843143a22ea12498f0", "shape": [32, 32, 32], "sum": "150697.0"}
   },
   "py.freesurfer.mris_anatomical_stats": {
    "CurvInd": {"dtype": "<f8", "sample": "333333333333e33f9a9999999999b93f", "sha256": "7aea451f4b798d40bf0972d94d14646f6f9d361d5cd4cc2402ae0ccdd737dbbe", "shape": [2], "sum": "0.7"},

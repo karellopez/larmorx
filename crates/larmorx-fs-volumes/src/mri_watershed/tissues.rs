@@ -2,14 +2,20 @@
 //! The values of the fluid and of the grey matter at the brain's surface (`specs/mri_watershed.md` §5.4), of the whole brain
 //! and of each region that an atlas tells.
 
+use std::sync::LazyLock;
+
 use larmorx_core::defects::{FS_1661, FS_1662, FS_1663};
+use larmorx_core::wide;
 use larmorx_fs_core::{Process, Stop};
 
-use super::balloon::{Balloon, V3, dot, length, three};
+use super::balloon::{Balloon, Layers, NINE, V3, dot, length, three};
 use super::basins::Watershed;
 use super::error;
 use super::guide::{Guide, region};
 use super::options::{Hold, Options};
+
+/// A number that is none as FreeSurfer's program has it for a whole number of 64 bits.
+const NO_NUMBER: f64 = 9_223_372_036_854_775_808.0;
 
 /// How often each value comes.
 type Counts = [u64; 256];
@@ -30,8 +36,6 @@ pub struct Tissue {
     least: i32,
     pub fluid: i32,
     half: i32,
-    /// Where going out ends (see `the_fluid`).
-    fall: i32,
     pub max: i32,
     /// Between the fluid and the grey matter.
     pub transition: i32,
@@ -40,6 +44,16 @@ pub struct Tissue {
 }
 
 impl Tissue {
+    /// What a vertex without a region is fitted with: the numbers beside the regions' (FS-1661).
+    pub fn beside(of: &[Tissue]) -> Tissue {
+        let other = of[usize::from(region::OTHER)];
+        Tissue::given([other.half, other.grey, other.grey_least])
+    }
+
+    pub fn with_grey(self, grey: i32) -> Tissue {
+        Tissue { grey, ..self }
+    }
+
     pub fn given([max, transition, grey]: [i32; 3]) -> Tissue {
         Tissue {
             max,
@@ -50,47 +64,35 @@ impl Tissue {
     }
 }
 
-/// The planes across the normals: two unit vectors a vertex.
-pub fn planes(b: &Balloon) -> Vec<[V3; 2]> {
-    let mut directions = Vec::with_capacity(26);
-    for x in -1..=1 {
-        for y in -1..=1 {
-            for z in -1..=1 {
-                if [x, y, z] != [0, 0, 0] {
-                    let v = [x, y, z].map(|v| v as f32);
-                    let l = length(v);
-                    directions.push(v.map(|v| v / l));
-                }
-            }
+/// The 26 directions to a voxel's neighbours, of unit length.
+static DIRECTIONS: LazyLock<[V3; 26]> = LazyLock::new(|| {
+    let mut to = [[0.0; 3]; 26];
+    let all = (0..27).filter(|&k| k != 13);
+    for (to, k) in to.iter_mut().zip(all) {
+        let v = [k / 9 - 1, k / 3 % 3 - 1, k % 3 - 1].map(|v| v as f32);
+        let l = length(v);
+        *to = v.map(|v| v / l);
+    }
+    to
+});
+
+/// The plane across a normal: two unit vectors.
+pub fn plane(n: V3) -> [V3; 2] {
+    let mut best = (f32::MAX, [0.0; 3]);
+    for &d in &*DIRECTIONS {
+        let s = dot(d, n).abs();
+        if s < best.0 {
+            best = (s, d);
         }
     }
-    (0..b.vertices())
-        .map(|v| {
-            let n = three(&b.shape.normal[v]);
-            let mut best = (f32::MAX, [0.0; 3]);
-            for &d in &directions {
-                let s = dot(d, n).abs();
-                if s < best.0 {
-                    best = (s, d);
-                }
-            }
-            let a = best.1;
-            let c = [
-                n[1] * a[2] - n[2] * a[1],
-                n[2] * a[0] - n[0] * a[2],
-                n[0] * a[1] - n[1] * a[0],
-            ];
-            let l = length(c);
-            [a, c.map(|v| v / l)]
-        })
-        .collect()
-}
-
-/// The same, each sum in double precision and rounded once.
-#[inline(always)]
-pub fn across_wide(x: V3, n: V3, [u, w]: [V3; 2], h: f32, [a, b]: [f32; 2]) -> V3 {
-    let d = |v: f32| f64::from(v);
-    [0, 1, 2].map(|k| (d(x[k]) - d(h) * d(n[k]) + d(a) * d(u[k]) + d(b) * d(w[k])) as f32)
+    let a = best.1;
+    let c = [
+        n[1] * a[2] - n[2] * a[1],
+        n[2] * a[0] - n[0] * a[2],
+        n[0] * a[1] - n[1] * a[0],
+    ];
+    let l = length(c);
+    [a, c.map(|v| v / l)]
 }
 
 /// `x - h n + a n1 + b n2`.
@@ -99,33 +101,25 @@ pub fn across(x: V3, n: V3, [u, w]: [V3; 2], h: f32, [a, b]: [f32; 2]) -> V3 {
     [0, 1, 2].map(|k| ((x[k] - h * n[k]) + a * u[k]) + b * w[k])
 }
 
-/// The nine places of a layer.
-pub const NINE: [[f32; 2]; 9] = {
-    let mut to = [[0.0; 2]; 9];
-    let mut k = 0;
-    while k < 9 {
-        to[k] = [(k / 3) as f32 - 1.0, (k % 3) as f32 - 1.0];
-        k += 1;
-    }
-    to
-};
-
 /// §5.4.1: each vertex's region; the whole brain without an atlas.
 pub fn regions(p: &mut Process, b: &Balloon, guide: Option<&Guide>) -> Vec<u8> {
     let Some(guide) = guide else {
         return vec![region::WHOLE; b.vertices()];
     };
-    let planes = planes(b);
     let reproduce = p.mode().reproduce();
     let mut lost = false;
     let out = (0..b.vertices())
         .map(|v| {
             let (x, n) = (three(&b.shape.at[v]), three(&b.shape.normal[v]));
+            let plane = plane(n);
             for h in 0..=25 {
                 for c in 0..4 {
                     for ab in NINE {
-                        let at = across(x, n, planes[v], (h + c) as f32, ab);
-                        let r = b.grid.voxel(at).map_or(region::NONE, |k| guide.region(k));
+                        let at = across(x, n, plane, (h + c) as f32, ab);
+                        let Some(place) = b.grid.voxel(at) else {
+                            continue;
+                        };
+                        let r = guide.region(place);
                         if (region::RIGHT_CEREBELLUM..=region::LEFT).contains(&r) {
                             return r;
                         }
@@ -140,7 +134,7 @@ pub fn regions(p: &mut Process, b: &Balloon, guide: Option<&Guide>) -> Vec<u8> {
             }
             region::OTHER
         })
-        .collect();
+        .collect::<Vec<u8>>();
     if lost {
         p.note(
             &FS_1661,
@@ -200,11 +194,9 @@ pub fn measure(
     b: &Balloon,
     source: &[u8],
     found: &Watershed,
-    basins: &Counts,
     regions: &[u8],
     split: bool,
 ) -> Result<([Tissue; region::COUNT], i32), Stop> {
-    let planes = planes(b);
     let white = &found.white;
     let c3 = 3 * found.csf;
     let brightest = found.brightest;
@@ -220,20 +212,29 @@ pub fn measure(
             told[r] += 2;
         }
     };
-    for v in 0..b.vertices() {
+    for (v, &own) in regions.iter().enumerate() {
         let (x, n) = (three(&b.shape.at[v]), three(&b.shape.normal[v]));
         let mut darkest = (brightest, 0f32);
         for h in -2..=1 {
             let h = h as f32;
-            let value = b.grid.value(source, [0, 1, 2].map(|k| x[k] - h * n[k]));
-            if value < darkest.0 {
+            let at = b.grid.voxel([0, 1, 2].map(|k| x[k] - h * n[k]));
+            if let Some(value) = at.map(|at| source[b.grid.place(at)])
+                && value < darkest.0
+            {
                 darkest = (value, h);
             }
         }
         if i32::from(darkest.0) < c3 {
+            let [one, mut other] = plane(n);
             for ab in NINE {
-                let at = across(x, n, planes[v], darkest.1, ab);
-                add(regions[v], b.grid.value(source, at));
+                let at = b.grid.voxel(across(x, n, [one, other], darkest.1, ab));
+                if let Some(at) = at {
+                    add(own, source[b.grid.place(at)]);
+                    if own == region::NONE {
+                        // (FS-1661: the count of a vertex without a region is the bits of this number)
+                        other[2] = f32::from_bits(other[2].to_bits().wrapping_add(1));
+                    }
+                }
             }
         }
     }
@@ -268,19 +269,22 @@ pub fn measure(
     let lowest = white.min - 10;
     let below = lowest - white.variance / 2;
     let mut grey = [[0u64; 256]; region::COUNT];
-    for v in 0..b.vertices() {
-        let r = usize::from(regions[v]);
-        let own = if r < region::COUNT { r } else { 0 };
+    for (v, &own) in regions.iter().enumerate() {
+        let r = usize::from(own);
+        // (FS-1661: a vertex without a region reads and counts in what stands beside the regions' numbers)
+        let lost = own == region::NONE;
         let (x, n) = (three(&b.shape.at[v]), three(&b.shape.normal[v]));
+        let plane = plane(n);
         let mut deep = None;
         for h in 0..=25 {
-            let mut values = [0f32; 36];
-            for c in 0..4 {
-                for (k, ab) in NINE.into_iter().enumerate() {
-                    let at = across(x, n, planes[v], (h + c) as f32, ab);
-                    values[c as usize * 9 + k] = f32::from(b.grid.value(source, at));
-                }
-            }
+            let values = wide::run(Layers::<false> {
+                volume: source,
+                grid: &b.grid,
+                at: x,
+                normal: n,
+                plane,
+                depth: h as f32,
+            });
             let mean = values.iter().map(|&v| f64::from(v)).sum::<f64>() / 36.0;
             let spread = (values
                 .iter()
@@ -307,16 +311,23 @@ pub fn measure(
             inner -= 1;
         }
         let mut outer = inner;
-        let stop = of[own].fall;
+        let stop = if lost {
+            of[usize::from(region::OTHER)].fluid
+        } else {
+            of[r].half
+        };
         while outer >= 0 && on_normal(outer) >= stop {
             outer -= 1;
         }
         for h in outer..inner {
             for ab in NINE {
-                let at = across(x, n, planes[v], h as f32, ab);
+                let at = across(x, n, plane, h as f32, ab);
                 let value = b.grid.value(source, at);
                 if i32::from(value) > lowest / 4 && i32::from(value) < below {
                     grey[0][usize::from(value)] += 1;
+                    if lost {
+                        fluid[usize::from(region::OTHER)][usize::from(value)] += 1;
+                    }
                     if split && r < region::COUNT && r > 0 {
                         grey[r][usize::from(value)] += 1;
                     }
@@ -325,21 +336,13 @@ pub fn measure(
         }
     }
     // §5.4.5
-    let basins = doubles(basins);
+    let mut basins = doubles(&found.flooded);
     for r in 0..count {
         if grey[r].iter().sum::<u64>() > 10 {
-            // (each region from the brain's own counts and with the whole brain's fluid)
-            let mut basins = basins;
-            let csf = of[r].fluid;
-            the_grey(
-                p,
-                &mut of[r],
-                &grey[r],
-                &fluid[0],
-                &mut basins,
-                csf,
-                white.min,
-            );
+            // (each region takes its fluid from what the one before it left)
+            let least = white.min - 10;
+            let (of, grey, fluid) = (&mut of[r], &grey[r], &fluid[r]);
+            the_grey(p, of, grey, fluid, &mut basins, csf, least);
         } else if r > 0 {
             (of[r].grey, of[r].grey_least) = (of[0].grey, of[0].grey_least);
         }
@@ -361,12 +364,7 @@ fn the_fluid(p: &mut Process, counts: &mut Counts, c3: i32) -> Result<Tissue, St
     }
     let whole = |v: f64, by: f64| (v / by).floor();
     let half = end(&h, peak, 1, whole(h[peak as usize], 2.0), limit) - 1;
-    // (one before the last count above half the peak's)
-    let fall = (peak..limit)
-        .find(|&k| h[k as usize] <= h[peak as usize] / 2.0)
-        .unwrap_or(limit)
-        - 2;
-    let mut max = end(&h, half, 1, whole(h[half as usize], 2.0), 256) - 1 + 2;
+    let mut max = end(&h, half, 1, whole(h[half as usize], 2.0), limit) - 1 + 2;
     if max > 255 {
         p.put_out(b"\n Problem with CSF_MAX\n");
         max -= 2;
@@ -381,18 +379,19 @@ fn the_fluid(p: &mut Process, counts: &mut Counts, c3: i32) -> Result<Tissue, St
         Some(z) => least = ((least as f32 + z.max(0.0)) / 2.0) as i32,
         None => p.put_out(b"\n Problem with the least square interpolation for CSF_MIN"),
     }
-    let a = 1.0 / (max - c3) as f32;
-    let b = c3 as f32 / (c3 - max) as f32;
-    for k in max.max(0)..=c3.min(255) {
-        // (whole weights: 1 at most at the largest value itself, 0 after it)
-        counts[k as usize] *= (a * k as f32 + b) as u64;
-    }
-    counts[(c3 + 1).max(max).clamp(0, 256) as usize..].fill(0);
+    // (from the largest value on there is no fluid; at the value itself a rounding of its weight, a line from 1 there to 0
+    // at three times the fluid's value, decides)
+    let first = max.clamp(0, 256) as usize;
+    let kept = first < c3.clamp(0, 256) as usize && {
+        let a = 1.0 / (max - c3) as f32;
+        let b = c3 as f32 / (c3 - max) as f32;
+        a * max as f32 + b >= 1.0
+    };
+    counts[first + usize::from(kept)..].fill(0);
     Ok(Tissue {
         least,
         fluid: peak,
         half,
-        fall,
         max,
         ..Tissue::default()
     })
@@ -411,25 +410,35 @@ fn the_grey(
     let near = |h: &[f64; 256]| {
         (csf - 2..=csf + 2)
             .filter(|k| (0..256).contains(k))
-            .map(|k| h[k as usize])
-            .sum::<f64>()
+            .fold(0f32, |s, k| s + h[k as usize] as f32)
     };
     if csf < 2 {
         p.note(&FS_1662, "0 in both modes");
     }
     let fluid = doubles(fluid);
     let sum = near(&fluid);
+    let reproduce = p.mode().reproduce();
     let mut without = |h: &mut [f64; 256]| {
         let own = near(h);
         if sum == 0.0 {
-            p.note(&FS_1663, "the histogram as it is");
-            return;
+            let what = if reproduce {
+                "FreeSurfer's numbers"
+            } else {
+                "the histogram as it is"
+            };
+            p.note(&FS_1663, what);
+            if !reproduce {
+                return;
+            }
         }
         for k in 0..256 {
+            let left = h[k] as f32 - own * fluid[k] as f32 / sum;
             h[k] = if (k as i32) < csf {
                 0.0
+            } else if left.is_nan() {
+                NO_NUMBER
             } else {
-                (h[k] - own * fluid[k] / sum).max(0.0).floor()
+                f64::from(left.max(0.0)).floor()
             };
         }
     };
@@ -450,19 +459,21 @@ fn the_grey(
             p.put_out(b"\n Problem with the least square interpolation in GM_MIN calculation.");
         }
     }
-    if basins.iter().sum::<f64>() < 100_000.0 {
+    // (whole numbers of 64 bits, which FS-1663's counts pass)
+    if basins.iter().fold(0u64, |s, &v| s.wrapping_add(v as u64)) < 100_000 {
         basins.fill(1.0);
     }
-    let both: [f64; 256] = std::array::from_fn(|k| basins[k] * grey[k]);
-    let mut best = 0f64;
+    let both: [f64; 256] =
+        std::array::from_fn(|k| (basins[k] as u64).wrapping_mul(grey[k] as u64) as f64);
+    let mut best = 0f32;
     for k in 0..white.clamp(0, 256) {
-        if both[k as usize] > best {
-            best = both[k as usize];
+        if both[k as usize] > f64::from(best) {
+            best = both[k as usize] as f32;
             t.grey = k;
         }
     }
     let g = t.grey;
-    let low = end(&both, g, -1, (both[g as usize] / 4.0).floor(), -1);
+    let low = end(&both, g, -1, both[g as usize] / 4.0, -1);
     let low = (3 * low / 2 - g / 2).max(0);
     match zero((low..=g).map(|k| (k, both[k as usize]))) {
         Some(z) => t.grey_least = z.max(0.0) as i32,

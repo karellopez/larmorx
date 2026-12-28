@@ -5,7 +5,7 @@
 - **Validated:** larmorx freesurfer mri_segstats (the clean room, crates/larmorx-fs-volumes)
 - **Reference:** FreeSurfer 8.2.0's mri_segstats, run beside larmorx in a folder made for the case; the tables of the recorded recon-all runs
 - **Test data:** larmorx-testdata `c9e326c56e38`, tier `standard`
-- **Generated:** 2026-12-27 on Linux x86_64, with `python -m larmorx_validation parity freesurfer-segstats --tier standard`
+- **Generated:** 2026-12-28 on Linux x86_64, with `python -m larmorx_validation parity freesurfer-segstats --tier standard`
 - **Original programs:** 2300 runs: 0 from the oracle cache, 2300 run (2300 never cached: the original varies); cache `<workspace>/oracles/cache`, mode `use`
 
 **Compared:** 747 chosen lines (every option, kind of segmentation and input, the partial volumes, waveforms, a subject's volumes and holes, the failures), seeded segmentations with seeded options, and recon-all's `aseg.stats`, `wmparc.stats` and `vsinus.stats` of 12 recordings: every digit.
@@ -45,7 +45,7 @@
 
 | Component | Version |
 |---|---|
-| larmorx | 0.1.0rc1 (25d4316f39f5) |
+| larmorx | 0.1.0rc1 (5dc2fef16ab9) |
 | larmorx-testdata | c9e326c56e38 |
 | Python | 3.12.16 |
 | Platform | Linux x86_64 (Linux-6.8.0-138-generic-x86_64-with-glibc2.35) |

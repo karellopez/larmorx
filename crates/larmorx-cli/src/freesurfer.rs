@@ -92,6 +92,7 @@ const fn topology(tool: &'static str) -> CleanRoom {
 }
 
 const CLEAN_ROOMS: &[CleanRoom] = &[
+    volumes("mri_watershed"),
     volumes("AntsDenoiseImageFs"),
     volumes("AntsN4BiasFieldCorrectionFs"),
     script("UpdateNeeded"),

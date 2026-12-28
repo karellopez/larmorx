@@ -67,6 +67,8 @@ struct Last {
     volume: Option<Box<Mri>>,
     /// A curvature file's faces and values per vertex.
     faces: (i32, i32),
+    /// The one reader of all the volumes: it names a voxel that is no number once.
+    reader: Reader,
 }
 
 /// The command line.
@@ -303,7 +305,7 @@ fn read(
             if o.verbose {
                 columns(p, b"Reading...", b"")?;
             }
-            let read = Reader::default().read_named(p, name)?;
+            let read = last.reader.read_named(p, name)?;
             let values = match read {
                 None => unread(p)?,
                 Some(mut m) => {

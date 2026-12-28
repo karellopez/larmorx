@@ -355,7 +355,7 @@ fn run(p: &mut Process, mut o: Options) -> Result<i32, Stop> {
     work.m.ct = colours;
     let name = o.output.clone().unwrap_or_default();
     p.put_out(&[b"Writing to ", &name[..], b"\n"].concat());
-    let status = p.mri_write(&mut work.m, &name, -1)?;
+    let status = p.write_named(&mut work.m, &name)?;
     if status != 0 {
         return Ok(exit_status(status));
     }

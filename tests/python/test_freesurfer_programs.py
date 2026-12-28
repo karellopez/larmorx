@@ -312,14 +312,15 @@ def test_what_can_go_wrong(program: Path, tmp_path: Path) -> None:
     for name in ("rounding", "upstream_defects", "implementation"):
         with pytest.raises(ValueError, match=name):
             fs.mri_watershed(head(), **{name: "x"})
-    with pytest.raises(NotImplementedError, match="no clean room of freesurfer mri_watershed yet"):
-        fs.mri_watershed(head(), implementation="clean-room")
+    # (a program that has a replica only: another one when its clean room comes)
+    with pytest.raises(NotImplementedError, match="no clean room of freesurfer mri_volsynth yet"):
+        fs.mri_volsynth(head(), implementation="clean-room")
 
 
 def test_without_the_package(no_replica) -> None:
     for implementation in ("auto", "replica"):
         with pytest.raises(lx.ReplicaNotFoundError, match="larmorx-freesurfer"):
-            fs.mri_watershed(head(), implementation=implementation)
+            fs.mri_volsynth(head(), implementation=implementation)
     data, affine = head()
     assert fs.mri_mask((data, affine), (data, affine)).data.shape == data.shape  # the clean room
     with pytest.raises(lx.ReplicaNotFoundError, match="larmorx-freesurfer"):

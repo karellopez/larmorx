@@ -145,7 +145,7 @@ So with `--fs-reconall` the surfaces, and all that follows from them, are fMRIPr
 97.8 % of the vertices have the same Desikan parcel, the parcels' thickness differs by 1.1 % (median); the structures' Dice is 0.95 on average. The runs' time courses on fsLR's cortex correlate at 0.88 to 0.89 with fMRIPrep's (median), against 0.90 to 0.91 when larmorprepx starts from fMRIPrep's reconstruction; below the cortex 0.996 to 0.999, in the T1w's space and in MNI's
 as before. How far two reconstructions of fMRIPrep's own lie apart has not been measured: it is the number these need beside them.
 
-**Without any other package**: the same command on fMRIPrep's finished reconstruction, with no replica to be found, ends with exit 0 (27 min on 2 threads), and all its 220 files have the same bytes as those of the run that wrote the surfaces before.
+**Without any other package**: the same command on fMRIPrep's finished reconstruction, with no replica to be found, ends with exit 0 (27 min on 2 threads), and its 220 files have the same bytes as an earlier run's, whose CIFTI files and surfaces on fsLR were those made with the exact replica of `mris_convert`.
 
 ### The way to fsLR
 

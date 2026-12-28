@@ -239,19 +239,24 @@ impl<'a> Finder<'a> {
                 }
                 if touches[r] {
                     if touches[1 - r] {
-                        return self.over(of, End::Open);
+                        return End::Open;
                     }
-                } else if self.euler(&of[r]) >= 0 {
+                    if waiting[1 - r] > 0 {
+                        // (the other goes on alone)
+                        continue;
+                    }
+                }
+                if self.euler(&of[r]) >= 0 {
                     let closed = std::mem::take(&mut of[r]);
-                    return self.over([closed.clone(), of[1 - r].clone()], End::Closed(closed));
+                    return End::Closed(closed);
                 }
                 if waiting[1 - r] == 0 {
                     let closed = std::mem::take(&mut of[1 - r]);
-                    return self.over([closed.clone(), of[r].clone()], End::Closed(closed));
+                    return End::Closed(closed);
                 }
             }
             let Some(g) = queue.pop() else {
-                return self.over(of, End::Open);
+                return End::Open;
             };
             let own = self.race[g as usize];
             let r = usize::from(own.of) - 1;
@@ -287,10 +292,6 @@ impl<'a> Finder<'a> {
                 }
             }
         }
-    }
-
-    fn over(&mut self, _of: [Vec<u32>; 2], end: End) -> End {
-        end
     }
 
     /// Vertices less edges plus faces of a list of faces.

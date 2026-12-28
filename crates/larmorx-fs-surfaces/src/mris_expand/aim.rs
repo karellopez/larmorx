@@ -389,11 +389,20 @@ impl Aim<'_> {
                 }
             }
         }
-        let first = tried[0];
-        let (t, _) = tried[1..]
-            .iter()
-            .fold(first, |a, &b| if b.1 < a.1 { b } else { a });
+        let mut chosen = 0;
+        for k in 1..tried.len() {
+            if tried[k].1 < tried[chosen].1 {
+                chosen = k;
+            }
+        }
+        let t = tried[chosen].0;
         self.go(p, d, t)?;
+        if chosen == 4 {
+            // (the parabola's place is the last one tried: the vertices are there already, on the sphere, and are measured so. Observed without a
+            // sphere to begin with; on a true one it has never been the lowest)
+            let _ = self.settle();
+            self.g.measure(p)?;
+        }
         Ok(t)
     }
 
@@ -456,15 +465,15 @@ impl Aim<'_> {
     }
 }
 
-/// The outer surface's positions replaced, vertex by vertex, by the points that belong to the inner one's vertices.
+/// The outer surface's positions replaced, vertex by vertex, by the points that belong to the inner one's vertices; `radius`: the sphere's.
 pub(super) fn aim(
     p: &mut Process,
     s: &Shape,
     canonical: Vec<Four>,
     pial: &mut [Four],
     wide: f32,
+    radius: f64,
 ) -> Result<(), Stop> {
-    const RADIUS: f64 = 100.0;
     // the axes: how the sphere bends at a vertex, looked at in the inner surface's tangent plane there
     let mut g = s.clone();
     g.place(canonical.clone());
@@ -472,7 +481,7 @@ pub(super) fn aim(
     g.release_all();
     g.release_faces();
     // (it keeps the kind it was read with: chords for distances, no scale for the pull to the areas)
-    g.radius = RADIUS;
+    g.radius = radius;
     // everything by numbers of its own, along a curve over the sphere
     let order = &Arrangement::new(&s.mesh, &canonical).order;
     let new = |f: &[u32; 3]| f.map(|v| order.new_of()[v as usize]);
@@ -495,7 +504,7 @@ pub(super) fn aim(
         g,
         order,
         faces: mesh.faces(),
-        follow: Follow::new(&table, &mesh, &at, there, RADIUS),
+        follow: Follow::new(&table, &mesh, &at, there, radius),
         // (a vertex begins at the corner of a face of its own)
         last: (0..at.len()).map(first).collect(),
         at: Vec::new(),
@@ -506,7 +515,7 @@ pub(super) fn aim(
         near,
         whole: Vec::new(),
         axes: order.arranged(&axes),
-        radius: RADIUS,
+        radius,
     };
     a.g.measure(p)?;
     let mut last = a.energy(p)?;
@@ -530,10 +539,10 @@ pub(super) fn aim(
         let q = [a.at[v][0], a.at[v][1], a.at[v][2]];
         let far = ((q[0] * q[0] + q[1] * q[1]) + q[2] * q[2]).sqrt();
         // (projected once more unless its distance from the middle is the radius to the last digit)
-        let q = if none(f64::from(far) - RADIUS) {
+        let q = if none(f64::from(far) - radius) {
             q
         } else {
-            onto(q, RADIUS)
+            onto(q, radius)
         };
         if let Some((Place { face, weights }, within)) = a.follow.place(a.last[v], q, 8) {
             // (the middle of the nearest face, wherever in it the place lies, when none was found in the voxels around)

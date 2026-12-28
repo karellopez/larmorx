@@ -264,7 +264,8 @@ pub(super) fn expand(
         // (the shares of a map are for `-tmap`; after a `-thickness` behind it nobody takes them)
         shares = share.shares.filter(|_| o.own);
         // T:x-begin
-        aim(p, s, share.sphere, &mut share.pial, share.wide)?;
+        let pial = &mut share.pial;
+        aim(p, s, share.sphere, pial, share.wide, share.radius)?;
         // T:x-aim
         outer = share.pial;
         // every vertex takes part from here on, those without a thickness too; those outside the label stay where they are

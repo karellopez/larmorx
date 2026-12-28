@@ -160,6 +160,8 @@ fn expand(p: &mut Process, c: &Call, threads: usize, started: Instant) -> Result
 struct Share {
     pial: Vec<Four>,
     sphere: Vec<Four>,
+    /// The sphere's radius, mm.
+    radius: f64,
     /// The width of the voxels its faces are looked for in, mm.
     wide: f32,
     /// Each vertex's own share.
@@ -195,8 +197,8 @@ fn share(
     let pial = fours(&other.position);
     let mut other = surface.clone();
     let read = positions::read_vertex_positions(p, &mut other, b"sphere")? == 0;
-    let sphere = if read {
-        fours(&other.position)
+    let (sphere, radius) = if read {
+        (fours(&other.position), 100.0)
     } else {
         // FreeSurfer goes on with positions it never set
         if !p.mode().reproduce() {
@@ -207,7 +209,8 @@ fn share(
             ));
         }
         p.note(&FS_2380, "every vertex at one point");
-        vec![[0.0; 4]; pial.len()]
+        // (the vertices are then put on a sphere as large as the surface itself)
+        (vec![[0.0; 4]; pial.len()], s.mean_radius())
     };
     let g = &surface.geometry;
     let outside = s.left_out();
@@ -229,6 +232,7 @@ fn share(
     Ok(Share {
         pial,
         sphere,
+        radius,
         wide,
         shares,
         outside,

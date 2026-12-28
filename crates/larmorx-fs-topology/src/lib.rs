@@ -14,6 +14,7 @@
 //! | `mris_extract_main_component` | `specs/mris_extract_main_component.md` | [`mris_extract_main_component`] |
 //! | `mris_fix_topology` | `specs/freesurfer-mris-fix-topology.md`, `specs/mris_fix_topology.md` | [`mris_fix_topology`] |
 //! | `mris_remove_intersection` | `specs/mris_remove_intersection.md` | [`mris_remove_intersection`] |
+//! | `mris_topo_fixer` | `specs/mris_topo_fixer.md` | [`mris_topo_fixer`] |
 #![forbid(unsafe_code)]
 
 mod bubble;
@@ -27,6 +28,7 @@ pub mod mris_euler_number;
 pub mod mris_extract_main_component;
 pub mod mris_fix_topology;
 pub mod mris_remove_intersection;
+pub mod mris_topo_fixer;
 mod squares;
 
 use std::io::Write;
@@ -56,6 +58,7 @@ pub const PROGRAMS: &[(&str, Body)] = &[
         "mris_remove_intersection",
         mris_remove_intersection::program,
     ),
+    ("mris_topo_fixer", mris_topo_fixer::program),
 ];
 
 /// The end of a program that reads a surface without a face: FreeSurfer's measures of it fail.

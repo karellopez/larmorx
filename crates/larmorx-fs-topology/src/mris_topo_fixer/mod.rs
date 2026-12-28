@@ -1,0 +1,402 @@
+// SPDX-License-Identifier: Apache-2.0
+//! `mris_topo_fixer` (`specs/mris_topo_fixer.md`): the handles and holes of a cortex's surface cut open along loops of its own faces, each
+//! cut closed by two disks; of many loops the one is kept whose patch fits the image best.
+
+mod cloth;
+mod correct;
+mod cut;
+mod enclosed;
+mod known;
+mod loops;
+mod options;
+mod sheet;
+mod volume;
+
+use std::sync::Arc;
+use std::time::Instant;
+
+use larmorx_core::defects::{FS_1543, FS_1544};
+use larmorx_fs_core::process::codes;
+use larmorx_fs_core::{Process, Stop};
+use larmorx_fs_surf::crossing::crossing_faces;
+use larmorx_fs_surf::shape::{Four, Shape, columns, fours, set};
+use larmorx_fs_surf::surface::kind;
+use larmorx_fs_surf::threads::team;
+use larmorx_fs_surf::{Mesh, Surface, positions, read, values, write};
+
+use crate::crossed::{Crossings, Untangling};
+use crate::mris_fix_topology::defects::{self, Defect};
+use crate::mris_fix_topology::options::text;
+use options::Options;
+
+const PROGRAM: &str = "mris_topo_fixer";
+
+/// The command line.
+pub(crate) fn program(p: &mut Process, argv: &[Vec<u8>]) -> Result<i32, Stop> {
+    let started = Instant::now();
+    let whole: Vec<&[u8]> = argv.iter().map(Vec::as_slice).collect();
+    let command = p.all_info(&whole, PROGRAM.as_bytes());
+    let (versions, left) = p.handle_version_option(argv, PROGRAM.as_bytes());
+    if versions > 0 && left.len() == 1 {
+        return Ok(0);
+    }
+    p.diag_init();
+    let (o, words) = options::parse(p, left.get(1..).unwrap_or_default())?;
+    let Some(subjects) = p.env.get("SUBJECTS_DIR").map(<[u8]>::to_vec) else {
+        p.error_exit(
+            codes::BAD_PARM,
+            b"mris_topo_fixer: SUBJECTS_DIR not defined in environment.\n",
+        )?;
+        return Ok(252);
+    };
+    let [subject, hemisphere] = options::names(p, words);
+    if subjects.len() >= 1024 {
+        p.note(&FS_1543, "a folder of 1,024 bytes or more");
+        if p.mode().reproduce() {
+            p.put_err(b"*** buffer overflow detected ***: terminated\n");
+            return Ok(134);
+        }
+    }
+    let only = words.get(2).map(|w| larmorx_fs_core::clib::atoi(w));
+    let files = Files {
+        subject: [&subjects[..], b"/", &subject].concat(),
+        hemisphere,
+    };
+    let threads = p.io_threads();
+    let job = Job {
+        o: &o,
+        files: &files,
+        only: only.unwrap_or(-1),
+        threads,
+        started,
+    };
+    team(threads, || job.run(p, command))
+}
+
+/// Where the program's files are.
+struct Files {
+    subject: Vec<u8>,
+    hemisphere: Vec<u8>,
+}
+
+impl Files {
+    /// A file of the hemisphere's surface, its name cut as the program's buffer cuts it.
+    fn surface(&self, p: &mut Process, name: &[u8], line: u32) -> Vec<u8> {
+        let whole = [&self.subject[..], b"/surf/", &self.hemisphere, b".", name].concat();
+        larmorx_fs_surf::names::cut(p, whole, "main", line)
+    }
+
+    fn volume(&self, p: &mut Process, name: &str, line: u32) -> Vec<u8> {
+        let whole = [&self.subject[..], b"/mri/", name.as_bytes(), b".mgz"].concat();
+        larmorx_fs_surf::names::cut(p, whole, "main", line)
+    }
+}
+
+/// The end of a run: a message, and FreeSurfer's status for it.
+fn refuse(p: &mut Process, code: i32, why: &[&[u8]]) -> Stop {
+    let _ = p.error_exit(code, &why.concat());
+    Stop::Exit(code & 255)
+}
+
+/// A surface's vertices, faces and edges, as the program tells them.
+fn counted(mesh: &Mesh) -> (i64, String) {
+    let (v, f, e) = (mesh.vertices(), mesh.faces().len(), mesh.edges());
+    let x = v as i64 - e as i64 + f as i64;
+    (
+        x,
+        format!("eno={x} (nv={v}, nf={f}, ne={e}, g={})", (2 - x) / 2),
+    )
+}
+
+fn say(p: &mut Process, t: &str) {
+    p.put_err(t.as_bytes());
+}
+
+/// What a run is asked.
+struct Job<'a> {
+    o: &'a Options,
+    files: &'a Files,
+    only: i32,
+    threads: usize,
+    started: Instant,
+}
+
+impl Job<'_> {
+    fn crosses(&self, mesh: &Mesh, at: &[Four]) -> bool {
+        crossing_faces(mesh, at, self.threads).contains(&true)
+    }
+
+    fn run(&self, p: &mut Process, command: Vec<u8>) -> Result<i32, Stop> {
+        let (o, files) = (self.o, self.files);
+        let name = files.surface(p, &o.original, 198);
+        p.put_out(&[b"reading input surface ", &name[..], b"...\n"].concat());
+        let Some((mut surface, mut s)) = read::read_shape(p, &name, true, self.threads)? else {
+            let why = b"mris_topo_fixer: could not read input surface ";
+            return Err(refuse(p, codes::NO_FILE, &[why, &name]));
+        };
+        surface.commands.push(command);
+        let (x, counts) = counted(&s.mesh);
+        say(p, &format!("Before topology correction, {counts}\n"));
+        if x == 2 {
+            say(
+                p,
+                "The Euler Number of this surface is 2\nNothing to do\nProgram exiting\n",
+            );
+            return Ok(0);
+        }
+        let report = Check::of(&s.mesh);
+        say(p, &report.told());
+        if !report.is_whole() {
+            say(
+                p,
+                "The original surface is not a valid tessellated manifold!!!\n\nAbort !!!\n",
+            );
+            return Ok(255);
+        }
+        say(p, "   The original surface is a valid manifold\n");
+        say(p, "   Counting the number of connected components\n");
+        say(p, "   The original surface has one component\n");
+        let mesh = s.mesh.clone();
+        if o.uncrossed {
+            if self.crosses(&mesh, &s.at) {
+                say(p, "The original surface self-intersects!!!\n\nAbort !!!\n");
+                return Ok(255);
+            }
+            say(p, "   The original surface does not self-intersect\n");
+        }
+        say(p, "\n");
+        s.save(p, set::ORIGINAL)?;
+        s.average_positions(2);
+        if o.uncrossed && self.crosses(&mesh, &s.at) {
+            say(
+                p,
+                "Smoothing led to self-intersection: restoring original vertices\n",
+            );
+            s.back(p, set::ORIGINAL)?;
+        }
+        s.save(p, set::ORIGINAL)?;
+        surface.position = columns(&s.at);
+        let input = files.surface(p, b"input", 290);
+        write::mris_write(p, &surface, &input)?;
+        say(
+            p,
+            &format!("The surface has {} loops (X={x})\n\n", (2 - x) / 2),
+        );
+        let sphere = files.surface(p, b"qsphere", 310);
+        let mut other = surface.clone();
+        if positions::read_vertex_positions(p, &mut other, &sphere)? != 0 {
+            let why = b"mris_topo_fixer: could not read original surface ";
+            return Err(refuse(p, codes::NO_FILE, &[why, &o.original]));
+        }
+        s.place(fours(&other.position));
+        s.centre_sphere(p)?;
+        s.save(p, set::CANONICAL)?;
+        say(p, "identify defects...\n");
+        let all = self.defects(p, &s)?;
+        s.back(p, set::ORIGINAL)?;
+        s.save(p, set::CANONICAL)?;
+        let volumes = [
+            ("brain", "brain volume", 339),
+            ("wm", "wm segmentation", 354),
+        ];
+        let mut read = Vec::new();
+        for (name, what, line) in volumes {
+            p.put_out(format!("reading {what} from {name}...\n").as_bytes());
+            let file = files.volume(p, name, line);
+            let Some(m) = p.mri_read_whole(&file)? else {
+                let why = format!("mris_topo_fixer: could not read {name} volume from ");
+                return Err(refuse(p, codes::NO_FILE, &[why.as_bytes(), &file]));
+            };
+            read.push(m);
+        }
+        let mut map = vec![0f32; mesh.vertices()];
+        for ((_, d), n) in all.iter().zip(1u16..) {
+            for &v in d.vertices.iter().chain(&d.border) {
+                map[v as usize] = f32::from(n);
+            }
+        }
+        let file = files.surface(p, b"defects", 381);
+        values::write_values(p, &surface, &map, &file)?;
+        let work = correct::Work {
+            o,
+            all: &all,
+            only: self.only,
+            brain: &read[0],
+            wm: &read[1],
+        };
+        let (mesh, at) = correct::correct(p, &work, s)?;
+        self.end(p, surface, Arc::new(mesh), at)
+    }
+
+    /// The defects, each simply connected, none inside another.
+    fn defects(&self, p: &mut Process, s: &Shape) -> Result<Vec<(usize, Defect)>, Stop> {
+        say(p, "marking ambiguous vertices...\n");
+        let folded = defects::folded(p, &s.mesh, &s.at, self.threads)?;
+        say(
+            p,
+            &format!("{} ambiguous faces found in tessellation\n", folded.faces),
+        );
+        say(p, "segmenting defects...\n");
+        let mut all = defects::segments(p, &s.mesh, &folded.vertices)?;
+        if all.len() > 25_000 {
+            p.note(&FS_1544, "more than 25,000 defects, all kept");
+        }
+        for d in &mut all {
+            enclosed::enclose(p, d, &s.mesh, &s.at)?;
+        }
+        say(p, "analyzing defects for overlaps...\n");
+        let all = all.into_iter().enumerate().collect();
+        Ok(enclosed::apart(p, s.vertices(), all))
+    }
+
+    /// The corrected surface looked at, and written (§6).
+    fn end(
+        &self,
+        p: &mut Process,
+        given: Surface,
+        mesh: Arc<Mesh>,
+        mut at: Vec<Four>,
+    ) -> Result<i32, Stop> {
+        let o = self.o;
+        if o.uncrossed {
+            let found = Crossings::of(p, &mesh, &at, None, self.threads)?;
+            if found.count() > 0 {
+                say(p, "\nThe final surface self-intersects !\n");
+                let how = Untangling {
+                    fill: None,
+                    watched: p.gdiag_no,
+                    threads: self.threads,
+                };
+                how.remove(p, &mesh, &mut at, &found)?;
+            } else {
+                say(p, "\nThe final surface does not self-intersect !\n");
+            }
+        }
+        let (_, counts) = counted(&mesh);
+        say(p, &format!("after topology correction, {counts}\n"));
+        let (lines, n) = turned(&mesh);
+        say(p, &lines);
+        let part = 100.0 * n as f64 / mesh.vertices().max(1) as f64;
+        let part = text("%2.3f", part);
+        say(
+            p,
+            &format!("\n{part} % of the vertices ({n} vertices) exhibit an orientation change\n"),
+        );
+        let mut name = self.files.surface(p, &o.out, 470);
+        if o.ascii {
+            name.extend(b".asc");
+        }
+        let out = Surface {
+            mesh,
+            position: columns(&at),
+            kind: kind::TRIANGLE,
+            commands: Vec::new(),
+            talairach: None,
+            group_area: 0.0,
+            group_vertex_area: None,
+            face_normal: None,
+            ripped: None,
+            values: None,
+            ..given
+        };
+        write::mris_write(p, &out, &name)?;
+        let minutes = self.started.elapsed().as_secs_f64() / 60.0;
+        let t = format!(
+            "\n\ntopology fixing took {} minutes\n",
+            text("%2.1f", minutes)
+        );
+        say(p, &t);
+        Ok(0)
+    }
+}
+
+/// How many edges two faces run through the same way, each counted from both its ends, and FreeSurfer's lines about them.
+fn turned(mesh: &Mesh) -> (String, usize) {
+    let (mut t, mut n) = (String::new(), 0);
+    let faces = mesh.faces();
+    for v in 0..mesh.vertices() {
+        for &w in mesh.neighbours().of(v) {
+            let own = mesh.corners().of(v).iter().map(|c| c.face());
+            let mut both = own.filter(|&f| faces[f].contains(&w));
+            if let (Some(f), Some(g), None) = (both.next(), both.next(), both.next()) {
+                let forth = |f: usize| {
+                    (0..3).any(|k| faces[f][k] as usize == v && faces[f][(k + 1) % 3] == w)
+                };
+                if forth(f) == forth(g) {
+                    n += 1;
+                    t += &format!(
+                        "\ndefective orientation at vertex {v}({w}) with faces {f} and {g}\n"
+                    );
+                }
+            }
+        }
+    }
+    (t, n)
+}
+
+/// What a look at a surface's edges and corners found (`specs/freesurfer-surfio.md` §144.4).
+struct Check {
+    counts: String,
+    border: usize,
+    single: usize,
+    multiple: usize,
+    corners: usize,
+}
+
+impl Check {
+    fn of(mesh: &Mesh) -> Check {
+        let (near, own, faces) = (mesh.neighbours(), mesh.corners(), mesh.faces());
+        let (mut border, mut single, mut multiple, mut corners) = (0, 0, 0, 0);
+        let mut ends = 0;
+        let mut reached: Vec<u32> = Vec::new();
+        for v in 0..mesh.vertices() {
+            let (list, own) = (near.of(v), own.of(v));
+            ends += list.len();
+            border += usize::from(list.len() != own.len());
+            for w in list {
+                match own.iter().filter(|c| faces[c.face()].contains(w)).count() {
+                    0 | 1 => single += 1,
+                    2 => {}
+                    _ => multiple += 1,
+                }
+            }
+            // the vertices around it, reached from the first over the faces
+            reached.clear();
+            reached.extend(list.first());
+            loop {
+                let before = reached.len();
+                for c in own {
+                    let t = faces[c.face()];
+                    if t.iter().any(|w| *w as usize != v && reached.contains(w)) {
+                        let more = t.iter().find(|w| **w as usize != v && !reached.contains(w));
+                        reached.extend(more);
+                    }
+                }
+                if reached.len() == before {
+                    break;
+                }
+            }
+            corners += usize::from(list.iter().any(|w| !reached.contains(w)));
+        }
+        let (n, f, e) = (mesh.vertices(), faces.len(), ends / 2);
+        let x = n as i64 - e as i64 + f as i64;
+        Check {
+            counts: format!("eno={x} (nv={n}, nf={f}, ne={e})"),
+            border,
+            single,
+            multiple,
+            corners,
+        }
+    }
+
+    fn is_whole(&self) -> bool {
+        self.border + self.single + self.multiple + self.corners == 0
+    }
+
+    fn told(&self) -> String {
+        format!(
+            "Surface Diagnostics:       \n   {}\n   # of border vertices [ #v ~ #f ]     {} \n   # of edges with single face          {} \n   # of edges with more than 2 faces    {} \n   # of corner configurations           {}\n",
+            self.counts, self.border, self.single, self.multiple, self.corners
+        )
+    }
+}

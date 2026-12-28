@@ -18,7 +18,7 @@ import numpy as np
 import pytest
 
 import larmorx as lx
-from larmorx import _replica, freesurfer
+from larmorx import _replica
 from larmorx.image import Image
 from larmorx.io.mgh import read_mgh, write_mgh
 from larmorx.pipelines.larmorprepx import cli, reconall, run, surfaces
@@ -259,9 +259,19 @@ class Program:
         self.calls: list[tuple[list[str], dict]] = []
         self.stop = ""
 
-    def __call__(self, subject: str, *, flags, subjects_dir, images=(), **words):
-        self.calls.append((list(flags), words))
-        folder = Path(subjects_dir) / subject
+    def __call__(self, said, subjects_dir, *, home, settings):
+        words: dict = {"-parallel": False}
+        flags, given = [], iter(map(str, said))
+        for word in given:
+            if word in ("-s", "-openmp", "-i", "-expert", "-T2", "-FLAIR"):
+                words[word] = next(given)
+            elif word in ("-parallel", "-no-v8", "-autorecon1"):
+                words[word] = True
+            else:
+                flags.append(word)
+        self.calls.append((flags, words))
+        assert words["-no-v8"] and home.is_dir() and settings.implementation == "replica"
+        images, folder = words.get("-i"), Path(subjects_dir) / words["-s"]
         if images and folder.exists():
             raise RuntimeError("you are trying to re-run an existing subject")
         scripts = folder / "scripts"
@@ -273,7 +283,7 @@ class Program:
             raise RuntimeError(f"recon-all stopped in {self.stop}")
         (folder / "surf" / f"{len(flags)}-{flags[-1]}").unlink()
         if images:
-            assert words["autorecon1"] is True
+            assert words["-autorecon1"] is True
             _head(folder / "mri")
             (Path(subjects_dir) / "fsaverage").symlink_to(folder) if os.name != "nt" else None
         if "-segstats" in flags:
@@ -298,7 +308,7 @@ def program(monkeypatch, home) -> Program:
     def port(family, name, settings):
         return "replica", Tool(name, "replica", "larmorx-freesurfer", "1")
 
-    monkeypatch.setattr(freesurfer, "recon_all", made)
+    monkeypatch.setattr(reconall, "_recon_all", made)
     monkeypatch.setattr(surfaces, "_middle", middle)
     monkeypatch.setattr(reconall, "port", port)
     return made
@@ -314,21 +324,20 @@ def test_the_reconstruction(tmp_path, program):
     work = Work(tmp_path / "work")
     made = work.run(reconall.reconstruct, t1w, brain, subject="sub-01", settings=FIX)
     first, *second = program.calls
-    assert first[0] == ["-noskullstrip", "-noT2pial", "-noFLAIRpial"] and first[1]["expert"] is None
+    assert first[0] == ["-noskullstrip", "-noT2pial", "-noFLAIRpial"] and "-expert" not in first[1]
     asked = [f for flags, _ in second for f in flags]
     assert len(asked) == len(set(asked)) == 40 and asked[:3] == ["-gcareg", "-canorm", "-careg"]
     for flags, words in second:
         # the hemispheres side by side share the threads
-        side = "-sphere" in flags or "-fix" in flags or words["parallel"]
-        assert (words["parallel"], words["openmp"]) == ((True, 2) if side else (False, 4)), flags
-        assert words["v8"] is False and words["implementation"] == "replica"
+        side = "-sphere" in flags or "-fix" in flags or words["-parallel"]
+        assert (words["-parallel"], words["-openmp"]) == ((True, "2") if side else (False, "4")), flags  # fmt: skip
     assert made.folder.name == "sub-01" and "surf/lh.midthickness" in made.files
     assert (made.folder / "mri/brainmask.mgz").is_file()
     assert not (made.folder.parent / "fsaverage").is_symlink()
     one = Work(tmp_path / "one")
     program.calls.clear()
     one.run(reconall.reconstruct, t1w, brain, subject="sub-01", settings=dataclasses.replace(FIX, n_threads=1))  # fmt: skip
-    assert {(w["parallel"], w["openmp"]) for _, w in program.calls} == {(False, 1)}
+    assert {(w["-parallel"], w["-openmp"]) for _, w in program.calls} == {(False, "1")}
     assert one.key(reconall.reconstruct, (t1w,), {"settings": FIX}) == work.key(
         reconall.reconstruct, (t1w,), {"settings": dataclasses.replace(FIX, n_threads=1)}
     )
@@ -370,7 +379,7 @@ def test_small_voxels(tmp_path, program, settings):
         reconall.reconstruct(t1w, brain, subject="s", out_dir=tmp_path / "out", settings=settings)
     first, *second = program.calls
     assert first[0][0] == "-hires"
-    assert Path(first[1]["expert"]).read_text() == "mris_inflate -n 50\n"
+    assert Path(first[1]["-expert"]).read_text() == "mris_inflate -n 50\n"
     assert {"-hires" in flags for flags, _ in second} == {not settings.reproduce}
     program.calls.clear()
     with warnings.catch_warnings():
@@ -401,8 +410,8 @@ def test_a_second_contrast(tmp_path, program):
         out = tmp_path / kind
         reconall.reconstruct(t1w, brain, subject="s", out_dir=out, settings=FIX, **{kind: fine})
         first, *second = program.calls
-        assert first[1]["t2" if kind == "t2w" else "flair"] == fine
-        assert first[1]["flair" if kind == "t2w" else "t2"] is None
+        assert first[1]["-T2" if kind == "t2w" else "-FLAIR"] == str(fine)
+        assert ("-FLAIR" if kind == "t2w" else "-T2") not in first[1]
         assert [flags for flags, _ in second if flag in flags] == [[flag, "-white", "-pial"]]
     with pytest.raises(ValueError, match="not by both"):
         reconall.reconstruct(t1w, brain, subject="s", t2w=fine, flair=fine, out_dir=tmp_path / "x", settings=FIX)  # fmt: skip
@@ -507,15 +516,14 @@ def test_freesurfers_atlases(home, monkeypatch, tmp_path):
     (home / "SubCorticalMassLUT.txt").unlink()
     with pytest.raises(MissingToolError, match=r"lacks SubCorticalMassLUT\.txt and 1 more files"):
         reconall.atlases()
-    # the program of ours that recon-all starts: beside Python, for a call only
+    # the program of ours that recon-all starts: beside Python, whatever the PATH says
     monkeypatch.setenv("PATH", str(tmp_path / "nothing"))
-    with reconall._larmorx_found():
-        assert os.environ["PATH"].split(os.pathsep) == [str(tmp_path / "nothing"), str(tmp_path / "scripts")]  # fmt: skip
-    assert os.environ["PATH"] == str(tmp_path / "nothing")
+    assert Path(reconall._larmorx()).parent == tmp_path / "scripts"
     monkeypatch.setattr(_replica, "search_dirs", lambda: [])
     with pytest.raises(MissingToolError, match="starts the program larmorx"):
         reconall.atlases()
     monkeypatch.setenv("PATH", str(tmp_path / "scripts"))
+    assert Path(reconall._larmorx()).parent == tmp_path / "scripts"
     monkeypatch.delenv("FREESURFER_HOME")
     with pytest.raises(MissingToolError, match="set FREESURFER_HOME"):
         reconall.atlases()

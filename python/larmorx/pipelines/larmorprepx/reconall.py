@@ -37,8 +37,7 @@ import re
 import shutil
 import time
 import uuid
-from collections.abc import Iterator, Sequence
-from contextlib import contextmanager
+from collections.abc import Sequence
 from dataclasses import asdict, dataclass, replace
 from pathlib import Path
 from typing import Any
@@ -162,32 +161,49 @@ def contrast(t2w: Sequence[Path], flair: Sequence[Path]) -> tuple[Path | None, P
     return first, None if first is not None else fine(flair)
 
 
-@contextmanager
-def _larmorx_found() -> Iterator[None]:
-    """``recon-all``'s replica starts larmorx's own program for one step (``talairach_avi``) and looks for it on the ``PATH``; a Python
-    whose environment is not activated has it beside itself. :class:`.tools.MissingToolError` when it is nowhere."""
-    if shutil.which("larmorx"):
-        yield
-        return
-    before = os.environ.get("PATH", "")
-    beside = os.pathsep.join([before, *_replica.search_dirs()])
-    if not shutil.which("larmorx", path=beside):
+def _larmorx() -> str:
+    """larmorx's own program, which ``recon-all``'s replica starts for one step (``talairach_avi``): beside this Python, whose
+    environment need not be activated, or on the ``PATH``. :class:`.tools.MissingToolError` when it is nowhere."""
+    beside = os.pathsep.join(_replica.search_dirs())
+    found = (shutil.which("larmorx", path=beside) if beside else None) or shutil.which("larmorx")
+    if found is None:
         raise MissingToolError(
-            "recon-all starts the program larmorx, which is neither on the PATH nor beside this Python "
-            f"({', '.join(_replica.search_dirs())}): it comes with pip install larmorx"
+            "recon-all starts the program larmorx, which is neither beside this Python "
+            f"({beside}) nor on the PATH: it comes with pip install larmorx"
         )
-    os.environ["PATH"] = beside
-    try:
-        yield
-    finally:
-        os.environ["PATH"] = before
+    return found
+
+
+def _recon_all(
+    words: Sequence[str | os.PathLike[str]], subjects: Path, *, home: Path, settings: Settings
+) -> None:
+    """``recon-all``, run as :func:`larmorx.freesurfer.recon_all` runs it, with two variables more: ``FREESURFER``, which FreeSurfer's
+    set-up script sets beside ``FREESURFER_HOME`` and without which some of its scripts end (FS-1995, with ``"reproduce"``),
+    and where larmorx's own program is."""
+    from larmorx.freesurfer import _run
+
+    implementation, _ = port("freesurfer", "recon-all", settings)
+    _run.run_chosen(
+        "recon-all",
+        [os.fspath(w) for w in words],
+        _run.choose("recon-all", implementation),
+        upstream_defects=settings.upstream_defects,
+        cwd=os.fspath(subjects),
+        n_threads=settings.n_threads,
+        settings={
+            "SUBJECTS_DIR": os.fspath(subjects),
+            "FREESURFER_HOME": os.fspath(home),
+            "FREESURFER": os.fspath(home),
+            "LARMORX_BIN": _larmorx(),
+        },
+        above=2,
+    )
 
 
 def atlases() -> Path:
     """FreeSurfer's folder, whose atlases and average participant ``recon-all`` reads: ``FREESURFER_HOME``.
     :class:`.tools.MissingToolError` when they, or larmorx's own program, are not there."""
-    with _larmorx_found():
-        pass
+    _larmorx()
     said = os.environ.get("FREESURFER_HOME")
     if not said:
         raise MissingToolError(
@@ -289,7 +305,7 @@ def reconstruct(
     home = atlases()
     if t2w is not None and flair is not None:
         raise ValueError("the outer surface is refined by a T2w or by a FLAIR image, not by both")
-    implementation, tool = port("freesurfer", "recon-all", settings)
+    _, tool = port("freesurfer", "recon-all", settings)
     pial = ("-T2pial",) if t2w is not None else ("-FLAIRpial",) if flair is not None else ()
     fine = submillimetre and high_resolution(t1w)
     size = (("-hires",) if fine else ()) + (("-cw256",) if wide(t1w) else ())
@@ -306,25 +322,23 @@ def reconstruct(
     steps = Steps(out / "steps.json", out / subject, of, apart=("scripts",))
     count = len(SECOND) + 3
 
-    def call(c: Call, *, more: Sequence[str] = (), **words: Any) -> None:
-        from larmorx import freesurfer
-
+    def call(c: Call, more: Sequence[str | Path] = ()) -> None:
         n = settings.n_threads
         side = c.hemispheres and n > 1
-        with _larmorx_found():
-            freesurfer.recon_all(
-                subject, v8=False, openmp=n // 2 if side else n, parallel=side, flags=[*more, *c.flags],
-                subjects_dir=out, implementation=implementation, **words, **settings.tool,
-            )  # fmt: skip
+        threads = ["-openmp", str(n // 2 if side else n), *(["-parallel"] if side else [])]
+        words = ["-s", subject, "-no-v8", *threads, *more, *c.flags]
+        _recon_all(words, out, home=home, settings=settings)
 
     def first() -> None:
-        expert = None
-        if (
-            fine
-        ):  # FreeSurfer's advice for small voxels; recon-all keeps the file for its other calls
+        more: list[str | Path] = ["-i", t1w, "-autorecon1", *size]
+        if fine:
+            # FreeSurfer's advice for small voxels; recon-all keeps the file for its other calls
             expert = out / "expert.opts"
             expert.write_text("mris_inflate -n 50\n", encoding="utf-8", newline="\n")
-        call(FIRST, more=size, images=[t1w], autorecon1=True, expert=expert, t2=t2w, flair=flair)
+            more += ["-expert", expert]
+        more += ["-T2", t2w] if t2w is not None else []
+        more += ["-FLAIR", flair] if flair is not None else []
+        call(FIRST, more)
 
     again: tuple[str, ...] = ()
     if fine:
@@ -338,7 +352,7 @@ def reconstruct(
     todo.append(("the pipeline's brain", lambda: put_brain(mri / "T1.mgz", brain, mri, settings)))
     for c in SECOND:
         more = (*again, *pial) if "-pial" in c.flags else again
-        todo.append((c.what, lambda c=c, more=more: call(c, more=more)))
+        todo.append((c.what, lambda c=c, more=more: call(c, more)))
     todo.append(("the middle surface", lambda: _middle(out / subject, settings)))
     assert len(todo) == count
     for i, (what, step) in enumerate(todo, 1):

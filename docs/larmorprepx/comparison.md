@@ -140,7 +140,9 @@ What does not need fMRIPrep, from the same spheres: how well the three people li
   On more people ([the registration's own record](../validation/surface-register.md), ninety of them) the same point of two heads lies nearer after larmorx's than after FreeSurfer's, and people who saw one film agree best in their signals after this very setting, then after larmorx's stronger one, MSM's and FreeSurfer's. The parcels drawn by hand and the
   curvature speak for FreeSurfer's.
 - So it is the default: what lies on fsLR is mostly function, users compare it with fMRIPrep's, and in both it is ahead of the way without it. Who compares folds or thickness between people may prefer `--no-msm`.
-- **It takes 2 to 4 seconds a hemisphere**, MSM half an hour.
+- **It takes 1 to 4 seconds a hemisphere**, MSM half an hour.
+- **The whole command from the raw images** (ds000005-sub-01, three runs, the participant's finished reconstruction, defaults; one go, no file of fMRIPrep's in it), with and without the refinement: the surfaces on fsLR 1.3 to 1.5 mm from fMRIPrep's (without: 2.5 to 2.8), curvature r = 0.917 (0.75), depth 0.983 (0.93), thickness 0.936 (0.83),
+  the runs' time courses on the cortex 0.90 to 0.91 (0.63 to 0.72), below it 0.996 to 0.998 either way. Of fMRIPrep's 149 files in `anat` and `func` the two spheres of MSM are missing, and larmorx's stand in their place.
 
 ### Memory and time
 
@@ -167,6 +169,9 @@ The functional stages of a long run (ds004958-sub-fsm64ps: 600 volumes of 104 x 
 
 **The command on a whole participant** (ds002422-sub-02: a head of 256 x 256 x 176 voxels, three runs of 210, 210 and 200 volumes, two field maps; no replica on the computer): 24 min 45 s on 4 threads, the three runs side by side in the last four and a half of them, on a machine with other work: a first
 estimate. All 113 files fMRIPrep wrote are there, and nine JSON files more (`outputs_check.py`).
+
+**With surfaces** (ds000005-sub-01: a head of 160 x 192 x 192 voxels, three runs of 240 volumes, its finished reconstruction; CIFTI files, and the runs on `fsnative` and `fsaverage5` as well): 64 min on 2 threads and 3.8 GB at most, on a very busy machine: a first estimate. The surface part of the anatomy takes half a minute of it, a run on the cortex'
+surfaces about a minute.
 
 The command `larmorprepx ... --anat-only` on ds000256-sub-CTS203 (224 x 256 x 256 voxels): 2.7 GB at most and 21.6 minutes on 3 threads, a first estimate on a busy machine; started again, 12 seconds. fMRIPrep's nodes were recorded without their memory.
 

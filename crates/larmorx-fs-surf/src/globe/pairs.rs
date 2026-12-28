@@ -31,7 +31,7 @@ const SERIES: [f32; 6] = [
 ];
 
 /// The rows of neighbours fetched at a time: what is written is read again when it has left the processor's queue of writes, and all of it
-/// stays in the nearest cache (six of 4, 6, 8, 12, 16, 24 and all 76: `validation/investigations/freesurfer-cleanroom-surfaces/pair-loops`).
+/// stays in the nearest cache (six of 4, 6, 8, 12, 16, 24 and all 76: `validation/investigations/freesurfer-cleanroom-surfaces/kernels`, `pair_rows`).
 const AHEAD: usize = 6;
 
 /// The fours of the vertices at some places.

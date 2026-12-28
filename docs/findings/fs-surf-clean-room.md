@@ -58,9 +58,9 @@ their vertices in the order of the faces, which is the order of each vertex's li
 processor guesses wrongly every other time (5, 6 or 7 neighbours): with the vertices along a curve and, in blocks of 4,096, in the order of their number of neighbours, an averaging pass over a head's surface takes
 a third of the time (1.30 to 0.42 ms). The numbers do not change: every sum runs over a vertex's own list in its own order.
 
-**Many averages on several threads** (2026-12-28). Each block used to do eight passes by itself on a copy of its surroundings; the eight rings around a block of 4,096 vertices are more vertices than the block, so four threads did 1.75 times the
-work of one and ended no sooner. Now the vertices are numbered ring by ring around one of them. A pass over a ring needs only that ring and the two beside it, so sixteen passes go over the surface together, each a ring behind the one before. Each thread has a range
-of rings: first it goes in from the range's ends a ring less with every pass, then the triangles left between two ranges are filled. Nothing is computed twice. 1,024 averages of 79,909 vertices, processor time of all threads together: 101 ms before and 58 ms
+**Many averages on several threads** (2026-12-28). Each block used to do eight passes by itself on a copy of its surroundings; the eight rings around a block of 4,096 vertices are more vertices than the block, so four threads took twice the
+processor time of one. Now the vertices are numbered ring by ring around one of them. A pass over a ring needs only that ring and the two beside it, so sixteen passes go over the surface together, each a ring behind the one before. Each thread has a range
+of rings: first it goes in from the range's ends a ring less with every pass, then the triangles left between two ranges are filled. Nothing is computed twice. 1,024 averages of 79,909 vertices, processor time of all threads together on a busy machine: 101 ms before and 58 ms
 now on four threads, 107 and 72 on eight (one thread: 47).
 
 ## Other formats: what black-box runs showed beyond the specs' text (2026-12-24)

@@ -11,7 +11,7 @@ argument parser, `fs::fatal`: `error: <text>`).
 ## 1. The command line
 
 FreeSurfer's argument parser with `-s`/`--subject <subject>` (required) and `--sd <folder>`, no help text, no version output of its own (the parser's answers: status 2 for
-no arguments or an unknown one, and for `--help`). No `--sd` and no `SUBJECTS_DIR`: `must set SUBJECTS_DIR or specify path with the --sd flag`, status 1. The library's messages name
+no arguments or an unknown one, and for `--help` and `-h`, which it does not know; without a subject `No xml string passed.` comes before its message). No `--sd` and no `SUBJECTS_DIR`: `must set SUBJECTS_DIR or specify path with the --sd flag`, status 1. The library's messages name
 the program `no name`.
 
 ## 2. The run

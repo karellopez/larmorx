@@ -32,8 +32,8 @@ const STEP_SHA256: &str = "49d56b724ea6f405983e44d8b295e853fec02d700ca13898ad3f3
 /// The port's own value of a few of those placements (the whole set, which only optimized builds
 /// run, is FreeSurfer's).
 const FEW_SHA256: &str = "9b7fcba61de921f305b5ed2a50e3709a29245e023a17d645d1280c9d69b4d439";
-/// The port's defaults on Linux x64: 6 placements, the time step's cases.
-const PLACED_FIX_SHA256: &str = "7331921e75b92100ca9ec8b9dac0ccc7f5293692f44c00c9ba9a06517753ac69";
+/// The port's defaults on Linux x64: the placements of `fix_placed_cases`, the time step's cases.
+const PLACED_FIX_SHA256: &str = "67d3a00ab5e5c1e9e81563c1b2dc8c6b672c953d23dcd25bb37a25019780c534";
 const STEP_FIX_SHA256: &str = "bd1b780a9ce0a9b1265fc9445d7aaaa05db6fde60df6c472ddae5af3e4528708";
 /// The same with FS-1862 corrected.
 const STEP_SEEING_SHA256: &str = "2734b4bdf3d19583cf277b02dd6895f916cd753dc1fedc3ab058c55a4648242c";
@@ -66,6 +66,51 @@ fn reproduce_places_a_few_surfaces_the_same_way() {
 fn fix_places_the_recorded_surfaces() {
     let v = placed(&common::fix_placed_cases(), UpstreamDefects::Fix);
     assert_eq!(v, PLACED_FIX_SHA256);
+}
+
+/// FS-2196: by default the track file is one of version 2 that every reader places alike: its lines begin at vertices of
+/// the surface written, through the matrix in its header (`x = M ((p / size) - 0.5)`, as TrackVis and nibabel read it).
+#[test]
+fn the_track_file_lies_on_the_surface() {
+    let dir = tempfile::tempdir().expect("a folder");
+    let case = common::tracks_case();
+    let (status, text) =
+        common::run_args(dir.path(), &case.args, &case.outputs, UpstreamDefects::Fix);
+    assert_eq!(status, 0, "{text}");
+    let b = std::fs::read(dir.path().join("p.trk")).expect("written");
+    let float = |k: usize| f32::from_le_bytes(b[k..k + 4].try_into().expect("4 bytes"));
+    let int = |k: usize| i32::from_le_bytes(b[k..k + 4].try_into().expect("4 bytes"));
+    assert_eq!((int(992), int(996)), (2, 1000));
+    assert_eq!(float(500), 1.0);
+    let size = [float(12), float(16), float(20)];
+    let m: Vec<f32> = (0..12).map(|k| float(440 + 4 * k)).collect();
+    // the axes' letters: where each column of the matrix points
+    for (col, letter) in b[948..951].iter().enumerate() {
+        let k = (0..3)
+            .max_by(|&i, &j| m[4 * i + col].abs().total_cmp(&m[4 * j + col].abs()))
+            .expect("three rows");
+        let of = [*b"LR", *b"PA", *b"IS"][k];
+        assert_eq!(*letter, of[usize::from(m[4 * k + col] > 0.0)]);
+    }
+    let surface = common::scanner_vertices(&dir.path().join("lh.out"));
+    let (mut at, mut lines) = (1000, 0);
+    while at < b.len() {
+        let n = usize::try_from(int(at)).expect("a count");
+        assert_eq!(n, 10);
+        let p: [f32; 3] = std::array::from_fn(|k| float(at + 4 + 4 * k) / size[k] - 0.5);
+        let x: [f32; 3] = std::array::from_fn(|i| {
+            (0..3).map(|j| m[4 * i + j] * p[j]).sum::<f32>() + m[4 * i + 3]
+        });
+        let near = surface
+            .iter()
+            .map(|v| (0..3).map(|k| (v[k] - x[k]).powi(2)).sum::<f32>().sqrt())
+            .fold(f32::INFINITY, f32::min);
+        assert!(near < 1e-4, "{x:?}: {near} mm from the nearest vertex");
+        at += 4 + n * 16;
+        lines += 1;
+    }
+    assert_eq!(lines, int(988));
+    assert!(lines > 5);
 }
 
 /// The step that evaluates every vertex at once and the one that takes them in turn give

@@ -8,10 +8,10 @@
 //!
 //! Defects: FS-1553 (an option without its values), FS-1554 (a number used unset), FS-1555 (the
 //! white surface's lowest border intensity), FS-1556 (`--outvol` without `--wm`), FS-1560 (long
-//! paths from `--s`).
+//! paths from `--s`), FS-2258 (`--s` in place of the files given).
 
 use larmorx_core::cfmt;
-use larmorx_core::defects::{FS_1553, FS_1554, FS_1555, FS_1556};
+use larmorx_core::defects::{FS_1553, FS_1554, FS_1555, FS_1556, FS_2258};
 use larmorx_freesurfer_core::cmdargs::{cmd_arg_n_err, cmd_single_dash};
 use larmorx_freesurfer_core::cscan::{Bytes, Scanf};
 use larmorx_freesurfer_core::cstd::{atof, atoi, fmt_f};
@@ -110,6 +110,8 @@ pub struct Options {
     pub mm_refine_min_pgrey: f32,
     pub use_mm_refine_weights: bool,
     pub adgws: AutoDetGwStats,
+    /// The limits given by options, in their order (FS-2255).
+    pub limits_given: Vec<(String, f64)>,
     pub coversegpath: Option<String>,
     pub mri_cover_seg: Option<Mri>,
     pub local_max_file: Option<String>,
@@ -221,6 +223,7 @@ impl Options {
             mm_refine_min_pgrey: 20.0,
             use_mm_refine_weights: false,
             adgws: AutoDetGwStats::default(),
+            limits_given: Vec::new(),
             coversegpath: None,
             mri_cover_seg: None,
             local_max_file: None,
@@ -776,25 +779,20 @@ pub fn parse_commandline(
                 | "--pial_outside_hi" => {
                     need!(1);
                     let v = atof(rest[0].as_bytes());
-                    let a = &mut o.adgws;
                     match option {
-                        "--white_border_hi" => a.white_border_hi = v,
-                        "--white_border_low" => {
-                            a.white_border_low = v;
-                            o.white_border_low_given = Some(v);
-                        }
                         "--white_border_low_factor" => {
-                            a.white_border_low_factor = v;
+                            o.adgws.white_border_low_factor = v;
                             o.white_border_low_factor_given = Some(v);
                         }
-                        "--white_outside_low" => a.white_outside_low = v,
-                        "--white_inside_hi" => a.white_inside_hi = v,
-                        "--white_outside_hi" => a.white_outside_hi = v,
-                        "--pial_border_hi" => a.pial_border_hi = v,
-                        "--pial_border_low" => a.pial_border_low = v,
-                        "--pial_outside_low" => a.pial_outside_low = v,
-                        "--pial_inside_hi" => a.pial_inside_hi = v,
-                        _ => a.pial_outside_hi = v,
+                        _ => {
+                            if option == "--white_border_low" {
+                                o.white_border_low_given = Some(v);
+                            }
+                            if let Some(to) = limit(&mut o.adgws, option) {
+                                *to = v;
+                            }
+                            o.limits_given.push((option.to_owned(), v));
+                        }
                     }
                 }
                 "--nsmooth" => {
@@ -855,7 +853,25 @@ pub fn parse_commandline(
     Ok(())
 }
 
-/// `check_options()`: the checks, `--s`' paths, `--cover-seg`'s volume.
+/// The limit of the statistics an option sets.
+pub fn limit<'a>(a: &'a mut AutoDetGwStats, option: &str) -> Option<&'a mut f64> {
+    Some(match option {
+        "--white_border_hi" => &mut a.white_border_hi,
+        "--white_border_low" => &mut a.white_border_low,
+        "--white_outside_low" => &mut a.white_outside_low,
+        "--white_inside_hi" => &mut a.white_inside_hi,
+        "--white_outside_hi" => &mut a.white_outside_hi,
+        "--pial_border_hi" => &mut a.pial_border_hi,
+        "--pial_border_low" => &mut a.pial_border_low,
+        "--pial_outside_low" => &mut a.pial_outside_low,
+        "--pial_inside_hi" => &mut a.pial_inside_hi,
+        "--pial_outside_hi" => &mut a.pial_outside_hi,
+        _ => return None,
+    })
+}
+
+/// `check_options()`: the checks, `--s`' paths, `--cover-seg`'s volume. FS-2258: with `--s` FreeSurfer takes the subject's
+/// own volumes and parcellation in place of the files that options name; by default the files given are used.
 pub fn check_options(g: &mut Globals, r: &mut Run, o: &mut Options) -> Result<(), Fatal> {
     let fail = |r: &mut Run, m: &str| {
         let _ = writeln!(r.out, "ERROR: {m}");
@@ -890,6 +906,12 @@ pub fn check_options(g: &mut Globals, r: &mut Run, o: &mut Options) -> Result<()
         if inname != "orig" {
             o.nsmoothsurf = 0;
         }
+        let given = [
+            ("--invol", o.involpath.take()),
+            ("--seg", o.segvolpath.take()),
+            ("--wm", o.wmvolpath.take()),
+            ("--aparc", o.aparcpath.take()),
+        ];
         if o.use_aparc {
             o.aparcpath = path(g, format!("label/{hemi}.aparc.annot"))?;
         }
@@ -897,6 +919,36 @@ pub fn check_options(g: &mut Globals, r: &mut Run, o: &mut Options) -> Result<()
         o.involpath = path(g, format!("mri/{}", o.involname))?;
         o.segvolpath = path(g, format!("mri/{}", o.segvolname))?;
         o.wmvolpath = path(g, "mri/wm.mgz".to_owned())?;
+        let rip = o.rip.surf_file.is_some() && o.aparcpath.is_some();
+        let named: Vec<String> = given
+            .iter()
+            .filter_map(|(k, v)| v.as_ref().map(|v| format!("{k} {v}")))
+            .collect();
+        if !named.is_empty() || (rip && o.rip.aparc_path.is_none()) {
+            let what = if named.is_empty() {
+                "FreeSurfer gives --rip-surf's surface no parcellation: the subject's own is given to it".to_owned()
+            } else {
+                format!(
+                    "FreeSurfer takes the subject's own in place of {}: the files given are used",
+                    named.join(", ")
+                )
+            };
+            g.notices
+                .add(&FS_2258, format!("{NAME} --s {subject}: {what}"));
+        }
+        if !g.notices.reproduce() {
+            let [invol, seg, wm, aparc] = given.map(|x| x.1);
+            let or = |to: &mut Option<String>, given: Option<String>| {
+                if given.is_some() {
+                    *to = given;
+                }
+            };
+            or(&mut o.involpath, invol);
+            or(&mut o.segvolpath, seg);
+            or(&mut o.wmvolpath, wm);
+            or(&mut o.aparcpath, aparc);
+            o.rip.aparc_path.clone_from(&o.aparcpath);
+        }
         o.do_intensity_proc = true;
     }
     // (the checks of --mmvol look at a volume that is read later: they never run)

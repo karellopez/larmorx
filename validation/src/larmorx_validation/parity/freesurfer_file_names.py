@@ -70,6 +70,8 @@ WATCHING = re.compile(r"-{1,2}(deb|dbg|diag|gdiag|verb|watch|vno).*|-{1,2}v", re
 OTHER_V = ("mri_make_uchar", "mris_calc")
 #: The options that sound so and are something else, by their program's specification: mri_diff's list of what differs.
 NO_WATCHING = {"mri_diff": ("--verbose",)}
+#: How much a search says, no diagnosis (specs/mris_fix_topology.md §1): the program's judged runs all have it, and their lines hold no licence.
+LOUDER = {"mris_fix_topology": ("-verbose", "-verbose_low")}
 #: The programs that take names of files and nothing else.
 NAMES_ALONE = ("getfullpath",)
 
@@ -81,6 +83,7 @@ def watching(program: str, args: Iterable[str], env: Mapping[str, str]) -> str:
     words = [w for w in words if w not in NO_WATCHING.get(program, ())]
     if program in OTHER_V:
         words = [w for w in words if w.lower() != "-v"]
+    words = [w for w in words if w.lower() not in LOUDER.get(program, ())]
     return next(iter([*words, *(k for k in env if k.upper().startswith("DIAG"))]), "")
 
 

@@ -250,8 +250,8 @@ mapped!`); `writing mapped annotation to <file>`, written (status ignored); stat
    output, status 1); `Found <n> segids` (the annotation volume's distinct values
    in increasing order); per value a label of its vertices (current positions) with its holes on the
    surface filled (`LabelRemoveHolesSurf`, `specs/freesurfer-surfio.md` §132.7, which prints the cluster table of the label's inversion:
-   its dashes, rows, counts and `n = <k> <count>` for every value); an `int` volume (the annotation's colour table) of each filled label's value at
-   its vertices, later values over earlier; written; the write's status.
+   its dashes, rows, counts and `n = <k> <count>` for every value; the rows show the clusters' numbers after they are sorted); an `int` volume (the annotation's colour table) of each filled label's value at
+   its vertices, later values over earlier; written; the write's status. (A GIFTI file or an MGH volume of labels works as well; without a colour table `error: CTABdeepCopy: ct was NULL`, status 0; an annotation of fewer vertices than the surface: a crash, of more: its first ones, FS-2432.)
 4. `--baryfill surf label delta out`: the surface (unreadable: status 1) and the label (unreadable:
    status 1) read; `delta` read with `%lf` (FS-1501); `delta = <%lf>`; the filled label (§7.6;
    a point beyond the surface: FS-1460; a point at a negative vertex: FS-1502); `writing to <out>`;
@@ -291,7 +291,7 @@ each smaller segment (`erasing segment <k> (vno[0] = <v>)`) becomes cortex excep
 vertices; the marks inverted back; the label of the marked vertices in vertex order (current
 positions, `stat`). The windows read voxels through the index tables: a place outside the volume counts as the nearest voxel of its edge (once for every
 place, so an edge voxel may count many times), up to 500 voxels away; farther away is memory. A voxel's label
-is `nint` of its value. FS-1451, FS-1452.
+is `nint` of its value. FS-1451, FS-1452. (A volume of no voxels, an MGH header of zeros, is one without cortex: FS-1451, after `LabelErode: NULL label` and `LabelDilate: NULL label`; a file of one line of text: FS-167's memory **(observed)**.)
 
 ### 7.2 Points without a vertex
 
@@ -373,7 +373,7 @@ The default corrects; `reproduce` gives the official program's behaviour:
 - **FS-1455**: `--label-cortex`'s `keep` that is not a number: an unset value; by default `ERROR:
   --label-cortex: KeepHipAmyg01 '<w>' is not a number`, status 1 (`reproduce` 0).
 - **FS-1456**: paint mode keeps the source's point count (skipped points leave empty places: one
-  point at vertex -1, 0, 0, 0 is written) and gives the k-th painted point the k-th source point's
+  point at vertex -1, 0, 0, 0 is written; with `--outmask`, after the mask is written, and with `--trg-invert` they make FreeSurfer abort: status 134, `double free or corruption (out)`; not with `--outstat`) and gives the k-th painted point the k-th source point's
   statistic; by default only the painted points, each with its own statistic.
 - **FS-1457**: paint mode with a painted vertex beyond the source registration surface (or -1):
   memory outside the surface; by default an error, status 1 (`reproduce` 139).

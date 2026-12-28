@@ -7350,6 +7350,53 @@ def test_mris_curvature_clean_room_needs_no_more_memory_than_freesurfer(tmp_path
     assert mib <= allowance(theirs, entry), f"{mib:.1f} MiB, FreeSurfer {theirs:.1f}"
 
 
+@pytest.mark.parametrize("words", ["-no-th3 -f t.txt", "-f t.txt"])
+def test_mris_anatomical_stats_clean_room_needs_no_more_memory_than_freesurfer(tmp_path, words):
+    """FreeSurfer's ``mris_anatomical_stats`` against its clean room (2026-12-27) through the Python entry point, recon-all's call and the
+    vertices' own volumes on a made subject of 40,962 vertices a hemisphere."""
+    suite = pytest.importorskip("larmorx_validation.parity.freesurfer_anatomical_stats")
+    if why := suite.available():
+        pytest.skip(why)
+    if not Path("/usr/bin/time").is_file():
+        pytest.skip("/usr/bin/time was not found")
+    suite.head(tmp_path / "s", 3, times=6)
+    regions = "-b -a s/label/lh.regions.annot -cortex s/label/lh.cortex.label -sdir . s lh"
+    call = ["mris_anatomical_stats", *words.split(), *regions.split()]
+    code, theirs, _ = _original_peak_of(call, tmp_path)
+    cmd = [sys.executable, "-m", "larmorx", "freesurfer", *call]
+    mine_code, mib, entry, _ = larmorx_peak(cmd, dict(os.environ), tmp_path, theirs, lambda: None)
+    assert code == mine_code == 0
+    print(f"mris_anatomical_stats {words}: larmorx {mib:.1f} MiB, FreeSurfer {theirs:.1f}")
+    assert mib <= allowance(theirs, entry), f"{mib:.1f} MiB, FreeSurfer {theirs:.1f}"
+
+
+@pytest.mark.parametrize("words", ["-ga -seed 1234 -niters 2", "-seed 1234"])
+def test_mris_fix_topology_clean_room_needs_no_more_memory_than_freesurfer(tmp_path, words):
+    """FreeSurfer's ``mris_fix_topology`` against its clean room (2026-12-27) through the Python entry point: recon-all's search, short, and
+    the greedy one with its long edges divided, on a recorded hemisphere of 80,036 vertices, one thread."""
+    suite = pytest.importorskip("larmorx_validation.parity.freesurfer_fix_topology")
+    if why := suite.available():
+        pytest.skip(why)
+    if not Path("/usr/bin/time").is_file():
+        pytest.skip("/usr/bin/time was not found")
+    heads = [h for h in suite.recorded() if h.parent.parent.name == "ds005003-sub-RS001-classic"]
+    if not heads:
+        pytest.skip("the recorded head was not found")
+    for kind, names in suite.READ.items():
+        (tmp_path / "s" / kind).mkdir(parents=True)
+        for name in names:
+            name = name if kind == "mri" else f"rh.{name}"
+            shutil.copyfile(heads[0] / kind / name, tmp_path / "s" / kind / name)
+    names = "-sdir . -sphere qsphere.nofix -inflated inflated.nofix -orig orig.nofix -out new"
+    call = ["mris_fix_topology", "-threads", "1", *names.split(), *words.split(), "s", "rh"]
+    code, theirs, _ = _original_peak_of(call, tmp_path)
+    cmd = [sys.executable, "-m", "larmorx", "--implementation", "clean-room", "freesurfer", *call]
+    mine_code, mib, entry, _ = larmorx_peak(cmd, dict(os.environ), tmp_path, theirs, lambda: None)
+    assert code == mine_code == 0
+    print(f"mris_fix_topology {words}: larmorx {mib:.1f} MiB, FreeSurfer {theirs:.1f}")
+    assert mib <= allowance(theirs, entry), f"{mib:.1f} MiB, FreeSurfer {theirs:.1f}"
+
+
 @pytest.mark.parametrize("words", ["-n 3 -nw", "-a 5"])
 def test_mris_smooth_clean_room_needs_no_more_memory_than_freesurfer(tmp_path, words):
     """FreeSurfer's ``mris_smooth`` against its clean room (2026-12-25) through the Python entry point, recon-all's call and
@@ -7413,6 +7460,18 @@ FS_CORTEX_CLEAN_ROOMS = [
     ("mri_vol2surf", "--mov {mov} --regheader sub-01 --hemi lh --interp trilinear --projfrac-avg 0 1 0.2 --o out.gii --out_type gii", 4),
     ("mri_vol2surf", "--mov {series} --regheader sub-01 --hemi rh --interp trilinear --projfrac-avg 0 1 0.2 --trgsubject fsaverage5 --o out.gii --out_type gii", 1),
     ("mri_vol2surf", "--mov {series} --regheader sub-01 --hemi rh --interp trilinear --projfrac-avg 0 1 0.2 --trgsubject fsaverage5 --o out.gii --out_type gii", 4),
+    ("mri_surf2surf", "--srcsubject sub-01 --trgsubject fsaverage --hemi lh --sval thickness --sfmt curv --tval out.mgh", 1),
+    ("mri_surf2surf", "--srcsubject sub-01 --trgsubject fsaverage --hemi lh --sval thickness --sfmt curv --tval out.mgh", 4),
+    ("mri_surf2surf", "--srcsubject sub-01 --trgsubject fsaverage5 --hemi lh --sval {mapped} --tval out.mgh --fwhm-src 5 --cortex", 1),
+    ("mri_surf2surf", "--srcsubject sub-01 --trgsubject fsaverage5 --hemi lh --sval {mapped} --tval out.mgh --fwhm-src 5 --cortex", 4),
+    ("mri_label2vol", "--seg {head}/mri/aparc+aseg.mgz --temp {mov} --regheader --o out.mgz --hits h.mgz", 1),
+    ("mri_label2vol", "--seg {head}/mri/aparc+aseg.mgz --temp {mov} --regheader --o out.mgz --hits h.mgz", 4),
+    ("mri_label2vol", "--new-aseg2vol --seg {head}/mri/aparc+aseg.mgz --temp {head}/mri/orig.mgz --regheader --o out.mgz --resmm 0.5 --ttype", 1),
+    ("mri_label2vol", "--new-aseg2vol --seg {head}/mri/aparc+aseg.mgz --temp {head}/mri/orig.mgz --regheader --o out.mgz --resmm 0.5 --ttype", 4),
+    ("mri_label2vol", "--annot {head}/label/lh.aparc.annot --temp {head}/mri/orig.mgz --identity --o out.mgz --proj frac 0 1 0.1 --subject sub-01 --hemi lh", 1),
+    ("mri_label2vol", "--annot {head}/label/lh.aparc.annot --temp {head}/mri/orig.mgz --identity --o out.mgz --proj frac 0 1 0.1 --subject sub-01 --hemi lh", 4),
+    ("mri_label2vol", "--label {head}/label/lh.cortex.label --fill-ribbon --identity --o out.mgz --subject sub-01 --hemi lh", 1),
+    ("mri_label2vol", "--label {head}/label/lh.cortex.label --fill-ribbon --identity --o out.mgz --subject sub-01 --hemi lh", 4),
 ]  # fmt: skip
 
 
@@ -7433,7 +7492,13 @@ def test_freesurfer_cortex_clean_rooms_need_no_more_memory_than_freesurfer(
     series = suite.workspace() / freesurfer_vol2surf.SERIES
     if "{series}" in line and not (series.is_file() and (heads / "fsaverage5").is_dir()):
         pytest.skip("freesurfer-cleanroom-cortex/samples.py make was not run")
-    call = [program, *line.format(mov=heads / "sub-01" / "mov.nii.gz", series=series).split()]
+    mapped = suite.ROOT / "series" / "sub-01.lh.mgh"
+    if "fsaverage" in line and not (mapped.is_file() and (heads / "fsaverage").is_dir()):
+        pytest.skip("freesurfer-cleanroom-cortex/samples.py make was not run")
+    head = heads / "sub-01"
+    if "{head}" in line and not (head / "mri/ribbon.mgz").is_file():
+        pytest.skip("freesurfer-cleanroom-cortex/samples.py make was not run")
+    call = [program, *line.format(mov=head / "mov.nii.gz", head=head, series=series, mapped=mapped).split()]  # fmt: skip
     more = {"SUBJECTS_DIR": str(heads), "FS_OMP_NUM_THREADS": str(threads)}
     more["OMP_NUM_THREADS"] = str(threads)
     code, theirs, _ = _original_peak_of(call, tmp_path, **more)
@@ -7441,6 +7506,47 @@ def test_freesurfer_cortex_clean_rooms_need_no_more_memory_than_freesurfer(
     mine_code, mib, entry, _ = larmorx_peak(cmd, dict(os.environ) | more, tmp_path, theirs, lambda: None)  # fmt: skip
     assert code == mine_code == 0
     print(f"{program} ({threads}): larmorx {mib:.1f} MiB, FreeSurfer {theirs:.1f}")
+    assert mib <= allowance(theirs, entry), f"{mib:.1f} MiB, FreeSurfer {theirs:.1f}"
+
+
+#: The scripts' clean rooms (crate larmorx-fs-scripts, 2026-12-27) on the smallest recorded head; `mris_register` is cut short by a file of
+#: options, which FreeSurfer's `rca-surfreg` cannot take (FS-2138): its peak is then that of the program with the same options.
+FS_SCRIPTS_CLEAN_ROOMS = [("label-cortex", 1), ("label-cortex", 4), ("rca-surfreg", 1), ("rca-surfreg", 4)]  # fmt: skip
+
+
+@pytest.mark.parametrize(("script", "threads"), FS_SCRIPTS_CLEAN_ROOMS)
+def test_freesurfer_scripts_clean_rooms_need_no_more_memory_than_freesurfer(
+    tmp_path, script, threads
+):
+    suite = pytest.importorskip("larmorx_validation.parity.freesurfer_rca_surfreg")
+    if why := suite.available():
+        pytest.skip(why)
+    heads = [h for h in suite.recorded() if (h / "surf" / "rh.sphere").is_file()]
+    if not heads or not Path("/usr/bin/time").is_file():
+        pytest.skip("a recorded head or /usr/bin/time was not found")
+    head = min(heads, key=lambda h: (h / "surf" / "rh.sphere").stat().st_size)
+    mine = suite.copied(head, tmp_path)
+    (mine / "mri").mkdir()
+    for name in ("mri/aseg.presurf.mgz", "surf/lh.white.preaparc", "surf/rh.white.preaparc"):
+        shutil.copyfile(head / name, mine / name)
+    home = suite.freesurfer_env()["FREESURFER_HOME"]
+    more = {"SUBJECTS_DIR": str(tmp_path), "FREESURFER": home, "FREESURFER_HOME": home}
+    more["OMP_NUM_THREADS"] = str(threads)
+    call = [script, "--s", head.name]
+    if script == "rca-surfreg":
+        short = "-n 1 -a 4 -norot"
+        (tmp_path / "short.txt").write_text(f"mris_register {short}\n")
+        call += ["-expert", str(tmp_path / "short.txt")]
+        sphere, atlas = mine / "surf/rh.sphere", suite.register.folding_atlas("rh")
+        words = ["mris_register", "-curv", "-threads", "1", *short.split(), str(sphere), str(atlas), str(tmp_path / "rh.out")]  # fmt: skip
+        code, theirs, _ = _original_peak_of(words, tmp_path, **more)
+    else:
+        code, theirs, _ = _original_peak_of(call, tmp_path, **more)
+    cmd = [sys.executable, "-m", "larmorx", "--implementation", "clean-room", "freesurfer", *call]
+    env = dict(os.environ) | more
+    mine_code, mib, entry, _ = larmorx_peak(cmd, env, tmp_path, theirs, lambda: None)
+    assert code == mine_code == 0
+    print(f"{script} ({threads}): larmorx {mib:.1f} MiB, FreeSurfer {theirs:.1f}")
     assert mib <= allowance(theirs, entry), f"{mib:.1f} MiB, FreeSurfer {theirs:.1f}"
 
 

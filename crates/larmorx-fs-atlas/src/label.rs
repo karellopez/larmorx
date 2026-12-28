@@ -13,6 +13,7 @@ use std::collections::HashMap;
 
 use rayon::prelude::*;
 
+use crate::careg::forms::RegionalOfMore;
 use crate::gca::Atlas;
 use crate::image::Image;
 use crate::model::NO_CLASS;
@@ -129,6 +130,8 @@ impl Regional {
 #[derive(Default)]
 pub struct LabelTerm {
     cache: HashMap<(usize, u16), Regional>,
+    /// The same of several inputs.
+    more: HashMap<(usize, u16), RegionalOfMore>,
     nodes: Vec<usize>,
     g: Vec<f64>,
 }
@@ -137,6 +140,8 @@ pub struct LabelTerm {
 struct Found {
     node: usize,
     dist: f64,
+    /// A point put by hand decided it.
+    manual: bool,
 }
 
 impl LabelTerm {
@@ -190,19 +195,34 @@ impl LabelTerm {
             })
             .collect();
         for &(_, cn, c, wm, _) in &cands {
-            self.cache
-                .entry((cn, wm))
-                .or_insert_with(|| Regional::new(atlas, c, wm));
+            if reg.several() {
+                let made = || RegionalOfMore::new(atlas, c, wm);
+                self.more.entry((cn, wm)).or_insert_with(made);
+            } else {
+                let made = || Regional::new(atlas, c, wm);
+                self.cache.entry((cn, wm)).or_insert_with(made);
+            }
         }
-        let cache = &self.cache;
+        let (cache, more) = (&self.cache, &self.more);
         let img: &Image = reg.image;
         let found: Vec<Found> = cands
             .par_iter()
             .map(|&(i, cn, _c, wm, gwm)| {
-                let r = &cache[&(cn, wm)];
                 let p = reg.pos[i];
                 let lab = reg.label[i];
                 let at = |yv: f64| img.sample([p[0], yv, p[2]]);
+                let values = |yv: f64| {
+                    let mut v = Vec::new();
+                    reg.values([p[0], yv, p[2]], &mut v);
+                    v
+                };
+                // the region's most likely label where the image has the node's column at `yv`
+                let (one, all) = (cache.get(&(cn, wm)), more.get(&(cn, wm)));
+                let likely = |yv: f64| match (one, all) {
+                    (Some(r), _) => r.most_likely(at(yv)),
+                    (_, Some(r)) => r.most_likely(&values(yv)),
+                    _ => 0,
+                };
                 let twm_test = |yv: f64| -> bool {
                     let mut count = 0;
                     for k in 1..=5 {
@@ -210,7 +230,7 @@ impl LabelTerm {
                         if yy < 0.0 {
                             break;
                         }
-                        let l = r.most_likely(at(yy));
+                        let l = likely(yy);
                         if is_wm_like(l) || is_thalamus(l) {
                             count += 1;
                         }
@@ -220,7 +240,7 @@ impl LabelTerm {
                         if yy < 0.0 || yy >= h {
                             break;
                         }
-                        let l = r.most_likely(at(yy));
+                        let l = likely(yy);
                         if is_wm_like(l) || is_thalamus(l) {
                             count += 1;
                         } else {
@@ -233,6 +253,11 @@ impl LabelTerm {
                 let mut best = big;
                 let mut nv = 0;
                 let mut above = false;
+                let point = |yv: f64| {
+                    let points = reg.temporal.as_ref();
+                    points.is_some_and(|m| m.at([p[0], yv, p[2]]))
+                };
+                let mut manual = false;
                 let mut t = -label_dist as f32;
                 while (t as f64) <= label_dist {
                     let tt = t as f64;
@@ -240,7 +265,11 @@ impl LabelTerm {
                     if yv >= h - 1.0 || yv <= 0.0 {
                         break;
                     }
-                    let l = r.most_likely(at(yv));
+                    if point(yv) {
+                        (best, manual) = (tt, true);
+                        break;
+                    }
+                    let l = likely(yv);
                     if tt < 0.0 {
                         if is_csf_like(l) {
                             nv += 1;
@@ -264,11 +293,12 @@ impl LabelTerm {
                 if nv > 0 && !above {
                     best = big;
                 }
+                let found_by_hand = manual && best <= label_dist;
                 // the refinement by the white matter's own log-density
                 let m = atlas.class_mean[gwm * atlas.ninputs] as f64;
                 let v = atlas.class_cov[gwm * atlas.ncov()] as f64;
                 let logd = |x: f64| -0.5 * larmorx_core::math::log(v) - 0.5 * (x - m) * (x - m) / v;
-                let refine = |from: f64, to: f64| -> Option<f64> {
+                let mut refine = |from: f64, to: f64, points: bool| -> Option<f64> {
                     let mut bt: Option<(f64, f64)> = None;
                     let mut t = from as f32;
                     while (t as f64) <= to {
@@ -276,7 +306,17 @@ impl LabelTerm {
                         if yv >= h - 1.0 || yv <= 0.0 {
                             break;
                         }
-                        let s = logd(at(yv));
+                        let s = if points && point(yv) {
+                            manual = true;
+                            0.0
+                        } else {
+                            match &reg.forms {
+                                Some(forms) if reg.several() => {
+                                    -0.5 * (forms.logdet[gwm] + forms.squared(gwm, &values(yv)))
+                                }
+                                _ => logd(at(yv)),
+                            }
+                        };
                         if bt.is_none_or(|(_, b)| s > b) {
                             bt = Some((t as f64, s));
                         }
@@ -284,14 +324,16 @@ impl LabelTerm {
                     }
                     bt.map(|(t, _)| t)
                 };
-                if best > label_dist {
-                    best = refine(-label_dist / 3.0, label_dist / 3.0).unwrap_or(0.0);
-                } else if let Some(t) = refine(best - 1.0, best + 1.0) {
+                if found_by_hand {
+                } else if best > label_dist {
+                    best = refine(-label_dist / 3.0, label_dist / 3.0, false).unwrap_or(0.0);
+                } else if let Some(t) = refine(best - 1.0, best + 1.0, true) {
                     best = t;
                 }
                 Found {
                     node: i,
                     dist: best,
+                    manual,
                 }
             })
             .collect();
@@ -303,6 +345,7 @@ impl LabelTerm {
         // the label nodes, ascending (every later step visits only them, in the same order as a
         // scan of the whole grid would)
         let mut nodes: Vec<usize> = Vec::new();
+        let mut by_hand = Vec::new();
         for f in &found {
             let d = f.dist;
             if d.abs() < f32::EPSILON as f64 {
@@ -314,26 +357,31 @@ impl LabelTerm {
             nodes.push(f.node);
             let below = idx(x, y + 1, z);
             let up = idx(x, y - 1, z);
+            let beside = l_label * if f.manual { d } else { d.clamp(-1.0, 1.0) };
+            if f.manual {
+                by_hand.extend([f.node, up]);
+            }
             if is_wm_like(reg.label[below]) {
                 marked[below] = true;
                 dist[below] = d;
-                g[below] += l_label * d.clamp(-1.0, 1.0);
+                g[below] += beside;
                 nodes.push(below);
             }
             marked[up] = true;
             dist[up] = d;
-            g[up] += l_label * d.clamp(-1.0, 1.0);
+            g[up] += beside;
             nodes.push(up);
         }
         nodes.sort_unstable();
         nodes.dedup();
         // step 2: the outliers, then the fill
-        let (trusted, removed_all) = remove_outliers(&nodes, marked, dist, &mut g, [nx, ny, nz]);
+        let (trusted, removed_all) =
+            remove_outliers(&nodes, &by_hand, marked, dist, &mut g, [nx, ny, nz]);
         let (filled, fill_passes) = fill(&nodes, marked, &trusted, dist, [nx, ny, nz]);
         // step 3: the gradient
         let area_ok = |i: usize| {
             let (x, y, z) = (i / (ny * nz), (i / nz) % ny, i % nz);
-            (x + 1 < nx && y + 1 < ny && z + 1 < nz) || (x > 0 && y > 0 && z > 0)
+            reg.counts(i) && ((x + 1 < nx && y + 1 < ny && z + 1 < nz) || (x > 0 && y > 0 && z > 0))
         };
         for &i in &nodes {
             if marked[i] && area_ok(i) {
@@ -410,6 +458,7 @@ impl LabelTerm {
 /// still trusted and how many were removed.
 fn remove_outliers(
     nodes: &[usize],
+    by_hand: &[usize],
     marked: &[bool],
     dist: &mut [f64],
     g: &mut [f64],
@@ -464,7 +513,7 @@ fn remove_outliers(
         let take = (sd.len() as f64 * 0.05).ceil() as usize;
         let mut removed = 0;
         for &(_, i) in sd.iter().take(take) {
-            if !marked[i] {
+            if !marked[i] || by_hand.contains(&i) {
                 continue;
             }
             let d = dist[i];
@@ -500,7 +549,7 @@ fn remove_outliers(
                     .flatten()
                 {
                     let qi = idx(x, q, z);
-                    if marked[qi] {
+                    if marked[qi] && !by_hand.contains(&qi) {
                         dist[qi] = 0.0;
                         trusted[qi] = false;
                         g[qi] *= kept;
@@ -684,7 +733,8 @@ mod tests {
         for y in 1..4 {
             dist[y * 6 + 2] = -6.0; // a column far off, of the other sign
         }
-        let (trusted, removed) = super::remove_outliers(&nodes, &marked, &mut dist, &mut g, dims);
+        let (trusted, removed) =
+            super::remove_outliers(&nodes, &[], &marked, &mut dist, &mut g, dims);
         assert!(removed > 0);
         for &i in &nodes {
             let far = i % 6 == 2;
@@ -692,6 +742,23 @@ mod tests {
             assert_eq!(dist[i], if far { 0.0 } else { 1.0 }, "{i}");
             assert_eq!(g[i], if far { 0.0 } else { 1.0 }, "{i}");
         }
+    }
+
+    /// A node put by hand is never an outlier, nor is the one above it; the one below goes with its column.
+    #[test]
+    fn nodes_put_by_hand_stay() {
+        let dims = [1usize, 1, 9];
+        let nodes: Vec<usize> = (1..8).collect();
+        let marked: Vec<bool> = (0..9).map(|i| nodes.contains(&i)).collect();
+        let far = |by_hand: &[usize]| {
+            let mut dist: Vec<f64> = marked.iter().map(|&m| f64::from(u8::from(m))).collect();
+            dist[4] = -6.0;
+            let mut g = vec![1.0; 9];
+            super::remove_outliers(&nodes, by_hand, &marked, &mut dist, &mut g, dims);
+            dist[4]
+        };
+        assert_eq!(far(&[]), 0.0);
+        assert_eq!(far(&[4]), -6.0);
     }
 
     /// The fill relaxes (relay 35): on a line of seven label nodes, trusted at the ends (1 and 3),

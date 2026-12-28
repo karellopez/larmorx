@@ -15,9 +15,24 @@ It is in `main` and comes with the next release: 0.1.0rc1 does not have it.
 ## Ports
 
 It has **a replica**, FreeSurfer's program translated to Rust, in the package `larmorx-freesurfer` (FreeSurfer's licence: research
-use only; [licensing](../licensing.md)), which larmorx runs as a program of its own. Without that package the function raises
-`larmorx.ReplicaNotFoundError` and the command ends with status 127; both say how to install it. A clean room is to be written from
-[`specs/mris_fix_topology.md`](../../specs/mris_fix_topology.md). How the replica was compared with FreeSurfer's program: [the record](../validation/freesurfer-mris-fix-topology.md).
+use only; [licensing](../licensing.md)), which larmorx runs as a program of its own.
+How it was compared with FreeSurfer's program: [the record](../validation/freesurfer-mris-fix-topology.md).
+
+It has **a clean room** too (`crates/larmorx-fs-topology`, Apache-2.0), in `pip install larmorx`, written from
+[`specs/mris_fix_topology.md`](../../specs/mris_fix_topology.md) and runs of FreeSurfer's program only
+([PROVENANCE](../../crates/larmorx-fs-topology/PROVENANCE.md); [the record](../validation/freesurfer-fix-topology.md)).
+`implementation="auto"` (the default) takes the replica where its package is installed, and the clean room everywhere else.
+
+With `upstream_defects="reproduce"` it gives FreeSurfer's corrected surface bit for bit and its three defect files byte for byte: recon-all's call on
+the twelve recorded hemispheres, and every option on small made subjects. By default it makes the same patches and then draws the faces that
+still cut each other apart, which FreeSurfer's file keeps (FS-1756): no two faces of the file cross. For that 28 to 954 vertices of the twelve
+hemispheres move, all at the defects, by about 1 mm on average and 15 mm at most. They do not come nearer to the edge the image shows: on eight
+of the twelve they lie farther from it than in FreeSurfer's file. Its answer is the same for any number of threads.
+
+**Speed**, first estimates on a busy machine: one adult's hemisphere of 15 defects 28, 12 and 9 s at 1, 4 and 8 threads (FreeSurfer 98 s at one,
+the only number it uses in recon-all); the slowest recorded one, 78 defects of a head that moved, 86 s at 4 (FreeSurfer 1,925 s at one). Memory: 357 MiB on a recorded hemisphere (FreeSurfer 741).
+
+Not there: the counts of FreeSurfer's own data structure that a variable of its environment prints (`FREESURFER_intersectDefectEdges_stats`).
 
 ## Python
 
@@ -102,7 +117,7 @@ The command takes every option of FreeSurfer's program, spelled as its own. An a
 | `-help`, `-usage`, `-version`, `-?`, `-H`, `-U` | | FreeSurfer's texts. |
 | `SUBJECTS_DIR` | `subjects_dir` | The folder of the subjects. |
 | `--n-threads`, `OMP_NUM_THREADS` | `n_threads` | The threads, 0 every processor; the result does not depend on it. |
-| `--implementation`, `LARMORX_IMPLEMENTATION` | `implementation` | `auto` or `replica`. |
+| `--implementation`, `LARMORX_IMPLEMENTATION` | `implementation` | `auto`, `replica` or `clean-room`. |
 | `--rounding`, `LARMORX_ROUNDING` | `rounding` | `auto`, `exact` or `original`: whose last bits the exponentials, sines and the like have ([architecture](../architecture.md)). |
 | `--upstream-defects`, `LARMORX_UPSTREAM_DEFECTS` | `upstream_defects` | `fix` (default) or `reproduce`. |
 
@@ -142,6 +157,10 @@ What larmorx does about each, and FreeSurfer's behaviour with `upstream_defects=
 - **FS-1576**: mris_fix_topology -edge_table 1: when an edge whose list of crossing edges is incomplete (more than 1,000) is tested after another edge was added in the same pass, the crossing test revises its arc set before it was ever made (a null pointer): FreeSurfer ends with a segmentation fault (status 139); larmorx makes the set by default (the test then answers as on any other edge), reproduce: status 139, noted.
 - **FS-1577**: mris_fix_topology with FREESURFER_intersectDefectEdges_old and _new both set checks its two crossing tests against each other and, when they disagree, prints a message and crashes on purpose (status 139; its further diagnostic lines, which print memory addresses, are not reproduced); larmorx keeps the one-by-one test's answer by default, reproduce: the message and status 139, noted.
 - **FS-1756**: mris_fix_topology's last step takes the faces that cut each other out of other positions than those it writes: it reports none left and its file keeps them (14 to 754 pairs in recon-all's recorded files); corrected: taken out of the surface that is written (reproduce: FreeSurfer's file).
+- **FS-2206**: mris_fix_topology -wi writes the original surface's positions (the patches' where they were moved to) under the inflated surface's name; corrected: the inflated surface's own positions of the vertices that are left.
+- **FS-2208**: mris_fix_topology's two lines about the corrected surface's face areas hold no numbers (-nan +- -nan (1000.00-->-1.00)): it divides by an area that was never set; corrected: the areas' mean, spread, least and largest.
+- **FS-2209**: mris_fix_topology -correct_defect ends with an error's status (252) though it did what it was asked; corrected: status 0.
+- **FS-2400**: mris_fix_topology's greedy search (without -ga), where no defect keeps a vertex, writes a surface with as many vertices as the given one had: those of the defects lie at the coordinates' origin, without a face; corrected: they are left out.
 - **FS-1578**: mris_fix_topology -save builds each file name (the folder, a slash and the file's own name) in a 500-byte buffer: a folder name long enough to make a name of 500 bytes or more overflows it (undefined behaviour); larmorx writes the whole name in both modes, noted.
 - **FS-1579**: mris_fix_topology -mappings with a genetic or random search: after the first search of the first defect FreeSurfer always ends with a segmentation fault (status 139), and with that fault removed its mappings leave a hole in the surface; larmorx ends with a clear error before that search, reproduce: FreeSurfer's messages up to there and status 139, noted.
 - **FS-1580**: mris_fix_topology -ga with the diagnostic bit 0x1000000 writes a snapshot of each defect's first patch and then leaves some of the original edges marked as in use, so the next patch does without them: asking for a diagnostic file can change the corrected surface; larmorx puts the edges back by default (reproduce: FreeSurfer's), noted.

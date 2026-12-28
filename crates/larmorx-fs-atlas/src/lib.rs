@@ -26,6 +26,7 @@
 mod barrier;
 pub mod ca;
 pub mod canorm;
+mod careg;
 pub mod cli;
 pub mod cortex;
 pub mod descent;

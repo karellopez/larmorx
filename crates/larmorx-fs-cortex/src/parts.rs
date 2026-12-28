@@ -1,32 +1,21 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The parts of two programs that `bbregister` runs: `mri_fwhm --so --fwhm <mm> --i <volume> --o <volume>` (`specs/mri_fwhm.md`
-//! §2, §3.1) and `mri_surf2surf --reg <a> --reg-diff <b> --sval-xyz <surface> --rms <file> --s <subject> --hemi <h>`
-//! (`specs/mri_surf2surf.md` §1 to §3, §9). Neither is one of larmorx's commands: they know the options the script gives them.
+//! The part of a program that `bbregister` runs: `mri_fwhm --so --fwhm <mm> --i <volume> --o <volume>` (`specs/mri_fwhm.md` §2, §3.1).
+//! It is none of larmorx's commands: it knows the options the script gives it.
 
 use larmorx_core::cscan::sscanf_f64;
 use larmorx_fs_core::clib::printf::sprintf_f64;
-use larmorx_fs_core::clib::strerror;
-use larmorx_fs_core::files::path_of;
-use larmorx_fs_core::io::errno_of;
-use larmorx_fs_core::maths::matrix::Matrix;
 use larmorx_fs_core::mri::types;
 use larmorx_fs_core::romp::thread_count;
 use larmorx_fs_core::volume::Dst;
-use larmorx_fs_core::volume::ltaread::RegisterRead;
-use larmorx_fs_core::{Process, Stop, system};
-use larmorx_fs_surf::read;
+use larmorx_fs_core::{Process, Stop};
 use larmorx_fs_volumes::formats::AnyFormat;
+
+use crate::speech::say;
 
 /// The word after an option.
 fn after<'a>(argv: &'a [Vec<u8>], option: &str) -> &'a [u8] {
     let at = argv.iter().position(|w| w == option.as_bytes());
     at.and_then(|k| argv.get(k + 1)).map_or(b"", |w| &w[..])
-}
-
-fn say(p: &mut Process, parts: &[&[u8]]) {
-    let mut line = parts.concat();
-    line.push(b'\n');
-    p.put_out(&line);
 }
 
 /// `mri_fwhm --so`: a volume smoothed by a Gaussian of a width.
@@ -97,110 +86,4 @@ pub(crate) fn smooth_only(p: &mut Process, argv: &[Vec<u8>]) -> Result<i32, Stop
         &[b"reselvolume -nan\nnresels -nan\nnvoxperresel -nan\nmri_fwhm done"],
     );
     Ok(0)
-}
-
-/// `mri_surf2surf --rms`: how far two registrations take a surface's vertices apart.
-pub(crate) fn distances(p: &mut Process, argv: &[Vec<u8>]) -> Result<i32, Stop> {
-    let subjects = p.env.get("SUBJECTS_DIR").unwrap_or_default().to_vec();
-    let (subject, side) = (after(argv, "--s"), after(argv, "--hemi"));
-    settings(p, argv, &subjects, subject, side);
-    let mut registrations = Vec::new();
-    for option in ["--reg", "--reg-diff"] {
-        let mut got = RegisterRead::default();
-        if p.read_register(after(argv, option), &mut got)? != 0 {
-            return Ok(1);
-        }
-        registrations.push(got.matrix.ok_or(Stop::Exit(1))?);
-    }
-    let surface =
-        |name: &[u8]| [&subjects[..], b"/", subject, b"/surf/", side, b".", name].concat();
-    let sphere = surface(b"sphere.reg");
-    say(p, &[b"Reading source surface reg ", &sphere]);
-    if read::mris_read(p, &sphere, true)?.is_none() {
-        let text = [b"mri_surf2surf: could not read surface ", &sphere[..]].concat();
-        p.error_exit(-1, &text)?;
-    }
-    say(p, &[b"Loading source data"]);
-    let white = surface(after(argv, "--sval-xyz"));
-    say(p, &[b"Reading surface file ", &white]);
-    let Some(white) = read::mris_read(p, &white, true)? else {
-        return Ok(1);
-    };
-    say(p, &[b"Computing diff in registration matrices"]);
-    let mut d = registrations[0].clone();
-    for (i, j) in (1..=4).flat_map(|i| (1..=4).map(move |j| (i, j))) {
-        d.set(i, j, registrations[0].at(i, j) - registrations[1].at(i, j));
-    }
-    say(p, &[b"Applying linear registration transform"]);
-    p.matrix_print(Some(false), Some(&d), 5);
-    say(p, &[b"Computing RMS"]);
-    let numbers = lengths(&d, (0..white.position.len()).map(|v| white.position.at(v)));
-    let [mean, least, most, count] = numbers;
-    let mut text = Vec::new();
-    for v in [mean, least, most] {
-        text.extend_from_slice(&sprintf_f64(b"%13.10lf ", v));
-    }
-    text.extend_from_slice(format!("{count:.0}").as_bytes());
-    say(p, &[b"RMS ", &text]);
-    let to = after(argv, "--rms");
-    text.push(b'\n');
-    if let Err(e) = std::fs::write(path_of(to), &text) {
-        p.put_err(&[to, b": ", strerror(errno_of(&e)).as_bytes(), b"\n"].concat());
-        return Ok(1);
-    }
-    Ok(0)
-}
-
-/// The mean, the smallest, the largest and the count of the points' lengths once a matrix moved them.
-fn lengths(d: &Matrix, points: impl Iterator<Item = [f32; 3]>) -> [f64; 4] {
-    let (mut sum, mut least, mut most, mut n) = (0.0f64, f64::INFINITY, 0.0f64, 0.0f64);
-    for [x, y, z] in points {
-        let row = |i: i32| d.at(i, 1) * x + d.at(i, 2) * y + d.at(i, 3) * z + d.at(i, 4);
-        let [a, b, c] = [row(1), row(2), row(3)];
-        let far = f64::from((a * a + b * b + c * c).sqrt());
-        sum += far;
-        least = least.min(far);
-        most = most.max(far);
-        n += 1.0;
-    }
-    [sum / n, least, most, n]
-}
-
-/// What `mri_surf2surf` prints of its settings.
-fn settings(p: &mut Process, argv: &[Vec<u8>], subjects: &[u8], subject: &[u8], side: &[u8]) {
-    let folder = system::working_directory().unwrap_or_default();
-    say(p, &[b"\n8.2.0\n"]);
-    say(p, &[b"setenv SUBJECTS_DIR ", subjects]);
-    say(p, &[b"cd ", &folder]);
-    say(p, &[&argv.join(&b' '), b" \n"]);
-    let (name, host, user) = (
-        system::system_name(),
-        system::host_name().unwrap_or_default(),
-        p.user_name(),
-    );
-    say(p, &[b"sysname  ", &name]);
-    say(p, &[b"hostname ", &host]);
-    say(p, &[b"machine  ", &system::machine_type()]);
-    say(p, &[b"user     ", &user]);
-    for (what, value) in [
-        ("srcsubject", subject),
-        ("srcval    ", b"(null)"),
-        ("srctype   ", b""),
-        ("trgsubject", subject),
-        ("trgval    ", b"(null)"),
-        ("trgtype   ", b""),
-        ("srcsurfreg", b"sphere.reg"),
-        ("trgsurfreg", b"sphere.reg"),
-        ("srchemi   ", side),
-        ("trghemi   ", side),
-        ("frame     ", b"0"),
-        ("fwhm-in   ", b"0"),
-        ("fwhm-out  ", b"0"),
-        ("label-src ", b"(null)"),
-        ("label-trg ", b"(null)"),
-        ("OKToRevFaceOrder ", b"1"),
-        ("UseDualHemi", b"0"),
-    ] {
-        say(p, &[what.as_bytes(), b" = ", value]);
-    }
 }

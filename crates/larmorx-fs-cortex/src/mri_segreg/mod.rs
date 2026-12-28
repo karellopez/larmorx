@@ -5,7 +5,6 @@
 //! holds the volume as the search reads it; [`cost`] evaluates sixteen vertices at a time and adds them up in FreeSurfer's order;
 //! [`evaluate`] turns parameters into a registration; [`search`] holds the searches; [`report`] what is written.
 
-mod annotation;
 mod cost;
 mod evaluate;
 mod image;

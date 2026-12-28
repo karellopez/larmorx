@@ -2,25 +2,28 @@
 //! `mris_curvature`: how a surface bends at every vertex, its Gaussian and its mean curvature (`specs/freesurfer-mris-curvature.md`,
 //! `specs/mris_curvature.md`). FreeSurfer's files to the last bit, for recon-all's two calls a hemisphere and every other.
 //!
-//! [`lists`] finds the neighbours each vertex is fitted to, [`fit`] the curvatures; the rest is a number a vertex, chosen, averaged,
-//! normalized and written.
+//! [`lists`] finds the neighbours each vertex is fitted to, [`larmorx_fs_surf::fundamental`] the curvatures, [`cut`] takes their extremes
+//! away; the rest is a number a vertex, chosen, averaged, normalized and written.
 
-pub(crate) mod fit;
+pub(crate) mod cut;
+mod family;
 pub(crate) mod lists;
 mod options;
+mod sampled;
 
-use larmorx_core::defects::{FS_976, FS_1604, FS_1605, FS_1607, FS_2260, FS_2261};
+use larmorx_core::defects::{FS_976, FS_1604, FS_1605, FS_1606, FS_1607, FS_2260, FS_2261};
 use larmorx_fs_core::clib::printf::sprintf_f64;
 use larmorx_fs_core::process::codes;
 use larmorx_fs_core::{Process, Stop, sse};
-use larmorx_fs_surf::shape::{Four, Shape, fours};
+use larmorx_fs_surf::fundamental::{Ask, Curvatures};
+use larmorx_fs_surf::rings::ALL;
+use larmorx_fs_surf::shape::{Four, Shape, form, fours};
 use larmorx_fs_surf::threads::{filled, team};
-use larmorx_fs_surf::{Surface, names, positions, read, values};
+use larmorx_fs_surf::{Surface, names, patch, positions, read, values};
 
-use fit::Curvatures;
 use lists::{Lists, Refused};
 pub(crate) use options::atol;
-use options::{HELP, Kind, Options, ended, failed, later, parse};
+use options::{Call, HELP, Kind, Options, ended, failed, parse};
 
 const PROGRAM: &str = "mris_curvature";
 
@@ -46,7 +49,10 @@ pub(crate) fn program(p: &mut Process, argv: &[Vec<u8>]) -> Result<i32, Stop> {
         p.put_out(HELP);
         return Ok(1);
     }
-    let (o, name) = parse(p, args)?;
+    let (o, name) = match parse(p, args)? {
+        Call::Surface(o, name) => (o, name),
+        Call::Family(f) => return family::run(p, &f),
+    };
     let threads = p.io_threads().max(1);
     team(threads, || curvature(p, &o, name, threads))
 }
@@ -69,23 +75,26 @@ fn curvature(p: &mut Process, o: &Options, name: &[u8], threads: usize) -> Resul
             &[b"could not scan hemisphere from '", shown, b"'"],
         ));
     };
-    if o.patch {
-        return Err(later(p, "-p (a patch)"));
-    }
-    if o.kinds.contains(&Kind::Stretch) && o.sampled.is_some() {
-        return Err(later(p, "-stretch beside -distances"));
-    }
     // (the hemisphere: the two letters before the first dot)
     let side = &last[dot.saturating_sub(2)..dot];
-    let Some(surface) = read::mris_read(p, name, true)? else {
-        return Err(failed(
-            p,
-            codes::NO_FILE,
-            &[b"could not read surface file ", name],
-        ));
+    let whole = if o.patch {
+        if dot < 2 {
+            p.note(&FS_1606, "the part before the dot");
+        }
+        [folder, b"/", side, b".orig"].concat()
+    } else {
+        name.to_vec()
+    };
+    let Some(surface) = read::mris_read(p, &whole, true)? else {
+        let t = b"could not read surface file ";
+        return Err(failed(p, codes::NO_FILE, &[t, name]));
     };
     // C:read
     let mut s = Shape::measured(p, &surface, threads)?;
+    if o.patch && patch::read_patch(p, &surface, &mut s, name)? != 0 {
+        let t = b"could not read patch file ";
+        return Err(failed(p, codes::NO_FILE, &[t, name]));
+    }
     // C:shape
     s.set_hops(p, o.hops)?;
     let mut lists = neighbours(p, &s, o, threads)?;
@@ -95,17 +104,22 @@ fn curvature(p: &mut Process, o: &Options, name: &[u8], threads: usize) -> Resul
         lists = on_the_sphere(p, &mut s, &surface, &name, o.within)?;
     }
     // C:lists
-    let bends = fit::curvatures(p, &s, &lists, o.share, threads)?;
+    let stem = [folder, b"/", last, &o.suffix].concat();
+    if let Some(map) = &o.map {
+        let mut run = Run::new(o, s, &surface, stem);
+        run.sampled(p, map)?;
+        p.put_out(b"mris_curvature done.\n");
+        return Ok(0);
+    }
+    let bends = cut::curvatures(p, &s, &lists, o.share)?;
     // C:fit
-    drop(lists);
     tell(p, &s, &bends);
-    let mut run = Run {
-        o,
-        s: &s,
-        surface: &surface,
-        stem: [folder, b"/", last, &o.suffix].concat(),
-        threads,
-    };
+    let mut run = Run::new(o, s, &surface, stem);
+    if o.kinds.contains(&Kind::Stretch) {
+        run.lists = lists;
+    } else {
+        drop(lists);
+    }
     for kind in [
         Kind::Difference,
         Kind::Ratio,
@@ -128,10 +142,16 @@ fn curvature(p: &mut Process, o: &Options, name: &[u8], threads: usize) -> Resul
     Ok(0)
 }
 
+/// The curvatures over the neighbours in use.
+pub(crate) fn curvatures(p: &mut Process, s: &Shape) -> Result<Curvatures, Stop> {
+    let near = |v: usize| s.rings.within(v, s.rings.used(v));
+    s.curvatures_over(p, &near, Ask::default())
+}
+
 /// The lists the curvatures are fitted to.
 fn neighbours(p: &mut Process, s: &Shape, o: &Options, threads: usize) -> Result<Lists, Stop> {
     let Some([far, count]) = o.sampled.filter(|[far, _]| *far != 0) else {
-        return Ok(Lists::of_rings(s, s.rings.used(0)));
+        return Ok(Lists::of_rings(s, s.hops as u8));
     };
     if far >= 100 {
         let t = b"MRISsampleDistances: temporaries are too small";
@@ -154,6 +174,16 @@ fn neighbours(p: &mut Process, s: &Shape, o: &Options, threads: usize) -> Result
     };
     if count < 0 {
         return Err(refused(p, s.rings.within(0, hops).len(), 0));
+    }
+    // (a distance of 0, to a vertex in the same place or to one that was taken out, of which FreeSurfer says a lot)
+    let none = |v: usize| {
+        let mut near = s.rings.within(v, hops).iter().map(|&w| w as usize);
+        !s.is_ripped(v) && near.any(|w| s.is_ripped(w) || s.at[w][..3] == s.at[v][..3])
+    };
+    if filled(threads, s.vertices(), none).contains(&true) {
+        let mut s = s.clone();
+        s.sample_at_each_distance(p, far, count)?;
+        return Ok(Lists::of_rings(&s, ALL));
     }
     let ahead = p.numbers_ahead()?;
     let (rings, count) = (far as usize, count as usize);
@@ -253,13 +283,13 @@ fn on_the_sphere(
 /// The integral, the indices and the variation.
 fn tell(p: &mut Process, s: &Shape, c: &Curvatures) {
     const ALL: f64 = 4.0 * std::f64::consts::PI;
-    let handles = p.nint(1.0 - c.total / ALL);
+    let handles = p.nint(1.0 - c.gauss_total / ALL);
     let one = |f: &str, v: f64| text(f, v);
     p.put_err(
         format!(
             "total integrated curvature = {}*4pi ({}) --> {handles} handles\n",
-            one("%2.3f", f64::from((c.total / ALL) as f32)),
-            one("%2.3f", f64::from(c.total as f32))
+            one("%2.3f", f64::from((c.gauss_total / ALL) as f32)),
+            one("%2.3f", f64::from(c.gauss_total as f32))
         )
         .as_bytes(),
     );
@@ -321,7 +351,8 @@ pub(crate) fn normalize(p: &mut Process, s: &Shape, v: &mut [f32], median: bool)
         let middle = sorted.get(sorted.len() / 2).copied().unwrap_or(0.0);
         ("median", f64::from(middle))
     } else {
-        let sum = there().map(|i| f64::from(v[i])).sum();
+        // (from 0: a sum of nothing but -0 is 0)
+        let sum = there().fold(0.0, |s, i| s + f64::from(v[i]));
         ("mean", sse::div64(sum, n))
     };
     let squares: f64 = there()
@@ -344,21 +375,33 @@ pub(crate) fn normalize(p: &mut Process, s: &Shape, v: &mut [f32], median: bool)
 /// What the outputs need.
 struct Run<'a> {
     o: &'a Options,
-    s: &'a Shape,
+    s: Shape,
     surface: &'a Surface,
     /// The outputs' names but for their last part.
     stem: Vec<u8>,
-    threads: usize,
+    /// The neighbours each vertex was fitted to, for the stretch.
+    lists: Lists,
 }
 
-impl Run<'_> {
+impl<'a> Run<'a> {
+    fn new(o: &'a Options, s: Shape, surface: &'a Surface, stem: Vec<u8>) -> Run<'a> {
+        let lists = Lists::default();
+        Run {
+            o,
+            s,
+            surface,
+            stem,
+            lists,
+        }
+    }
+
     fn average(&self, v: &mut Vec<f32>) {
-        average(self.s, v, self.o.averages, self.threads);
+        average(&self.s, v, self.o.averages, self.s.threads);
     }
 
     fn normalize(&self, p: &mut Process, v: &mut [f32]) {
         if self.o.normalize {
-            normalize(p, self.s, v, self.o.median);
+            normalize(p, &self.s, v, self.o.median);
         }
     }
 
@@ -400,27 +443,50 @@ impl Run<'_> {
             p.note(&FS_2260, how);
             return Err(Stop::Exit(if reproduce { 139 } else { 1 }));
         }
-        let far = |p: &mut Process, at: Option<Vec<Four>>| -> Result<Vec<f32>, Stop> {
+        // (a vertex without a normal moves when a surface is measured)
+        let place = |p: &mut Process, at: Option<Vec<Four>>| -> Result<Vec<Four>, Stop> {
             let mut s = self.s.clone();
             if let Some(at) = at {
                 s.place(at);
+                // (the other surface is measured as a patch is: such a vertex moves within a plane)
+                s.kind = form::PATCH;
             }
             s.measure(p)?;
-            Ok(s.distance.values().unwrap_or_default().to_vec())
+            Ok(s.at)
         };
-        let was = far(p, Some(fours(&other.position)))?;
-        let now = far(p, None)?;
-        let rings = &self.s.rings;
+        let was = place(p, Some(fours(&other.position)))?;
+        let now = place(p, None)?;
+        let far = |at: &[Four], v: usize, w: u32| {
+            let (p, q) = (&at[v], &at[w as usize]);
+            let d = [p[0] - q[0], p[1] - q[1], p[2] - q[2]];
+            (d[2] * d[2] + (d[1] * d[1] + d[0] * d[0])).sqrt()
+        };
         let most = |v: usize| {
-            let own = rings.places(v, rings.used(v));
-            let more = own.map(|i| now[i] - was[i]);
+            let near = self.lists.of(v).iter();
+            let more = near.map(|&w| far(&now, v, w) - far(&was, v, w));
             more.fold(0f32, |m, d| if d > m { d } else { m })
         };
         let there = |v: usize| if self.s.is_ripped(v) { 0.0 } else { most(v) };
         Ok((0..self.s.vertices()).map(there).collect())
     }
 
+    /// `-param` (§6): the numbers of a map on the sphere at the vertices.
+    fn sampled(&mut self, p: &mut Process, name: &[u8]) -> Result<(), Stop> {
+        let mut v = sampled::numbers(p, &mut self.s, name, self.o.frame)?;
+        self.normalize(p, &mut v);
+        let file = self.file(p, b"param", 0);
+        p.put_err(&[b"writing parameterized curvature to ", &file[..], b"...\n"].concat());
+        self.write(p, &v, &file)?;
+        p.put_err(b"done.\n");
+        Ok(())
+    }
+
     fn kind(&mut self, p: &mut Process, kind: Kind, c: &Curvatures) -> Result<(), Stop> {
+        if kind == Kind::Negative && self.o.patch {
+            // (a patch is a plane then)
+            self.s.kind = form::PLANE;
+            self.s.measure(p)?;
+        }
         let (what, last, line): (_, &[u8], _) = match kind {
             Kind::Difference => ("curvature difference", b"diff", 230),
             Kind::Ratio => ("curvature ratio", b"ratio", 246),
@@ -441,8 +507,8 @@ impl Run<'_> {
             Kind::Difference => pick(&|a, b| (a - b).abs()),
             Kind::Most => pick(&|a, b| if a.abs() > b.abs() { a } else { b }),
             Kind::Least => pick(&|a, b| if a.abs() > b.abs() { b } else { a }),
-            Kind::Ratio => ratio(self.s, k1, k2),
-            Kind::Contrast => contrast(self.s, k1, k2),
+            Kind::Ratio => ratio(&self.s, k1, k2),
+            Kind::Contrast => contrast(&self.s, k1, k2),
             Kind::Negative => {
                 let mut of = vec![0f32; self.s.vertices()];
                 for (f, face) in self.s.mesh.faces().iter().enumerate() {
@@ -478,7 +544,8 @@ impl Run<'_> {
             p.put_err(format!("{n} negative triangles\ndone.\n").as_bytes());
             for v in (0..self.s.vertices()).filter(|&v| !self.s.is_ripped(v)) {
                 let mut faces = self.s.mesh.corners().of(v).iter();
-                if faces.any(|c| self.s.face[c.face()][3] < 0.0) {
+                if faces.any(|c| !self.s.is_face_ripped(c.face()) && self.s.face[c.face()][3] < 0.0)
+                {
                     p.put_out(format!("{v}\n").as_bytes());
                 }
             }
@@ -497,7 +564,7 @@ impl Run<'_> {
         ] {
             let mut v = of.clone();
             if self.o.share > 0.0 {
-                fit::cut(p, self.s, &mut v, self.o.share)?;
+                cut::cut(p, &self.s, &mut v, self.o.share)?;
             }
             self.average(&mut v);
             let last = [&letter[..], kind].concat();
@@ -535,7 +602,7 @@ impl Run<'_> {
 
 /// The greater principal curvature over the other; where that one is none, the smallest or the largest ratio there is.
 fn ratio(s: &Shape, k1: &[f32], k2: &[f32]) -> Vec<f32> {
-    let none = |v: f32| f64::from(v.abs()) < 1e-15;
+    let none = |v: f32| v.abs() < f32::EPSILON;
     let pair = |v: usize| {
         let (a, b) = (k1[v], k2[v]);
         if a.abs() > b.abs() { (a, b) } else { (b, a) }

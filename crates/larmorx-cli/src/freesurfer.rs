@@ -74,6 +74,22 @@ const fn measures(tool: &'static str) -> CleanRoom {
     }
 }
 
+/// A script of `crates/larmorx-fs-scripts`, which needs no data.
+const fn script(tool: &'static str) -> CleanRoom {
+    CleanRoom {
+        run: script_program,
+        ..volumes(tool)
+    }
+}
+
+/// A program of `crates/larmorx-fs-topology`, which needs no data.
+const fn topology(tool: &'static str) -> CleanRoom {
+    CleanRoom {
+        run: topology_program,
+        ..volumes(tool)
+    }
+}
+
 const CLEAN_ROOMS: &[CleanRoom] = &[
     volumes("AntsDenoiseImageFs"),
     volumes("AntsN4BiasFieldCorrectionFs"),
@@ -81,6 +97,7 @@ const CLEAN_ROOMS: &[CleanRoom] = &[
     cortex("bbregister"),
     volumes("fs_temp_file"),
     volumes("getfullpath"),
+    script("label-cortex"),
     volumes("lta_convert"),
     volumes("mri_add_new_tp"),
     volumes("mri_add_xform_to_header"),
@@ -125,9 +142,11 @@ const CLEAN_ROOMS: &[CleanRoom] = &[
     volumes("mri_fill"),
     volumes("mri_fuse_segmentations"),
     volumes("mri_info"),
+    cortex("mri_label2vol"),
     measures("mri_label2label"),
     volumes("mri_make_uchar"),
     volumes("mri_map_cpdat"),
+    script("mri_mergelabels"),
     volumes("mri_mask"),
     volumes("mri_matrix_multiply"),
     volumes("mri_normalize"),
@@ -139,6 +158,7 @@ const CLEAN_ROOMS: &[CleanRoom] = &[
     volumes("mri_segment"),
     cortex("mri_segreg"),
     volumes("mri_segstats"),
+    cortex("mri_surf2surf"),
     measures("mri_surf2volseg"),
     cortex("mri_vol2surf"),
     volumes("mri_vol2vol"),
@@ -150,9 +170,11 @@ const CLEAN_ROOMS: &[CleanRoom] = &[
         data: |_| None,
     },
     volumes("mris_calc"),
+    surfaces("mris_anatomical_stats"),
     surfaces("mris_autodet_gwstats"),
     measures("mris_convert"),
     surfaces("mris_curvature"),
+    topology("mris_fix_topology"),
     measures("mris_curvature_stats"),
     surfaces("mris_inflate"),
     measures("mris_jacobian"),
@@ -160,6 +182,7 @@ const CLEAN_ROOMS: &[CleanRoom] = &[
     surfaces("mris_place_surface"),
     surfaces("mris_register"),
     surfaces("mris_sphere"),
+    script("rca-surfreg"),
     cortex("tkregister2_cmdl"),
     surfaces("mris_smooth"),
     measures("mris_volmask"),
@@ -269,6 +292,7 @@ pub const TOOLS: &[&str] = &[
     "mris_volmask",
     "mrisp_paint",
     "pctsurfcon",
+    "rca-surfreg",
     "recon-all",
     "talairach_afd",
     "talairach_avi",
@@ -473,6 +497,26 @@ fn measure_program(tool: &str, run: &Run, mode: UpstreamDefects, (out, mut err):
     larmorx_fs_measures::run(tool, &args, run.env.clone(), mode, out, err).unwrap_or(1)
 }
 
+/// A script of `crates/larmorx-fs-scripts`: relative names start in this process's folder only.
+fn script_program(tool: &str, run: &Run, mode: UpstreamDefects, (out, mut err): Streams) -> i32 {
+    if run.dir.is_some() {
+        let _ = writeln!(err, "larmorx: {tool} runs in the current folder only");
+        return 1;
+    }
+    let args = bytes(run.args);
+    larmorx_fs_scripts::run(tool, &args, run.env.clone(), mode, out, err).unwrap_or(1)
+}
+
+/// A program of `crates/larmorx-fs-topology`: relative names start in this process's folder only.
+fn topology_program(tool: &str, run: &Run, mode: UpstreamDefects, (out, mut err): Streams) -> i32 {
+    if run.dir.is_some() {
+        let _ = writeln!(err, "larmorx: {tool} runs in the current folder only");
+        return 1;
+    }
+    let args = bytes(run.args);
+    larmorx_fs_topology::run(tool, &args, run.env.clone(), mode, out, err).unwrap_or(1)
+}
+
 fn talairach_avi(tool: &str, run: &Run, mode: UpstreamDefects, (out, err): Streams) -> i32 {
     let mut argv = vec![os_bytes(tool.as_ref())];
     argv.extend(bytes(run.args));
@@ -623,10 +667,12 @@ mod tests {
         assert!(no_replica("talairach_avi").is_some_and(|w| w.contains("4dfp")));
         assert!(no_replica("getfullpath").is_none());
         assert!(no_replica("nosuch").is_none());
-        // every program of the volumes' and the surfaces' crates is a tool (`mris_place_surface` once all its options are there)
+        // every program of the volumes' and the surfaces' crates is a tool (`mris_expand` once all its options are there)
         let volumes = larmorx_fs_volumes::PROGRAMS.iter().map(|p| p.0);
         let surfaces = larmorx_fs_surfaces::PROGRAMS.iter().map(|p| p.0);
-        for name in volumes.chain(surfaces.filter(|name| *name != "mris_place_surface")) {
+        let topology = larmorx_fs_topology::PROGRAMS.iter().map(|p| p.0);
+        let surfaces = surfaces.chain(topology);
+        for name in volumes.chain(surfaces.filter(|name| *name != "mris_expand")) {
             assert!(clean_room(name).is_some(), "{name}");
         }
     }
@@ -683,7 +729,7 @@ mod tests {
             "{out}"
         );
         assert!(
-            err.contains(&format!("{}/absent.mgz", dir.path().display())),
+            err.contains(dir.path().join("absent.mgz").to_str().unwrap()),
             "{err}"
         );
         assert!(data(tool, &r).is_none());

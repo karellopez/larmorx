@@ -21,9 +21,7 @@ It has **a clean room** too (`crates/larmorx-fs-surfaces`, Apache-2.0), in `pip 
 `implementation="auto"` (the default) takes the replica where its package is installed, and the clean room everywhere else.
 
 With `upstream_defects="reproduce"` it gives every value of FreeSurfer's files and every line it prints: recon-all's calls on the recorded heads, and
-seeded surfaces with seeded options. By default it differs only where a defect below is corrected.
-
-**Not in it yet**, each refused by its name: `patch` (`-p`), `map` (`-param`), and on the command line `-curvs`, `-H`, `-K`, `-k1`, `-k2` and `-k1k2`.
+seeded surfaces and patches with seeded options. By default it differs only where a defect below is corrected.
 
 **Speed**, first estimates on a busy machine, one thread on both sides, recon-all's two calls: 0.24 s on the white surface (FreeSurfer 1.3 s) and 2.5 s
 on the inflated one (FreeSurfer 32 to 51 s).

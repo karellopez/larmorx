@@ -101,6 +101,7 @@ def undated(b: bytes) -> bytes:
     b = re.sub(rb"(?m)^(timestamp +)\d{4}/\S+-GMT$", rb"\1*", b)
     if b"<GIFTI" in b[:300]:
         b = plain_gifti(b)
+    b = re.sub(rb"(?m)^(# CreationTime ).*$", rb"\1*", b)
     return re.sub(rb"TimeStamp: [\d/:-]+-GMT", b"TimeStamp: *", b)
 
 

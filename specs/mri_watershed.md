@@ -456,8 +456,8 @@ or 73, 75, 78, 81, 83, 96; right: any other brain label.
    1 to 5), from its histogram G, its fluid's F (as step 3 left it) and the **basins' histogram** B
    (§3.6's counts of the main basins' values; it is changed by every region in turn):
    **c is now the whole brain's peak, for every region.** G is smoothed (as in 3); r = (the sum of G at c-2..c+2) / (that of F); G below c becomes 0, from c
-   on `max(0, G - r F)` (each `(sum_G F) / sum_F`), truncated, all in `float`. B likewise, with its own sum. FS-1662,
-   FS-1663. The peak g of B and its half minimum (the last entry of the run down from g, above 0, at
+   on `max(0, G - r F)` (each `(sum_G F) / sum_F`), truncated, all in `float`. B likewise, with its own sum. (**FS-1663**: where F holds nothing at c-2..c+2, 0 / 0: every value from c on of G, and of B where F is 0, becomes 2^63 in FreeSurfer; by default nothing is subtracted then. **FS-1662**: with c = 0 or 1 the places -1 and -2 are asked for. By default they are 0; with `reproduce`: of G, the entries 255 and 254 of the region before's G as it stands (GLOBAL's: OTHER's F); of F, those of the region before's F (0 once step 3 has worked on it, the raw counts where it had 10 or fewer), of GLOBAL's F 0 at -1 and at -2 the whole number `s5 + 256 s6 + 65536 s7 + 16777216 s8` of the values at (a, b) = (0, 1), (1, -1), (1, 0), (1, 1) in the deepest layer, c = 3, of the last 36 values step 4
+   looked at (the last vertex, the last h it tried); of B, c itself at -1 and 0 at -2.) The peak g of B and its half minimum (the last entry of the run down from g, above 0, at
    half its count or more; 0 when g is 0): a line through B from there to g gives the least grey
    value (`(int) max(0, -b / a)`) or `\n Problem with the least square interpolation in GM_MIN
    calculation.`. When B's sum is under 100,000 every entry of B becomes 1. T = B G (products of

@@ -60,7 +60,9 @@ def run(args: argparse.Namespace, subject: Path, number: int, argv: list[str], t
             shutil.copyfile(real, to)
     env = {**official_env(args.threads, home), "SUBJECTS_DIR": str(home)}
     p = subprocess.run([*shlex.split(args.candidate), *argv], cwd=sub / where, env=env, capture_output=True, text=True, errors="replace", timeout=3600)  # fmt: skip
-    theirs = pl.plain(mask(text), subject)
+    # (a recording is made in a folder of its own and moved to the others afterwards)
+    made_in = rf"\S*/recording/{re.escape(args.run.resolve().name)}/subjects"
+    theirs = pl.plain(re.sub(made_in, str(subject.parent), mask(text)), subject)
     said = pl.plain(mask(p.stdout), sub), pl.plain(mask(p.stderr), sub)
     if args.program == "mris_place_surface":
         mine = said[0][0], said[1][1]

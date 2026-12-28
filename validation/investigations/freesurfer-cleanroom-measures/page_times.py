@@ -152,6 +152,7 @@ def main() -> None:
             [str(a) for a in rb.argv[1:]],
             Path(rb.cwd),
             {**home, **{k: str(v) for k, v in rb.env.items()}},
+            where,
         )
         shutil.rmtree(where)
     folder = args.scratch / "calls"

@@ -1,0 +1,170 @@
+{
+ "environment": {
+  "cpu": "AMD Ryzen 9 7945HX with Radeon Graphics",
+  "larmorx": "0.1.0rc1",
+  "larmorx_commit": "08d618f02c40",
+  "larmorx_testdata_commit": "c9e326c56e38",
+  "logical_cpus": 32,
+  "os": "Linux-6.8.0-138-generic-x86_64-with-glibc2.35",
+  "packages": {
+   "numpy": "2.3.5"
+  },
+  "platform": "Linux x86_64",
+  "python": "3.12.16"
+ },
+ "oracle_cache": {
+  "differences": 0,
+  "fresh": {
+   "never cached: the key does not hold the folder's files": 125
+  },
+  "location": "<workspace>/oracles/cache",
+  "mode": "use",
+  "ran": 125,
+  "saved_seconds": 0.0,
+  "served": 0
+ },
+ "reference": "FreeSurfer 8.2.0's scripts, run beside larmorx in a folder made for the case",
+ "results": [
+  {
+   "case": "messages",
+   "category": "lines",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "measured": {
+    "37 lines": 0
+   },
+   "reason": "",
+   "reported": {
+    "how they compare": 35
+   },
+   "seconds": 10.426,
+   "status": "pass"
+  },
+  {
+   "case": "runs",
+   "category": "lines",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "measured": {
+    "16 lines": 0
+   },
+   "reason": "",
+   "reported": {
+    "how they compare": 1
+   },
+   "seconds": 30.986,
+   "status": "pass"
+  },
+  {
+   "case": "failures",
+   "category": "lines",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "measured": {
+    "10 lines": 0
+   },
+   "reason": "",
+   "reported": {
+    "how they compare": 6
+   },
+   "seconds": 30.109,
+   "status": "pass"
+  },
+  {
+   "case": "standard",
+   "category": "lines",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "measured": {
+    "16 lines": 0
+   },
+   "reason": "",
+   "reported": {
+    "how they compare": 10
+   },
+   "seconds": 48.287,
+   "status": "pass"
+  },
+  {
+   "case": "random-smoke",
+   "category": "random",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "measured": {
+    "4 lines": 0
+   },
+   "reason": "",
+   "reported": {
+    "how they compare": 0
+   },
+   "seconds": 12.849,
+   "status": "pass"
+  },
+  {
+   "case": "random-standard",
+   "category": "random",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "measured": {
+    "40 lines": 0
+   },
+   "reason": "",
+   "reported": {
+    "how they compare": 0
+   },
+   "seconds": 55.264,
+   "status": "pass"
+  },
+  {
+   "case": "head-6",
+   "category": "recorded",
+   "checks_passed": 5,
+   "checks_total": 5,
+   "failed_checks": [],
+   "measured": {
+    "the default: how far from FreeSurfer's": 0.144
+   },
+   "reason": "",
+   "reported": {
+    "fix (4 threads)": 7.1,
+    "freesurfer (4 threads)": 14.0,
+    "reproduce (4 threads)": 14.1
+   },
+   "seconds": 35.235,
+   "status": "pass"
+  },
+  {
+   "case": "head-12",
+   "category": "recorded",
+   "checks_passed": 5,
+   "checks_total": 5,
+   "failed_checks": [],
+   "measured": {
+    "the default: how far from FreeSurfer's": 0.515
+   },
+   "reason": "",
+   "reported": {
+    "fix (1 threads)": 9.8,
+    "freesurfer (1 threads)": 17.8,
+    "reproduce (1 threads)": 14.0
+   },
+   "seconds": 41.669,
+   "status": "pass"
+  }
+ ],
+ "suite": "freesurfer-fslregister-clean-room",
+ "summary": {
+  "both-error": 0,
+  "expected-divergence": 0,
+  "fail": 0,
+  "pass": 8,
+  "skipped": 0
+ },
+ "tier": "standard"
+}

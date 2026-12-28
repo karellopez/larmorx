@@ -455,8 +455,7 @@ class Gatherer:
                 p = measure.better_place(reference, self.edge, there, n_threads=n)
                 measured["place"] = {"cost": p.cost, "best": p.best, "distance": p.distance}
                 if before is not None and run.find("xfm", from_="boldref", desc="fmap", ending=".txt") is not None:  # fmt: skip
-                    q = measure.better_place(before, self.edge, there, n_threads=n)
-                    measured["before_correction"] = {"cost": q.cost, "best": q.best, "distance": q.distance}  # fmt: skip
+                    measured["correction"] = measure.correction(before, reference, inside, self.edge, there, n_threads=n)  # fmt: skip
         entry["place"] = _matrix(place)
         # the viewer's directions for the run: its own slices
         entry["frame"] = frame(place @ reference.affine)

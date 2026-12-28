@@ -27,15 +27,15 @@ SECOND = ("-syn", "-epi", "-direct", "-pepolar")
 
 MEASURES: dict[str, dict[str, Any]] = {
     "mask_dice": {
-        "title": "Brain mask", "what": "Overlap of the brain mask with the template's, once the T1w lies on the template (Dice: 1 is the same mask)", "unit": "", "digits": 3, "better": "higher", "limit": 0.965,
-        "good": "It fits the template's brain as closely as in every recorded head.", "look": "It fits the template's brain less than in any recorded head: look whether the mask leaves out brain or takes in skull.",
+        "title": "Brain mask", "what": "Overlap of the brain mask with the template's, once the T1w lies on the template (Dice: 1 is the same mask)", "unit": "", "digits": 3, "better": "higher", "limit": 0.978,
+        "good": "It fits the template's brain as closely as in the recorded heads.", "look": "It fits the template's brain less than in any recorded head. Look whether the mask leaves out brain or takes in skull.",
     },
     "contrast": {
         "title": "Grey and white matter told apart", "what": "Distance of the two tissues' brightness in the T1w, in units of their spread", "unit": "", "digits": 1, "better": "higher",
     },
     "template_shift": {
-        "title": "Place on the template", "what": "How far a part of the brain would have to move to fit the template best (the median over the brain)", "unit": "mm", "digits": 2, "better": "lower", "limit": 1.5,
-        "good": "Half of the brain lies nearer than this to its best place on the template.", "look": "Half of the brain would fit the template better elsewhere: look at the map of the misfit.",
+        "title": "Place on the template", "what": "How far a part of the brain would have to move to fit the template best (the median over the brain)", "unit": "mm", "digits": 2, "better": "lower", "limit": 1.8,
+        "good": "Half of the brain or more lies nearer than this to its best place on the template.", "look": "Half of the brain would fit the template better further away than in any recorded head. Look at the map of the misfit.",
     },
     "template_worst": {
         "title": "Its worst parts", "what": "The same for the twentieth of the brain that lies furthest from its best place", "unit": "mm", "digits": 1, "better": "lower",
@@ -45,12 +45,12 @@ MEASURES: dict[str, dict[str, Any]] = {
         "title": "Holes mended in the surfaces", "what": "Handles and holes in the first surfaces, which FreeSurfer mended (fewer: a cleaner T1w)", "unit": "", "digits": 0, "better": "lower",
     },
     "place": {
-        "title": "Place on the T1w", "what": "How far the run lies from the place nearby where the border of grey and white matter is seen best in it", "unit": "mm", "digits": 2, "better": "lower", "limit": 2.0,
-        "good": "No clearly better place lies nearby.", "look": "The border of grey and white matter is seen better at another place nearby: look at the run on the T1w.",
+        "title": "Place on the T1w", "what": "How far the run lies from the place nearby where the border of grey and white matter is seen best in it", "unit": "mm", "digits": 2, "better": "lower", "limit": 1.3,
+        "good": "No clearly better place lies nearby.", "look": "The border of grey and white matter is seen better at another place nearby. Look at the run on the T1w.",
     },
     "coverage": {"title": "Brain covered", "what": "Part of the T1w's brain that lies inside the run's brain mask", "unit": "%", "scale": 100, "digits": 0, "better": "higher"},
     "correction": {
-        "title": "Gain by the field map", "what": "How much clearer the border of grey and white matter is after the correction of the distortion (the registration's cost before, less after)", "unit": "", "digits": 3, "better": "higher",
+        "title": "Gain by the correction", "what": "How much more clearly the border of grey and white matter is seen after the correction of the distortion, where it moved the tissue by more than 2 mm (above 0: more clearly than before; below 0: less, so look at the images before and after)", "unit": "", "digits": 2, "better": "higher",
     },
     "motion": {"title": "Motion between volumes", "what": "Mean framewise displacement", "unit": "mm", "digits": 2, "better": "lower"},
     "steadiness": {"title": "Steadiness", "what": "The signal over its noise in time (tSNR), median of the grey matter", "unit": "", "digits": 0, "better": "higher"},
@@ -73,7 +73,7 @@ VALUES: dict[str, Callable[[dict[str, Any]], float | None]] = {
     "template_worst": lambda r: r["template"]["p95"],
     "place": lambda r: r["place"]["distance"],
     "coverage": lambda r: r["coverage"]["in_mask"],
-    "correction": lambda r: r["before_correction"]["best"] - r["place"]["best"] if "before_correction" in r else None,
+    "correction": lambda r: r.get("correction", {}).get("gain"),
     "motion": lambda r: r.get("motion", {}).get("fd_mean"),
     "steadiness": lambda r: r.get("tsnr", {}).get("grey"),
 }  # fmt: skip

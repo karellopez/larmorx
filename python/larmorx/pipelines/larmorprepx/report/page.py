@@ -167,7 +167,7 @@ class Page:
                 cells = ""
                 for k in keys:
                     s = next((s for s in self.steps if s.key == k and s.of == run["name"]), None)
-                    shown = "<small>not measured</small>" if s is None else f'<span class="value">{e(s.text)}</span>{_strip(s)}{_verdict(s)}'  # fmt: skip
+                    shown = f"<small>{'moved too little to tell' if k == 'correction' and run.get('fieldmap') else 'not measured' if k != 'correction' else 'no field map'}</small>" if s is None else f'<span class="value">{e(s.text)}</span>{_strip(s)}{_verdict(s)}'  # fmt: skip
                     cells += f'<td data-name="{e(measures[k]["title"])}">{shown}</td>'
                 go = html.escape(json.dumps({"run": i, **({"volume": run["worst"]} if "worst" in run else {})}))  # fmt: skip
                 marked = f"<small>{len(run.get('marked', []))} of {run['volumes']} volumes marked</small>" if run.get("volumes") else ""  # fmt: skip
@@ -263,7 +263,7 @@ class Page:
         a, n = run["about"], run.get("numbers", {})
         way = a.get("Registration", {})
         echoes = [t for t in a.get("EchoTimes", []) if t]
-        turned = way.get("FromFirstStep")
+        turned, moved = way.get("FromFirstStep"), n.get("correction")
         rows = [
             ("Volumes", f"{run.get('volumes') or a.get('Volumes')}, one every {run['repetition']:g} s" if run.get("repetition") else run.get("volumes")),
             ("Voxels", " x ".join(f"{v:g}" for v in run["voxel"]) + " mm, " + " x ".join(str(v) for v in run["size"])),
@@ -272,6 +272,7 @@ class Page:
             ("Echoes", ", ".join(f"{1000 * t:.3g} ms" for t in echoes) if echoes else None),
             ("Slice times", None if not a else "corrected" if a.get("SliceTimingCorrected") else "not corrected"),
             ("Distortion", f"corrected with {a['FieldMap']}" if a.get("FieldMap") else "corrected" if run.get("fieldmap") else "not corrected: no field map"),
+            ("Moved by the correction", f"{moved['moved']:.1f} mm or more in half of the brain, {moved['moved_p95']:.1f} in a twentieth" if moved else None),
             ("Registered to the T1w by", f"{way['Program']}, {way['DegreesOfFreedom']} degrees of freedom" + (f", {turned} mm from its first step" if turned is not None else "") if way.get("Program") else None),
             ("Volumes left out at the start", None if "DummyScans" not in a else str(a["DummyScans"]) + ("" if a["DummyScans"] == a.get("DummyScansFound") else f" (found: {a.get('DummyScansFound')})")),
             ("Header", a.get("HeaderNote") or ("nothing to correct" if a else None)),

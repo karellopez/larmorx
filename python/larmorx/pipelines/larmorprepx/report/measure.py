@@ -31,7 +31,7 @@ from larmorx.pipelines.larmorprepx.report.grids import (
 )
 
 __all__ = [
-    "Boundary", "Place", "better_place", "boundary", "contrast", "cost", "coverage", "motion", "noise", "overlap", "read_table",
+    "Boundary", "Place", "better_place", "boundary", "contrast", "correction", "cost", "coverage", "motion", "noise", "overlap", "read_table",
     "shifts", "steadiness", "tissues",
 ]  # fmt: skip
 
@@ -263,6 +263,26 @@ def shifts(image: Grid, template: Grid, mask: np.ndarray, *, reach: float = 6.0,
         "p95": float(np.percentile(known, 95)),
         "fit": float(here[inside & ~even].mean()),
     }
+
+
+def correction(before: Grid, after: Grid, mask: np.ndarray, edge: Boundary, way: np.ndarray, *, n_threads: int = 1) -> dict[str, float | None]:  # fmt: skip
+    """What the correction of the distortion did to a run's reference image: how far it moved the tissue (mm; ``moved``: half of the brain by more
+    than this, ``moved_p95``: a twentieth), and ``gain``: how much more clearly the border of grey and white matter is seen there than before, where it moved it
+    by more than 2 mm (:func:`cost` before, less after; ``None`` where it moved too little to tell). The two images differ in their bias field and in one
+    interpolation: the first does not count, as the border is looked at from one side to the other, the second blurs a little, which shows where nothing
+    moved."""
+    found = shifts(before, after, mask, reach=9.0, radius=8.0)
+    far = sample(after.like(np.nan_to_num(found["map"])), edge.points, way, n_threads=n_threads)
+    there = far > 2
+    gain = None
+    if np.count_nonzero(there) >= 300:
+        part = Boundary(edge.points[there], edge.normals[there])
+        costs = []
+        for image in (before, after):
+            seen = sample(image, edge.points, way, n_threads=n_threads)
+            costs.append(cost(image, part, way, 0.2 * float(np.median(seen)), n_threads=n_threads))
+        gain = costs[0] - costs[1]
+    return {"moved": found["median"], "moved_p95": found["p95"], "gain": gain}
 
 
 # -- a run over time -------------------------------------------------------------------------------

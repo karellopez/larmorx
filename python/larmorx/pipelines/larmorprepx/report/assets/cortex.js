@@ -187,7 +187,7 @@ LX.Cortex = class {
   }
   async paint() {
     await LX.cortex.ready();
-    if (this.gl === undefined && !this.begin()) { this.said.textContent = 'This browser cannot draw in space (it has no WebGL 2). The lines of the same surfaces lie on the cuts of the T1w above.'; return; }
+    if (this.gl === undefined && !this.begin()) { this.canvas.parentElement.hidden = true; this.said.textContent = 'This browser cannot draw in space (it has no WebGL 2). The lines of the same surfaces lie on the cuts of the T1w above.'; return; }
     const gl = this.gl; if (!gl || this.busy) { this.again = this.busy; return; }
     this.busy = true;
     if (this.dirty) {

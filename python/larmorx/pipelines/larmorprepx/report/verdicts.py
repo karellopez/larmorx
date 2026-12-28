@@ -82,12 +82,12 @@ def steps(doc: Mapping[str, Any]) -> list[Step]:
     for i, run in enumerate(doc["runs"]):
         r, name = m["runs"][run["name"]], run["name"]
         there = {"part": "runs", "run": i}
-        after, before = r.get("place"), r.get("before_correction")
+        after = r.get("place")
         worst = r.get("motion", {}).get("fd_max")
         out += [
             _step("place", None if after is None else after["distance"], of=name, go=there),
             _step("coverage", r.get("coverage", {}).get("in_mask"), of=name, go=there),
-            _step("correction", None if after is None or before is None else before["best"] - after["best"], of=name, go=there),
+            _step("correction", r.get("correction", {}).get("gain"), of=name, go=there),
             _step("motion", r.get("motion", {}).get("fd_mean"), of=name, go=there if worst is None else {**there, "volume": run.get("worst", 0)}),
             _step("steadiness", r.get("tsnr", {}).get("grey"), of=name, go=there),
         ]  # fmt: skip

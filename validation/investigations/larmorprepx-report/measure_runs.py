@@ -123,8 +123,7 @@ def functional(folder: Folder, run: Any, wrong: bool, n_threads: int) -> dict[st
     out["field_map"] = corrected
     if corrected:
         before = grids.load(run.find("boldref", desc="hmc").path, n_threads=n_threads)
-        p = measure.better_place(before, edge, way, n_threads=n_threads)
-        out["before_correction"] = {"cost": p.cost, "best": p.best, "distance": p.distance}
+        out["correction"] = measure.correction(before, reference, mask.data > 0, edge, way, n_threads=n_threads)  # fmt: skip
     if (table := run.find("timeseries", desc="confounds", ending=".tsv")) is not None:
         out["motion"] = measure.motion(measure.read_table(table.path))
     if (series := run.find("bold", desc="preproc", space=None)) is not None:

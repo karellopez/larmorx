@@ -1,6 +1,6 @@
 # Validation: FreeSurfer's `mris_sphere` (replica)
 
-Status `experimental`. Generated 2026-12-25 on Linux x86_64 from commit `16d98d04cb92` with `validation/probes/fs-sphere/record.py` (queue item 3.4-17: the program with the quick spherical unfolding (`-q`), the unfolding, the removal of negative faces by smoothing and every option, `-T` and `-expand` among them: complete since relay 73 of track D).
+Status `experimental`. Generated 2026-12-27 on Linux x86_64 from commit `16d98d04cb92` with `validation/probes/fs-sphere/record.py` (queue item 3.4-17: the program with the quick spherical unfolding (`-q`), the unfolding, the removal of negative faces by smoothing and every option, `-T` and `-expand` among them: complete since relay 73 of track D).
 
 - **Replica:** crates-freesurfer/larmorx-freesurfer-topology (src/mris_sphere/) on larmorx-freesurfer-deform (the inflation to a sphere with the convexity term, the integration and its epochs, the quick spherical unfolding, the unfolding, the removal of negative area and of negative faces by smoothing, the area, nonlinear area and angle terms, the line minimization, the SSE) and the surface functions of larmorx-freesurfer-surf (the read and write, the original surface, the neighbourhoods and the sampled distances, the metric properties, the gradients' averaging, the projection onto a sphere), the larmorx-freesurfer program (`larmorx-freesurfer [--upstream-defects reproduce|fix] freesurfer mris_sphere ...`).
 - **Reference:** FreeSurfer 8.2.0's official program ($FREESURFER_HOME/bin/mris_sphere) and recon-all's recorded calls on the six FreeSurfer reference heads.
@@ -22,17 +22,17 @@ The replay tool (`larmorx_validation freesurfer-replay`): recon-all's four `mris
 
 ## Memory
 
-`tests/parity/test_memory_peak.py` (`MRIS_SPHERE_CASES`: recon-all's quick call on ds000005's left surface, one thread; the rule: at most 10 % above FreeSurfer's peak plus 8 MiB); first estimates, other agents' work beside them (loads of 32 to 46); the clean room's program (0ea01b13b) in the same rounds:
+`tests/parity/test_memory_peak.py` (`MRIS_SPHERE_CASES`: recon-all's quick call on ds000005's left surface, one thread; the rule: at most 10 % above FreeSurfer's peak plus 8 MiB); the times: first estimates beside other work (loads of 32 to 47), the replica of ad03b32ca and the clean room of ddca90a5c in the same rounds:
 
 - `qsphere` (reproduce): larmorx 202.7 MiB, FreeSurfer 188.8 MiB.
 - `qsphere` (fix): larmorx 202.7 MiB, FreeSurfer 188.8 MiB.
 
 ## Speed
 
-`validation/probes/fs-speed/time_steps.py`: recon-all's calls, both programs alternating in one memory box, the same thread count on both sides (FreeSurfer's `OMP_NUM_THREADS`), the medians of the rounds in seconds per call (other agents ran beside them); first estimates, other agents' work beside them (loads of 32 to 46); the clean room's program (0ea01b13b) in the same rounds:
+`validation/probes/fs-speed/time_steps.py`: recon-all's calls, both programs alternating in one memory box, the same thread count on both sides (FreeSurfer's `OMP_NUM_THREADS`), the medians of the rounds in seconds per call (other agents ran beside them); the times: first estimates beside other work (loads of 32 to 47), the replica of ad03b32ca and the clean room of ddca90a5c in the same rounds:
 
-- ds000005-sub-01-classic 0035-mris_sphere: 1 thread: FreeSurfer 167.63 s, larmorx 49.34 s, the clean room 4.36 s (2 runs each); 4 threads: FreeSurfer 110.3 s, larmorx 44.75 s, the clean room 4.37 s (2 runs each).
-- ds000005-sub-01-classic 0060-mris_sphere: 1 thread: FreeSurfer 1120.15 s, larmorx 131.5 s, the clean room 18.15 s (1 runs each); 4 threads: FreeSurfer 502.43 s, larmorx 55.42 s, the clean room 8.12 s (1 runs each).
+- ds000005-sub-01-classic 0035-mris_sphere: 1 thread: FreeSurfer 148.21 s, larmorx 43.92 s, the clean room 7.26 s (2 runs each); 4 threads: FreeSurfer 91.88 s, larmorx 40.47 s, the clean room 4.95 s (2 runs each).
+- ds000005-sub-01-classic 0060-mris_sphere: 1 thread: FreeSurfer 861.92 s, larmorx 131.22 s, the clean room 21.34 s (1 runs each); 4 threads: FreeSurfer 664.96 s, larmorx 54.05 s, the clean room 8.23 s (1 runs each).
 
 ## Defects
 

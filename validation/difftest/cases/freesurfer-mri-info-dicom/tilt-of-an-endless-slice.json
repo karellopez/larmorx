@@ -1,0 +1,52 @@
+{
+ "defect": null,
+ "description": "random testing: fix, without a notice: stderr",
+ "expect": "pass",
+ "found": {
+  "detail": "fix, without a notice: stderr: stderr line 0: ['INFO: niiReadFromMriFsStruct() using NIfTI-1 sform (sform_code=1)'] vs ['WARNING: neither NIfTI-1 qform or sform are valid']",
+  "n": 4046,
+  "seed": "87003",
+  "shrink_moves": [
+   "tool move 1"
+  ],
+  "signature": [
+   "fix, without a notice: stderr"
+  ]
+ },
+ "id": "tilt-of-an-endless-slice",
+ "implementations": [
+  "replica"
+ ],
+ "reason": "",
+ "recipe": {
+  "extra": {
+   "seed": 997038710
+  },
+  "features": {
+   "extreme": false
+  },
+  "groups": [
+   {
+    "args": [
+     "--center",
+     "in/this.dcm"
+    ],
+    "name": "words",
+    "optional": false
+   }
+  ],
+  "inputs": {},
+  "n": 4046,
+  "options": [
+   "--center",
+   "--tr"
+  ],
+  "seed": "87003",
+  "tool": "freesurfer-mri-info-dicom"
+ },
+ "rule": null,
+ "status": "fixed",
+ "suite": "freesurfer-probes",
+ "tier": "smoke",
+ "tool": "freesurfer-mri-info-dicom"
+}

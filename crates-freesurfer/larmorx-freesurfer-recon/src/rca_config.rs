@@ -42,7 +42,11 @@ fn main(sh: &mut Sh, args: &[String]) -> Flow {
     let mut config = read_config(sh, &args[0])?;
     let unknown = apply(sh, &mut config, &args[3..])?;
     let version = sh.var("FS_RECON_VERSION");
-    write_python(sh, &args[1], &updated_text(&config, version.as_deref()))?;
+    let (updated, whole) = updated_text(&config, version.as_deref());
+    write_python(sh, &args[1], &updated)?;
+    if !whole {
+        return no_descr(sh);
+    }
     let text: String = unknown.iter().map(|a| format!("{a}\n")).collect();
     write_python(sh, &args[2], &text)
 }
@@ -271,30 +275,7 @@ pub fn apply(sh: &mut Sh, config: &mut Parameters, args: &[String]) -> Flow<Vec<
 
 /// Python's `repr` of a text.
 pub fn python_repr(s: &str) -> String {
-    let q = if s.contains('\'') && !s.contains('"') {
-        '"'
-    } else {
-        '\''
-    };
-    let mut o = String::from(q);
-    for c in s.chars() {
-        match c {
-            '\t' => o.push_str("\\t"),
-            '\n' => o.push_str("\\n"),
-            '\r' => o.push_str("\\r"),
-            c if c < ' ' || ('\x7f'..'\u{a0}').contains(&c) => {
-                o.push_str(&format!("\\x{:02x}", c as u32));
-            }
-            c => {
-                if c == q || c == '\\' {
-                    o.push('\\');
-                }
-                o.push(c);
-            }
-        }
-    }
-    o.push(q);
-    o
+    larmorx_core::python::argparse::py_repr_str(s)
 }
 
 /// argparse's usage and message on standard error, status 2.
@@ -352,8 +333,9 @@ fn usage_error<T>(
     Err(2)
 }
 
-/// The updated file.
-pub fn updated_text(config: &Parameters, version: Option<&str>) -> String {
+/// The updated file, and whether it is whole: a parameter without `descr` ends it
+/// (`KeyError: 'descr'`, [`no_descr`]).
+pub fn updated_text(config: &Parameters, version: Option<&str>) -> (String, bool) {
     let mut t = String::from("# auto-generated config file\n");
     if let Some(v) = version {
         t.push_str(&format!("# recon-all version: {v}\n"));
@@ -376,7 +358,15 @@ pub fn updated_text(config: &Parameters, version: Option<&str>) -> String {
                 break;
             }
         }
-        t.push_str(&format!("    descr: {}\n", shown("descr")));
+        let Some(descr) = get(keys, "descr") else {
+            return (t, false);
+        };
+        t.push_str(&format!("    descr: {}\n", list(descr)));
     }
-    t
+    (t, true)
+}
+
+/// The end of the script at a parameter without `descr`.
+pub fn no_descr(sh: &mut Sh) -> Flow {
+    python_error(sh, "KeyError: 'descr'")
 }

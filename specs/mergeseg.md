@@ -40,7 +40,7 @@ Options (a value missing: `ERROR: flag <flag> requires one argument`, status 1):
 | `--merge <seg>` | the merge volume; checked at once the same way |
 | `--o <out>` | the output |
 | `--segid <id>`, `--i <id>` | the value written where the merge volume is not 0 |
-| `--segid-only <id>` | only the merge volume's voxels of value `<id>` (and `--segid <id>`) |
+| `--segid-only <id>` | only the merge volume's voxels of value `<id>` (and `--segid <id>`: the two options are one value, the last given: `--segid` after it changes what is matched too) |
 | `--segid-erode <n>` | with `--segid-only`, erode them `<n>` times (`mri_binarize --erode`) |
 | `--ctab <ctab>` | a colour table embedded in the output (`mri_convert --ctab`) |
 | `--log <file>` | the log, default `<out>.log`; `--nolog`, `--no-log`: `/dev/null` |
@@ -54,13 +54,17 @@ out seg` (status 1).
 
 `--segid-erode`'s value is compared with 0 by the shell (only with `--segid-only`) (observed):
 digits (a decimal number; a leading 0 is not octal; past 64 bits it wraps), or `-` and digits, are
-numbers; a word starting with a digit and holding anything else: `if: Badly formed number.`; any
+numbers; a dash alone is 0; a word starting with a digit and holding anything else: `if: Badly formed number.`; a dash and
+letters is taken for a test of a file: every one of them out of `b c d e f g k l m o p r s t u w x z A C D F G I K L M N P S U X Z`: `if: Missing file name.`; the first of them, a later
+character not: `if: Malformed file inquiry.`; any other first one: `if: Badly formed number.`; `%`: `Mod by 0.`; any
 other word: `if: Expression Syntax.` (standard error, status 1, when the comparison runs). Above 0:
 `--erode <n>` is passed as written.
 
 ## 3. The run
 
-1. The output's folder: GNU `dirname` of `<out>`, `mkdir -p` it, its physical name.
+1. The output's folder: GNU `dirname` of `<out>`, `mkdir -p` it (its words: `File exists` where the file stands at the
+   name's end, `Not a directory` where more follows), its physical name: a folder that cannot be entered ends the script
+   here, before the log: `<folder>: Not a directory.`, status 1 (`defect2seg` too).
 2. The temporary folder: `--tmpdir`'s, else FreeSurfer's `fs_temp_dir --scratch --base <folder>`:
    a new folder `<folder>/tmp.XXXXXX` (six letters or digits, mode 0700), made in the output's
    folder; `mkdir -p` it.

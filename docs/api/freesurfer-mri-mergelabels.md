@@ -70,7 +70,7 @@ The command takes every option of FreeSurfer's program, spelled as its own. An a
 
 What larmorx does about each, and FreeSurfer's behaviour with `upstream_defects="reproduce"`:
 
-- **FS-1972**: mri_mergelabels says 'getpwdcmd: Command not found.' on standard error in every run (it asks for a program FreeSurfer 8.2.0 does not have, and does not use the answer); corrected: nothing said.
+- **FS-1972**: mri_mergelabels says 'getpwdcmd: Command not found.' on standard error in every run without FreeSurfer's fsfast/bin on the PATH (it asks for a program of that folder, and does not use the answer); corrected: nothing said.
 - **FS-1973**: mri_mergelabels joins the last line of a label file that ends without a new line and the first vertex of the next one in one line: one vertex wrong and one lost; corrected: each file's lines start on their own line.
 - **FS-1974**: mri_mergelabels merges a file that is not a label (its second line no number of vertices, one line, a folder): the shell's calculator complains, the output's number of vertices is empty or wrong, the end is Done with status 0; corrected: an error that names the file, nothing written (status 1).
 - **FS-1975**: mri_mergelabels with an output that is one of its inputs empties the file before it reads it: that label's vertices are lost and still counted; corrected: every input is read first.

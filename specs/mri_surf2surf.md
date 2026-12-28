@@ -94,8 +94,9 @@ The target's is read only when something differs: the subjects, the hemispheres,
   - normals (three frames, `Extracting surface normals`), areas (the vertex's own; when the surface's file carries a group's area, times `(float)(group / total)`; a `<surface>.avg.area.mgh` beside it has no effect here),
     rip flags, an annotation's indices in its colour table (it comes from the subject's `label` folder unless the name has a path; the
     output is an annotation; the surface read is `orig`; one without its colour table: its regions by FreeSurfer's own list, `read_annotation_table(...)`, `CTABdeepCopy: ct was NULL`, and at the output `ERROR: MRISseg2annot: both ctab and mris->ct are NULL`, status 1);
+- without `--sfmt`, a name or a content that is a curvature file's or an annotation's (`specs/freesurfer-io.md` §119: `lh.thickness`, `lh.aparc.annot`) is read as such a file; a label, a `.vtk`, a `.gca`: `mri_read(): code inconsistency (file type recognized but not caught)`, `mri_read(): type = <n>`, then FS-1912's crash;
 - else a volume of any type: one voxel per vertex in any shape (`Reshaping <rows x slices>`), any number of frames, converted to
-  `float` (`Converting source to float`); not read: FS-1912; another count than the registration's vertices: four lines, `ERROR: dimension
+  `float` (`Converting source to float`, after the size was compared); not read: FS-1912; another count than the registration's vertices: four lines, `ERROR: dimension
   inconsistency in source data` on standard error. A `selxavg` volume (a `.dat` beside it): `INFO: Source volume detected as selxavg format`; a count that does not fit: ` number of frames is incorrect (<header's>,<volume's>)` on standard error, status 1; `INFO: Adjusting Frame Power` (a deviation's frame squared), after the target's smoothing `INFO: Readjusting Frame Power`; the header is written beside the output
   (`nrows` 1, `ncols` the vertices; not with `--split` nor beside a paint file). A `.dat` that is no such header ends the program; one beside a `.w` or curvature file crashes it (FS-2367).
 
@@ -193,6 +194,8 @@ Every vertex moved along its normal by a distance, or by `scale` times its value
 in the command line.
 
 ## 11. Defects
+
+**What a crash loses** (and in what order the streams stand in a script's log): standard output is written out after `Reading curvature file ...`, before a paint file is read, and after the line of an annotation's name that gets its `.annot`; else at 4,096 bytes, at an error of the library, at the end.
 
 FS-1911 to FS-1924 and FS-2366 to FS-2372 (`docs/findings/upstream-defects.md`), by default corrected or refused, `reproduce` as FreeSurfer (FS-1914 in both modes).
 

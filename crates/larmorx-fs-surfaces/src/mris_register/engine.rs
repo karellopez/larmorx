@@ -184,6 +184,7 @@ pub(super) fn register(
     let (end, steps) = (d.at, d.steps);
     let mut end = globe.arrangement.order.restored(&end);
     p.put_out(format!("MRISregister() return, current seed {}\n", p.random_seed()).as_bytes());
+    p.flush();
     if o.unfold {
         folds::remove(p, &mesh, &mut end, steps);
     }

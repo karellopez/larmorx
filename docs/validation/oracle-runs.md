@@ -544,6 +544,27 @@ sub-ON01016/ses-01/fmap/sub-ON01016_ses-01_acq-bold_fieldmap.json: original 783e
 made again with Haswell's OpenBLAS kernels; the first run (the CPU's AVX-512 kernels) is archived in archive/2026-11-08-fmriprep-runs-avx512-kernels/ds005752-sub-ON01016-noreconall-direct
 ```
 
+## The runs of 2026-12-25 and 26 (fMRIPrep against itself, and with surfaces)
+
+The yardstick of [larmorprepx's comparison](../larmorprepx/comparison.md): how far fMRIPrep 25.2.6 is from fMRIPrep when only its
+number of threads changes, and the three runs with FreeSurfer's surfaces and the CIFTI files that its surface part is compared with.
+Boxed, one after the other, `--nprocs 8`, `--random-seed 0 --skull-strip-fixed-seed`, `--output-spaces MNI152NLin2009cAsym:res-2 T1w func`,
+OpenBLAS's Haswell kernels, on a machine shared with development agents (times are not benchmarks); the image, the inputs and the arguments
+in each run's `RUN_INFO.txt` (`<workspace>/oracles/fmriprep-25.2.6-yardstick/<run>/`). All 15 ended with exit status 0.
+
+| Participant | What it adds | Runs | Minutes at 1, 2 and 8 threads a program |
+|---|---|---|---:|
+| `ds000228-sub-pixar008` | a 3.5-year-old | `ds000228-sub-pixar008-anat-omp1`, `-omp2`, `-omp8` (`--anat-only --fs-no-reconall`) | 94, 52, 23 |
+| `ds001600-sub-1` | no BOLD series long enough: anatomy | `ds001600-sub-1-anat-omp1`, `-omp2`, `-omp8` (`--anat-only --fs-no-reconall`) | 101, 51, 20 |
+| `ds002422-sub-02` | 1.5 T, an older adult | `ds002422-sub-02-anat-omp1`, `-omp2`, `-omp8` (`--anat-only --fs-no-reconall`) | 100, 54, 24 |
+| `ds004884-sub-M2079` | a chronic stroke | `ds004884-sub-M2079-anat-omp1`, `-omp2`, `-omp8` (`--anat-only --fs-no-reconall`) | 82, 45, 26 |
+
+| Run with surfaces (`--cifti-output 91k`, 8 threads a program) | Minutes |
+|---|---:|
+| `ds000005-sub-01-surfaces` | 154 |
+| `ds000228-sub-pixar008-surfaces` | 147 |
+| `ds002422-sub-02-surfaces` | 202 |
+
 ## sdcflows 2.17.1's own runs (2026-11-08)
 
 sdcflows' BIDS app, the newest release, on eight field-map datasets (the field maps' part B, D8 (d)), in

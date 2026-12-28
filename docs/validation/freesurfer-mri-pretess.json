@@ -2,8 +2,8 @@
  "name": "freesurfer-mri-pretess",
  "tool": "mri_pretess (FreeSurfer 8.2.0)",
  "status": "experimental",
- "larmorx_commit": "51805b23d77c",
- "generated": "2026-11-24",
+ "larmorx_commit": "754498a462bc",
+ "generated": "2026-12-27",
  "platform": "Linux x86_64",
  "replica": "crates-freesurfer/larmorx-freesurfer-volumes (src/mri_pretess/) on larmorx-freesurfer-volume (MRIbinarize, MRIcopyLabel, MRIchangeType), the larmorx-freesurfer program",
  "reference": "FreeSurfer 8.2.0's official program ($FREESURFER_HOME/bin/mri_pretess) and its recon-all runs' recorded mri_pretess steps (oracles/freesurfer-8.2.0/runs/)",
@@ -12,8 +12,13 @@
    "runs": [
     "ds000005-sub-01-classic",
     "ds000005-sub-01-v8",
+    "ds000114-sub-01-classic-base",
+    "ds000114-sub-01-classic-long",
+    "ds000114-sub-01-classic-tp1",
+    "ds000114-sub-01-classic-tp2",
     "ds000228-sub-pixar008-classic",
     "ds000228-sub-pixar008-v8",
+    "ds000256-sub-CTS203-classic-t2pial",
     "ds002422-sub-02-classic",
     "ds002422-sub-02-v8",
     "ds004173-sub-603309-classic",
@@ -23,21 +28,26 @@
     "ds005454-sub-16-classic",
     "ds005454-sub-16-v8"
    ],
-   "steps": 36,
+   "steps": 49,
    "verdicts": {
-    "REPRODUCED": 36
+    "REPRODUCED": 49
    },
    "seconds": {
-    "recorded": 43.0,
-    "replayed": 28.4
+    "recorded": 70.5,
+    "replayed": 63.6
    }
   },
   "fix": {
    "runs": [
     "ds000005-sub-01-classic",
     "ds000005-sub-01-v8",
+    "ds000114-sub-01-classic-base",
+    "ds000114-sub-01-classic-long",
+    "ds000114-sub-01-classic-tp1",
+    "ds000114-sub-01-classic-tp2",
     "ds000228-sub-pixar008-classic",
     "ds000228-sub-pixar008-v8",
+    "ds000256-sub-CTS203-classic-t2pial",
     "ds002422-sub-02-classic",
     "ds002422-sub-02-v8",
     "ds004173-sub-603309-classic",
@@ -47,52 +57,45 @@
     "ds005454-sub-16-classic",
     "ds005454-sub-16-v8"
    ],
-   "steps": 36,
+   "steps": 49,
    "verdicts": {
-    "REPRODUCED": 36
+    "REPRODUCED": 49
    },
    "seconds": {
-    "recorded": 43.0,
-    "replayed": 28.7
+    "recorded": 70.5,
+    "replayed": 64.6
    }
   }
  },
  "program": [
   {
    "seed": 1,
-   "cases": 88,
+   "cases": 81,
    "verdicts": {
-    "identical": 87,
-    "fix-identical": 63,
-    "fix-explained": 24,
+    "identical": 80,
+    "fix-identical": 60,
+    "fix-explained": 20,
     "reproduce-skip": 1,
     "fix-skip": 1
    },
-   "heads": 0,
-   "heads_verdicts": {}
-  },
-  {
-   "seed": 2,
-   "cases": 88,
-   "verdicts": {
-    "identical": 87,
-    "fix-identical": 63,
-    "fix-explained": 24,
-    "reproduce-skip": 1,
-    "fix-skip": 1
-   },
-   "heads": 0,
-   "heads_verdicts": {}
-  },
-  {
-   "seed": 1,
-   "cases": 0,
-   "verdicts": {},
    "heads": 8,
    "heads_verdicts": {
     "identical": 8,
     "fix-identical": 8
    }
+  },
+  {
+   "seed": 2,
+   "cases": 81,
+   "verdicts": {
+    "identical": 80,
+    "fix-identical": 60,
+    "fix-explained": 20,
+    "reproduce-skip": 1,
+    "fix-skip": 1
+   },
+   "heads": 0,
+   "heads_verdicts": {}
   }
  ],
  "golden_sha256": {
@@ -103,26 +106,2851 @@
   {
    "case": "mri_pretess wm",
    "mode": "reproduce",
-   "larmorx_mib": 53.5,
+   "larmorx_mib": 56.5,
    "freesurfer_mib": 55.0
   },
   {
    "case": "mri_pretess wm",
    "mode": "fix",
-   "larmorx_mib": 53.5,
+   "larmorx_mib": 56.2,
    "freesurfer_mib": 55.0
   },
   {
    "case": "mri_pretess filled255",
    "mode": "reproduce",
-   "larmorx_mib": 37.2,
+   "larmorx_mib": 40.8,
    "freesurfer_mib": 39.0
   },
   {
    "case": "mri_pretess filled255",
    "mode": "fix",
-   "larmorx_mib": 37.2,
+   "larmorx_mib": 40.5,
    "freesurfer_mib": 39.0
   }
- ]
+ ],
+ "steps": [
+  {
+   "run": "ds000005-sub-01-classic",
+   "step": "0023-mri_pretess",
+   "mode": "reproduce",
+   "verdict": "reproduced"
+  },
+  {
+   "run": "ds000005-sub-01-classic",
+   "step": "0025-mri_pretess",
+   "mode": "reproduce",
+   "verdict": "reproduced"
+  },
+  {
+   "run": "ds000005-sub-01-classic",
+   "step": "0028-mri_pretess",
+   "mode": "reproduce",
+   "verdict": "reproduced"
+  },
+  {
+   "run": "ds000005-sub-01-v8",
+   "step": "0024-mri_pretess",
+   "mode": "reproduce",
+   "verdict": "reproduced"
+  },
+  {
+   "run": "ds000005-sub-01-v8",
+   "step": "0028-mri_pretess",
+   "mode": "reproduce",
+   "verdict": "reproduced"
+  },
+  {
+   "run": "ds000005-sub-01-v8",
+   "step": "0031-mri_pretess",
+   "mode": "reproduce",
+   "verdict": "reproduced"
+  },
+  {
+   "run": "ds000114-sub-01-classic-base",
+   "step": "0025-mri_pretess",
+   "mode": "reproduce",
+   "verdict": "reproduced"
+  },
+  {
+   "run": "ds000114-sub-01-classic-base",
+   "step": "0027-mri_pretess",
+   "mode": "reproduce",
+   "verdict": "reproduced"
+  },
+  {
+   "run": "ds000114-sub-01-classic-base",
+   "step": "0030-mri_pretess",
+   "mode": "reproduce",
+   "verdict": "reproduced"
+  },
+  {
+   "run": "ds000114-sub-01-classic-long",
+   "step": "0033-mri_pretess",
+   "mode": "reproduce",
+   "verdict": "reproduced"
+  },
+  {
+   "run": "ds000114-sub-01-classic-tp1",
+   "step": "0023-mri_pretess",
+   "mode": "reproduce",
+   "verdict": "reproduced"
+  },
+  {
+   "run": "ds000114-sub-01-classic-tp1",
+   "step": "0025-mri_pretess",
+   "mode": "reproduce",
+   "verdict": "reproduced"
+  },
+  {
+   "run": "ds000114-sub-01-classic-tp1",
+   "step": "0028-mri_pretess",
+   "mode": "reproduce",
+   "verdict": "reproduced"
+  },
+  {
+   "run": "ds000114-sub-01-classic-tp2",
+   "step": "0023-mri_pretess",
+   "mode": "reproduce",
+   "verdict": "reproduced"
+  },
+  {
+   "run": "ds000114-sub-01-classic-tp2",
+   "step": "0025-mri_pretess",
+   "mode": "reproduce",
+   "verdict": "reproduced"
+  },
+  {
+   "run": "ds000114-sub-01-classic-tp2",
+   "step": "0028-mri_pretess",
+   "mode": "reproduce",
+   "verdict": "reproduced"
+  },
+  {
+   "run": "ds000228-sub-pixar008-classic",
+   "step": "0023-mri_pretess",
+   "mode": "reproduce",
+   "verdict": "reproduced"
+  },
+  {
+   "run": "ds000228-sub-pixar008-classic",
+   "step": "0025-mri_pretess",
+   "mode": "reproduce",
+   "verdict": "reproduced"
+  },
+  {
+   "run": "ds000228-sub-pixar008-classic",
+   "step": "0028-mri_pretess",
+   "mode": "reproduce",
+   "verdict": "reproduced"
+  },
+  {
+   "run": "ds000228-sub-pixar008-v8",
+   "step": "0024-mri_pretess",
+   "mode": "reproduce",
+   "verdict": "reproduced"
+  },
+  {
+   "run": "ds000228-sub-pixar008-v8",
+   "step": "0028-mri_pretess",
+   "mode": "reproduce",
+   "verdict": "reproduced"
+  },
+  {
+   "run": "ds000228-sub-pixar008-v8",
+   "step": "0031-mri_pretess",
+   "mode": "reproduce",
+   "verdict": "reproduced"
+  },
+  {
+   "run": "ds000256-sub-CTS203-classic-t2pial",
+   "step": "0024-mri_pretess",
+   "mode": "reproduce",
+   "verdict": "reproduced"
+  },
+  {
+   "run": "ds000256-sub-CTS203-classic-t2pial",
+   "step": "0026-mri_pretess",
+   "mode": "reproduce",
+   "verdict": "reproduced"
+  },
+  {
+   "run": "ds000256-sub-CTS203-classic-t2pial",
+   "step": "0029-mri_pretess",
+   "mode": "reproduce",
+   "verdict": "reproduced"
+  },
+  {
+   "run": "ds002422-sub-02-classic",
+   "step": "0023-mri_pretess",
+   "mode": "reproduce",
+   "verdict": "reproduced"
+  },
+  {
+   "run": "ds002422-sub-02-classic",
+   "step": "0025-mri_pretess",
+   "mode": "reproduce",
+   "verdict": "reproduced"
+  },
+  {
+   "run": "ds002422-sub-02-classic",
+   "step": "0028-mri_pretess",
+   "mode": "reproduce",
+   "verdict": "reproduced"
+  },
+  {
+   "run": "ds002422-sub-02-v8",
+   "step": "0024-mri_pretess",
+   "mode": "reproduce",
+   "verdict": "reproduced"
+  },
+  {
+   "run": "ds002422-sub-02-v8",
+   "step": "0028-mri_pretess",
+   "mode": "reproduce",
+   "verdict": "reproduced"
+  },
+  {
+   "run": "ds002422-sub-02-v8",
+   "step": "0031-mri_pretess",
+   "mode": "reproduce",
+   "verdict": "reproduced"
+  },
+  {
+   "run": "ds004173-sub-603309-classic",
+   "step": "0023-mri_pretess",
+   "mode": "reproduce",
+   "verdict": "reproduced"
+  },
+  {
+   "run": "ds004173-sub-603309-classic",
+   "step": "0025-mri_pretess",
+   "mode": "reproduce",
+   "verdict": "reproduced"
+  },
+  {
+   "run": "ds004173-sub-603309-classic",
+   "step": "0028-mri_pretess",
+   "mode": "reproduce",
+   "verdict": "reproduced"
+  },
+  {
+   "run": "ds004173-sub-603309-v8",
+   "step": "0024-mri_pretess",
+   "mode": "reproduce",
+   "verdict": "reproduced"
+  },
+  {
+   "run": "ds004173-sub-603309-v8",
+   "step": "0028-mri_pretess",
+   "mode": "reproduce",
+   "verdict": "reproduced"
+  },
+  {
+   "run": "ds004173-sub-603309-v8",
+   "step": "0031-mri_pretess",
+   "mode": "reproduce",
+   "verdict": "reproduced"
+  },
+  {
+   "run": "ds005003-sub-RS001-classic",
+   "step": "0023-mri_pretess",
+   "mode": "reproduce",
+   "verdict": "reproduced"
+  },
+  {
+   "run": "ds005003-sub-RS001-classic",
+   "step": "0025-mri_pretess",
+   "mode": "reproduce",
+   "verdict": "reproduced"
+  },
+  {
+   "run": "ds005003-sub-RS001-classic",
+   "step": "0028-mri_pretess",
+   "mode": "reproduce",
+   "verdict": "reproduced"
+  },
+  {
+   "run": "ds005003-sub-RS001-v8",
+   "step": "0024-mri_pretess",
+   "mode": "reproduce",
+   "verdict": "reproduced"
+  },
+  {
+   "run": "ds005003-sub-RS001-v8",
+   "step": "0028-mri_pretess",
+   "mode": "reproduce",
+   "verdict": "reproduced"
+  },
+  {
+   "run": "ds005003-sub-RS001-v8",
+   "step": "0031-mri_pretess",
+   "mode": "reproduce",
+   "verdict": "reproduced"
+  },
+  {
+   "run": "ds005454-sub-16-classic",
+   "step": "0023-mri_pretess",
+   "mode": "reproduce",
+   "verdict": "reproduced"
+  },
+  {
+   "run": "ds005454-sub-16-classic",
+   "step": "0025-mri_pretess",
+   "mode": "reproduce",
+   "verdict": "reproduced"
+  },
+  {
+   "run": "ds005454-sub-16-classic",
+   "step": "0028-mri_pretess",
+   "mode": "reproduce",
+   "verdict": "reproduced"
+  },
+  {
+   "run": "ds005454-sub-16-v8",
+   "step": "0024-mri_pretess",
+   "mode": "reproduce",
+   "verdict": "reproduced"
+  },
+  {
+   "run": "ds005454-sub-16-v8",
+   "step": "0028-mri_pretess",
+   "mode": "reproduce",
+   "verdict": "reproduced"
+  },
+  {
+   "run": "ds005454-sub-16-v8",
+   "step": "0031-mri_pretess",
+   "mode": "reproduce",
+   "verdict": "reproduced"
+  },
+  {
+   "run": "ds000005-sub-01-classic",
+   "step": "0023-mri_pretess",
+   "mode": "fix",
+   "verdict": "reproduced"
+  },
+  {
+   "run": "ds000005-sub-01-classic",
+   "step": "0025-mri_pretess",
+   "mode": "fix",
+   "verdict": "reproduced"
+  },
+  {
+   "run": "ds000005-sub-01-classic",
+   "step": "0028-mri_pretess",
+   "mode": "fix",
+   "verdict": "reproduced"
+  },
+  {
+   "run": "ds000005-sub-01-v8",
+   "step": "0024-mri_pretess",
+   "mode": "fix",
+   "verdict": "reproduced"
+  },
+  {
+   "run": "ds000005-sub-01-v8",
+   "step": "0028-mri_pretess",
+   "mode": "fix",
+   "verdict": "reproduced"
+  },
+  {
+   "run": "ds000005-sub-01-v8",
+   "step": "0031-mri_pretess",
+   "mode": "fix",
+   "verdict": "reproduced"
+  },
+  {
+   "run": "ds000114-sub-01-classic-base",
+   "step": "0025-mri_pretess",
+   "mode": "fix",
+   "verdict": "reproduced"
+  },
+  {
+   "run": "ds000114-sub-01-classic-base",
+   "step": "0027-mri_pretess",
+   "mode": "fix",
+   "verdict": "reproduced"
+  },
+  {
+   "run": "ds000114-sub-01-classic-base",
+   "step": "0030-mri_pretess",
+   "mode": "fix",
+   "verdict": "reproduced"
+  },
+  {
+   "run": "ds000114-sub-01-classic-long",
+   "step": "0033-mri_pretess",
+   "mode": "fix",
+   "verdict": "reproduced"
+  },
+  {
+   "run": "ds000114-sub-01-classic-tp1",
+   "step": "0023-mri_pretess",
+   "mode": "fix",
+   "verdict": "reproduced"
+  },
+  {
+   "run": "ds000114-sub-01-classic-tp1",
+   "step": "0025-mri_pretess",
+   "mode": "fix",
+   "verdict": "reproduced"
+  },
+  {
+   "run": "ds000114-sub-01-classic-tp1",
+   "step": "0028-mri_pretess",
+   "mode": "fix",
+   "verdict": "reproduced"
+  },
+  {
+   "run": "ds000114-sub-01-classic-tp2",
+   "step": "0023-mri_pretess",
+   "mode": "fix",
+   "verdict": "reproduced"
+  },
+  {
+   "run": "ds000114-sub-01-classic-tp2",
+   "step": "0025-mri_pretess",
+   "mode": "fix",
+   "verdict": "reproduced"
+  },
+  {
+   "run": "ds000114-sub-01-classic-tp2",
+   "step": "0028-mri_pretess",
+   "mode": "fix",
+   "verdict": "reproduced"
+  },
+  {
+   "run": "ds000228-sub-pixar008-classic",
+   "step": "0023-mri_pretess",
+   "mode": "fix",
+   "verdict": "reproduced"
+  },
+  {
+   "run": "ds000228-sub-pixar008-classic",
+   "step": "0025-mri_pretess",
+   "mode": "fix",
+   "verdict": "reproduced"
+  },
+  {
+   "run": "ds000228-sub-pixar008-classic",
+   "step": "0028-mri_pretess",
+   "mode": "fix",
+   "verdict": "reproduced"
+  },
+  {
+   "run": "ds000228-sub-pixar008-v8",
+   "step": "0024-mri_pretess",
+   "mode": "fix",
+   "verdict": "reproduced"
+  },
+  {
+   "run": "ds000228-sub-pixar008-v8",
+   "step": "0028-mri_pretess",
+   "mode": "fix",
+   "verdict": "reproduced"
+  },
+  {
+   "run": "ds000228-sub-pixar008-v8",
+   "step": "0031-mri_pretess",
+   "mode": "fix",
+   "verdict": "reproduced"
+  },
+  {
+   "run": "ds000256-sub-CTS203-classic-t2pial",
+   "step": "0024-mri_pretess",
+   "mode": "fix",
+   "verdict": "reproduced"
+  },
+  {
+   "run": "ds000256-sub-CTS203-classic-t2pial",
+   "step": "0026-mri_pretess",
+   "mode": "fix",
+   "verdict": "reproduced"
+  },
+  {
+   "run": "ds000256-sub-CTS203-classic-t2pial",
+   "step": "0029-mri_pretess",
+   "mode": "fix",
+   "verdict": "reproduced"
+  },
+  {
+   "run": "ds002422-sub-02-classic",
+   "step": "0023-mri_pretess",
+   "mode": "fix",
+   "verdict": "reproduced"
+  },
+  {
+   "run": "ds002422-sub-02-classic",
+   "step": "0025-mri_pretess",
+   "mode": "fix",
+   "verdict": "reproduced"
+  },
+  {
+   "run": "ds002422-sub-02-classic",
+   "step": "0028-mri_pretess",
+   "mode": "fix",
+   "verdict": "reproduced"
+  },
+  {
+   "run": "ds002422-sub-02-v8",
+   "step": "0024-mri_pretess",
+   "mode": "fix",
+   "verdict": "reproduced"
+  },
+  {
+   "run": "ds002422-sub-02-v8",
+   "step": "0028-mri_pretess",
+   "mode": "fix",
+   "verdict": "reproduced"
+  },
+  {
+   "run": "ds002422-sub-02-v8",
+   "step": "0031-mri_pretess",
+   "mode": "fix",
+   "verdict": "reproduced"
+  },
+  {
+   "run": "ds004173-sub-603309-classic",
+   "step": "0023-mri_pretess",
+   "mode": "fix",
+   "verdict": "reproduced"
+  },
+  {
+   "run": "ds004173-sub-603309-classic",
+   "step": "0025-mri_pretess",
+   "mode": "fix",
+   "verdict": "reproduced"
+  },
+  {
+   "run": "ds004173-sub-603309-classic",
+   "step": "0028-mri_pretess",
+   "mode": "fix",
+   "verdict": "reproduced"
+  },
+  {
+   "run": "ds004173-sub-603309-v8",
+   "step": "0024-mri_pretess",
+   "mode": "fix",
+   "verdict": "reproduced"
+  },
+  {
+   "run": "ds004173-sub-603309-v8",
+   "step": "0028-mri_pretess",
+   "mode": "fix",
+   "verdict": "reproduced"
+  },
+  {
+   "run": "ds004173-sub-603309-v8",
+   "step": "0031-mri_pretess",
+   "mode": "fix",
+   "verdict": "reproduced"
+  },
+  {
+   "run": "ds005003-sub-RS001-classic",
+   "step": "0023-mri_pretess",
+   "mode": "fix",
+   "verdict": "reproduced"
+  },
+  {
+   "run": "ds005003-sub-RS001-classic",
+   "step": "0025-mri_pretess",
+   "mode": "fix",
+   "verdict": "reproduced"
+  },
+  {
+   "run": "ds005003-sub-RS001-classic",
+   "step": "0028-mri_pretess",
+   "mode": "fix",
+   "verdict": "reproduced"
+  },
+  {
+   "run": "ds005003-sub-RS001-v8",
+   "step": "0024-mri_pretess",
+   "mode": "fix",
+   "verdict": "reproduced"
+  },
+  {
+   "run": "ds005003-sub-RS001-v8",
+   "step": "0028-mri_pretess",
+   "mode": "fix",
+   "verdict": "reproduced"
+  },
+  {
+   "run": "ds005003-sub-RS001-v8",
+   "step": "0031-mri_pretess",
+   "mode": "fix",
+   "verdict": "reproduced"
+  },
+  {
+   "run": "ds005454-sub-16-classic",
+   "step": "0023-mri_pretess",
+   "mode": "fix",
+   "verdict": "reproduced"
+  },
+  {
+   "run": "ds005454-sub-16-classic",
+   "step": "0025-mri_pretess",
+   "mode": "fix",
+   "verdict": "reproduced"
+  },
+  {
+   "run": "ds005454-sub-16-classic",
+   "step": "0028-mri_pretess",
+   "mode": "fix",
+   "verdict": "reproduced"
+  },
+  {
+   "run": "ds005454-sub-16-v8",
+   "step": "0024-mri_pretess",
+   "mode": "fix",
+   "verdict": "reproduced"
+  },
+  {
+   "run": "ds005454-sub-16-v8",
+   "step": "0028-mri_pretess",
+   "mode": "fix",
+   "verdict": "reproduced"
+  },
+  {
+   "run": "ds005454-sub-16-v8",
+   "step": "0031-mri_pretess",
+   "mode": "fix",
+   "verdict": "reproduced"
+  }
+ ],
+ "cases": [
+  {
+   "id": "ds000005-sub-01-classic/0023-mri_pretess",
+   "category": "recon-all",
+   "description": "the white matter, joined where voxels touch only at an edge or a corner",
+   "command": "mri_pretess wm.asegedit.mgz wm norm.mgz wm.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "2/2",
+   "reason": "the recorded file's values and header, every byte but the command line it keeps, and the exit status, in `reproduce` and in `fix`"
+  },
+  {
+   "id": "ds000005-sub-01-classic/0025-mri_pretess",
+   "category": "recon-all",
+   "description": "the left half, joined the same way before it is made a surface",
+   "command": "mri_pretess filled.mgz 255 norm.mgz filled-pretess255.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "2/2",
+   "reason": "the recorded file's values and header, every byte but the command line it keeps, and the exit status, in `reproduce` and in `fix`"
+  },
+  {
+   "id": "ds000005-sub-01-classic/0028-mri_pretess",
+   "category": "recon-all",
+   "description": "the right half, joined the same way",
+   "command": "mri_pretess filled.mgz 127 norm.mgz filled-pretess127.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "2/2",
+   "reason": "the recorded file's values and header, every byte but the command line it keeps, and the exit status, in `reproduce` and in `fix`"
+  },
+  {
+   "id": "ds000005-sub-01-v8/0024-mri_pretess",
+   "category": "recon-all",
+   "description": "the white matter, joined where voxels touch only at an edge or a corner",
+   "command": "mri_pretess wm.asegedit.mgz wm norm.mgz wm.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "2/2",
+   "reason": "the recorded file's values and header, every byte but the command line it keeps, and the exit status, in `reproduce` and in `fix`"
+  },
+  {
+   "id": "ds000005-sub-01-v8/0028-mri_pretess",
+   "category": "recon-all",
+   "description": "the left half, joined the same way before it is made a surface",
+   "command": "mri_pretess filled.mgz 255 norm.mgz filled-pretess255.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "2/2",
+   "reason": "the recorded file's values and header, every byte but the command line it keeps, and the exit status, in `reproduce` and in `fix`"
+  },
+  {
+   "id": "ds000005-sub-01-v8/0031-mri_pretess",
+   "category": "recon-all",
+   "description": "the right half, joined the same way",
+   "command": "mri_pretess filled.mgz 127 norm.mgz filled-pretess127.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "2/2",
+   "reason": "the recorded file's values and header, every byte but the command line it keeps, and the exit status, in `reproduce` and in `fix`"
+  },
+  {
+   "id": "ds000114-sub-01-classic-base/0025-mri_pretess",
+   "category": "recon-all",
+   "description": "the white matter, joined where voxels touch only at an edge or a corner",
+   "command": "mri_pretess wm.asegedit.mgz wm norm.mgz wm.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "2/2",
+   "reason": "the recorded file's values and header, every byte but the command line it keeps, and the exit status, in `reproduce` and in `fix`"
+  },
+  {
+   "id": "ds000114-sub-01-classic-base/0027-mri_pretess",
+   "category": "recon-all",
+   "description": "the left half, joined the same way before it is made a surface",
+   "command": "mri_pretess filled.mgz 255 norm.mgz filled-pretess255.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "2/2",
+   "reason": "the recorded file's values and header, every byte but the command line it keeps, and the exit status, in `reproduce` and in `fix`"
+  },
+  {
+   "id": "ds000114-sub-01-classic-base/0030-mri_pretess",
+   "category": "recon-all",
+   "description": "the right half, joined the same way",
+   "command": "mri_pretess filled.mgz 127 norm.mgz filled-pretess127.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "2/2",
+   "reason": "the recorded file's values and header, every byte but the command line it keeps, and the exit status, in `reproduce` and in `fix`"
+  },
+  {
+   "id": "ds000114-sub-01-classic-long/0033-mri_pretess",
+   "category": "recon-all",
+   "description": "the white matter, joined where voxels touch only at an edge or a corner",
+   "command": "mri_pretess wm.asegedit.mgz wm norm.mgz wm.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "2/2",
+   "reason": "the recorded file's values and header, every byte but the command line it keeps, and the exit status, in `reproduce` and in `fix`"
+  },
+  {
+   "id": "ds000114-sub-01-classic-tp1/0023-mri_pretess",
+   "category": "recon-all",
+   "description": "the white matter, joined where voxels touch only at an edge or a corner",
+   "command": "mri_pretess wm.asegedit.mgz wm norm.mgz wm.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "2/2",
+   "reason": "the recorded file's values and header, every byte but the command line it keeps, and the exit status, in `reproduce` and in `fix`"
+  },
+  {
+   "id": "ds000114-sub-01-classic-tp1/0025-mri_pretess",
+   "category": "recon-all",
+   "description": "the left half, joined the same way before it is made a surface",
+   "command": "mri_pretess filled.mgz 255 norm.mgz filled-pretess255.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "2/2",
+   "reason": "the recorded file's values and header, every byte but the command line it keeps, and the exit status, in `reproduce` and in `fix`"
+  },
+  {
+   "id": "ds000114-sub-01-classic-tp1/0028-mri_pretess",
+   "category": "recon-all",
+   "description": "the right half, joined the same way",
+   "command": "mri_pretess filled.mgz 127 norm.mgz filled-pretess127.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "2/2",
+   "reason": "the recorded file's values and header, every byte but the command line it keeps, and the exit status, in `reproduce` and in `fix`"
+  },
+  {
+   "id": "ds000114-sub-01-classic-tp2/0023-mri_pretess",
+   "category": "recon-all",
+   "description": "the white matter, joined where voxels touch only at an edge or a corner",
+   "command": "mri_pretess wm.asegedit.mgz wm norm.mgz wm.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "2/2",
+   "reason": "the recorded file's values and header, every byte but the command line it keeps, and the exit status, in `reproduce` and in `fix`"
+  },
+  {
+   "id": "ds000114-sub-01-classic-tp2/0025-mri_pretess",
+   "category": "recon-all",
+   "description": "the left half, joined the same way before it is made a surface",
+   "command": "mri_pretess filled.mgz 255 norm.mgz filled-pretess255.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "2/2",
+   "reason": "the recorded file's values and header, every byte but the command line it keeps, and the exit status, in `reproduce` and in `fix`"
+  },
+  {
+   "id": "ds000114-sub-01-classic-tp2/0028-mri_pretess",
+   "category": "recon-all",
+   "description": "the right half, joined the same way",
+   "command": "mri_pretess filled.mgz 127 norm.mgz filled-pretess127.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "2/2",
+   "reason": "the recorded file's values and header, every byte but the command line it keeps, and the exit status, in `reproduce` and in `fix`"
+  },
+  {
+   "id": "ds000228-sub-pixar008-classic/0023-mri_pretess",
+   "category": "recon-all",
+   "description": "the white matter, joined where voxels touch only at an edge or a corner",
+   "command": "mri_pretess wm.asegedit.mgz wm norm.mgz wm.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "2/2",
+   "reason": "the recorded file's values and header, every byte but the command line it keeps, and the exit status, in `reproduce` and in `fix`"
+  },
+  {
+   "id": "ds000228-sub-pixar008-classic/0025-mri_pretess",
+   "category": "recon-all",
+   "description": "the left half, joined the same way before it is made a surface",
+   "command": "mri_pretess filled.mgz 255 norm.mgz filled-pretess255.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "2/2",
+   "reason": "the recorded file's values and header, every byte but the command line it keeps, and the exit status, in `reproduce` and in `fix`"
+  },
+  {
+   "id": "ds000228-sub-pixar008-classic/0028-mri_pretess",
+   "category": "recon-all",
+   "description": "the right half, joined the same way",
+   "command": "mri_pretess filled.mgz 127 norm.mgz filled-pretess127.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "2/2",
+   "reason": "the recorded file's values and header, every byte but the command line it keeps, and the exit status, in `reproduce` and in `fix`"
+  },
+  {
+   "id": "ds000228-sub-pixar008-v8/0024-mri_pretess",
+   "category": "recon-all",
+   "description": "the white matter, joined where voxels touch only at an edge or a corner",
+   "command": "mri_pretess wm.asegedit.mgz wm norm.mgz wm.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "2/2",
+   "reason": "the recorded file's values and header, every byte but the command line it keeps, and the exit status, in `reproduce` and in `fix`"
+  },
+  {
+   "id": "ds000228-sub-pixar008-v8/0028-mri_pretess",
+   "category": "recon-all",
+   "description": "the left half, joined the same way before it is made a surface",
+   "command": "mri_pretess filled.mgz 255 norm.mgz filled-pretess255.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "2/2",
+   "reason": "the recorded file's values and header, every byte but the command line it keeps, and the exit status, in `reproduce` and in `fix`"
+  },
+  {
+   "id": "ds000228-sub-pixar008-v8/0031-mri_pretess",
+   "category": "recon-all",
+   "description": "the right half, joined the same way",
+   "command": "mri_pretess filled.mgz 127 norm.mgz filled-pretess127.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "2/2",
+   "reason": "the recorded file's values and header, every byte but the command line it keeps, and the exit status, in `reproduce` and in `fix`"
+  },
+  {
+   "id": "ds000256-sub-CTS203-classic-t2pial/0024-mri_pretess",
+   "category": "recon-all",
+   "description": "the white matter, joined where voxels touch only at an edge or a corner",
+   "command": "mri_pretess wm.asegedit.mgz wm norm.mgz wm.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "2/2",
+   "reason": "the recorded file's values and header, every byte but the command line it keeps, and the exit status, in `reproduce` and in `fix`"
+  },
+  {
+   "id": "ds000256-sub-CTS203-classic-t2pial/0026-mri_pretess",
+   "category": "recon-all",
+   "description": "the left half, joined the same way before it is made a surface",
+   "command": "mri_pretess filled.mgz 255 norm.mgz filled-pretess255.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "2/2",
+   "reason": "the recorded file's values and header, every byte but the command line it keeps, and the exit status, in `reproduce` and in `fix`"
+  },
+  {
+   "id": "ds000256-sub-CTS203-classic-t2pial/0029-mri_pretess",
+   "category": "recon-all",
+   "description": "the right half, joined the same way",
+   "command": "mri_pretess filled.mgz 127 norm.mgz filled-pretess127.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "2/2",
+   "reason": "the recorded file's values and header, every byte but the command line it keeps, and the exit status, in `reproduce` and in `fix`"
+  },
+  {
+   "id": "ds002422-sub-02-classic/0023-mri_pretess",
+   "category": "recon-all",
+   "description": "the white matter, joined where voxels touch only at an edge or a corner",
+   "command": "mri_pretess wm.asegedit.mgz wm norm.mgz wm.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "2/2",
+   "reason": "the recorded file's values and header, every byte but the command line it keeps, and the exit status, in `reproduce` and in `fix`"
+  },
+  {
+   "id": "ds002422-sub-02-classic/0025-mri_pretess",
+   "category": "recon-all",
+   "description": "the left half, joined the same way before it is made a surface",
+   "command": "mri_pretess filled.mgz 255 norm.mgz filled-pretess255.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "2/2",
+   "reason": "the recorded file's values and header, every byte but the command line it keeps, and the exit status, in `reproduce` and in `fix`"
+  },
+  {
+   "id": "ds002422-sub-02-classic/0028-mri_pretess",
+   "category": "recon-all",
+   "description": "the right half, joined the same way",
+   "command": "mri_pretess filled.mgz 127 norm.mgz filled-pretess127.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "2/2",
+   "reason": "the recorded file's values and header, every byte but the command line it keeps, and the exit status, in `reproduce` and in `fix`"
+  },
+  {
+   "id": "ds002422-sub-02-v8/0024-mri_pretess",
+   "category": "recon-all",
+   "description": "the white matter, joined where voxels touch only at an edge or a corner",
+   "command": "mri_pretess wm.asegedit.mgz wm norm.mgz wm.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "2/2",
+   "reason": "the recorded file's values and header, every byte but the command line it keeps, and the exit status, in `reproduce` and in `fix`"
+  },
+  {
+   "id": "ds002422-sub-02-v8/0028-mri_pretess",
+   "category": "recon-all",
+   "description": "the left half, joined the same way before it is made a surface",
+   "command": "mri_pretess filled.mgz 255 norm.mgz filled-pretess255.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "2/2",
+   "reason": "the recorded file's values and header, every byte but the command line it keeps, and the exit status, in `reproduce` and in `fix`"
+  },
+  {
+   "id": "ds002422-sub-02-v8/0031-mri_pretess",
+   "category": "recon-all",
+   "description": "the right half, joined the same way",
+   "command": "mri_pretess filled.mgz 127 norm.mgz filled-pretess127.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "2/2",
+   "reason": "the recorded file's values and header, every byte but the command line it keeps, and the exit status, in `reproduce` and in `fix`"
+  },
+  {
+   "id": "ds004173-sub-603309-classic/0023-mri_pretess",
+   "category": "recon-all",
+   "description": "the white matter, joined where voxels touch only at an edge or a corner",
+   "command": "mri_pretess wm.asegedit.mgz wm norm.mgz wm.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "2/2",
+   "reason": "the recorded file's values and header, every byte but the command line it keeps, and the exit status, in `reproduce` and in `fix`"
+  },
+  {
+   "id": "ds004173-sub-603309-classic/0025-mri_pretess",
+   "category": "recon-all",
+   "description": "the left half, joined the same way before it is made a surface",
+   "command": "mri_pretess filled.mgz 255 norm.mgz filled-pretess255.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "2/2",
+   "reason": "the recorded file's values and header, every byte but the command line it keeps, and the exit status, in `reproduce` and in `fix`"
+  },
+  {
+   "id": "ds004173-sub-603309-classic/0028-mri_pretess",
+   "category": "recon-all",
+   "description": "the right half, joined the same way",
+   "command": "mri_pretess filled.mgz 127 norm.mgz filled-pretess127.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "2/2",
+   "reason": "the recorded file's values and header, every byte but the command line it keeps, and the exit status, in `reproduce` and in `fix`"
+  },
+  {
+   "id": "ds004173-sub-603309-v8/0024-mri_pretess",
+   "category": "recon-all",
+   "description": "the white matter, joined where voxels touch only at an edge or a corner",
+   "command": "mri_pretess wm.asegedit.mgz wm norm.mgz wm.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "2/2",
+   "reason": "the recorded file's values and header, every byte but the command line it keeps, and the exit status, in `reproduce` and in `fix`"
+  },
+  {
+   "id": "ds004173-sub-603309-v8/0028-mri_pretess",
+   "category": "recon-all",
+   "description": "the left half, joined the same way before it is made a surface",
+   "command": "mri_pretess filled.mgz 255 norm.mgz filled-pretess255.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "2/2",
+   "reason": "the recorded file's values and header, every byte but the command line it keeps, and the exit status, in `reproduce` and in `fix`"
+  },
+  {
+   "id": "ds004173-sub-603309-v8/0031-mri_pretess",
+   "category": "recon-all",
+   "description": "the right half, joined the same way",
+   "command": "mri_pretess filled.mgz 127 norm.mgz filled-pretess127.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "2/2",
+   "reason": "the recorded file's values and header, every byte but the command line it keeps, and the exit status, in `reproduce` and in `fix`"
+  },
+  {
+   "id": "ds005003-sub-RS001-classic/0023-mri_pretess",
+   "category": "recon-all",
+   "description": "the white matter, joined where voxels touch only at an edge or a corner",
+   "command": "mri_pretess wm.asegedit.mgz wm norm.mgz wm.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "2/2",
+   "reason": "the recorded file's values and header, every byte but the command line it keeps, and the exit status, in `reproduce` and in `fix`"
+  },
+  {
+   "id": "ds005003-sub-RS001-classic/0025-mri_pretess",
+   "category": "recon-all",
+   "description": "the left half, joined the same way before it is made a surface",
+   "command": "mri_pretess filled.mgz 255 norm.mgz filled-pretess255.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "2/2",
+   "reason": "the recorded file's values and header, every byte but the command line it keeps, and the exit status, in `reproduce` and in `fix`"
+  },
+  {
+   "id": "ds005003-sub-RS001-classic/0028-mri_pretess",
+   "category": "recon-all",
+   "description": "the right half, joined the same way",
+   "command": "mri_pretess filled.mgz 127 norm.mgz filled-pretess127.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "2/2",
+   "reason": "the recorded file's values and header, every byte but the command line it keeps, and the exit status, in `reproduce` and in `fix`"
+  },
+  {
+   "id": "ds005003-sub-RS001-v8/0024-mri_pretess",
+   "category": "recon-all",
+   "description": "the white matter, joined where voxels touch only at an edge or a corner",
+   "command": "mri_pretess wm.asegedit.mgz wm norm.mgz wm.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "2/2",
+   "reason": "the recorded file's values and header, every byte but the command line it keeps, and the exit status, in `reproduce` and in `fix`"
+  },
+  {
+   "id": "ds005003-sub-RS001-v8/0028-mri_pretess",
+   "category": "recon-all",
+   "description": "the left half, joined the same way before it is made a surface",
+   "command": "mri_pretess filled.mgz 255 norm.mgz filled-pretess255.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "2/2",
+   "reason": "the recorded file's values and header, every byte but the command line it keeps, and the exit status, in `reproduce` and in `fix`"
+  },
+  {
+   "id": "ds005003-sub-RS001-v8/0031-mri_pretess",
+   "category": "recon-all",
+   "description": "the right half, joined the same way",
+   "command": "mri_pretess filled.mgz 127 norm.mgz filled-pretess127.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "2/2",
+   "reason": "the recorded file's values and header, every byte but the command line it keeps, and the exit status, in `reproduce` and in `fix`"
+  },
+  {
+   "id": "ds005454-sub-16-classic/0023-mri_pretess",
+   "category": "recon-all",
+   "description": "the white matter, joined where voxels touch only at an edge or a corner",
+   "command": "mri_pretess wm.asegedit.mgz wm norm.mgz wm.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "2/2",
+   "reason": "the recorded file's values and header, every byte but the command line it keeps, and the exit status, in `reproduce` and in `fix`"
+  },
+  {
+   "id": "ds005454-sub-16-classic/0025-mri_pretess",
+   "category": "recon-all",
+   "description": "the left half, joined the same way before it is made a surface",
+   "command": "mri_pretess filled.mgz 255 norm.mgz filled-pretess255.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "2/2",
+   "reason": "the recorded file's values and header, every byte but the command line it keeps, and the exit status, in `reproduce` and in `fix`"
+  },
+  {
+   "id": "ds005454-sub-16-classic/0028-mri_pretess",
+   "category": "recon-all",
+   "description": "the right half, joined the same way",
+   "command": "mri_pretess filled.mgz 127 norm.mgz filled-pretess127.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "2/2",
+   "reason": "the recorded file's values and header, every byte but the command line it keeps, and the exit status, in `reproduce` and in `fix`"
+  },
+  {
+   "id": "ds005454-sub-16-v8/0024-mri_pretess",
+   "category": "recon-all",
+   "description": "the white matter, joined where voxels touch only at an edge or a corner",
+   "command": "mri_pretess wm.asegedit.mgz wm norm.mgz wm.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "2/2",
+   "reason": "the recorded file's values and header, every byte but the command line it keeps, and the exit status, in `reproduce` and in `fix`"
+  },
+  {
+   "id": "ds005454-sub-16-v8/0028-mri_pretess",
+   "category": "recon-all",
+   "description": "the left half, joined the same way before it is made a surface",
+   "command": "mri_pretess filled.mgz 255 norm.mgz filled-pretess255.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "2/2",
+   "reason": "the recorded file's values and header, every byte but the command line it keeps, and the exit status, in `reproduce` and in `fix`"
+  },
+  {
+   "id": "ds005454-sub-16-v8/0031-mri_pretess",
+   "category": "recon-all",
+   "description": "the right half, joined the same way",
+   "command": "mri_pretess filled.mgz 127 norm.mgz filled-pretess127.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "2/2",
+   "reason": "the recorded file's values and header, every byte but the command line it keeps, and the exit status, in `reproduce` and in `fix`"
+  },
+  {
+   "id": "options/1-000",
+   "category": "options",
+   "description": "a made-up head (seed 1)",
+   "command": "mri_pretess",
+   "outcome": "both-error",
+   "verdict": "both-reject",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the same"
+  },
+  {
+   "id": "options/1-001",
+   "category": "options",
+   "description": "a made-up head (seed 1)",
+   "command": "mri_pretess wm.mgz",
+   "outcome": "both-error",
+   "verdict": "both-reject",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the same"
+  },
+  {
+   "id": "options/1-002",
+   "category": "options",
+   "description": "a made-up head (seed 1)",
+   "command": "mri_pretess wm.mgz wm norm.mgz",
+   "outcome": "both-error",
+   "verdict": "both-reject",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the same"
+  },
+  {
+   "id": "options/1-003",
+   "category": "options",
+   "description": "a made-up head (seed 1)",
+   "command": "mri_pretess wm.mgz wm norm.mgz out.mgz extra.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the same"
+  },
+  {
+   "id": "options/1-004",
+   "category": "options",
+   "description": "a made-up head (seed 1)",
+   "command": "mri_pretess wm.mgz wm norm.mgz out.mgz -keep",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the same"
+  },
+  {
+   "id": "options/1-005",
+   "category": "options",
+   "description": "a made-up head (seed 1)",
+   "command": "mri_pretess --help",
+   "outcome": "both-error",
+   "verdict": "both-reject",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the same"
+  },
+  {
+   "id": "options/1-006",
+   "category": "options",
+   "description": "a made-up head (seed 1)",
+   "command": "mri_pretess --usage",
+   "outcome": "both-error",
+   "verdict": "both-reject",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the same"
+  },
+  {
+   "id": "options/1-007",
+   "category": "options",
+   "description": "a made-up head (seed 1)",
+   "command": "mri_pretess -help",
+   "outcome": "both-error",
+   "verdict": "both-reject",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the same"
+  },
+  {
+   "id": "options/1-008",
+   "category": "options",
+   "description": "a made-up head (seed 1)",
+   "command": "mri_pretess -u",
+   "outcome": "both-error",
+   "verdict": "both-reject",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the same"
+  },
+  {
+   "id": "options/1-009",
+   "category": "options",
+   "description": "a made-up head (seed 1)",
+   "command": "mri_pretess -?",
+   "outcome": "both-error",
+   "verdict": "both-reject",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the same"
+  },
+  {
+   "id": "options/1-010",
+   "category": "options",
+   "description": "a made-up head (seed 1)",
+   "command": "mri_pretess -h",
+   "outcome": "both-error",
+   "verdict": "both-reject",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the same"
+  },
+  {
+   "id": "options/1-011",
+   "category": "options",
+   "description": "a made-up head (seed 1)",
+   "command": "mri_pretess --version",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the same"
+  },
+  {
+   "id": "options/1-012",
+   "category": "options",
+   "description": "a made-up head (seed 1)",
+   "command": "mri_pretess --all-info",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the same"
+  },
+  {
+   "id": "options/1-013",
+   "category": "options",
+   "description": "a made-up head (seed 1)",
+   "command": "mri_pretess --version wm.mgz wm norm.mgz out.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the same"
+  },
+  {
+   "id": "options/1-014",
+   "category": "options",
+   "description": "a made-up head (seed 1)",
+   "command": "mri_pretess wm.mgz wm norm.mgz out.mgz --version",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the same"
+  },
+  {
+   "id": "options/1-015",
+   "category": "options",
+   "description": "a made-up head (seed 1)",
+   "command": "mri_pretess -zzz wm.mgz wm norm.mgz out.mgz",
+   "outcome": "both-error",
+   "verdict": "both-reject",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the same"
+  },
+  {
+   "id": "options/1-016",
+   "category": "options",
+   "description": "a made-up head (seed 1)",
+   "command": "mri_pretess --zzz wm.mgz wm norm.mgz out.mgz",
+   "outcome": "both-error",
+   "verdict": "both-reject",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the same"
+  },
+  {
+   "id": "options/1-017",
+   "category": "options",
+   "description": "a made-up head (seed 1)",
+   "command": "mri_pretess - wm.mgz wm norm.mgz out.mgz",
+   "outcome": "both-error",
+   "verdict": "both-reject",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the same"
+  },
+  {
+   "id": "options/1-018",
+   "category": "options",
+   "description": "a made-up head (seed 1)",
+   "command": "mri_pretess -NOCORNERS wm.mgz wm norm.mgz out.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the same"
+  },
+  {
+   "id": "options/1-019",
+   "category": "options",
+   "description": "a made-up head (seed 1)",
+   "command": "mri_pretess -Keep wm.mgz wm norm.mgz old.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the same"
+  },
+  {
+   "id": "options/1-020",
+   "category": "options",
+   "description": "a made-up head (seed 1)",
+   "command": "mri_pretess missing.mgz wm norm.mgz out.mgz",
+   "outcome": "both-error",
+   "verdict": "both-reject",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the corrections it names: FS-01"
+  },
+  {
+   "id": "options/1-021",
+   "category": "options",
+   "description": "a made-up head (seed 1)",
+   "command": "mri_pretess wm.mgz wm missing.mgz out.mgz",
+   "outcome": "both-error",
+   "verdict": "both-reject",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the corrections it names: FS-01"
+  },
+  {
+   "id": "options/1-022",
+   "category": "options",
+   "description": "a made-up head (seed 1)",
+   "command": "mri_pretess wm.mgz wm norm_small.mgz out.mgz",
+   "outcome": "both-error",
+   "verdict": "both-reject",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the corrections it names: FS-01"
+  },
+  {
+   "id": "options/1-023",
+   "category": "options",
+   "description": "a made-up head (seed 1)",
+   "command": "mri_pretess wm.mgz wm norm.mgz nodir/out.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the corrections it names: FS-01, FS-1285, FS-1286"
+  },
+  {
+   "id": "options/1-024",
+   "category": "options",
+   "description": "a made-up head (seed 1)",
+   "command": "mri_pretess wm.mgz wm norm.mgz out.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the corrections it names: FS-01, FS-1285, FS-1286"
+  },
+  {
+   "id": "options/1-025",
+   "category": "options",
+   "description": "a made-up head (seed 1)",
+   "command": "mri_pretess wm.mgz WM norm.mgz out.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the same"
+  },
+  {
+   "id": "options/1-026",
+   "category": "options",
+   "description": "a made-up head (seed 1)",
+   "command": "mri_pretess wm.mgz Wm norm.mgz out.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the same"
+  },
+  {
+   "id": "options/1-027",
+   "category": "options",
+   "description": "a made-up head (seed 1)",
+   "command": "mri_pretess wm.mgz wmx norm.mgz out.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the same"
+  },
+  {
+   "id": "options/1-028",
+   "category": "options",
+   "description": "a made-up head (seed 1)",
+   "command": "mri_pretess filled.mgz 255 norm.mgz out.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the same"
+  },
+  {
+   "id": "options/1-029",
+   "category": "options",
+   "description": "a made-up head (seed 1)",
+   "command": "mri_pretess filled.mgz 127 norm.mgz out.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the same"
+  },
+  {
+   "id": "options/1-030",
+   "category": "options",
+   "description": "a made-up head (seed 1)",
+   "command": "mri_pretess filled.mgz 80 norm.mgz out.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the same"
+  },
+  {
+   "id": "options/1-031",
+   "category": "options",
+   "description": "a made-up head (seed 1)",
+   "command": "mri_pretess filled.mgz 0 norm.mgz out.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the same"
+  },
+  {
+   "id": "options/1-032",
+   "category": "options",
+   "description": "a made-up head (seed 1)",
+   "command": "mri_pretess wm.mgz 110 norm.mgz out.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the same"
+  },
+  {
+   "id": "options/1-033",
+   "category": "options",
+   "description": "a made-up head (seed 1)",
+   "command": "mri_pretess wm.mgz 128 norm.mgz out.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the same"
+  },
+  {
+   "id": "options/1-034",
+   "category": "options",
+   "description": "a made-up head (seed 1)",
+   "command": "mri_pretess wm.mgz 255 norm.mgz out.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the same"
+  },
+  {
+   "id": "options/1-035",
+   "category": "options",
+   "description": "a made-up head (seed 1)",
+   "command": "mri_pretess wm.mgz 256 norm.mgz out.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the corrections it names: FS-1282"
+  },
+  {
+   "id": "options/1-036",
+   "category": "options",
+   "description": "a made-up head (seed 1)",
+   "command": "mri_pretess wm.mgz -1 norm.mgz out.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the corrections it names: FS-1282"
+  },
+  {
+   "id": "options/1-037",
+   "category": "options",
+   "description": "a made-up head (seed 1)",
+   "command": "mri_pretess wm.mgz -5 norm.mgz out.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the corrections it names: FS-1282"
+  },
+  {
+   "id": "options/1-038",
+   "category": "options",
+   "description": "a made-up head (seed 1)",
+   "command": "mri_pretess wm.mgz abc norm.mgz out.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the same"
+  },
+  {
+   "id": "options/1-039",
+   "category": "options",
+   "description": "a made-up head (seed 1)",
+   "command": "mri_pretess wm.mgz 12abc norm.mgz out.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the same"
+  },
+  {
+   "id": "options/1-040",
+   "category": "options",
+   "description": "a made-up head (seed 1)",
+   "command": "mri_pretess wm.mgz  norm.mgz out.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the same"
+  },
+  {
+   "id": "options/1-041",
+   "category": "options",
+   "description": "a made-up head (seed 1)",
+   "command": "mri_pretess wm.mgz  110 norm.mgz out.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the same"
+  },
+  {
+   "id": "options/1-042",
+   "category": "options",
+   "description": "a made-up head (seed 1)",
+   "command": "mri_pretess empty.mgz wm norm.mgz out.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the same"
+  },
+  {
+   "id": "options/1-043",
+   "category": "options",
+   "description": "a made-up head (seed 1)",
+   "command": "mri_pretess empty.mgz 255 norm.mgz out.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the same"
+  },
+  {
+   "id": "options/1-044",
+   "category": "options",
+   "description": "a made-up head (seed 1)",
+   "command": "mri_pretess wm.mgz wm norm.mgz out.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the same"
+  },
+  {
+   "id": "options/1-045",
+   "category": "options",
+   "description": "a made-up head (seed 1)",
+   "command": "mri_pretess -nocorners wm.mgz wm norm.mgz out.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the same"
+  },
+  {
+   "id": "options/1-046",
+   "category": "options",
+   "description": "a made-up head (seed 1)",
+   "command": "mri_pretess -nocorners filled.mgz 255 norm.mgz out.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the same"
+  },
+  {
+   "id": "options/1-047",
+   "category": "options",
+   "description": "a made-up head (seed 1)",
+   "command": "mri_pretess -keep wm.mgz wm norm.mgz old.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the same"
+  },
+  {
+   "id": "options/1-048",
+   "category": "options",
+   "description": "a made-up head (seed 1)",
+   "command": "mri_pretess -keep filled.mgz 255 norm.mgz old.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the same"
+  },
+  {
+   "id": "options/1-049",
+   "category": "options",
+   "description": "a made-up head (seed 1)",
+   "command": "mri_pretess -keep wm.mgz wm norm.mgz out.mgz",
+   "outcome": "both-error",
+   "verdict": "both-reject",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the corrections it names: FS-01, FS-1286"
+  },
+  {
+   "id": "options/1-050",
+   "category": "options",
+   "description": "a made-up head (seed 1)",
+   "command": "mri_pretess -keep wm.mgz wm norm.mgz old_float.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the same"
+  },
+  {
+   "id": "options/1-051",
+   "category": "options",
+   "description": "a made-up head (seed 1)",
+   "command": "mri_pretess -keep wm.mgz wm norm.mgz old_small.mgz",
+   "outcome": "both-error",
+   "verdict": "both-reject",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the corrections it names: FS-01, FS-1286"
+  },
+  {
+   "id": "options/1-052",
+   "category": "options",
+   "description": "a made-up head (seed 1)",
+   "command": "mri_pretess -test wm.mgz wm norm.mgz out.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the same"
+  },
+  {
+   "id": "options/1-053",
+   "category": "options",
+   "description": "a made-up head (seed 1)",
+   "command": "mri_pretess -test -keep wm.mgz wm norm.mgz old.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the same"
+  },
+  {
+   "id": "options/1-054",
+   "category": "options",
+   "description": "a made-up head (seed 1)",
+   "command": "mri_pretess -test filled.mgz 255 norm.mgz out.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the same"
+  },
+  {
+   "id": "options/1-055",
+   "category": "options",
+   "description": "a made-up head (seed 1)",
+   "command": "mri_pretess -test wm_2.mgz wm norm_2.mgz out.mgz",
+   "outcome": "both-error",
+   "verdict": "both-reject",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the same"
+  },
+  {
+   "id": "options/1-056",
+   "category": "options",
+   "description": "a made-up head (seed 1)",
+   "command": "mri_pretess -test empty.mgz wm norm.mgz out.mgz",
+   "outcome": "both-error",
+   "verdict": "both-reject",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the same"
+  },
+  {
+   "id": "options/1-057",
+   "category": "options",
+   "description": "a made-up head (seed 1)",
+   "command": "mri_pretess -test wm_float.mgz wm norm.mgz out.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the same"
+  },
+  {
+   "id": "options/1-058",
+   "category": "options",
+   "description": "a made-up head (seed 1)",
+   "command": "mri_pretess wm_2.mgz wm norm_2.mgz out.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the same"
+  },
+  {
+   "id": "options/1-059",
+   "category": "options",
+   "description": "a made-up head (seed 1)",
+   "command": "mri_pretess wm.mgz wm norm.mgz wm.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the same"
+  },
+  {
+   "id": "options/1-060",
+   "category": "options",
+   "description": "a made-up head (seed 1)",
+   "command": "mri_pretess wm.mgz wm norm.mgz out.nii",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the same"
+  },
+  {
+   "id": "options/1-061",
+   "category": "options",
+   "description": "a made-up head (seed 1)",
+   "command": "mri_pretess wm.mgz wm norm.mgz out.nii.gz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the same"
+  },
+  {
+   "id": "options/1-062",
+   "category": "options",
+   "description": "a made-up head (seed 1)",
+   "command": "mri_pretess wm.mgz wm norm_float.mgz out.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the corrections it names: FS-01, FS-1286, FS-841"
+  },
+  {
+   "id": "options/1-063",
+   "category": "options",
+   "description": "a made-up head (seed 1)",
+   "command": "mri_pretess filled.mgz 255 norm_float.mgz out.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the corrections it names: FS-01, FS-1286, FS-841"
+  },
+  {
+   "id": "options/1-064",
+   "category": "options",
+   "description": "a made-up head (seed 1)",
+   "command": "mri_pretess wm.mgz wm norm_int.mgz out.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the same"
+  },
+  {
+   "id": "options/1-065",
+   "category": "options",
+   "description": "a made-up head (seed 1)",
+   "command": "mri_pretess wm_float.mgz wm norm.mgz out.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the same"
+  },
+  {
+   "id": "options/1-066",
+   "category": "options",
+   "description": "a made-up head (seed 1)",
+   "command": "mri_pretess wm_float.mgz 110 norm.mgz out.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the same"
+  },
+  {
+   "id": "options/1-067",
+   "category": "options",
+   "description": "a made-up head (seed 1)",
+   "command": "mri_pretess wm_float.mgz 128 norm.mgz out.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the same"
+  },
+  {
+   "id": "options/1-068",
+   "category": "options",
+   "description": "a made-up head (seed 1)",
+   "command": "mri_pretess wm_float_out.mgz wm norm.mgz out.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the same"
+  },
+  {
+   "id": "options/1-069",
+   "category": "options",
+   "description": "a made-up head (seed 1)",
+   "command": "mri_pretess filled_int.mgz 255 norm.mgz out.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the same"
+  },
+  {
+   "id": "options/1-070",
+   "category": "options",
+   "description": "a made-up head (seed 1)",
+   "command": "mri_pretess filled_int.mgz 1000 norm.mgz out.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the corrections it names: FS-1282"
+  },
+  {
+   "id": "options/1-071",
+   "category": "options",
+   "description": "a made-up head (seed 1)",
+   "command": "mri_pretess wm_2f.mgz 110 norm.mgz out.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the same"
+  },
+  {
+   "id": "options/1-072",
+   "category": "options",
+   "description": "a made-up head (seed 1)",
+   "command": "mri_pretess filled_2f.mgz 255 norm.mgz out.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the same"
+  },
+  {
+   "id": "options/1-073",
+   "category": "options",
+   "description": "a made-up head (seed 1)",
+   "command": "mri_pretess wm_2f.mgz wm norm.mgz out.mgz",
+   "outcome": "expected-divergence",
+   "verdict": "divergence",
+   "checks": "1/1",
+   "reason": "FreeSurfer reads or writes memory it does not own (FS-53): its answer is not one to compare"
+  },
+  {
+   "id": "options/1-074",
+   "category": "options",
+   "description": "a made-up head (seed 1)",
+   "command": "mri_pretess wm.mgz wm norm_float.mgz out.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the corrections it names: FS-01, FS-1286, FS-841"
+  },
+  {
+   "id": "options/1-075",
+   "category": "options",
+   "description": "a made-up head (seed 1)",
+   "command": "mri_pretess filled.mgz 255 norm_float.mgz out.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the corrections it names: FS-01, FS-1286, FS-841"
+  },
+  {
+   "id": "options/1-076",
+   "category": "options",
+   "description": "a made-up head (seed 1)",
+   "command": "mri_pretess -nocorners wm.mgz wm norm_float.mgz out.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the corrections it names: FS-01, FS-1286, FS-841"
+  },
+  {
+   "id": "options/1-077",
+   "category": "options",
+   "description": "a made-up head (seed 1)",
+   "command": "mri_pretess wm_nan.mgz wm norm.mgz out.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the corrections it names: FS-01, FS-1284, FS-1286, FS-841"
+  },
+  {
+   "id": "options/1-078",
+   "category": "options",
+   "description": "a made-up head (seed 1)",
+   "command": "mri_pretess wm_nan.mgz wm norm.mgz out.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the corrections it names: FS-01, FS-12, FS-1284, FS-1286, FS-841"
+  },
+  {
+   "id": "options/1-079",
+   "category": "options",
+   "description": "a made-up head (seed 1)",
+   "command": "mri_pretess wm_nan.mgz 110 norm.mgz out.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the corrections it names: FS-01, FS-12, FS-1284, FS-1286, FS-841"
+  },
+  {
+   "id": "options/1-080",
+   "category": "options",
+   "description": "a made-up head (seed 1)",
+   "command": "mri_pretess -test wm_nan.mgz wm norm.mgz out.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the corrections it names: FS-01, FS-12, FS-1284, FS-1286, FS-841"
+  },
+  {
+   "id": "options/1-1000",
+   "category": "options",
+   "description": "a recorded head (ds000005-sub-01-classic)",
+   "command": "mri_pretess -nocorners wm.asegedit.mgz wm norm.mgz out.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the same"
+  },
+  {
+   "id": "options/1-1001",
+   "category": "options",
+   "description": "a recorded head (ds000005-sub-01-classic)",
+   "command": "mri_pretess -keep wm.asegedit.mgz wm norm.mgz wm.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the same"
+  },
+  {
+   "id": "options/1-1002",
+   "category": "options",
+   "description": "a recorded head (ds000005-sub-01-classic)",
+   "command": "mri_pretess -test filled.mgz 127 norm.mgz out.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the same"
+  },
+  {
+   "id": "options/1-1003",
+   "category": "options",
+   "description": "a recorded head (ds000005-sub-01-classic)",
+   "command": "mri_pretess wm.asegedit.mgz 110 norm.mgz out.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the same"
+  },
+  {
+   "id": "options/1-1004",
+   "category": "options",
+   "description": "a recorded head (ds004173-sub-603309-v8)",
+   "command": "mri_pretess -nocorners wm.asegedit.mgz wm norm.mgz out.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the same"
+  },
+  {
+   "id": "options/1-1005",
+   "category": "options",
+   "description": "a recorded head (ds004173-sub-603309-v8)",
+   "command": "mri_pretess -keep wm.asegedit.mgz wm norm.mgz wm.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the same"
+  },
+  {
+   "id": "options/1-1006",
+   "category": "options",
+   "description": "a recorded head (ds004173-sub-603309-v8)",
+   "command": "mri_pretess -test filled.mgz 127 norm.mgz out.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the same"
+  },
+  {
+   "id": "options/1-1007",
+   "category": "options",
+   "description": "a recorded head (ds004173-sub-603309-v8)",
+   "command": "mri_pretess wm.asegedit.mgz 110 norm.mgz out.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the same"
+  },
+  {
+   "id": "options/2-000",
+   "category": "options",
+   "description": "a made-up head (seed 2)",
+   "command": "mri_pretess",
+   "outcome": "both-error",
+   "verdict": "both-reject",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the same"
+  },
+  {
+   "id": "options/2-001",
+   "category": "options",
+   "description": "a made-up head (seed 2)",
+   "command": "mri_pretess wm.mgz",
+   "outcome": "both-error",
+   "verdict": "both-reject",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the same"
+  },
+  {
+   "id": "options/2-002",
+   "category": "options",
+   "description": "a made-up head (seed 2)",
+   "command": "mri_pretess wm.mgz wm norm.mgz",
+   "outcome": "both-error",
+   "verdict": "both-reject",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the same"
+  },
+  {
+   "id": "options/2-003",
+   "category": "options",
+   "description": "a made-up head (seed 2)",
+   "command": "mri_pretess wm.mgz wm norm.mgz out.mgz extra.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the same"
+  },
+  {
+   "id": "options/2-004",
+   "category": "options",
+   "description": "a made-up head (seed 2)",
+   "command": "mri_pretess wm.mgz wm norm.mgz out.mgz -keep",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the same"
+  },
+  {
+   "id": "options/2-005",
+   "category": "options",
+   "description": "a made-up head (seed 2)",
+   "command": "mri_pretess --help",
+   "outcome": "both-error",
+   "verdict": "both-reject",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the same"
+  },
+  {
+   "id": "options/2-006",
+   "category": "options",
+   "description": "a made-up head (seed 2)",
+   "command": "mri_pretess --usage",
+   "outcome": "both-error",
+   "verdict": "both-reject",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the same"
+  },
+  {
+   "id": "options/2-007",
+   "category": "options",
+   "description": "a made-up head (seed 2)",
+   "command": "mri_pretess -help",
+   "outcome": "both-error",
+   "verdict": "both-reject",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the same"
+  },
+  {
+   "id": "options/2-008",
+   "category": "options",
+   "description": "a made-up head (seed 2)",
+   "command": "mri_pretess -u",
+   "outcome": "both-error",
+   "verdict": "both-reject",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the same"
+  },
+  {
+   "id": "options/2-009",
+   "category": "options",
+   "description": "a made-up head (seed 2)",
+   "command": "mri_pretess -?",
+   "outcome": "both-error",
+   "verdict": "both-reject",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the same"
+  },
+  {
+   "id": "options/2-010",
+   "category": "options",
+   "description": "a made-up head (seed 2)",
+   "command": "mri_pretess -h",
+   "outcome": "both-error",
+   "verdict": "both-reject",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the same"
+  },
+  {
+   "id": "options/2-011",
+   "category": "options",
+   "description": "a made-up head (seed 2)",
+   "command": "mri_pretess --version",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the same"
+  },
+  {
+   "id": "options/2-012",
+   "category": "options",
+   "description": "a made-up head (seed 2)",
+   "command": "mri_pretess --all-info",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the same"
+  },
+  {
+   "id": "options/2-013",
+   "category": "options",
+   "description": "a made-up head (seed 2)",
+   "command": "mri_pretess --version wm.mgz wm norm.mgz out.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the same"
+  },
+  {
+   "id": "options/2-014",
+   "category": "options",
+   "description": "a made-up head (seed 2)",
+   "command": "mri_pretess wm.mgz wm norm.mgz out.mgz --version",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the same"
+  },
+  {
+   "id": "options/2-015",
+   "category": "options",
+   "description": "a made-up head (seed 2)",
+   "command": "mri_pretess -zzz wm.mgz wm norm.mgz out.mgz",
+   "outcome": "both-error",
+   "verdict": "both-reject",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the same"
+  },
+  {
+   "id": "options/2-016",
+   "category": "options",
+   "description": "a made-up head (seed 2)",
+   "command": "mri_pretess --zzz wm.mgz wm norm.mgz out.mgz",
+   "outcome": "both-error",
+   "verdict": "both-reject",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the same"
+  },
+  {
+   "id": "options/2-017",
+   "category": "options",
+   "description": "a made-up head (seed 2)",
+   "command": "mri_pretess - wm.mgz wm norm.mgz out.mgz",
+   "outcome": "both-error",
+   "verdict": "both-reject",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the same"
+  },
+  {
+   "id": "options/2-018",
+   "category": "options",
+   "description": "a made-up head (seed 2)",
+   "command": "mri_pretess -NOCORNERS wm.mgz wm norm.mgz out.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the same"
+  },
+  {
+   "id": "options/2-019",
+   "category": "options",
+   "description": "a made-up head (seed 2)",
+   "command": "mri_pretess -Keep wm.mgz wm norm.mgz old.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the same"
+  },
+  {
+   "id": "options/2-020",
+   "category": "options",
+   "description": "a made-up head (seed 2)",
+   "command": "mri_pretess missing.mgz wm norm.mgz out.mgz",
+   "outcome": "both-error",
+   "verdict": "both-reject",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the corrections it names: FS-01"
+  },
+  {
+   "id": "options/2-021",
+   "category": "options",
+   "description": "a made-up head (seed 2)",
+   "command": "mri_pretess wm.mgz wm missing.mgz out.mgz",
+   "outcome": "both-error",
+   "verdict": "both-reject",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the corrections it names: FS-01"
+  },
+  {
+   "id": "options/2-022",
+   "category": "options",
+   "description": "a made-up head (seed 2)",
+   "command": "mri_pretess wm.mgz wm norm_small.mgz out.mgz",
+   "outcome": "both-error",
+   "verdict": "both-reject",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the corrections it names: FS-01"
+  },
+  {
+   "id": "options/2-023",
+   "category": "options",
+   "description": "a made-up head (seed 2)",
+   "command": "mri_pretess wm.mgz wm norm.mgz nodir/out.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the corrections it names: FS-01, FS-1285, FS-1286"
+  },
+  {
+   "id": "options/2-024",
+   "category": "options",
+   "description": "a made-up head (seed 2)",
+   "command": "mri_pretess wm.mgz wm norm.mgz out.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the corrections it names: FS-01, FS-1285, FS-1286"
+  },
+  {
+   "id": "options/2-025",
+   "category": "options",
+   "description": "a made-up head (seed 2)",
+   "command": "mri_pretess wm.mgz WM norm.mgz out.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the same"
+  },
+  {
+   "id": "options/2-026",
+   "category": "options",
+   "description": "a made-up head (seed 2)",
+   "command": "mri_pretess wm.mgz Wm norm.mgz out.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the same"
+  },
+  {
+   "id": "options/2-027",
+   "category": "options",
+   "description": "a made-up head (seed 2)",
+   "command": "mri_pretess wm.mgz wmx norm.mgz out.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the same"
+  },
+  {
+   "id": "options/2-028",
+   "category": "options",
+   "description": "a made-up head (seed 2)",
+   "command": "mri_pretess filled.mgz 255 norm.mgz out.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the same"
+  },
+  {
+   "id": "options/2-029",
+   "category": "options",
+   "description": "a made-up head (seed 2)",
+   "command": "mri_pretess filled.mgz 127 norm.mgz out.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the same"
+  },
+  {
+   "id": "options/2-030",
+   "category": "options",
+   "description": "a made-up head (seed 2)",
+   "command": "mri_pretess filled.mgz 80 norm.mgz out.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the same"
+  },
+  {
+   "id": "options/2-031",
+   "category": "options",
+   "description": "a made-up head (seed 2)",
+   "command": "mri_pretess filled.mgz 0 norm.mgz out.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the same"
+  },
+  {
+   "id": "options/2-032",
+   "category": "options",
+   "description": "a made-up head (seed 2)",
+   "command": "mri_pretess wm.mgz 110 norm.mgz out.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the same"
+  },
+  {
+   "id": "options/2-033",
+   "category": "options",
+   "description": "a made-up head (seed 2)",
+   "command": "mri_pretess wm.mgz 128 norm.mgz out.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the same"
+  },
+  {
+   "id": "options/2-034",
+   "category": "options",
+   "description": "a made-up head (seed 2)",
+   "command": "mri_pretess wm.mgz 255 norm.mgz out.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the same"
+  },
+  {
+   "id": "options/2-035",
+   "category": "options",
+   "description": "a made-up head (seed 2)",
+   "command": "mri_pretess wm.mgz 256 norm.mgz out.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the corrections it names: FS-1282"
+  },
+  {
+   "id": "options/2-036",
+   "category": "options",
+   "description": "a made-up head (seed 2)",
+   "command": "mri_pretess wm.mgz -1 norm.mgz out.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the corrections it names: FS-1282"
+  },
+  {
+   "id": "options/2-037",
+   "category": "options",
+   "description": "a made-up head (seed 2)",
+   "command": "mri_pretess wm.mgz -5 norm.mgz out.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the corrections it names: FS-1282"
+  },
+  {
+   "id": "options/2-038",
+   "category": "options",
+   "description": "a made-up head (seed 2)",
+   "command": "mri_pretess wm.mgz abc norm.mgz out.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the same"
+  },
+  {
+   "id": "options/2-039",
+   "category": "options",
+   "description": "a made-up head (seed 2)",
+   "command": "mri_pretess wm.mgz 12abc norm.mgz out.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the same"
+  },
+  {
+   "id": "options/2-040",
+   "category": "options",
+   "description": "a made-up head (seed 2)",
+   "command": "mri_pretess wm.mgz  norm.mgz out.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the same"
+  },
+  {
+   "id": "options/2-041",
+   "category": "options",
+   "description": "a made-up head (seed 2)",
+   "command": "mri_pretess wm.mgz  110 norm.mgz out.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the same"
+  },
+  {
+   "id": "options/2-042",
+   "category": "options",
+   "description": "a made-up head (seed 2)",
+   "command": "mri_pretess empty.mgz wm norm.mgz out.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the same"
+  },
+  {
+   "id": "options/2-043",
+   "category": "options",
+   "description": "a made-up head (seed 2)",
+   "command": "mri_pretess empty.mgz 255 norm.mgz out.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the same"
+  },
+  {
+   "id": "options/2-044",
+   "category": "options",
+   "description": "a made-up head (seed 2)",
+   "command": "mri_pretess wm.mgz wm norm.mgz out.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the same"
+  },
+  {
+   "id": "options/2-045",
+   "category": "options",
+   "description": "a made-up head (seed 2)",
+   "command": "mri_pretess -nocorners wm.mgz wm norm.mgz out.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the same"
+  },
+  {
+   "id": "options/2-046",
+   "category": "options",
+   "description": "a made-up head (seed 2)",
+   "command": "mri_pretess -nocorners filled.mgz 255 norm.mgz out.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the same"
+  },
+  {
+   "id": "options/2-047",
+   "category": "options",
+   "description": "a made-up head (seed 2)",
+   "command": "mri_pretess -keep wm.mgz wm norm.mgz old.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the same"
+  },
+  {
+   "id": "options/2-048",
+   "category": "options",
+   "description": "a made-up head (seed 2)",
+   "command": "mri_pretess -keep filled.mgz 255 norm.mgz old.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the same"
+  },
+  {
+   "id": "options/2-049",
+   "category": "options",
+   "description": "a made-up head (seed 2)",
+   "command": "mri_pretess -keep wm.mgz wm norm.mgz out.mgz",
+   "outcome": "both-error",
+   "verdict": "both-reject",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the corrections it names: FS-01, FS-1286"
+  },
+  {
+   "id": "options/2-050",
+   "category": "options",
+   "description": "a made-up head (seed 2)",
+   "command": "mri_pretess -keep wm.mgz wm norm.mgz old_float.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the same"
+  },
+  {
+   "id": "options/2-051",
+   "category": "options",
+   "description": "a made-up head (seed 2)",
+   "command": "mri_pretess -keep wm.mgz wm norm.mgz old_small.mgz",
+   "outcome": "both-error",
+   "verdict": "both-reject",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the corrections it names: FS-01, FS-1286"
+  },
+  {
+   "id": "options/2-052",
+   "category": "options",
+   "description": "a made-up head (seed 2)",
+   "command": "mri_pretess -test wm.mgz wm norm.mgz out.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the same"
+  },
+  {
+   "id": "options/2-053",
+   "category": "options",
+   "description": "a made-up head (seed 2)",
+   "command": "mri_pretess -test -keep wm.mgz wm norm.mgz old.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the same"
+  },
+  {
+   "id": "options/2-054",
+   "category": "options",
+   "description": "a made-up head (seed 2)",
+   "command": "mri_pretess -test filled.mgz 255 norm.mgz out.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the same"
+  },
+  {
+   "id": "options/2-055",
+   "category": "options",
+   "description": "a made-up head (seed 2)",
+   "command": "mri_pretess -test wm_2.mgz wm norm_2.mgz out.mgz",
+   "outcome": "both-error",
+   "verdict": "both-reject",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the same"
+  },
+  {
+   "id": "options/2-056",
+   "category": "options",
+   "description": "a made-up head (seed 2)",
+   "command": "mri_pretess -test empty.mgz wm norm.mgz out.mgz",
+   "outcome": "both-error",
+   "verdict": "both-reject",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the same"
+  },
+  {
+   "id": "options/2-057",
+   "category": "options",
+   "description": "a made-up head (seed 2)",
+   "command": "mri_pretess -test wm_float.mgz wm norm.mgz out.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the same"
+  },
+  {
+   "id": "options/2-058",
+   "category": "options",
+   "description": "a made-up head (seed 2)",
+   "command": "mri_pretess wm_2.mgz wm norm_2.mgz out.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the same"
+  },
+  {
+   "id": "options/2-059",
+   "category": "options",
+   "description": "a made-up head (seed 2)",
+   "command": "mri_pretess wm.mgz wm norm.mgz wm.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the same"
+  },
+  {
+   "id": "options/2-060",
+   "category": "options",
+   "description": "a made-up head (seed 2)",
+   "command": "mri_pretess wm.mgz wm norm.mgz out.nii",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the same"
+  },
+  {
+   "id": "options/2-061",
+   "category": "options",
+   "description": "a made-up head (seed 2)",
+   "command": "mri_pretess wm.mgz wm norm.mgz out.nii.gz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the same"
+  },
+  {
+   "id": "options/2-062",
+   "category": "options",
+   "description": "a made-up head (seed 2)",
+   "command": "mri_pretess wm.mgz wm norm_float.mgz out.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the corrections it names: FS-01, FS-1286, FS-841"
+  },
+  {
+   "id": "options/2-063",
+   "category": "options",
+   "description": "a made-up head (seed 2)",
+   "command": "mri_pretess filled.mgz 255 norm_float.mgz out.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the corrections it names: FS-01, FS-1286, FS-841"
+  },
+  {
+   "id": "options/2-064",
+   "category": "options",
+   "description": "a made-up head (seed 2)",
+   "command": "mri_pretess wm.mgz wm norm_int.mgz out.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the same"
+  },
+  {
+   "id": "options/2-065",
+   "category": "options",
+   "description": "a made-up head (seed 2)",
+   "command": "mri_pretess wm_float.mgz wm norm.mgz out.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the same"
+  },
+  {
+   "id": "options/2-066",
+   "category": "options",
+   "description": "a made-up head (seed 2)",
+   "command": "mri_pretess wm_float.mgz 110 norm.mgz out.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the same"
+  },
+  {
+   "id": "options/2-067",
+   "category": "options",
+   "description": "a made-up head (seed 2)",
+   "command": "mri_pretess wm_float.mgz 128 norm.mgz out.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the same"
+  },
+  {
+   "id": "options/2-068",
+   "category": "options",
+   "description": "a made-up head (seed 2)",
+   "command": "mri_pretess wm_float_out.mgz wm norm.mgz out.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the same"
+  },
+  {
+   "id": "options/2-069",
+   "category": "options",
+   "description": "a made-up head (seed 2)",
+   "command": "mri_pretess filled_int.mgz 255 norm.mgz out.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the same"
+  },
+  {
+   "id": "options/2-070",
+   "category": "options",
+   "description": "a made-up head (seed 2)",
+   "command": "mri_pretess filled_int.mgz 1000 norm.mgz out.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the corrections it names: FS-1282"
+  },
+  {
+   "id": "options/2-071",
+   "category": "options",
+   "description": "a made-up head (seed 2)",
+   "command": "mri_pretess wm_2f.mgz 110 norm.mgz out.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the same"
+  },
+  {
+   "id": "options/2-072",
+   "category": "options",
+   "description": "a made-up head (seed 2)",
+   "command": "mri_pretess filled_2f.mgz 255 norm.mgz out.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the same"
+  },
+  {
+   "id": "options/2-073",
+   "category": "options",
+   "description": "a made-up head (seed 2)",
+   "command": "mri_pretess wm_2f.mgz wm norm.mgz out.mgz",
+   "outcome": "expected-divergence",
+   "verdict": "divergence",
+   "checks": "1/1",
+   "reason": "FreeSurfer reads or writes memory it does not own (FS-53): its answer is not one to compare"
+  },
+  {
+   "id": "options/2-074",
+   "category": "options",
+   "description": "a made-up head (seed 2)",
+   "command": "mri_pretess wm.mgz wm norm_float.mgz out.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the corrections it names: FS-01, FS-1286, FS-841"
+  },
+  {
+   "id": "options/2-075",
+   "category": "options",
+   "description": "a made-up head (seed 2)",
+   "command": "mri_pretess filled.mgz 255 norm_float.mgz out.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the corrections it names: FS-01, FS-1286, FS-841"
+  },
+  {
+   "id": "options/2-076",
+   "category": "options",
+   "description": "a made-up head (seed 2)",
+   "command": "mri_pretess -nocorners wm.mgz wm norm_float.mgz out.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the corrections it names: FS-01, FS-1286, FS-841"
+  },
+  {
+   "id": "options/2-077",
+   "category": "options",
+   "description": "a made-up head (seed 2)",
+   "command": "mri_pretess wm_nan.mgz wm norm.mgz out.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the corrections it names: FS-01, FS-1284, FS-1286, FS-841"
+  },
+  {
+   "id": "options/2-078",
+   "category": "options",
+   "description": "a made-up head (seed 2)",
+   "command": "mri_pretess wm_nan.mgz wm norm.mgz out.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the corrections it names: FS-01, FS-12, FS-1284, FS-1286, FS-841"
+  },
+  {
+   "id": "options/2-079",
+   "category": "options",
+   "description": "a made-up head (seed 2)",
+   "command": "mri_pretess wm_nan.mgz 110 norm.mgz out.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the corrections it names: FS-01, FS-12, FS-1284, FS-1286, FS-841"
+  },
+  {
+   "id": "options/2-080",
+   "category": "options",
+   "description": "a made-up head (seed 2)",
+   "command": "mri_pretess -test wm_nan.mgz wm norm.mgz out.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the corrections it names: FS-01, FS-12, FS-1284, FS-1286, FS-841"
+  }
+ ],
+ "speed": [
+  {
+   "head": "ds000005-sub-01-classic",
+   "step": "0023-mri_pretess",
+   "threads": {
+    "1": {
+     "runs": 5,
+     "official_s": 1.96,
+     "port_s": 1.18,
+     "clean_s": 0.18
+    },
+    "4": {
+     "runs": 5,
+     "official_s": 1.87,
+     "port_s": 1.35,
+     "clean_s": 0.15
+    }
+   },
+   "clean_room": true,
+   "label": "the white matter's call, ds000005-sub-01"
+  },
+  {
+   "head": "ds000005-sub-01-classic",
+   "step": "0025-mri_pretess",
+   "threads": {
+    "1": {
+     "runs": 5,
+     "official_s": 1.32,
+     "port_s": 0.83,
+     "clean_s": 0.14
+    },
+    "4": {
+     "runs": 5,
+     "official_s": 1.0,
+     "port_s": 0.72,
+     "clean_s": 0.1
+    }
+   },
+   "clean_room": true,
+   "label": "the left half's call, ds000005-sub-01"
+  }
+ ],
+ "speed_note": "First estimates (loads of 28 to 40): FreeSurfer, the replica (commit 754498a46) and the clean room (commit ddca90a5c) in turns, five rounds each, beside other work."
 }

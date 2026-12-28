@@ -43,6 +43,7 @@ __all__ = [
 ]
 
 _TRIANGLES = b"\xff\xff\xfe"
+_SQUARES = b"\xff\xff\xfd"
 _VALUES = b"\xff\xff\xff"
 
 
@@ -106,6 +107,29 @@ def read_surface(path: str | os.PathLike[str]) -> Surface:
     faces = np.frombuffer(content, ">i4", 3 * m, start).astype(np.int32).reshape(m, 3)
     created = content[3:line].decode("utf-8", "replace")
     return Surface(vertices, faces, hemisphere_of(path), created, content[start + 12 * m :])
+
+
+def is_of_squares(path: str | os.PathLike[str]) -> bool:
+    """Whether a file begins as the surfaces ``mri_tessellate`` writes do: quadrangles, their corners in single precision."""
+    with open(path, "rb") as f:
+        return f.read(len(_SQUARES)) == _SQUARES
+
+
+def read_squares(path: str | os.PathLike[str]) -> Surface:
+    """Reads a surface of quadrangles as every program of FreeSurfer's does: each cut into two triangles, along the one or the other
+    diagonal by the numbers of its first two corners (``specs/mri_binarize.md`` §5)."""
+    content = Path(path).read_bytes()
+    n, m = (int.from_bytes(content[k : k + 3], "big") for k in (3, 6))
+    vertices = np.frombuffer(content, ">f4", 3 * n, 9).astype(np.float32).reshape(n, 3)
+    start = 9 + 12 * n
+    parts = np.frombuffer(content, np.uint8, 12 * m, start).reshape(m, 4, 3).astype(np.int32)
+    corners = parts[..., 0] << 16 | parts[..., 1] << 8 | parts[..., 2]
+    a, b, c, d = corners.T
+    turn = np.floor(np.sqrt(1.9 * a) + np.sqrt(3.5 * b) + 0.5).astype(np.int64) % 2 == 0
+    first = np.where(turn, [a, b, d], [a, b, c])
+    second = np.where(turn, [c, d, b], [a, c, d])
+    faces = np.stack([first.T, second.T], 1).reshape(-1, 3).astype(np.int32)
+    return Surface(vertices, faces, hemisphere_of(path), "", content[start + 12 * m :])
 
 
 def write_surface(surface: Surface, path: str | os.PathLike[str]) -> None:

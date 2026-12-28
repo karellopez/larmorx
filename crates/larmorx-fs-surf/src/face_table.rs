@@ -16,15 +16,15 @@ fn none(v: f64) -> bool {
     v.abs() < 1e-15
 }
 
-type Point = [f64; 3];
+pub(crate) type Point = [f64; 3];
 
-fn dot(a: Point, b: Point) -> f64 {
+pub(crate) fn dot(a: Point, b: Point) -> f64 {
     a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
 }
 
 /// A face's plane: a corner, two axes in it, and its corners' places along them.
 #[derive(Clone, Copy, Debug)]
-struct Plane {
+pub(crate) struct Plane {
     from: Point,
     axes: [Point; 2],
     x: Point,
@@ -64,9 +64,41 @@ impl Plane {
         })
     }
 
+    /// How each corner's weight grows along the axes, and the plane's axes (none where the corners lie on a line).
+    pub(crate) fn slopes(&self) -> Option<[Point; 3]> {
+        let det = self.det?;
+        let [e1, e2] = self.axes;
+        let ([x1, x2, x3], [y1, y2, y3]) = (self.x, self.y);
+        let along =
+            |a: f64, b: f64| -> Point { std::array::from_fn(|k| (a * e1[k] + b * e2[k]) / det) };
+        let (a, b) = (along(y2 - y3, x3 - x2), along(y3 - y1, x1 - x3));
+        Some([a, b, std::array::from_fn(|k| -a[k] - b[k])])
+    }
+
+    /// The plane's normal, of length 1 but for the last digits.
+    #[inline(always)]
+    pub(crate) fn normal(&self) -> Point {
+        let [a, b] = self.axes;
+        [
+            a[1] * b[2] - a[2] * b[1],
+            a[2] * b[0] - a[0] * b[2],
+            a[0] * b[1] - a[1] * b[0],
+        ]
+    }
+
+    /// How far a point lies from the plane.
+    #[inline(always)]
+    pub(crate) fn height(&self, p: Point) -> f64 {
+        let from = self.from;
+        dot(
+            self.normal(),
+            [p[0] - from[0], p[1] - from[1], p[2] - from[2]],
+        )
+    }
+
     /// The weights of the corners at a point's place in the plane.
     #[inline(always)]
-    fn weights(&self, p: Point) -> Option<Point> {
+    pub(crate) fn weights(&self, p: Point) -> Option<Point> {
         let det = self.det?;
         let [e1, e2] = self.axes;
         let q = [
@@ -87,7 +119,7 @@ impl Plane {
 
 /// Whether corner weights are those of a point beside the face.
 #[inline(always)]
-fn is_beside(l: &Point) -> bool {
+pub(crate) fn is_beside(l: &Point) -> bool {
     if l.iter().all(|&l| l > 0.0 && l < 1.0) {
         return false;
     }
@@ -104,8 +136,8 @@ pub struct FaceTable {
     size: [i32; 3],
     start: Vec<u32>,
     items: Vec<u32>,
-    planes: Vec<Option<Plane>>,
-    centroids: Vec<[f32; 3]>,
+    pub(crate) planes: Vec<Option<Plane>>,
+    pub(crate) centroids: Vec<[f32; 3]>,
 }
 
 /// A point's place: a face, and its corners' weights.
@@ -191,6 +223,27 @@ impl FaceTable {
             planes,
             centroids,
         }
+    }
+
+    /// Whether a face is listed in the voxel its centroid lies in: then [`FaceTable::find`] never misses it where it is the nearest. (The
+    /// table is filled from points of the faces half a voxel apart: a voxel a face only just passes may miss it.)
+    pub(crate) fn lists_centroid(&self, f: u32) -> bool {
+        let place = self.centroids[f as usize].map(|c| f64::from(c) / self.wide + 1000.0);
+        self.listed(place.map(|c| c as i32)).contains(&f)
+    }
+
+    /// The faces of each voxel by these numbers of theirs: of two centroids equally near [`FaceTable::find`] takes the one listed first.
+    pub fn listed_by(mut self, number: &[u32]) -> FaceTable {
+        for ends in self.start.windows(2) {
+            self.items[ends[0] as usize..ends[1] as usize]
+                .sort_unstable_by_key(|&f| number[f as usize]);
+        }
+        self
+    }
+
+    /// The voxels' width, mm.
+    pub(crate) fn wide(&self) -> f64 {
+        self.wide
     }
 
     /// The faces listed in the voxel of a point.

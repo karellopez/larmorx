@@ -154,10 +154,10 @@ fn check(cases: Vec<Case>, run: Run, d: &Digests) {
 
 // recorded 2026-12-23 from the official programs
 const HELPERS: Digests = Digests {
-    official: "8fdd6fe23653c198eddd4969b67b00c462351a88b04350d6193aadab878065cf",
-    official_quick: "c6308d3f5f33c45c23cdd668b26f4cf51f42f43d2a338a29f16d5e967f830fdd",
-    fix: "e19333ac42ba56e1ac26921259ab7db9994e58c69d13415215c23b548143f78b",
-    fix_quick: "4786bbfc53a3d980a1fa20c21bd60b20767c5f887380eaca50dc6ece98ba0710",
+    official: "e939752c0754ae5e7fe02fe94657fd8561015e8f5ad478ce8f86b5f1fcb2363a",
+    official_quick: "586a76884c93bf6e75207ea28f3bbca6936cbbcde35ab877f23f664548897feb",
+    fix: "0f9b118fe11255e1adcdc040327918025550b721f30c0dd2af056fe22140029a",
+    fix_quick: "64bba5b38c80610a93b1c7e7104f7627918906b1c1645cea35e00b77f73a1ccc",
 };
 const RECORDS: Digests = Digests {
     official: "53d4f3b8cb3830b1b24051e56da89ad619735d799d4741124e21b33b0fdf0463",
@@ -232,9 +232,9 @@ const RANDOM_LAST: Digests = Digests {
     fix_quick: "9e716f8c65d8b59019d9e687f1b69d028bd57d06b2d60e4e64102e82dec16944",
 };
 const LONG: Digests = Digests {
-    official: "8dc882509137b61dcecd8d44f1a17dcc529180a7783870429eb24f0b84e6b95d",
+    official: "42ee7fce418716ab127c890e064eb4cdf74f85a69a0c0c5b3f17e5cc6285259b",
     official_quick: "6f84f96c6070872d968bf8dab043c02243e6eb5cad28c869100ccf33a272cbb2",
-    fix: "191ada96ee61bf5cd41501caa2f8122684011c7faad4e4938a930e33b8a122b0",
+    fix: "47498cef523e0875248f8dd16e1160fa2dd8ef322f3865d505750997dacff0c0",
     fix_quick: "bcb968ea65b3bef0b47f2db5e1b1b26fa880de3ca73b2946b6a4fad35df0f0ce",
 };
 const LONG_RUNS: Digests = Digests {

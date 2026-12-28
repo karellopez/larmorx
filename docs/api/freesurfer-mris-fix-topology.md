@@ -24,13 +24,16 @@ It has **a clean room** too (`crates/larmorx-fs-topology`, Apache-2.0), in `pip 
 `implementation="auto"` (the default) takes the replica where its package is installed, and the clean room everywhere else.
 
 With `upstream_defects="reproduce"` it gives FreeSurfer's corrected surface bit for bit and its three defect files byte for byte: recon-all's call on
-the twelve recorded hemispheres, and every option on small made subjects. By default it makes the same patches and then draws the faces that
-still cut each other apart, which FreeSurfer's file keeps (FS-1756): no two faces of the file cross. For that 28 to 954 vertices of the twelve
-hemispheres move, all at the defects, by about 1 mm on average and 15 mm at most. They do not come nearer to the edge the image shows: on eight
-of the twelve they lie farther from it than in FreeSurfer's file. Its answer is the same for any number of threads.
+the twelve recorded hemispheres, every line of these runs too, and every option on small made subjects. By default it weighs an obtuse corner of a
+face by its own angle where FreeSurfer takes it for a right one (FS-2207), which leads its search to other patches, as fit and as near to
+FreeSurfer's as those of FreeSurfer's own runs with other seeds are to each other; and it draws the faces that still cut each other apart, which
+FreeSurfer's file keeps (FS-1756): no two faces of the file cross. That moves few
+vertices, all at the defects, but some of them far: with FreeSurfer's own patches 28 to 954 of a hemisphere, by about 1 mm on average and 15 mm at
+most, and on eight of the twelve hemispheres not nearer to the edge the image shows. Its answer is the same for any number of threads.
 
-**Speed**, first estimates on a busy machine: one adult's hemisphere of 15 defects 28, 12 and 9 s at 1, 4 and 8 threads (FreeSurfer 98 s at one,
-the only number it uses in recon-all); the slowest recorded one, 78 defects of a head that moved, 86 s at 4 (FreeSurfer 1,925 s at one). Memory: 357 MiB on a recorded hemisphere (FreeSurfer 741).
+**Speed**, first estimates on a busy machine: the twelve recorded hemispheres 4 to 25 s at 4 threads, where FreeSurfer takes 96 to 1,925 s at one,
+the only number it uses in recon-all; one adult's hemisphere of 15 defects 11 to 14 s at 1 thread and 5 to 7 s at 4 (FreeSurfer 98 s); the slowest
+recorded one, 78 defects of a head that moved, 25 s at 4 (FreeSurfer 1,925 s). Memory: 357 MiB on a recorded hemisphere (FreeSurfer 741).
 
 Not there: the counts of FreeSurfer's own data structure that a variable of its environment prints (`FREESURFER_intersectDefectEdges_stats`).
 
@@ -158,6 +161,7 @@ What larmorx does about each, and FreeSurfer's behaviour with `upstream_defects=
 - **FS-1577**: mris_fix_topology with FREESURFER_intersectDefectEdges_old and _new both set checks its two crossing tests against each other and, when they disagree, prints a message and crashes on purpose (status 139; its further diagnostic lines, which print memory addresses, are not reproduced); larmorx keeps the one-by-one test's answer by default, reproduce: the message and status 139, noted.
 - **FS-1756**: mris_fix_topology's last step takes the faces that cut each other out of other positions than those it writes: it reports none left and its file keeps them (14 to 754 pairs in recon-all's recorded files); corrected: taken out of the surface that is written (reproduce: FreeSurfer's file).
 - **FS-2206**: mris_fix_topology -wi writes the original surface's positions (the patches' where they were moved to) under the inflated surface's name; corrected: the inflated surface's own positions of the vertices that are left.
+- **FS-2207**: mris_fix_topology takes an obtuse corner of a face for a right one where it weighs the faces around a vertex by their angles there (the cosine is cut to 0..1): which side of the surface some voxels lie on; corrected: the corner's own angle.
 - **FS-2208**: mris_fix_topology's two lines about the corrected surface's face areas hold no numbers (-nan +- -nan (1000.00-->-1.00)): it divides by an area that was never set; corrected: the areas' mean, spread, least and largest.
 - **FS-2209**: mris_fix_topology -correct_defect ends with an error's status (252) though it did what it was asked; corrected: status 0.
 - **FS-2400**: mris_fix_topology's greedy search (without -ga), where no defect keeps a vertex, writes a surface with as many vertices as the given one had: those of the defects lie at the coordinates' origin, without a face; corrected: they are left out.

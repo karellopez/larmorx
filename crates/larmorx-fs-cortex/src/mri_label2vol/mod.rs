@@ -128,9 +128,11 @@ impl Run<'_> {
         )
     }
 
+    /// A matrix, written out at once.
     fn show(&mut self, title: &str, m: Option<&Matrix>) {
         self.p.put_out(format!("{title}: --------\n").as_bytes());
         self.p.matrix_print(Some(false), m, 5);
+        self.p.flush();
     }
 
     /// The template's header, the registration and the matrix from a label's coordinates to the template's voxels (§2).
@@ -222,6 +224,7 @@ impl Run<'_> {
         let side = o.hemisphere.as_deref().unwrap_or_default();
         let file = self.path("surf", &[side, b".", &o.surface]);
         say(self.p, &[b"  INFO: loading surface  ", &file]);
+        self.p.flush();
         let Some(surface) = read::mris_read(self.p, &file, true)? else {
             let text = b"ERROR: could not load registration surface";
             return Err(refuse(self.p, &[text]));
@@ -230,6 +233,8 @@ impl Run<'_> {
         say(self.p, &[format!("nvertices = {n}").as_bytes()]);
         let file = self.path("surf", &[side, b".thickness"]);
         say(self.p, &[b"Reading thickness ", &file]);
+        // (FreeSurfer's program writes out here what it has said: a crash after it leaves these lines)
+        self.p.flush();
         let thickness = files::values(self.p, &file, n)?;
         Ok((surface, thickness.unwrap_or_else(|| vec![0.0; n])))
     }

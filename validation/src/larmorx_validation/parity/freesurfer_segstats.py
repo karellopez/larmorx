@@ -31,7 +31,8 @@ MEMORY = ("FS-1117", "FS-167", "FS-469", "FS-493", "FS-1103", "FS-1116")
 
 
 def mask(text: str) -> str:
-    """The time stamp of ``--all-info`` hidden."""
+    """The time stamp of ``--all-info`` hidden, and the drawn name of ``--annot``'s table."""
+    text = re.sub(r"/tmp/tmp\.\w{6}\.ctab", "/tmp/tmp.*.ctab", text)
     return re.sub(r"TimeStamp: [\d/:-]+-GMT", "TimeStamp: *", text)
 
 
@@ -132,6 +133,29 @@ LUT = """# a table
 """
 
 
+REGIONS = [(0, "unknown", 25, 5, 25, 0), (1, "bankssts", 25, 100, 40, 0), (2, "caudal", 125, 100, 160, 0), (5, "corpuscallosum", 120, 70, 50, 0), (7, "same-colour", 25, 100, 40, 0)]  # fmt: skip
+
+
+def fill_regions(s: Path, hemi: str, n: int, rng: np.random.Generator) -> None:
+    """Parcellations of a surface of ``n`` vertices, whole and damaged, and labels with a statistic."""
+    colours = [r + 256 * g + 65536 * b for _, _, r, g, b, _ in REGIONS]
+    of = rng.choice([0, 77, *colours], n)
+    table = mgh.colour_table(REGIONS)
+    pairs = np.stack([np.arange(n), of], -1).astype(">i4")
+    head = struct.pack(">i", n)
+    whole = head + pairs.tobytes() + table
+    files = {
+        "aparc": whole, "aparc.a2005s": whole, "mine": whole, "plain": head + pairs.tobytes(), "short": whole[: 4 + 8 * 50 + 3], "other": struct.pack(">i", n + 1) + whole[4:],
+        "beyond": head + np.where(pairs == 60, 600, pairs).astype(">i4").tobytes() + table, "text": b"hello\n",
+    }  # fmt: skip
+    for name, b in files.items():
+        (s / "label" / f"{hemi}.{name}.annot").write_bytes(b)
+    points = "".join(f"{v} 1.5 2 3 {v / 100}\n" for v in (*range(0, 95, 4), 3, 3))
+    label = f"#!ascii label  , from subject s\n{len(range(0, 95, 4)) + 2}\n{points}"
+    (s / "label" / f"{hemi}.part.label").write_text(label)
+    (s / "label" / f"{hemi}.beyond.label").write_text(label.replace("\n3 ", "\n300 "))
+
+
 def fill_subject(where: Path, rng: np.random.Generator, seg: np.ndarray, image: np.ndarray) -> None:
     """A subject with everything that a line reads of one, and one without a ribbon."""
     for name in ("s", "bare", "odd"):
@@ -150,6 +174,7 @@ def fill_subject(where: Path, rng: np.random.Generator, seg: np.ndarray, image: 
             points = "".join(f"{v} 0 0 0 0\n" for v in range(5, 60, 3))
             text = f"#!ascii label  , from subject s\n{len(range(5, 60, 3))}\n{points}"
             (s / "label" / f"{hemi}.cortex.label").write_text(text)
+            fill_regions(s, hemi, n, rng)
     s = where / "subjects" / "s"
     whole = np.rint(image)
     mgh.write(s / "mri/ribbon.mgz", mgh.mgh(seg % 7, kind=mgh.UCHAR))
@@ -265,6 +290,10 @@ LINES: dict[str, tuple[str, list[str]]] = {
     "subject": ("a subject's intracranial volume, brain volumes and holes", [
         *(f"{SUB} {S} --subject s {o}" for o in ("", "--etiv", "--etiv --talxfm t.xfm", "--brain-vol-from-seg", "--brain-vol-from-seg --etiv", "--brain-vol-from-seg --brainmask y --etiv --euler", "--subcortgray", "--surf-wm-vol", "--surf-wm-vol --surf-ctx-vol", "--surf-ctx-vol --totalgray --supratent --subcortgray --brainmask b --etiv --stiv 77", "--supratent", "--surf-wm-vol --no-global-stats", "--no-global-stats --euler", "--euler", "--euler --no-global-stats", "--etiv --stiv num.txt", "--stiv 1e3", "--stiv x", "--stiv bad.txt", "--euler --etiv --empty --ctab lut.txt --in u.mgz")),
         *(f"{SUB} {S} --subject {s} {o}" for s in ("bare", "odd", "nobody") for o in ("--euler", "--surf-wm-vol", "--etiv", "--brain-vol-from-seg --totalgray --surf-ctx-vol")), *(f"{SUB} --{o} --subject {s}" for o in ("etiv-only", "old-etiv-only", "etiv-only --talxfm t.xfm", "etiv-only --old-etiv-only") for s in ("s", "bare", "nobody")), "--etiv-only --talxfm t.xfm", "--etiv-only", "--etiv-only --talxfm missing.xfm", f"{S} --subject s", f"{S} --surf-wm-vol", f"{SUB} {S} --surf-wm-vol", f"{S} --subject s --brain-vol-from-seg --sd subjects", f"{SUB} --seg slab.mgz --sum x --subject s --surf-wm-vol"]),
+    "surfaces": ("the regions and labels of a surface, their areas", [
+        f"{SUB} --annot s lh aparc --sum x", f"{SUB} --annot s rh aparc --sum x", f"{SUB} --annot s lh aparc.a2005s --sum x", f"{SUB} --annot s rh aparc.a2005s --sum x", f"{SUB} --annot s lh mine --sum x --segbase 30", f"{SUB} --annot s lh aparc --sum x --segbase x", f"{SUB} --annot s lh mine --sum x", f"{SUB} --annot s lh plain --sum x", f"{SUB} --annot s lh short --sum x", f"{SUB} --annot s lh other --sum x", f"{SUB} --annot s lh beyond --sum x", f"{SUB} --annot s lh text --sum x", f"{SUB} --annot s lh none --sum x", f"{SUB} --annot s lh aparc --sum x --surf none", f"{SUB} --annot s lh aparc --sum x --surf orig.nofix", f"{SUB} --annot s lh subjects/s/label/lh.mine.annot --sum x --in subjects/s/surf/lh.w-g.pct.mgh --snr", f"{SUB} --annot s lh aparc --sum x --in subjects/s/surf/lh.w-g.pct.mgh --avgwf y --id 1000 1002 --exclude 1000", f"{SUB} --annot s lh aparc --sum x --empty --no-newprint", f"{SUB} --annot s lh aparc --sum x --ctab lut.txt", f"{SUB} --annot s lh aparc --sum x --pv subjects/s/surf/lh.w-g.pct.mgh", f"{SUB} --annot s lh aparc --sum x --in u.mgz", f"{SUB} --slabel s lh cortex --sum x", f"{SUB} --slabel s lh subjects/s/label/lh.part.label --sum x", f"{SUB} --slabel s rh subjects/s/label/lh.part --sum x --label-thresh 0.3", f"{SUB} --slabel s lh subjects/s/label/lh.part --sum x --label-thresh x", f"{SUB} --slabel s lh subjects/s/label/lh.beyond --sum x", f"{SUB} --slabel s lh subjects/s/label/lh.part --sum x --excludeid 1", f"{SUB} --slabel s lh subjects/s/label/lh.part --sum x --surf none", f"{SUB} --slabel s lh subjects/s/label/lh.part --sum x --in subjects/s/surf/lh.w-g.pct.mgh --empty", f"{SUB} --slabel s lh subjects/s/label/lh.part --annot s rh aparc --sum x", f"{SUB} --slabel s lh subjects/s/label/lh.part --sum x --ctab lut.txt --empty", f"{SUB} --seg seg.mgz --annot s rh aparc --sum x", f"{SUB} --seg-from-input --in subjects/s/surf/lh.w-g.pct.mgh --annot s lh aparc --sum x", "--annot s lh aparc --sum x", f"{SUB} --annot nobody lh aparc --sum x", f"{SUB} --annot s lh aparc --sum x --etiv --euler --surf-wm-vol", f"{SUB} --annot s lh aparc --sum x --dontrun", f"{SUB} --annot s lh aparc --sum x --ctab-out y", f"{SUB} --annot s xx aparc --sum x",
+        *(f"{SUB} --annot s lh aparc --sum x --in subjects/s/surf/lh.w-g.pct.mgh {o}" for o in ("--robust 5", "--acc", "--frame 1", "--mask subjects/s/surf/lh.w-g.pct.mgh --maskthresh 20", "--avgwf y --sumwf z", "--regheader", "--seg-erode 1", "--replace 1000 5", "--vox 1 0 0", "--segbase -1000", *(f"--segbase {b}" for b in (-1, -5, -7, -2000, 9999)), "--surf orig.nofix --regheader", "--surf orig.nofix --reg reg.dat")), *(f"FS_POSIX=1 {SUB} --annot s lh {a} --sum x" for a in ("aparc", "lh.aparc", "lh")),
+        *(f"{SUB} --slabel {s} {h} {n} --sum x" for s, h, n in (("s", "lh", "seg.mgz"), ("s", "lh", "none.label"), ("nobody", "lh", "subjects/s/label/lh.part"), ("s", "rh", "subjects/s/label/rh.cortex.label"))), *(f"{SUB} --slabel s lh subjects/s/label/lh.part --surf {s} --in subjects/s/surf/lh.w-g.pct.mgh --regheader --sum x" for s in ("white", "orig.nofix"))]),
     "alone": ("the options that are programs of their own", [
         "--xfm2etiv t.xfm nofile", "--xfm2etiv t.xfm y", "--xfm2etiv t.xfm no/y", "--xfm2etiv missing.xfm y", "--xfm2etiv reg.lta y", "--seg missing.mgz --xfm2etiv t.xfm y", "--sum-in in.stats", "--sum-in none.stats", "--sum-in missing.stats", "--sum-in in.stats --foo",
         *(f"--rescale-by-seg {i}.mgz {s}.mgz {t} y.mgz {o}" for i, s, t, o in (("u", "seg", "100", "2 41"), ("f", "seg", "50", "3"), ("three", "segf", "110", "2 3 4"), ("i", "segb", "1e3", "2"), ("u", "seg", "100", "999"), ("u", "seg", "100", "--foo"), ("u", "seg", "x", "2"), ("u", "seg", "100", "2 x"), ("u", "seg", "0", "2"), ("missing", "seg", "100", "2"), ("u", "missing", "100", "2"), ("u", "seg", "100", "2 --seg x"), ("odd", "seg", "100", "2"))), "--rescale-by-seg u.mgz seg.mgz 100 no/y.mgz 2",
@@ -347,7 +376,8 @@ def run_head(head: Path, checks: CheckList) -> None:
         lines["vsinus"] = "--i sub/mri/nu.mgz --seg sub/mri/vsinus.mgz --subject sub --etiv"
 
     def fill_head(where: Path) -> None:
-        for f in files:
+        # (a longitudinal subject has no `orig.nofix`: recon-all's call went on without the holes)
+        for f in (f for f in files if (head / f).exists()):
             (where / "sub" / f).parent.mkdir(parents=True, exist_ok=True)
             shutil.copy2(head / f, where / "sub" / f)
 
@@ -410,7 +440,7 @@ def suite() -> Suite:
         ],
         cases=cases,
         run_case=run_case,
-        notes="The clean room was written from `specs/mri_segstats.md` and runs of FreeSurfer's program. `--annot`, `--slabel` (a surface's areas) and the brain's volumes computed without the subject's cache are not there yet: one line says so.",
+        notes="The clean room was written from `specs/mri_segstats.md` and runs of FreeSurfer's program. The brain's volumes computed without the subject's cache are not there yet: one line says so.",
         highlights=lambda results: [
             f"**Compared:** {sum(len(v) for _, v in LINES.values())} chosen lines (every option, kind of segmentation and input, the partial volumes, waveforms, a subject's volumes and holes, the failures), "
             "seeded segmentations with seeded options, and recon-all's `aseg.stats`, `wmparc.stats` and `vsinus.stats` of 12 recordings: every digit.",

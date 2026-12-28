@@ -15,10 +15,11 @@ use larmorx_fs_core::strings::stricmp;
 use larmorx_fs_core::volume::Dst;
 use larmorx_fs_core::{Process, Stop};
 
-use crate::bits::{Bits, Step, plus};
+use crate::bits::Bits;
 use crate::input::Reader;
+use crate::removals::Removals;
 use crate::text::doubles;
-use crate::voxels::{Reading, frame};
+use crate::voxels::frame;
 
 const PROGRAM: &str = "mri_pretess";
 const HELP: &[u8] = include_bytes!("mri_pretess.help.txt");
@@ -194,23 +195,9 @@ fn run(
     let mut bits = Bits::of(extents(&seg), &bytes[..count.min(bytes.len())], &is_label);
 
     p.put_out(b"Ambiguous edge configurations... \n");
-    let intensities = Intensities {
-        frame: Reading::of(p, &norm, 0)?,
-        size: extents(&norm),
-    };
-    let mut calls = [0; 3];
-    let mut total = 0;
-    for _ in 0..100 {
-        let mut set = edges(p, &mut bits, &intensities, &mut calls[0]);
-        if !o.no_corners {
-            set += corners(p, &mut bits, &intensities, &mut calls[1]);
-        }
-        set += background_corners(p, &mut bits, &intensities, &mut calls[2]);
-        total += set;
-        if set == 0 {
-            break;
-        }
-    }
+    let mut removals = Removals::of(p, &norm, None)?;
+    removals.corners = !o.no_corners;
+    let total = removals.run(p, &mut bits).voxels;
     let voxels = bits.count();
     let share = 100.0 * f64::from(total) / voxels as f64;
     // (0 / 0 has its sign bit set on the processor FreeSurfer runs on)
@@ -302,148 +289,4 @@ fn keep_edits(p: &mut Process, m: &mut Mri, name: &[u8]) -> Result<bool, Stop> {
     }
     p.put_out(b"\n");
     Ok(true)
-}
-
-// ---------------------------------------------------------------- the label's voxels
-
-/// The voxels' intensities.
-struct Intensities<'a> {
-    frame: Reading<'a>,
-    size: [i32; 3],
-}
-
-impl Intensities<'_> {
-    fn at(&self, [x, y, z]: [i32; 3]) -> f32 {
-        self.frame
-            .at((x + self.size[0] * (y + self.size[1] * z)) as usize)
-    }
-}
-
-// ---------------------------------------------------------------- the removals
-
-/// A removal: its directions, each run by `direction` with a function that prints its passes; the
-/// voxels set.
-fn removal<const N: usize>(
-    p: &mut Process,
-    calls: &mut i32,
-    tags: [&str; N],
-    mut direction: impl FnMut(usize, &mut dyn FnMut(i32)),
-) -> i32 {
-    *calls += 1;
-    p.put_err(format!("\nIteration Number : {calls}").as_bytes());
-    let mut total = 0;
-    for (k, tag) in tags.into_iter().enumerate() {
-        let (mut number, mut so_far) = (0, 0);
-        direction(k, &mut |count| {
-            number += 1;
-            so_far += count;
-            total += count;
-            let line = format!(
-                "\npass {number:3} ({tag}): {count:3} found - {so_far:3} modified     |    TOTAL: {total:3}"
-            );
-            p.put_err(line.as_bytes());
-        });
-    }
-    total
-}
-
-/// §3.1: two voxels of the label that share an edge only: the brighter of the two voxels between
-/// them.
-fn edges(p: &mut Process, bits: &mut Bits, norm: &Intensities, calls: &mut i32) -> i32 {
-    const DIRECTIONS: [(&str, Step, Step, Step); 6] = [
-        ("xy+", [1, 1, 0], [0, 1, 0], [1, 0, 0]),
-        ("xy-", [-1, 1, 0], [0, 1, 0], [-1, 0, 0]),
-        ("yz+", [0, 1, 1], [0, 1, 0], [0, 0, 1]),
-        ("yz-", [0, 1, -1], [0, 1, 0], [0, 0, -1]),
-        ("xz+", [1, 0, 1], [1, 0, 0], [0, 0, 1]),
-        ("xz-", [-1, 0, 1], [-1, 0, 0], [0, 0, 1]),
-    ];
-    removal(p, calls, DIRECTIONS.map(|d| d.0), |k, pass| {
-        let (_, d, a, b) = DIRECTIONS[k];
-        bits.passes(
-            d,
-            |read| read([0; 3]) & read(d) & !read(a) & !read(b),
-            |bits, at| {
-                let [a, b] = [plus(at, a), plus(at, b)];
-                bits.set(if norm.at(a) > norm.at(b) { a } else { b });
-                1
-            },
-            pass,
-        );
-    })
-}
-
-/// The directions of the corners' diagonals in rows and slices.
-const CORNERS: [[i32; 2]; 4] = [[1, 1], [1, -1], [-1, -1], [-1, 1]];
-
-/// §3.2: two voxels of the label that share a corner only: the brightest of the six ways between
-/// them.
-fn corners(p: &mut Process, bits: &mut Bits, norm: &Intensities, calls: &mut i32) -> i32 {
-    removal(p, calls, ["+++"; 4], |k, pass| {
-        let [sy, sz] = CORNERS[k];
-        let [x, y, z] = [[1, 0, 0], [0, sy, 0], [0, 0, sz]];
-        let [xy, xz, yz] = [[1, sy, 0], [1, 0, sz], [0, sy, sz]];
-        bits.passes(
-            [1, sy, sz],
-            |read| {
-                let ends = read([0; 3]) & read([1, sy, sz]);
-                if ends == 0 {
-                    return 0;
-                }
-                let [x, y, z] = [x, y, z].map(read);
-                let [xy, xz, yz] = [xy, xz, yz].map(read);
-                ends & !(x & (xy | xz)) & !(y & (yz | xy)) & !(z & (xz | yz))
-            },
-            |bits, at| {
-                let ways = [(x, xy), (x, xz), (y, yz), (y, xy), (z, xz), (z, yz)];
-                let ways = ways.map(|(a, b)| [plus(at, a), plus(at, b)]);
-                let [first, others @ ..] = ways.map(|way| (norm.at(way[0]) + norm.at(way[1]), way));
-                let best = others
-                    .into_iter()
-                    .fold(first, |best, way| if way.0 > best.0 { way } else { best });
-                let mut set = 0;
-                for voxel in best.1 {
-                    if !bits.has(voxel) {
-                        bits.set(voxel);
-                        set += 1;
-                    }
-                }
-                set
-            },
-            pass,
-        );
-    })
-}
-
-/// §3.3: two voxels outside the label that share a corner only: the brighter of the two.
-fn background_corners(
-    p: &mut Process,
-    bits: &mut Bits,
-    norm: &Intensities,
-    calls: &mut i32,
-) -> i32 {
-    removal(p, calls, ["++", "+-", "--", "-+"], |k, pass| {
-        let [sy, sz] = CORNERS[k];
-        let corner = [1, sy, sz];
-        bits.passes(
-            corner,
-            |read| {
-                let between = read([1, 0, 0]) & read([1, sy, 0]) & read([0, sy, 0]);
-                if between == 0 {
-                    return 0;
-                }
-                between & read([0, sy, sz]) & read([1, 0, sz]) & !read([0; 3]) & !read(corner)
-            },
-            |bits, at| {
-                let other = plus(at, corner);
-                bits.set(if norm.at(at) > norm.at(other) {
-                    at
-                } else {
-                    other
-                });
-                1
-            },
-            pass,
-        );
-    })
 }

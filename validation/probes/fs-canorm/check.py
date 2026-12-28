@@ -232,6 +232,14 @@ def official_line(exe: Path, line: str, root: Path, k: int) -> str:
     return f"{status} | {m(done.stdout)} | {m(done.stderr)} | {files}"
 
 
+def words(line: str) -> list[str]:
+    """A case's arguments, without the folder it runs in."""
+    t = line.split()
+    i = 3 + 2 * int(t[2])
+    i += 1 + int(t[i])
+    return [bytes.fromhex(h).decode().replace("@DIR@/", "") for h in t[i + 1 : i + 1 + int(t[i])]]
+
+
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--seed", type=int, default=1)
@@ -378,6 +386,12 @@ def main(argv: list[str] | None = None) -> int:
         print(f"    official:  ...{c[max(0, j - 200) : j + 300]}")
         print(f"    reproduce: ...{r[max(0, j - 200) : j + 300]}")
     if a.json:
+        # each case for the record's list: its arguments, FreeSurfer's exit status, what came of it
+        summary["rows"] = [
+            {"case": k, "args": words(cases[k]), "official": c.split(" ", 2)[:2], "undefined": skipped(r, ids), "same": c == r,
+             "fix_same": f == r, "ids": ids, "fix_ids": fids}
+            for k, (c, (r, ids), (f, fids)) in enumerate(zip(official, rep, fix, strict=True))
+        ]  # fmt: skip
         a.json.write_text(json.dumps(summary, indent=1) + "\n", encoding="utf-8")
     return 0
 

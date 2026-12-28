@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 # ruff: noqa
-"""`-align`: the new linear start of the nodes (its method is not known)."""
+"""`-align`: the new linear start of the nodes: FreeSurfer's numbers (the method: the specification's §4.13)."""
 
 import os
 

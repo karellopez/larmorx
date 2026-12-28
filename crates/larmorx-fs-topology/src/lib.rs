@@ -8,22 +8,68 @@
 //!
 //! | Program | Spec | Module |
 //! |---|---|---|
+//! | `mri_tessellate` | `specs/mri_tessellate.md` | [`mri_tessellate`] |
+//! | `mris_defects_pointset` | `specs/mris_defects_pointset.md` | [`mris_defects_pointset`] |
+//! | `mris_euler_number` | `specs/mris_euler_number.md` | [`mris_euler_number`] |
+//! | `mris_extract_main_component` | `specs/mris_extract_main_component.md` | [`mris_extract_main_component`] |
 //! | `mris_fix_topology` | `specs/freesurfer-mris-fix-topology.md`, `specs/mris_fix_topology.md` | [`mris_fix_topology`] |
 #![forbid(unsafe_code)]
 
+pub mod mri_tessellate;
+pub mod mris_defects_pointset;
+pub mod mris_euler_number;
+pub mod mris_extract_main_component;
 pub mod mris_fix_topology;
+mod squares;
 
 use std::io::Write;
 
 use larmorx_core::defects::UpstreamDefects;
+use larmorx_fs_core::process::BUILD_ROOT;
 use larmorx_fs_core::romp::thread_count;
 use larmorx_fs_core::{Environment, Process, Stop};
+use larmorx_fs_surf::Surface;
+use larmorx_fs_surf::names::{file_name_type, format};
+use larmorx_fs_surf::surface::Ripped;
 
 /// A program's body: its arguments, the program's name first, to its exit status (or the call that ended it).
 pub type Body = fn(&mut Process, &[Vec<u8>]) -> Result<i32, Stop>;
 
 /// The programs, by FreeSurfer's names.
-pub const PROGRAMS: &[(&str, Body)] = &[("mris_fix_topology", mris_fix_topology::program)];
+pub const PROGRAMS: &[(&str, Body)] = &[
+    ("mri_tessellate", mri_tessellate::program),
+    ("mris_defects_pointset", mris_defects_pointset::program),
+    ("mris_euler_number", mris_euler_number::program),
+    (
+        "mris_extract_main_component",
+        mris_extract_main_component::program,
+    ),
+    ("mris_fix_topology", mris_fix_topology::program),
+];
+
+/// The end of a program that reads a surface without a face: FreeSurfer's measures of it fail.
+pub(crate) fn no_distances(p: &mut Process) -> Stop {
+    let file = format!("{BUILD_ROOT}/utils/mrisurf_metricProperties.cpp");
+    p.assert_failed(file.as_bytes(), 4260, b"mris->dist_nsize == 0")
+}
+
+/// A surface FreeSurfer's reader does not end on: one without a face, one whose text file says that vertices are taken out.
+pub(crate) fn stands_whole(p: &mut Process, s: &Surface) -> Result<(), Stop> {
+    if s.ripped.as_ref().is_some_and(Ripped::cuts) {
+        let file = format!("{BUILD_ROOT}/utils/mrisurf_topology.cpp");
+        return Err(p.assert_failed(file.as_bytes(), 1246, b"!v->ripflag"));
+    }
+    if s.mesh.faces().is_empty() {
+        return Err(no_distances(p));
+    }
+    Ok(())
+}
+
+/// Whether the surfaces' writer wrote a file of this name, by what it answered: 0, but 1 for an STL file.
+pub(crate) fn was_written(p: &mut Process, name: &[u8], answer: i32) -> bool {
+    let is_stl = file_name_type(p, name) == format::STL;
+    answer == i32::from(is_stl)
+}
 
 /// Runs the program `name` with FreeSurfer's arguments: its exit status, `None` for a program this crate does not have. The
 /// notices of the defects met are written on standard error at the end.

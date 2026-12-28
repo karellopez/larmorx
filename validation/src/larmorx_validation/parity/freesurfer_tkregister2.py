@@ -203,7 +203,7 @@ LINES = Lines(
     GROUPS,
     {"smoke": (40, 1), "standard": (600, 2)},
     draw,
-    {"mask": mask, "memory": ("FS-1787",)},
+    {"mask": mask, "memory": ("FS-1787",), "before": True},
 )
 
 

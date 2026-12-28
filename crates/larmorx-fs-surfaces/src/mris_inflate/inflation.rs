@@ -56,6 +56,8 @@ pub(crate) struct Part {
     pub weight: f32,
     /// The weight of the turns of the whole sphere.
     pub polar: f32,
+    /// Its number among all that were asked for, those without a weight too.
+    pub given: usize,
 }
 
 /// A map a surface is moved to fit, and its vertices' own numbers (`mris_register`).

@@ -3983,8 +3983,8 @@ defects! {
         "the matrix square root of the robust registration of an empty (0 x 0) matrix: ` ** On entry to ZGEES parameter number  6 had an illegal value` on standard output and the end of the program with status 0; refused with a clear error and status 1 by default";
     FS_1061 = "FS-1061", "FreeSurfer", false,
         "a robust registration step of an image with more than 2,147,483,647 voxels and frames gives some voxels the weights of others; unreachable in practice (it needs more than 60 GB of memory), noted, computed as FreeSurfer computes it";
-    FS_1062 = "FS-1062", "FreeSurfer", false,
-        "a subsampled robust registration step (`--subsample`) estimates its rotation, scale and shear parameters as if every voxel position were halved; kept until measured with the registrations that reach it (rule D)";
+    FS_1062 = "FS-1062", "FreeSurfer", true,
+        "mri_robust_register and mri_robust_template with --subsample estimate a step's rotation, scale and shear as if every voxel's place were halved; by default each voxel's own place in the image (on nine pairs of heads nearer to the registration without subsampling every time: 0.0003 to 0.26 degrees from it instead of 0.0019 to 0.42)";
     FS_1063 = "FS-1063", "FreeSurfer", true,
         "the robust registration in double precision with an intensity scale (`--doubleprec --iscale`) builds each step's transformation from memory contents instead of the step's solution, and the Powell registration (`--cost` other than ROB) with an intensity scale (`--iscale`) builds each evaluation's transformation of some models (translation 3-D, rigid 2-D, isotropic scale 3-D) from memory contents instead of its parameters; larmorx uses the solution, and the parameters, in both modes";
     FS_1064 = "FS-1064", "FreeSurfer", true,
@@ -4515,12 +4515,16 @@ defects! {
         "mris_fix_topology's last step takes the faces that cut each other out of other positions than those it writes: it reports none left and its file keeps them (14 to 754 pairs in recon-all's recorded files); corrected: taken out of the surface that is written (reproduce: FreeSurfer's file)";
     FS_2206 = "FS-2206", "FreeSurfer", true,
         "mris_fix_topology -wi writes the original surface's positions (the patches' where they were moved to) under the inflated surface's name; corrected: the inflated surface's own positions of the vertices that are left";
+    FS_2207 = "FS-2207", "FreeSurfer", true,
+        "mris_fix_topology takes an obtuse corner of a face for a right one where it weighs the faces around a vertex by their angles there (the cosine is cut to 0..1): which side of the surface some voxels lie on; corrected: the corner's own angle";
     FS_2208 = "FS-2208", "FreeSurfer", true,
         "mris_fix_topology's two lines about the corrected surface's face areas hold no numbers (-nan +- -nan (1000.00-->-1.00)): it divides by an area that was never set; corrected: the areas' mean, spread, least and largest";
     FS_2209 = "FS-2209", "FreeSurfer", true,
         "mris_fix_topology -correct_defect ends with an error's status (252) though it did what it was asked; corrected: status 0";
     FS_2400 = "FS-2400", "FreeSurfer", true,
         "mris_fix_topology's greedy search (without -ga), where no defect keeps a vertex, writes a surface with as many vertices as the given one had: those of the defects lie at the coordinates' origin, without a face; corrected: they are left out";
+    FS_2401 = "FS-2401", "FreeSurfer", true,
+        "mri_tessellate -new to an STL file (<name>.stl) writes the file and ends with status 1, without its last line, as if it had failed; corrected: status 0 and the line";
     FS_1759 = "FS-1759", "FreeSurfer", true,
         "mri_em_register -trans 0, -max_angle 0 and fewer than one step (-steps, -s) make a search that never ends; larmorx looks at a range of one value once, and fewer than one step is an error, in both modes";
     FS_1800 = "FS-1800", "FreeSurfer", true,
@@ -4695,6 +4699,12 @@ defects! {
         "mri_convert --left-right-swap-label-table: a second table that cannot be read crashes the swap of the labels (status 139), a first one gives the built-in swap in place of the tables; larmorx names the table and ends with an error";
     FS_2194 = "FS-2194", "FreeSurfer", true,
         "mri_vol2vol --soap with --inv smooths the moving volume, of which it has read the header alone, and crashes (status 139); larmorx ends with an error";
+    FS_2200 = "FS-2200", "FreeSurfer", true,
+        "longmc -conf2hires with -no-force-update (or RCA_LONGMC_FORCE_UPDATE=0) does not look at the base's transform to decide whether rawavg.mgz is up to date: when that transform is newer, orig.mgz is made again and rawavg.mgz stays in the old place; corrected: the transform counts for both";
+    FS_2201 = "FS-2201", "FreeSurfer", true,
+        "mri_add_new_tp keeps the last / of a name (a folder's name completed by the shell) in the files' names (three_to_b/.lta, two/_to_b.lta): the first registration's transform cannot be written, and a time point that is in the base already is not found there; corrected: the names without their last /";
+    FS_2202 = "FS-2202", "FreeSurfer", true,
+        "mri_add_new_tp adds the time point's name to the base's list before its last step: when mri_concatenate_lta fails, the next try is refused (already contained in base); corrected: the name last";
     FS_1578 = "FS-1578", "FreeSurfer", true,
         "mris_fix_topology -save builds each file name (the folder, a slash and the file's own name) in a 500-byte buffer: a folder name long enough to make a name of 500 bytes or more overflows it (undefined behaviour); larmorx writes the whole name in both modes, noted";
     FS_1579 = "FS-1579", "FreeSurfer", true,
@@ -5261,6 +5271,10 @@ defects! {
         "mri_robust_register --cost NCC and --cost LNCC with --nosym on two images of different extents take the moving image on a grid of its own size and read it by the reference's voxel places: voxels of other rows, and memory past its end; by default both images are taken at the same places";
     FS_1848 = "FS-1848", "FreeSurfer", true,
         "mri_robust_register and mri_robust_template with an intensity scale on images of 32-bit integers do not scale them (MRIvalScale: unsupported type 1): the factor that is found is wrong, and with --iscaleonly the images compared are zeros; by default they are scaled";
+    FS_1849 = "FS-1849", "FreeSurfer", true,
+        "mri_segstats --annot with a --segbase below 0 writes a colour table with negative numbers and cannot read it: a crash (status 139) while an entry's number stays above 0, else a message about a badly formed file; an error by default";
+    FS_1850 = "FS-1850", "FreeSurfer", true,
+        "mri_fill -topofix with intensities of another extent than the fill's reads them at the fill's voxels: other voxels' values, memory that is not the volume's, or a crash; an error in both modes";
     FS_1648 = "FS-1648", "FreeSurfer", true,
         "mris_label2annot takes a label's vertex number equal to the surface's number of vertices (one past the last) for a vertex and writes outside its memory (an abort, or what it holds of the first vertex changed, as its memory falls); larmorx ends with the program's own message for a vertex out of range and status 1 by default (reproduce: the point left out)";
     FS_1649 = "FS-1649", "FreeSurfer", true,
@@ -5289,6 +5303,8 @@ defects! {
         "mri_ca_register -LIKELIHOOD takes the slope at a node near a first face of the image from another place, and none near a last face (its window of blurred voxels is moved inside the image, or not made)";
     FS_2328 = "FS-2328", "FreeSurfer", true,
         "mri_ca_register with an atlas that holds the image's derivatives does not make them: it registers with the first image's values alone, or crashes with several images";
+    FS_2460 = "FS-2460", "FreeSurfer", true,
+        "mri_ca_register -align (without -no-re-init) draws the nodes to where their structures' affines put them, but loses those places after its first linear step: a tenth of one affine is all the new start makes; larmorx keeps them by default (reproduce: loses them)";
     FS_2335 = "FS-2335", "FreeSurfer", true,
         "mris_register -sreg with a file that cannot be read ends without a message of its own, writes no surface and ends with status 0; larmorx names the file and ends with status 1 by default (reproduce: status 0)";
     FS_2336 = "FS-2336", "FreeSurfer", true,
@@ -5303,6 +5319,8 @@ defects! {
         "mris_register told to use no feature at all (-nosulc -nocurv, or -nsurfaces 1) crashes (a segmentation fault) when the sphere has folded faces: their removal compares with a map nobody made; larmorx takes the folds out without a map by default (reproduce: status 139)";
     FS_2340 = "FS-2340", "FreeSurfer", true,
         "mris_register -nonmax with a label (-keep-label) of which no two vertices are neighbours crashes (status 139): the mean distance between neighbours, by which it looks for a curvature's peaks, is then 0 divided by 0; larmorx goes on by default, as with any other label (rule A), noted; reproduce: a crash's status";
+    FS_2341 = "FS-2341", "FreeSurfer", true,
+        "mris_remesh moves each point along the plane its triangles' normals give; where these cancel out (their sum has no length) the point gets no place (NaN), its neighbours after it, and the program crashes on the surface it has made; larmorx leaves such a point where it is by default (reproduce: status 139)";
     FS_1940 = "FS-1940", "FreeSurfer", true,
         "mris_label2annot aborts (checked buffers) for a file's name of 1,000 bytes or more, a hemisphere's name of 15 or more and a line of its report of 1,024 or more (a vertex of some 200 labels), skips a label file found through the colour table whose name is that long, and prints no working folder of 2,000 bytes or more; larmorx keeps the whole text by default (reproduce: the aborts)";
     FS_1941 = "FS-1941", "FreeSurfer", true,
@@ -5368,7 +5386,7 @@ defects! {
     FS_1971 = "FS-1971", "FreeSurfer", true,
         "mris_convert --upsample gives the finer surface the name of a temporary file, another in every run, and no hemisphere: a GIFTI or text output names it so; larmorx keeps the input's name and hemisphere by default (reproduce: the temporary name)";
     FS_1972 = "FS-1972", "FreeSurfer", true,
-        "mri_mergelabels says 'getpwdcmd: Command not found.' on standard error in every run (it asks for a program FreeSurfer 8.2.0 does not have, and does not use the answer); corrected: nothing said";
+        "mri_mergelabels says 'getpwdcmd: Command not found.' on standard error in every run without FreeSurfer's fsfast/bin on the PATH (it asks for a program of that folder, and does not use the answer); corrected: nothing said";
     FS_1973 = "FS-1973", "FreeSurfer", true,
         "mri_mergelabels joins the last line of a label file that ends without a new line and the first vertex of the next one in one line: one vertex wrong and one lost; corrected: each file's lines start on their own line";
     FS_1974 = "FS-1974", "FreeSurfer", true,
@@ -5543,6 +5561,56 @@ defects! {
         "mri_surf2surf --patch with another choice of values (--sval-xyz, --sval-area, --projabs, ...): FreeSurfer takes them of the registration surface that the patch cuts, whatever surface was named, and may write them as a patch; larmorx ends with an error by default (rule B), noted; reproduce: FreeSurfer's output";
     FS_2372 = "FS-2372", "FreeSurfer", true,
         "mri_surf2surf --jac with --trgdist: FreeSurfer writes the sum of a target vertex' distances to the source vertices it was mapped with, not their mean as without --jac; corrected: the mean";
+    FS_2373 = "FS-2373", "FreeSurfer", true,
+        "mris_preproc --f and --fsgd with a file whose lines end in carriage returns (a file written on Windows): the names keep them and no subject is found; larmorx lets a carriage return end a line by default, as FreeSurfer does for --qdec's tables, noted";
+    FS_2374 = "FS-2374", "FreeSurfer", true,
+        "mris_preproc with a registration .lta whose first line names the subject: FreeSurfer's reader crashes, and the words of that line are taken for subjects; larmorx takes the subject named by default, noted";
+    FS_2375 = "FS-2375", "FreeSurfer", true,
+        "mris_preproc --xhemi with volumes (--iv, --sf) or files (--is): the mirrored subjects are counted, but nothing is asked for them, so files are taken for the wrong ones until the shell ends with 'Subscript out of range.', after the first subjects' work; larmorx ends with an error before it by default (rule B), noted";
+    FS_2376 = "FS-2376", "FreeSurfer", true,
+        "mri_surfcluster --csd with a file that holds no simulation (or its header alone): the probabilities are divided by 0 (inf, nan in the table) under messages of a mathematical library; larmorx ends with an error by default (rule B), noted; reproduce: the same numbers";
+    FS_2377 = "FS-2377", "FreeSurfer", true,
+        "mri_surfcluster --fwhm (random fields): when the probabilities put the clusters in another order than their areas did, only the table is sorted again: the numbers of --ocn, the annotation and the labels are those of the first order, --cwsig gives a cluster another's significance, a label has another's vertices; corrected: one numbering, the table's, noted; reproduce: the two orders";
+    FS_2378 = "FS-2378", "FreeSurfer", true,
+        "mri_surfcluster --olab after FS-2377's two orders: a label of more vertices than the table's cluster of that number has is written past its memory: mostly a crash (status 134), by the C library's own messages, now and then a label cut short; larmorx's labels are whole by default (one order); reproduce: status 134 at such a label";
+    FS_2381 = "FS-2381", "FreeSurfer", true,
+        "mri_surfcluster --csd: the lower limit of the probability of a cluster that every simulation passes (a probability of 1) is -1 over the number of simulations, a number below 0; corrected: 1, noted; reproduce: the number below 0";
+    FS_2382 = "FS-2382", "FreeSurfer", true,
+        "mri_surfcluster --maxcwpval writes 1.0 when exactly one cluster is found, however certain that cluster is; corrected: its own probability, noted; reproduce: 1.0";
+    FS_2383 = "FS-2383", "FreeSurfer", true,
+        "mri_surfcluster --maxareafile without any cluster writes an area read from memory that is not the program's (mostly 0); larmorx writes 0 in both modes, noted";
+    FS_2384 = "FS-2384", "FreeSurfer", true,
+        "mri_surfcluster --cwsig without simulations (--csd) or a smoothness (--fwhm): every cluster gets the significance 50 (or -50), as if it were certain; larmorx ends with an error by default (rule B), noted; reproduce: the map of 50";
+    FS_2385 = "FS-2385", "FreeSurfer", true,
+        "mri_surfcluster --mask-sign pos or neg has no effect: the mask's values are always taken by their size; corrected: by their sign, noted; reproduce: by their size";
+    FS_2386 = "FS-2386", "FreeSurfer", true,
+        "mri_surfcluster --surfpath with a file that cannot be read: the message names memory never written instead of the file; larmorx names the file in both modes, noted";
+    FS_2387 = "FS-2387", "FreeSurfer", true,
+        "mri_surfcluster --clabel or --mask with a vertex that the surface does not have (a label of another subject, a label's points without vertices): the program writes outside the surface; larmorx ends with an error that names the vertex in both modes, noted";
+    FS_2388 = "FS-2388", "FreeSurfer", true,
+        "mri_surfcluster --olab after --ocn or --cwsig: the labels' statistic is not the map's value but the cluster's number or its significance, by which other output was asked for; corrected: always the value, noted; reproduce: the other output's";
+    FS_2389 = "FS-2389", "FreeSurfer", true,
+        "mri_surfcluster --csd with a file whose simulations come before their count (nrepetitions) or outnumber it: the program writes where it owns no memory (a crash, or numbers from elsewhere); larmorx ends with an error by default, noted; reproduce: status 139 without a count, the simulations beyond the count left out";
+    FS_2390 = "FS-2390", "FreeSurfer", true,
+        "mri_surfcluster ends with status 0 although an output could not be written (--csdpdf, --o, --ocn, --cwsig, --vwsig, --olab, --oannot), or crashes (--maxcwpval, --maxareafile, --vwsigmax in a folder that is not there); corrected: the message and status 1, noted; reproduce: FreeSurfer's end";
+    FS_2391 = "FS-2391", "FreeSurfer", true,
+        "mri_surfcluster --vwsig: a vertex whose value is beyond every simulation gets an infinite significance (a probability of 0), while a cluster's probability is at least that of one simulation; kept in both modes (rule C), noted";
+    FS_2392 = "FS-2392", "FreeSurfer", true,
+        "mri_surfcluster with --surfpath alone (no subject, so no transform): every place in the table is 0.0 0.0 0.0; corrected: the places on the surface itself, noted; reproduce: zeros";
+    FS_2393 = "FS-2393", "FreeSurfer", true,
+        "mri_surfcluster --fwhm: with a threshold below 0.30103 (a probability above a half) the formula gives numbers without a meaning (far below 0), and the doubling for a two-sided test can pass 1; corrected: an error for such a threshold, at most 1 after the doubling, noted; reproduce: FreeSurfer's numbers";
+    FS_2394 = "FS-2394", "FreeSurfer", true,
+        "mris_preproc --area and --tal-xyz alone always end with an error: a measure without a name is looked for; larmorx measures the surface by default, as the usage says, noted";
+    FS_2395 = "FS-2395", "FreeSurfer", true,
+        "mris_preproc --projfrac-avg has no effect (the volume is read on the white surface), and --projfrac-max always ends with an error of the program that reads the volume: an option too much is passed on; larmorx passes both on as they are asked for by default, noted";
+    FS_2396 = "FS-2396", "FreeSurfer", true,
+        "mris_preproc removes the folder of --tmpdir and of --cache-out-only at its end with everything it held before, although the usage says that --tmpdir implies --nocleanup; larmorx removes the run's own files by default and keeps a folder that was there, noted";
+    FS_2397 = "FS-2397", "FreeSurfer", true,
+        "mris_preproc --cache-out-update looks for a subject's kept map without its ending: every map is made again, or none where a file of that bare name is there; larmorx looks for the map itself by default, noted";
+    FS_2398 = "FS-2398", "FreeSurfer", true,
+        "mris_preproc --label with a name whose file ends in .annot or .mgz: not found, although the usage promises both; larmorx finds it by default, noted";
+    FS_2380 = "FS-2380", "FreeSurfer", true,
+        "mris_expand -thickness (or -tmap) goes on when there is no sphere beside the surface: its positions were never set (all 0), and the surface ends millimetres from where it belongs, status 0; larmorx says that the sphere is missing by default, status 1 (reproduce: FreeSurfer's surface), noted";
     FS_2430 = "FS-2430", "FreeSurfer", true,
         "mris_volmask --cap_distance with a number of 2^31 or more (or inf): no voxel gets a distance and the masks are empty, with status 0; larmorx measures the distances by default, noted; reproduce: the empty masks";
     FS_2431 = "FS-2431", "FreeSurfer", false,
@@ -5555,6 +5623,32 @@ defects! {
         "mri_surf2volseg with an annotation without a colour table, when FreeSurfer's own (Simple_surface_labels2009.txt) cannot be read, takes every region for unknown (0, 5001, 5002), with status 0 and a message for every colour looked up; corrected: an error, status 1; reproduce: as FreeSurfer";
     FS_2436 = "FS-2436", "FreeSurfer", true,
         "mris_curvature_stats -G with no vertex to look at (an empty label, filters that leave none) stops with a failed assertion about distances (signal 11); corrected: an error, status 1; reproduce: the assertion";
+    FS_2437 = "FS-2437", "FreeSurfer", true,
+        "mris_convert --upsample and --max-edge-stat on a surface with a border: FreeSurfer's table of edges ends at the first edge that has one face only, so the few edges before it are cut or looked at and the others taken for edges of no length (status 0, after 'ERROR: MRISedges(): not enough faces'); corrected: every edge, one of the border with its one face";
+    FS_2438 = "FS-2438", "FreeSurfer", true,
+        "mris_convert --annot --ctab with a colour table that cannot be read goes on with the annotation's own after the reader's message, status 0; corrected: status 1 and nothing written";
+    FS_2439 = "FS-2439", "FreeSurfer", true,
+        "an annotation read from a GIFTI file that holds a surface too (mris_convert --annot and every program that reads an annotation by its name): the labels go to the file's own surface, so every vertex gets region 0 and no table, with status 0 (a crash when they are written to a GIFTI file); corrected: the file's labels";
+    FS_2440 = "FS-2440", "FreeSurfer", true,
+        "mris_convert -p --upsample: the finer surface of a patch is made of the faces that were taken out as well, and FreeSurfer stops at a face that no vertex has (status 252, with numbers from memory in its message) or crashes; corrected: an error before anything is made, status 1";
+    FS_2441 = "FS-2441", "FreeSurfer", true,
+        "mris_convert --volume2 with two surfaces of different numbers of vertices: a second one with more gives numbers of its first vertices, status 0, one with fewer crashes; corrected: an error, status 1";
+    FS_2442 = "FS-2442", "FreeSurfer", true,
+        "mris_convert --upsample gives a surface that no longer says that its coordinates are scanner coordinates, nor its group's area and the command lines that made it; corrected: they are kept";
+    FS_2443 = "FS-2443", "FreeSurfer", true,
+        "mris_convert --parcstats with an annotation without a colour table crashes (signal 11); corrected: an error, status 1";
+    FS_2444 = "FS-2444", "FreeSurfer", true,
+        "mris_convert --max-edge-stat with a measure's number other than 0, 1 and 2 crashes (signal 11) after its message; corrected: the message and status 1";
+    FS_2445 = "FS-2445", "FreeSurfer", true,
+        "mris_convert -p to a GIFTI or STL file writes every face that is not of the patch as a triangle of vertex 0 three times; corrected: the patch's faces alone (every vertex of the surface stays in the file, as in FreeSurfer)";
+    FS_2446 = "FS-2446", "FreeSurfer", true,
+        "a patch that is read (mris_convert -p) and holds vertex 0 has it marked as a vertex on the cut, whatever its file says; corrected: as the file says";
+    FS_2447 = "FS-2447", "FreeSurfer", true,
+        "mris_convert never measures the surface of --splitgifti's file, nor two surfaces as one (--combinesurfs): the normals it writes (-n, an STL file) are zeros, and with the first a change that needs its measures (--to-scanner, --to-tkr, -s, --upsample) crashes; corrected: as for any surface";
+    FS_2448 = "FS-2448", "FreeSurfer", true,
+        "mris_convert writes the normals (-n, an STL file) of the place where the surface was before -t, --left-right-rev, --to-surf or, for a patch, -o: not those of the surface it writes; corrected: the surface's own";
+    FS_2462 = "FS-2462", "FreeSurfer", true,
+        "mris_convert --combinesurfs to a FreeSurfer surface file writes the old quadrangle format, which loses faces when it is read again (7,669 of 10,240 of two surfaces come back); corrected: the triangle file, as every other output of this program";
     FS_2510 = "FS-2510", "FreeSurfer", true,
         "rca-surfreg --threads with anything but a number above 0: mris_register's thread library takes it for a count of billions and ends the program ('libgomp: Out of memory allocating ...', then ERROR:, status 1) after the log was begun; larmorx says so before anything is written, in both modes (rule B)";
     FS_2511 = "FS-2511", "FreeSurfer", true,
@@ -5565,6 +5659,20 @@ defects! {
         "rca-surfreg with a relative SUBJECTS_DIR (or --sd) or a relative --log reads the log's name again from the subject's surf folder, where it makes the link: with the first it ends there with ERROR: (status 1) after the first hemisphere, the second never registered; with the second some of the log's lines go to a file of that name in surf; corrected: the log's name from the folder the script starts in";
     FS_2514 = "FS-2514", "FreeSurfer", true,
         "label-cortex --o with --hip-amyg looks only at the cortex labels to see whether anything is left to do: where those are newer than what they are made from, the label with the hippocampus and the amygdala is not made though it is not there ('Cortex label update not needed', status 0); corrected: it is made";
+    FS_2515 = "FS-2515", "FreeSurfer", true,
+        "mri_cor2label --surf-path after --surf: the subject's name is lost and the surface's file is not looked at: it reads <SUBJECTS_DIR>//surf/<hemi>.<surface> and ends with status 1; corrected: the file that --surf-path names";
+    FS_2516 = "FS-2516", "FreeSurfer", true,
+        "mri_cor2label --surf-path without SUBJECTS_DIR ends with 'no subject's directory specified in environment (SUBJECTS_DIR)', status 252, though the surface and the label are named by their files and nothing of a subject is read; corrected: the label is made";
+    FS_2517 = "FS-2517", "FreeSurfer", true,
+        "mri_volsynth --pdf tr and Fr with several frames: only the first frame is a ratio, the others are its numerator (the normal draws times the root of the degrees of freedom, or the first chi2 draws times the ratio of the degrees of freedom); corrected: every frame";
+    FS_2518 = "FS-2518", "FreeSurfer", true,
+        "mri_volsynth --hsynth with a norm and a mask that holds values between 0 and 0.5: such a voxel counts, but its standard deviation is taken for 0, so every frame's variance and the whole volume are no numbers; corrected: it lies outside the mask";
+    FS_2519 = "FS-2519", "FreeSurfer", true,
+        "mri_volsynth --cp with a control point outside the volume: FreeSurfer counts it in memory that is not the volume's (status 139, or a count at another voxel); corrected: it is left out";
+    FS_2520 = "FS-2520", "FreeSurfer", true,
+        "mri_volsynth --pdf sphere with a --sphere-center more than 46340 voxels away: FreeSurfer's squared distance is more than its 32 bits hold, and voxels far outside are in the sphere; corrected: the distance as it is";
+    FS_2203 = "FS-2203", "FreeSurfer", true,
+        "fs_temp_dir --base (which fscalc, mergeseg and defect2seg run on their output's folder) with a folder that does not exist, cannot be written or is a file makes its folder elsewhere without a message: in the next of TMPDIR, TMP, TEMP and TEMPDIR that is set and writable, else in /tmp; corrected: Can not write to temporary directory <base>, status 1";
     DCM_01 = "DCM-01", "dcm2niix", true,
         "dcm2niix takes RF spoiling (0018,9016 = RF) for RF and gradient spoiling, which its sidecar then tells; corrected: RF is RF (reproduce: both)";
     DCM_02 = "DCM-02", "dcm2niix", true,
@@ -5823,6 +5931,8 @@ defects! {
         "dcm2niix given a PAR or REC file whose extension has large and small letters (x.Par, x.Rec) ends without an image, and without a word; larmorx finds both files";
     DCM_129 = "DCM-129", "dcm2niix", true,
         "dcm2niix looks for the frames of an ECAT 7 file that lie behind its first 2 GiB (a long dynamic scan) at another place, for it reckons with 32 bits: nothing is converted, or a frame has another one's scale and time; corrected: at their places";
+    DCM_130 = "DCM-130", "dcm2niix", false,
+        "a diffusion series in which no file lies at the first one's place (a position that is no number): dcm2niix looks for its b-values among none and takes what memory holds, so its messages and its gradient files change from run to run; larmorx writes no gradients, in both modes, noted";
 }
 
 /// The register entry with ID `id`.

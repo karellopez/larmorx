@@ -85,6 +85,8 @@ def joined(folder: Path, name: str) -> dict:
             for x in parts:
                 n.update(x[key])
             s[key] = dict(n)
+    # (the cases one by one stay with the run)
+    s.pop("rows", None)
     return s
 
 
@@ -171,10 +173,11 @@ Recorded: `tests/recon_official.rs` (the digests of the official runs; the defau
 
 ## The recorded runs
 
-Six heads, each recorded three times (the classic stream with 4 threads and with 1, FreeSurfer 8's stream). larmorx's recon-all ran from the
+Six heads, each recorded three times (the classic stream with 4 threads and with 1, FreeSurfer 8's stream), a seventh with its
+T2-weighted image, and an eighth longitudinally (two time points, their base, one of them again from the base). larmorx's recon-all ran from the
 T1-weighted image with every program played from the recording (`recorded.py steps`): {same} of {len(played)} runs without a difference in {seen}
 recorded calls: the program, its arguments, folder and environment, every file of the subject's folder before the call, the list of commands and the
-state at the end. (Not compared: the environment's dump, `touch/nu.touch`'s date, and `talairach_avi_QA.log`, which the
+state at the end. (Not compared: the environment's dump, `touch/nu.touch`'s date, the logs that hold a run's times (`rca-base-init.log`, `rca-long-tp-init.log`, `orig_nu.log`), and `talairach_avi_QA.log`, which the
 recorded session's language made `0,00000`: FS-1679.)
 
 `-dontrun` on the finished recorded subjects (`recorded.py dontrun`: every name, link and time), twelve calls each, sMRIPrep's among them, against

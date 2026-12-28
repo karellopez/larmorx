@@ -14,14 +14,14 @@ from pathlib import Path
 
 import numpy as np
 
+from larmorx_validation.parity import freesurfer_fscalc as fscalc
 from larmorx_validation.parity.freesurfer_file_names import available, freesurfer_env, larmorx
 from larmorx_validation.parity.freesurfer_inflate import sphere, surface
-from larmorx_validation.parity.freesurfer_lines import Lines, folder
+from larmorx_validation.parity.freesurfer_lines import NO_CHANGE, Lines, folder, ids
 from larmorx_validation.parity.freesurfer_make_uchar import mgh
 from larmorx_validation.parity.freesurfer_mri_info import recorded
 from larmorx_validation.parity.freesurfer_scripts import (
     Kept,
-    mask,
     recorded_log,
     run_lines,
     subject,
@@ -123,7 +123,11 @@ GROUPS: dict[str, tuple[str, list[str]]] = {
 
 
 def hide(text: str) -> str:
-    return re.sub(r"(tmpdir\.label-cortex\.)\d+", r"\1*", mask(text)).replace("\0", "")
+    """Beside what every script's suite hides: the number in the script's own temporary name, and what `fscalc`'s suite hides
+    in the words of the programs that `--fix-ga` runs (a temporary folder's random name, a program's largest memory), and the one line whose place
+    in FreeSurfer's own log changes from run to run (:func:`~larmorx_validation.parity.freesurfer_fscalc.one_order`)."""
+    text = re.sub(r"(tmpdir\.label-cortex\.)\d+", r"\1*", fscalc.hide(text)).replace("\0", "")
+    return fscalc.one_order(text)
 
 
 def draw(rng: np.random.Generator, where: Path) -> str:
@@ -158,12 +162,22 @@ def run_head(head: Path, side: str, mode: str, threads: int, checks: CheckList) 
         mine = at.where / head.name
         for d in ("surf", "mri", "label", "scripts"):
             (mine / d).mkdir(parents=True)
-        for name in (f"surf/{side}.white.preaparc", "mri/aseg.presurf.mgz", "mri/entowm.mgz"):
+        for name in (
+            f"surf/{side}.white.preaparc",
+            "mri/aseg.presurf.mgz",
+            "mri/entowm.mgz",
+            "mri/orig.mgz",
+        ):
             if (head / name).is_file():
                 shutil.copyfile(head / name, mine / name)
-        env = {"SUBJECTS_DIR": str(at.where), "FREESURFER_HOME": home, "FREESURFER": home, "TZ": "UTC", "OMP_NUM_THREADS": str(threads)}  # fmt: skip
+        # (the PATH of a whole set-up of FreeSurfer, as recon-all had it)
+        path = f"{home}/bin:{home}/fsfast/bin:/usr/bin:/bin"
+        env = {"SUBJECTS_DIR": str(at.where), "FREESURFER_HOME": home, "FREESURFER": home, "TZ": "UTC", "OMP_NUM_THREADS": str(threads), "PATH": path}  # fmt: skip
+        # (recon-all starts the script in a folder of the subject's, not the same one in every version: the log names it)
+        there = re.search(r"(?m)^cd (\S+)$", text)
+        start = mine / (Path(there[1]).name if there else "scripts")
         begun = time.perf_counter()
-        (code, out, err), _ = larmorx(PROGRAM, words, mine / "scripts", env, mode)
+        (code, out, err), notices = larmorx(PROGRAM, words, start, env, mode)
         seconds = time.perf_counter() - begun
         name = f"{' '.join(words)} ({mode}, {threads} threads)"
         if code and "larmorx does not have a clean room of" in err:
@@ -179,6 +193,11 @@ def run_head(head: Path, side: str, mode: str, threads: int, checks: CheckList) 
             said = said.replace(*known)
         theirs, ours = ([x for x in MACHINE.sub("", hide(t)).splitlines() if x] for t in (text, said.replace(str(at.where), str(head.parent))))  # fmt: skip
         first = next((f"{a!r} / {b!r}" for a, b in zip(ours, theirs, strict=False) if a != b), "")
+        named = [d for d in ids(notices) if d not in NO_CHANGE]
+        if mode == "fix" and named and ours != theirs:
+            # (version 8's call: `mri_vol2surf` takes the last point of its line too, FS-2356, and counts other voxels; the label is the same)
+            checks("the log's lines", True, metric="lines", value=len(ours), threshold="reported", detail=f"{', '.join(named)} corrected: {first}")  # fmt: skip
+            return
         checks("the log's lines", ours == theirs, detail=first or f"{len(ours)} / {len(theirs)} lines")  # fmt: skip
 
 
@@ -188,13 +207,16 @@ def cases(tier: str) -> list[Case]:
     out = LINES.cases(tier)
     heads = [h for h in recorded() if any((h / "scripts/log").glob("label-cortex.*.log"))]
     heads = [h for h in heads if not h.parent.parent.name.endswith("-1thread")]
-    # (version 8's step has `--fix-ga`, whose programs are not all there yet)
     heads.sort(key=lambda h: (h.parent.parent.name.endswith("-v8"), (h / "surf/lh.white.preaparc").stat().st_size))  # fmt: skip
     for k, h in enumerate(heads[: 1 if tier == "smoke" else None]):
         for side in SIDES:
-            mode, threads = (("reproduce", 1), ("fix", 4))[(k + (side == "rh")) % 2]
+            how = [("", *(("reproduce", 1), ("fix", 4))[(k + (side == "rh")) % 2])]
+            if h.parent.parent.name.endswith("-v8"):
+                # (`--fix-ga`: the default's log has other lines, a corrected defect's)
+                how = [("", "reproduce", 1), ("-default", "fix", 4)]
             what = "recon-all's step on a recorded head"
-            out.append(Case(f"head-{h.parent.parent.name}-{side}", "recorded", what, ("head", (os.fspath(h), side, mode, threads))))  # fmt: skip
+            for end, mode, threads in how:
+                out.append(Case(f"head-{h.parent.parent.name}-{side}{end}", "recorded", what, ("head", (os.fspath(h), side, mode, threads))))  # fmt: skip
     return out
 
 
@@ -212,8 +234,8 @@ def highlights(results: list[CaseResult]) -> list[str]:
     del results
     n = sum(len(v) for _, v in GROUPS.values())
     return [
-        f"**Compared:** {n} chosen lines (every option, message and failure of the specification; `--fix-ga` up to the commands it runs) and drawn ones on small made "
-        "subjects, and recon-all's steps on the recorded heads: the label, every byte, and every line of the log.",
+        f"**Compared:** {n} chosen lines (every option, message and failure of the specification) and drawn ones on small made "
+        "subjects, and recon-all's steps on the recorded heads, version 8's with `--fix-ga`: the label, every byte, and every line of the log.",
     ]
 
 
@@ -230,8 +252,9 @@ def suite() -> Suite:
         ],
         cases=cases,
         run_case=run_case,
-        notes="The clean room was written from `specs/label-cortex.md` and runs of FreeSurfer's script, which was never opened. `--fix-ga` (version 8's call) waits for the clean rooms of "
-        "`mris_convert` and `mri_cor2label`: larmorx says so before it writes anything, and those steps are skipped here. On one hemisphere `mri_label2label` prints another number of vertices than FreeSurfer's (7,689, 7,683), the label being the same, every byte: "
+        notes="The clean room was written from `specs/label-cortex.md` and runs of FreeSurfer's script, which was never opened. With `--fix-ga` (version 8's call) "
+        "`mri_vol2surf` leaves out the last point of its line (FS-2356): by default larmorx takes it, some lines of the log count other voxels, and the label is recon-all's all the same; with `reproduce` every line is. "
+        "One line of that log has no fixed place in FreeSurfer's own runs (`mris_calc`'s on standard error, inside `fscalc`) and is compared without its place. On one hemisphere `mri_label2label` prints another number of vertices than FreeSurfer's (7,689, 7,683), the label being the same, every byte: "
         "that line is named, not compared.",
         highlights=highlights,
     )  # fmt: skip

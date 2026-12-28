@@ -11,11 +11,12 @@ use larmorx_core::defects::{Notice, UpstreamDefects};
 use larmorx_fs_core::romp::thread_count;
 use larmorx_fs_core::{Environment, Process, Stop};
 
-use crate::streams::{Holding, streams};
+use crate::shared::Shared;
+use crate::streams::{BLOCK, Holding, streams};
 use crate::{ABORTED, Body, CRASHED};
 
-/// What a pipe's stream holds before it is written.
-const BLOCK: usize = 4096;
+/// The defects a step met.
+pub(crate) type Notices = Vec<Notice>;
 
 /// The clean rooms a script can run.
 fn body(name: &str) -> Option<Body> {
@@ -57,13 +58,14 @@ impl Write for Passed {
 }
 
 /// Runs a program with its arguments (its name first), each piece of its text given to `text` as it comes: its exit status and the
-/// notices of the defects it met.
+/// notices of the defects it met. `shared`: what the script's steps read of the same subject.
 pub(crate) fn launch(
     argv: &[Vec<u8>],
     env: &Environment,
     mode: UpstreamDefects,
+    shared: Option<&Shared>,
     mut text: impl FnMut(Stream, &[u8]),
-) -> (i32, Vec<Notice>) {
+) -> (i32, Notices) {
     let name = argv
         .first()
         .map(|n| String::from_utf8_lossy(n).into_owned());
@@ -88,7 +90,13 @@ pub(crate) fn launch(
             let mut p = Process::new(env.clone(), mode, Box::new(out), Box::new(err));
             p.progname = argv[0].clone();
             p.set_io_threads(thread_count(p.env.get("OMP_NUM_THREADS")));
-            let status = body(&mut p, argv).unwrap_or_else(Stop::status);
+            let done = match shared {
+                Some(_) if argv[0] == b"mri_surf2surf" => {
+                    crate::mri_surf2surf::with(&mut p, argv, shared)
+                }
+                _ => body(&mut p, argv),
+            };
+            let status = done.unwrap_or_else(Stop::status);
             if matches!(status, CRASHED | ABORTED) {
                 pending.lose();
             }

@@ -105,10 +105,10 @@ CORRECTED = "FS-01: no NUL byte after an error's text"
 KEPT = {
     "mask-missing": "FS-271: an option without its file ends the program with a message; FreeSurfer goes on with (null)",
     "l-one-argument": "FS-271: an option without its second file ends the program with a message; FreeSurfer goes on with (null)",
-}
-NEVER = {
     "dt-missing": "FS-271: an option without its number ends the program with a message; FreeSurfer crashes",
     "t-missing": "FS-271: an option without its file ends the program with a message; FreeSurfer crashes",
+}
+NEVER = {
     "ri-101": "FS-273: more than 100 -ri files end the program with a message; FreeSurfer writes past its table",
 }
 
@@ -395,7 +395,7 @@ def run_command(case: Case, checks: CheckList) -> None:
 #: The small cases of the smoke tier: one of each kind of code.
 SMALL_SMOKE = ("without-transform", "small-input", "aseg-mask", "longitudinal-ras", "white-matter-first", "left-smooth",
                "flash-parameters", "sequence-new", "aligned-twice", "terms-together", "control-points", "relabelled",
-               "two-map", "two-aligned-before", "volume-nifti", "another-ending", "inverse-volume")  # fmt: skip
+               "aligned-start", "uncompress", "ventricles-then-all", "two-map", "two-aligned-before", "volume-nifti", "another-ending", "inverse-volume")  # fmt: skip
 #: What the corrected mode does otherwise than FreeSurfer, by small case.
 _WHY = {
     "FS-615: the exterior's voxels are removed; FreeSurfer crashes where a voxel is left": ("t2-mask",),
@@ -414,6 +414,10 @@ _WHY = {
         "another-ending", "inverse-another-ending"),
     "FS-2328: an atlas of derivatives is refused; FreeSurfer goes on with the first image alone, or crashes": (
         "derivative", "derivatives", "derivative-aligned", "derivatives-of-two"),
+    "FS-2460: the nodes are drawn to where their structures were found; FreeSurfer loses those places after one step": (
+        "aligned-start", "aligned-start-float", "aligned-start-loose"),
+    "FS-20: the voxels of whole numbers count, so that the ventricles grow; FreeSurfer's histograms stay empty": (
+        "ventricles", "ventricles-none"),
     "FS-856: a volume that cannot be written gives its status; FreeSurfer's is 0": ("no-folder-volume",),
 }  # fmt: skip
 BY_DEFAULT = {name: why for why, names in _WHY.items() for name in names}
@@ -444,7 +448,7 @@ def run_small(case: Case, checks: CheckList) -> None:
             small.inputs(folder, argv)
             code, out, err = larmorx(argv, folder, mode=mode, given=given)
             got = small.read(folder, argv, subprocess.CompletedProcess([], code, out, err))
-            off = small.differences(official, got)
+            off = small.differences(official, got, name)
             excused = mode == "fix" and reason is not None
             text = "; ".join(f"{k}: {v.strip()}" for k, v in off.items())
             checks(f"{mode}: exit status, both streams and {len(official) - 3} files", not off or excused,

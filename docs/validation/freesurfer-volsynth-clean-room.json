@@ -1,0 +1,201 @@
+{
+ "environment": {
+  "cpu": "AMD Ryzen 9 7945HX with Radeon Graphics",
+  "larmorx": "0.1.0rc1",
+  "larmorx_commit": "349ae9485f3f",
+  "larmorx_testdata_commit": "c9e326c56e38",
+  "logical_cpus": 32,
+  "os": "Linux-6.8.0-138-generic-x86_64-with-glibc2.35",
+  "packages": {
+   "numpy": "2.3.5"
+  },
+  "platform": "Linux x86_64",
+  "python": "3.12.16"
+ },
+ "oracle_cache": {
+  "differences": 0,
+  "fresh": {
+   "never cached: the key does not hold the folder's files": 728
+  },
+  "location": "<workspace>/oracles/cache",
+  "mode": "use",
+  "ran": 728,
+  "saved_seconds": 0.0,
+  "served": 0
+ },
+ "reference": "FreeSurfer 8.2.0's mri_volsynth, run beside larmorx in a folder made for the case",
+ "results": [
+  {
+   "case": "messages",
+   "category": "lines",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "measured": {
+    "71 lines": 0
+   },
+   "reason": "",
+   "reported": {
+    "how they compare": 69
+   },
+   "seconds": 1.639,
+   "status": "pass"
+  },
+  {
+   "case": "distributions",
+   "category": "lines",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "measured": {
+    "74 lines": 0
+   },
+   "reason": "",
+   "reported": {
+    "how they compare": 67
+   },
+   "seconds": 1.912,
+   "status": "pass"
+  },
+  {
+   "case": "shapes",
+   "category": "lines",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "measured": {
+    "44 lines": 0
+   },
+   "reason": "",
+   "reported": {
+    "how they compare": 34
+   },
+   "seconds": 60.96,
+   "status": "pass"
+  },
+  {
+   "case": "grids",
+   "category": "lines",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "measured": {
+    "50 lines": 0
+   },
+   "reason": "",
+   "reported": {
+    "how they compare": 36
+   },
+   "seconds": 1.175,
+   "status": "pass"
+  },
+  {
+   "case": "afterwards",
+   "category": "lines",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "measured": {
+    "47 lines": 0
+   },
+   "reason": "",
+   "reported": {
+    "how they compare": 35
+   },
+   "seconds": 1.015,
+   "status": "pass"
+  },
+  {
+   "case": "surfaces",
+   "category": "lines",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "measured": {
+    "5 lines": 0
+   },
+   "reason": "",
+   "reported": {
+    "how they compare": 4
+   },
+   "seconds": 0.142,
+   "status": "pass"
+  },
+  {
+   "case": "residuals",
+   "category": "lines",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "measured": {
+    "5 lines": 0
+   },
+   "reason": "",
+   "reported": {
+    "how they compare": 1
+   },
+   "seconds": 0.125,
+   "status": "pass"
+  },
+  {
+   "case": "random-smoke",
+   "category": "random",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "measured": {
+    "25 lines": 0
+   },
+   "reason": "",
+   "reported": {
+    "how they compare": 19
+   },
+   "seconds": 0.49,
+   "status": "pass"
+  },
+  {
+   "case": "random-standard",
+   "category": "random",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "measured": {
+    "400 lines": 0
+   },
+   "reason": "",
+   "reported": {
+    "how they compare": 309
+   },
+   "seconds": 7.083,
+   "status": "pass"
+  },
+  {
+   "case": "fourier",
+   "category": "lines",
+   "checks_passed": 14,
+   "checks_total": 14,
+   "failed_checks": [],
+   "measured": {
+    "--fft --dim 16 16 16 2 --fwhm 2.5: the same lines, the values": 2.1909322048455006e-07,
+    "--fft --dim 5 3 2 1 --fwhm 3: the same lines, the values": 1.6340698331181672e-07,
+    "--fft --dim 8 8 8 1 --pdf delta --fwhm 3: the same lines, the values": 1.5369627239405922e-07,
+    "--fft --template cube.mgz --fwhm 3 --rescale --pdf t: the same lines, the values": 3.0101246546132804e-07,
+    "--fft --template cube.mgz --fwhm 3: the same lines, the values": 2.326582366832242e-07,
+    "--fft --template four.mgz --fwhm 5 --pdf z: the same lines, the values": 2.127734271522298e-07,
+    "--fft --template t.mgz --fwhm 4: the same lines, the values": 2.0597040849796104e-07
+   },
+   "reason": "",
+   "seconds": 0.148,
+   "status": "pass"
+  }
+ ],
+ "suite": "freesurfer-volsynth-clean-room",
+ "summary": {
+  "both-error": 0,
+  "expected-divergence": 0,
+  "fail": 0,
+  "pass": 10,
+  "skipped": 0
+ },
+ "tier": "standard"
+}

@@ -7,11 +7,12 @@
 //! the median of all time points with the new one for comparison (`norm.with_<time point>.mgz`, and in `.ssd.txt` its
 //! summed squared difference to the base's), its name added to `base-tps`, the transform's inverse.
 //!
-//! FS-2083: the base's `norm.mgz` is never looked for (the time point's is, twice).
+//! FS-2083: the base's `norm.mgz` is never looked for (the time point's is, twice). FS-2201: names ending with `/`.
+//! FS-2202: the name goes into `base-tps` before the last step.
 
 use std::io::Write;
 
-use larmorx_core::defects::FS_2083;
+use larmorx_core::defects::{FS_2083, FS_2201, FS_2202};
 use larmorx_freesurfer_core::run::Settings;
 use larmorx_freesurfer_volumes::script::{Flow, Sh, reason};
 
@@ -55,6 +56,7 @@ fn main(sh: &mut Sh, args: &[String]) -> Flow {
         return error(sh, &format!("SUBJECTS_DIR {sd} does not exist."));
     }
     sh.say(&format!("INFO: SUBJECTS_DIR is {sd}"));
+    let (base, tp) = (&plain(sh, base), &plain(sh, tp));
     let (base_dir, tp_dir) = (format!("{sd}/{base}"), format!("{sd}/{tp}"));
     if !sh.exists(&base_dir) {
         return error(sh, &format!("cannot find {base_dir}"));
@@ -161,19 +163,25 @@ fn main(sh: &mut Sh, args: &[String]) -> Flow {
     sh.say(&format!(
         "Sum of squared differences to previous norm.mgz: {difference} "
     ));
-    let line = sh.echo_bytes(std::slice::from_ref(tp));
-    let added = std::fs::OpenOptions::new()
-        .append(true)
-        .create(true)
-        .open(sh.path(&list))
-        .and_then(|mut f| f.write_all(&line));
-    if let Err(e) = added {
-        return sh.stop(&format!("{list}: {}.", reason(&e)));
+    let reproduce = sh.reproduce();
+    if reproduce {
+        add(sh, &list, tp)?;
     }
     let back = format!("{transforms}/{base}_to_{tp}.lta");
     let cmd = ["-invert1", &to(""), "identity.nofile", &back].map(str::to_owned);
     if runner::straight(sh, "mri_concatenate_lta", &cmd) != 0 {
+        sh.notice(
+            &FS_2202,
+            if reproduce {
+                format!("mri_add_new_tp: {tp} stays in base-tps after the failure, as in FreeSurfer: the next try is refused")
+            } else {
+                format!("mri_add_new_tp: {tp} is not added to base-tps after the failure (FreeSurfer's script has added it: the next try is refused)")
+            },
+        );
         return error(sh, "error running mri_concatenate_lta");
+    }
+    if !reproduce {
+        add(sh, &list, tp)?;
     }
     raw(
         sh,
@@ -183,6 +191,40 @@ fn main(sh: &mut Sh, args: &[String]) -> Flow {
         ),
     );
     Ok(())
+}
+
+/// A subject's name without the `/` that ends it.
+fn plain(sh: &mut Sh, name: &str) -> String {
+    let short = name.trim_end_matches('/');
+    if short.is_empty() || short.len() == name.len() {
+        return name.to_owned();
+    }
+    if sh.reproduce() {
+        sh.notice(
+            &FS_2201,
+            format!("mri_add_new_tp: {name}: its last / stays in the names made from it, as in FreeSurfer"),
+        );
+        return name.to_owned();
+    }
+    sh.notice(
+        &FS_2201,
+        format!("mri_add_new_tp: {name} taken as {short} (FreeSurfer keeps the last / in the names it makes)"),
+    );
+    short.to_owned()
+}
+
+/// The time point's name at the end of the base's list.
+fn add(sh: &mut Sh, list: &str, tp: &String) -> Flow {
+    let line = sh.echo_bytes(std::slice::from_ref(tp));
+    let added = std::fs::OpenOptions::new()
+        .append(true)
+        .create(true)
+        .open(sh.path(list))
+        .and_then(|mut f| f.write_all(&line));
+    match added {
+        Ok(()) => Ok(()),
+        Err(e) => sh.stop(&format!("{list}: {}.", reason(&e))),
+    }
 }
 
 /// The script's message and its end.

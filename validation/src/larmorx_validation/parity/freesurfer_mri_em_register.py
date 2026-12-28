@@ -85,11 +85,6 @@ BY_DEFAULT = {
 }
 
 
-#: An option set whose output differs in both modes: the library ends the fit's window with the histogram. FreeSurfer's
-#: answer to it is the same in every run, whatever its memory holds: ``reproduce`` is not FreeSurfer's here.
-CUT = {
-    "two-robust": "FS-1721: the robust fit's window ends with the histogram, with `reproduce` too; FreeSurfer's reaches past it"
-}
 #: The option sets whose result larmorx corrects by default, and why; in ``reproduce`` they are FreeSurfer's too.
 #: Those that end otherwise: ``ENDS``.
 T2 = "FS-615: a T2 mask without a segmentation; FreeSurfer crashes"
@@ -113,6 +108,7 @@ CORRECTIONS = {
     "t2mask-missing": "FS-1380: the T2 volume's name in its message; FreeSurfer prints the mask's",
     "two": SEVERAL, "two-clamp": SEVERAL, "two-mask": SEVERAL, "two-files": SEVERAL, "two-norm": SEVERAL,
     "two-noiscale": SEVERAL, "parameters-two": SEVERAL, "flash-atlas-two": SEVERAL, "flash-atlas-nomap": SEVERAL,
+    "two-robust": "FS-1721: the robust fit's window ends with the histogram; FreeSurfer's reaches past it",
     "frames-two": "FS-337: every input moved; FreeSurfer empties all but the first",
     "parameters-no-beside": BESIDE, "flash-atlas-no-beside": BESIDE,
     "exvivo": EXVIVO, "exvivo-aligned": EXVIVO, "exvivo-aligned-t": EXVIVO, "exvivo-beside": EXVIVO, "exvivo-t": EXVIVO,
@@ -259,17 +255,11 @@ def run_options(case: Case, checks: CheckList) -> None:
                        detail=", ".join(freesurfer_words.told(err)))  # fmt: skip
                 continue
             off = small.differences(a, b, corrected=mode == "fix")
-            if cut := CUT.get(name):
-                told = freesurfer_words.explained(err, cut)
-                checks(f"{mode}: only the output differs, and why is told", off == ["output"] and told,
-                       detail=f"{', '.join(off)}; {', '.join(freesurfer_words.told(err))}")  # fmt: skip
-                continue
             checks(
                 f"{mode}: the exit status, the transform, the log, both streams and every other file",
                 not off,
                 detail=", ".join(off)[:300],
             )
-        why = why or CUT.get(name)
         if why:
             raise Outcome(EXPECTED, why)
     finally:

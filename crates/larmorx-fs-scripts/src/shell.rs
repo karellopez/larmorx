@@ -62,8 +62,19 @@ pub(crate) fn echo(words: &[&[u8]]) -> Vec<u8> {
 
 /// A number as the shell's `if` reads one, or what it says of anything else.
 pub(crate) fn number(word: &[u8]) -> Result<i64, &'static str> {
+    /// A dash and one of these asks something of a file.
+    const ASKS: &[u8] = b"bcdefgklmoprstuwxzACDFGIKLMNPSUXZ";
     let digits = word.strip_prefix(b"-").unwrap_or(word);
-    if digits.is_empty() || !digits[0].is_ascii_digit() {
+    if digits.len() < word.len() && !digits.first().is_some_and(u8::is_ascii_digit) {
+        let asks = |c: &u8| ASKS.contains(c);
+        return match digits.first() {
+            None => Ok(0),
+            Some(_) if digits.iter().all(asks) => Err("if: Missing file name."),
+            Some(c) if asks(c) => Err("if: Malformed file inquiry."),
+            Some(_) => Err("if: Badly formed number."),
+        };
+    }
+    if !digits.first().is_some_and(u8::is_ascii_digit) {
         return Err("if: Expression Syntax.");
     }
     if !digits.iter().all(u8::is_ascii_digit) {
@@ -274,6 +285,40 @@ fn plain(name: &[u8]) -> Vec<u8> {
     [first, &parts.join(&b'/')].concat()
 }
 
+/// `dirname`: a name without its last part, `.` for one that names no folder.
+pub(crate) fn folder_of(name: &[u8]) -> &[u8] {
+    let trimmed = |n: usize| {
+        name[..n]
+            .iter()
+            .rposition(|&c| !is_separator(c))
+            .map_or(0, |k| k + 1)
+    };
+    let end = trimmed(name.len());
+    if end == 0 {
+        // (separators alone: the top)
+        return &name[..name.len().min(1)];
+    }
+    match last_separator(&name[..end]) {
+        None => b".",
+        Some(k) => match trimmed(k) {
+            0 => &name[..1],
+            n => &name[..n],
+        },
+    }
+}
+
+/// The real name of a folder, every link followed; as it was given when it is not there.
+pub(crate) fn real(folder: &[u8]) -> Vec<u8> {
+    let Ok(real) = std::fs::canonicalize(path_of(folder)) else {
+        return folder.to_vec();
+    };
+    let real = os_bytes(real.as_os_str());
+    // (Windows gives a name that begins with `\\?\`)
+    let drive = |r: &&[u8]| r.get(1) == Some(&b':');
+    let short = real.strip_prefix(br"\\?\").filter(drive);
+    short.map_or_else(|| real.clone(), <[u8]>::to_vec)
+}
+
 /// `getfullpath` of a name: the real name of its folder (every link followed), then its own last part.
 pub(crate) fn physical(name: &[u8]) -> Vec<u8> {
     let end = name
@@ -282,15 +327,10 @@ pub(crate) fn physical(name: &[u8]) -> Vec<u8> {
         .map_or(0, |k| k + 1);
     let (name, at) = (&name[..end], last_separator(&name[..end]));
     let (folder, last) = at.map_or((&b"."[..], name), |k| (&name[..k.max(1)], &name[k + 1..]));
-    match std::fs::canonicalize(path_of(folder)) {
-        Ok(real) => {
-            let real = os_bytes(real.as_os_str());
-            // (Windows gives a name that begins with `\\?\`)
-            let drive = |r: &&[u8]| r.get(1) == Some(&b':');
-            let short = real.strip_prefix(br"\\?\").filter(drive);
-            [short.unwrap_or(&real), b"/", last].concat()
-        }
-        Err(_) => name.to_vec(),
+    if path_of(folder).exists() {
+        [&real(folder)[..], b"/", last].concat()
+    } else {
+        name.to_vec()
     }
 }
 
@@ -449,6 +489,12 @@ mod tests {
         assert_eq!(number(b"-12"), Ok(-12));
         assert_eq!(number(b"0x"), Err("if: Badly formed number."));
         assert_eq!(number(b"x"), Err("if: Expression Syntax."));
+        assert_eq!(number(b"-"), Ok(0));
+        assert_eq!(number(b"-08"), Ok(-8));
+        assert_eq!(number(b"-er"), Err("if: Missing file name."));
+        assert_eq!(number(b"-x1"), Err("if: Malformed file inquiry."));
+        assert_eq!(number(b"-a"), Err("if: Badly formed number."));
+        assert_eq!(number(b"+1"), Err("if: Expression Syntax."));
     }
 
     #[test]
@@ -468,6 +514,21 @@ mod tests {
         }
         assert_eq!(parts_of(1, 60), "0.02");
         assert_eq!(parts_of(1167, 60), "19.45");
+    }
+
+    #[test]
+    fn folders_of_names() {
+        for (name, folder) in [
+            ("a", "."),
+            ("a/", "."),
+            ("a/b", "a"),
+            ("a//b//", "a"),
+            ("/a", "/"),
+            ("//", "/"),
+            ("", ""),
+        ] {
+            assert_eq!(folder_of(name.as_bytes()), folder.as_bytes(), "{name}");
+        }
     }
 
     #[test]

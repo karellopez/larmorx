@@ -1,0 +1,43 @@
+				Help
+
+NAME
+	mris_remove_intersection
+
+SYNOPSIS
+	mris_remove_intersection [options] <surface in-file> <corrected 
+	surface out-file>
+
+DESCRIPTION
+	
+
+POSITIONAL ARGUMENTS
+	<surface in-file>
+
+	<corrected surface out-file>
+
+OPTIONAL FLAGGED ARGUMENTS
+	-fill-holes
+		Fill any holes in the intersection mark map (and include them 
+		in the fix); also applies to -map.
+
+OPTIONAL FLAGGED ARGUMENTS
+	-map surface mapfile.mgz (projdistmm) 
+		Stand-alone flag to create a binary map of intersections. If 
+		projdistmm is specified, then the surface is projected along 
+		the normal 
+
+OPTIONAL FLAGGED ARGUMENTS
+	-notches insurf projdist(1) k1thresh(.05) label(cortex) nmin(3) 
+	nmax(-1) stdthresh(.2) pointset ocn pial 
+		Stand-alone option to map surface notches. pial optional 
+
+OPTIONAL FLAGGED ARGUMENTS
+	-remove-hah insurf anglethresh(100deg) ndil(3) nsmooth(75) outsurf 
+	outmask 
+		Stand-alone option to remove high-angle hinges. Suggested 
+		params have not been optimized 
+
+REPORTING
+	Report bugs to <freesurfer@nmr.mgh.harvard.edu>
+
+

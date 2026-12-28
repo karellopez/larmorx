@@ -72,6 +72,11 @@ Relay 82 of track D (2026-12-24): `MRISsampleDistances` rewritten for ordinary s
 the sampling of ds000005's `lh.inflated` 31.3 s before, 7.4 / 3.7 / 3.8 s after at 1 / 4 / 8 threads (load about 50); the recorded call replayed at 4 threads in
 7.1 s against FreeSurfer's recorded 32.1.
 
+**Memory** (relay 86 of track D, 2026-12-27): FreeSurfer's peak on that call is 323 MiB at any number of threads. The port's grew by about 4 MiB a thread, the walks waiting for the
+draws and each walking thread's columns: 343 MiB at 1 thread, 355 at 4, 372 at 8, 458 at 32. The step now runs on 4 threads at most (the draws follow each other, so more never made it
+faster: 5.8 s at 4, 6.1 at 8 and 32), half as many vertices wait, and the edges' lengths are computed where they are read: 339, 342, 346 and 345 MiB, the same files.
+On `fsaverage6` (40,962 vertices, FreeSurfer 111 MiB): 120 to 124 where it was 122 to 221. `tests/parity/test_memory_peak.py` runs the call on every processor too.
+
 ## 5. Validation (relay 1, 2026-12-22)
 
 - Replays: the 72 recorded calls (18 runs, both hemispheres, both calls) REPRODUCED in `reproduce`.

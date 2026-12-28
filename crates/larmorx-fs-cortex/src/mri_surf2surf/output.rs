@@ -52,10 +52,10 @@ impl Run<'_> {
     }
 
     /// The output (after `--trgdump`'s): the exit status.
-    pub(super) fn written(&mut self, mut values: Mri, on: Surface) -> Result<i32, Stop> {
+    pub(super) fn written(&mut self, mut values: Mri, on: &Surface) -> Result<i32, Stop> {
         let o = self.o;
         if let Some(name) = &o.target_dump {
-            report::dump_values(self.p, &on, numbers(&values), name)?;
+            report::dump_values(self.p, on, numbers(&values), name)?;
         }
         let out = o.out.clone().unwrap_or_else(|| b"(null)".to_vec());
         self.p.put_out(b"Saving target data\n");
@@ -70,16 +70,16 @@ impl Run<'_> {
             To::Curvature => {
                 let kept = self.curvature.take();
                 let v = self.frame(&values, kept)?;
-                let status = values::write_values(self.p, &on, &v, &out)?;
+                let status = values::write_values(self.p, on, &v, &out)?;
                 return Ok(if status == 0 { 0 } else { self.unwritten() });
             }
             To::Volume(_) => {}
         }
         if o.surface_out {
-            return self.as_surface(&values, on, &out);
+            return self.as_surface(&values, on.clone(), &out);
         }
         if let Some((super::Field::Annotation, _)) = o.field {
-            return self.as_annotation(&values, &on, &out);
+            return self.as_annotation(&values, on, &out);
         }
         if let Some(cut) = &o.patch {
             return self.as_patch(&values, cut, &out);

@@ -14414,7 +14414,7 @@ def _(ctx: Context) -> dict[str, Any]:
     hide = r"         <Value><!\[CDATA\["  # (a GIFTI file's user and hour)
     out = _fs_lines(ctx, "mri_convert", [
         "a.nrrd out.mgh", "a.BRIK out.mgh", "float.mgh out.gii", "float.mgh out.mnc", "float.mgh out.gdf -gis out", "float.mgh made.gii", "made.gii out.mgh", "float.mgh made.mnc", "made.mnc out.mgh", "float.mgh made.gdf -gis made", "made.gdf out.mgh", "t.m3z out.m3d -ds2", "a.nrrd#1 out.mgh", "cor out.mgh",
-    ], hide)  # fmt: skip
+    ], hide, "tmp")  # fmt: skip
     ball = [f"--noverbose --i mask.mgz --min 1 --surf out.{end}" for end in ("tri", "ico", "asc", "geo", "vtk", "stl")]  # fmt: skip
     return out | {f"surface {k}": v for k, v in _fs_lines(ctx, "mri_binarize", ball).items()}
 

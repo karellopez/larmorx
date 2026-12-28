@@ -4,9 +4,9 @@
 # push: `python -m pytest` in a clean copy of HEAD, the golden tests among them. The Rust tests alone did not see what a whole
 # Windows name does to a program's text (batches 177 and 178 were red on GitHub for that).
 # The extension is cross-built first by `cross_build.sh <dir> . build --locked --release -p larmorx-py` (from the same HEAD).
-# uv's Python 3.12 and the project's test group; everything in one folder of %TEMP% that is removed at the end. The copy is
-# reached as <a free drive>:\a\larmorx\larmorx, as GitHub's is D:\a\larmorx\larmorx, with TMP and TEMP on C: by their long names: that
-# drive has no \tmp, so a program that falls back on /tmp fails here as it does there (batch 180: the laptop's C:\tmp hid two). Left out: test_smoke.py, which asks the
+# uv's Python 3.12 and the project's test group; everything in one folder of %TEMP% that is removed at the end, no drive letter of
+# its own: the names are as long and as full of backslashes as GitHub's. What it cannot show: a golden case that falls back on /tmp, where
+# this machine has a C:\tmp (../no-tmp-folder/golden.sh shows it, on Linux). Left out: test_smoke.py, which asks the
 # installed wheel's metadata (nothing is installed here). Run from the repository's root; exit status 0 when all pass.
 set -eu
 [ $# -ge 2 ] || { echo "usage: ci_tests.sh <dir> <ssh host> [pytest arguments...]" >&2; exit 2; }
@@ -29,21 +29,13 @@ PY
   echo 'set UV_CACHE_DIR=%CD%\uvcache'
   echo 'uv venv -q --python 3.12 venv'
   echo "uv pip install -q --python venv\\Scripts\\python.exe $PACKAGES"
-  echo 'mkdir temporary'
-  echo 'mkdir a\larmorx'
-  echo 'move new a\larmorx\larmorx > nul'
-  echo 'set HERE=%CD%'
-  echo 'set TMP=%CD%\temporary'
+  echo 'mkdir tmp'
+  echo 'set TMP=%CD%\tmp'
   echo 'set TEMP=%TMP%'
-  echo 'set DRIVE='
-  echo 'for %%L in (V U T S R Q P) do if not exist %%L:\ if not defined DRIVE set DRIVE=%%L:'
-  echo 'subst %DRIVE% "%HERE%"'
-  echo 'cd /d %DRIVE%\a\larmorx\larmorx'
+  echo 'cd new'
   echo 'set PYTHONPATH=%CD%\python'
-  echo "%HERE%\\venv\\Scripts\\python.exe -m pytest -q -p no:cacheprovider -n 6 --ignore=tests/python/test_smoke.py $*"
+  echo "..\\venv\\Scripts\\python.exe -m pytest -q -p no:cacheprovider -n 6 --ignore=tests/python/test_smoke.py $*"
   echo 'echo EXIT %ERRORLEVEL%'
-  echo 'cd /d "%HERE%"'
-  echo 'subst %DRIVE% /d'
 } | sed 's/$/\r/' > "$B/run.cmd"
 ( cd "$B" && python3 -c "import shutil; shutil.make_archive('bundle', 'zip', '.', 'new')" )
 ssh -o BatchMode=yes "$HOST" 'if exist %TEMP%\larmorx-ci rmdir /s /q %TEMP%\larmorx-ci'

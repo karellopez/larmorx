@@ -293,6 +293,7 @@ Like FreeSurfer's, its logs and the tags of its volumes and surfaces name the ac
 
 With `--upstream-defects reproduce` FreeSurfer's programs end where a file's name is long (215 bytes, FS-1571), as FreeSurfer's do: the command says so before any work when the working folder is too deep.
 
-**What is missing.** The clean room of `recon-all` itself, and so a run without `larmorx-freesurfer`; the atlases by the library's service; version 8's stream behind the same function, after fMRIPrep is matched; Windows, where FreeSurfer's link to `fsaverage` needs a right that not every account has (not tried).
+**What is missing.** The clean room of `recon-all` itself, and so a run without `larmorx-freesurfer`; the atlases by the library's service; version 8's stream behind the same function, after fMRIPrep is matched; Windows, where FreeSurfer's link to `fsaverage` needs a right that not every account has (not tried);
+a whole head with `-hires` (one of 0.8 mm was begun, and its first surfaces remeshed as the option asks; its topology was not finished on 2026-12-28).
 
 **Which port runs**: the clean rooms by default, the replicas with `--implementation replica`, as everywhere (the user, 2026-12-24). The reconstruction runs as its replica in both, today.

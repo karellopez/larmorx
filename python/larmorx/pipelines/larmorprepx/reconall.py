@@ -60,6 +60,7 @@ __all__ = [
     "ToMake",
     "atlases",
     "check_folder",
+    "contrast",
     "high_resolution",
     "is_ours",
     "obtain",
@@ -301,7 +302,8 @@ def reconstruct(
     T1w inside the mask) from the pipeline, in ``out_dir/<subject>``.
 
     ``submillimetre``: with ``-hires`` when the voxels are that small (fMRIPrep's ``--no-submm-recon`` leaves it out).
-    ``t2w``, ``flair``: a raw image that refines the outer surface (:func:`contrast` chooses it). With two threads or more the two hemispheres go side by side where they can."""
+    ``t2w``, ``flair``: a raw image that refines the outer surface (:func:`contrast` chooses it). With two threads or more the
+    two hemispheres go side by side where they can. A folder ``out_dir`` in which this was stopped is gone on with."""
     out = Path(out_dir)
     home = atlases()
     if t2w is not None and flair is not None:

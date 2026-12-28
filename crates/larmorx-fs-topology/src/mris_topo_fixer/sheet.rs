@@ -27,7 +27,20 @@ pub(crate) struct Sheet {
 
 impl Sheet {
     pub fn new(at: Vec<Four>, faces: Vec<[u32; 3]>) -> Sheet {
-        let (own, near) = lists(at.len(), &faces);
+        let (own, _) = lists(at.len(), &faces);
+        // (around a vertex's faces in order the corner before it, then the one after: another order than the cloth's, observed in the last
+        // digits of the curvatures)
+        let mut near: Vec<Vec<u32>> = vec![Vec::with_capacity(8); at.len()];
+        for t in &faces {
+            for k in 0..3 {
+                for w in [t[(k + 2) % 3], t[(k + 1) % 3]] {
+                    let near = &mut near[t[k] as usize];
+                    if !near.contains(&w) {
+                        near.push(w);
+                    }
+                }
+            }
+        }
         Sheet {
             at,
             faces,

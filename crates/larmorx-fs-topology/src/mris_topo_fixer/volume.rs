@@ -255,12 +255,12 @@ impl Volume {
                         let m = plus(plus(v[0], v[1]), v[2]);
                         dot(f.n, m.map(|c| c / 3.0))
                     } else {
+                        // (the nearest's distance with the last one's side: observed)
                         let mut best = FAR;
+                        let mut outside = false;
                         let mut take = |far: f32, sign: f32| {
-                            let far = if sign > 0.0 { far } else { -far };
-                            if far.abs() < best.abs() {
-                                best = far;
-                            }
+                            best = best.min(far);
+                            outside = sign > 0.0;
                         };
                         for k in 0..3 {
                             if side[k] > 0.0 {
@@ -277,7 +277,7 @@ impl Volume {
                                 take(dot(v[j], v[j]).sqrt(), dot(f.corner[j], v[j]));
                             }
                         }
-                        best
+                        if outside { best } else { -best }
                     };
                     let to = &mut d[row + x];
                     if far.abs() < to.abs() {

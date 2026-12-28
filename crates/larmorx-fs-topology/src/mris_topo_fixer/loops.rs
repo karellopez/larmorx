@@ -297,18 +297,31 @@ impl<'a> Finder<'a> {
         vertices.len() as i64 - edges.len() as i64 + list.len() as i64
     }
 
-    /// The faces from `f` back to the seed.
-    fn way_back(&self, f: u32, seed: u32) -> Option<Vec<u32>> {
-        let mut way = vec![f];
+    /// The faces from `f` back to `end`, each from the one before by `back`; nothing where that does not lead there: a way that goes round in
+    /// a circle ends here, no way being longer than the surface has faces.
+    fn way(&self, f: u32, end: u32, back: impl Fn(u32) -> u32) -> Option<Vec<u32>> {
+        let mut way = Vec::new();
         let mut at = f;
-        while at != seed {
-            at = self.front[at as usize].back;
-            if at == NONE || way.len() > self.front.len() {
+        while at != end {
+            if at == NONE || way.len() >= self.front.len() {
                 return None;
             }
             way.push(at);
+            at = back(at);
         }
         Some(way)
+    }
+
+    /// The faces from `f` back to the seed, the seed the last.
+    fn way_back(&self, f: u32, seed: u32) -> Option<Vec<u32>> {
+        let mut way = self.way(f, seed, |f| self.front[f as usize].back)?;
+        way.push(seed);
+        Some(way)
+    }
+
+    /// The faces from `f` back to where its race began.
+    fn way_raced(&self, f: u32) -> Option<Vec<u32>> {
+        self.way(f, NONE, |f| self.race[f as usize].back)
     }
 
     /// A way as far as the first of its faces that has a corner of a kind, what lies between two faces beside each other left out, and that
@@ -411,20 +424,58 @@ impl<'a> Finder<'a> {
         Some(all)
     }
 
-    /// The loop's faces one after the other, side branches left out.
-    fn ordered(&self, p: &mut Process, list: Vec<u32>) -> Option<Loop> {
+    /// Of a list of faces the shortest ring through its first one (where three of them lie around one vertex, a list has two ways to go), one
+    /// face after the other.
+    fn ordered(&self, p: &mut Process, list: &[u32]) -> Option<Loop> {
+        let first = list[0];
         let mut inside = vec![false; self.front.len()];
         list.iter().for_each(|&f| inside[f as usize] = true);
-        let mut out = vec![list[0]];
-        let mut placed = vec![false; self.front.len()];
-        placed[list[0] as usize] = true;
-        while let Some(&last) = out.last() {
-            let next = self.beside[last as usize]
-                .into_iter()
-                .find(|&g| g != NONE && inside[g as usize] && !placed[g as usize]);
-            let Some(next) = next else { break };
-            placed[next as usize] = true;
+        let about = |f: u32| {
+            let beside = self.beside[f as usize].into_iter();
+            beside.filter(|&g| g != NONE && inside[g as usize])
+        };
+        let mut ring: Option<Vec<u32>> = None;
+        if list.iter().any(|&f| about(f).count() > 2) {
+            for start in about(first) {
+                // from one of the faces beside it to the nearest other one
+                let mut back = std::collections::HashMap::from([(first, NONE), (start, first)]);
+                let mut open = vec![start];
+                let mut i = 0;
+                let mut end = None;
+                while end.is_none() && i < open.len() {
+                    let f = open[i];
+                    i += 1;
+                    if f != start && about(f).any(|g| g == first) {
+                        end = Some(f);
+                    }
+                    for g in about(f) {
+                        if let std::collections::hash_map::Entry::Vacant(e) = back.entry(g) {
+                            e.insert(f);
+                            open.push(g);
+                        }
+                    }
+                }
+                let mut way = Vec::new();
+                let mut at = end.unwrap_or(NONE);
+                while at != NONE {
+                    way.push(at);
+                    at = back[&at];
+                }
+                if !way.is_empty() && ring.as_ref().is_none_or(|r| way.len() < r.len()) {
+                    ring = Some(way);
+                }
+            }
+        }
+        let list = ring.as_deref().unwrap_or(list);
+        let mut left = vec![false; self.front.len()];
+        list.iter().for_each(|&f| left[f as usize] = true);
+        left[first as usize] = false;
+        let mut out = vec![first];
+        let mut last = first;
+        while let Some(next) = about(last).find(|&g| left[g as usize]) {
+            left[next as usize] = false;
             out.push(next);
+            last = next;
         }
         if out.len() < list.len() {
             p.put_out(b"e");
@@ -466,32 +517,53 @@ impl<'a> Finder<'a> {
                 }
                 End::Open => {
                     let l = self.first(p, clash, seed);
-                    let l = l.and_then(|l| self.ordered(p, l));
+                    let l = l.and_then(|l| self.ordered(p, &l));
                     return l.into_iter().collect();
                 }
                 End::Met([g, h]) => {
                     let Some(one) = self.first(p, clash, seed) else {
                         return Vec::new();
                     };
-                    let mut two = Vec::new();
-                    let back = |mut f: u32| {
-                        let mut way = Vec::new();
-                        while f != NONE {
-                            way.push(f);
-                            f = self.race[f as usize].back;
-                        }
-                        way
-                    };
-                    two.extend(back(g));
-                    two.push(clash[0]);
-                    two.extend(back(h).into_iter().rev());
-                    let one = self.ordered(p, one);
-                    let two = self.ordered(p, two);
+                    let two = self.way_raced(g).zip(self.way_raced(h));
+                    let two = two.map(|(mut two, other)| {
+                        two.push(clash[0]);
+                        two.extend(other.into_iter().rev());
+                        two
+                    });
+                    let one = self.ordered(p, &one);
+                    let two = two.and_then(|l| self.ordered(p, &l));
                     return one.into_iter().chain(two).collect();
                 }
             }
         }
         let _ = &FS_1547;
         Vec::new()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Ways back that go round in a circle end, with nothing found, instead of growing until the memory is full (an experiment with the
+    /// races' marks did so on 2026-12-28: 127 GB).
+    #[test]
+    fn a_way_in_a_circle_ends() {
+        let at = vec![
+            [0.0, 0.0, 0.0],
+            [1.0, 0.0, 0.0],
+            [0.0, 1.0, 0.0],
+            [0.0, 0.0, 1.0],
+        ];
+        let c = Cloth::new(at, vec![[0, 2, 1], [0, 1, 3], [1, 2, 3], [2, 0, 3]]);
+        let mut f = Finder::new(&c);
+        for (g, back) in [1, 2, 3, NONE].into_iter().enumerate() {
+            (f.race[g].back, f.front[g].back) = (back, back);
+        }
+        assert_eq!(f.way_raced(0), Some(vec![0, 1, 2, 3]));
+        assert_eq!(f.way_back(0, 3), Some(vec![0, 1, 2, 3]));
+        (f.race[3].back, f.front[2].back) = (1, 0);
+        assert_eq!(f.way_raced(0), None);
+        assert_eq!(f.way_back(0, 3), None);
     }
 }

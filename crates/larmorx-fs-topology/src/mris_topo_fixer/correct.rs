@@ -1,12 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
 //! Each defect's loops cut one after the other, of many cuts the one that fits the image best (`specs/mris_topo_fixer.md` §5).
 
+use std::sync::Arc;
+
 use larmorx_core::defects::FS_1547;
 use larmorx_fs_core::mri::Mri;
+use larmorx_fs_core::process::codes;
 use larmorx_fs_core::{Process, Stop};
 use larmorx_fs_surf::crossing::crossing_faces;
-use larmorx_fs_surf::shape::{Four, Shape};
-use larmorx_fs_surf::{Mesh, write};
+use larmorx_fs_surf::shape::{Four, Shape, columns};
+use larmorx_fs_surf::{Mesh, Surface, write};
 
 use super::Check;
 use super::cut;
@@ -126,6 +129,7 @@ pub(crate) fn correct(p: &mut Process, w: &Work, mut s: Shape) -> Result<(Mesh, 
             continue;
         }
         run.defect(p, &mut b, d, n)?;
+        run.look(p, &b, w.only)?;
     }
     Ok((b.mesh, b.at))
 }
@@ -187,10 +191,7 @@ impl Run<'_> {
             p.put_err(t.as_bytes());
         }
         let normals = {
-            let mut whole = Shape::bare(
-                std::sync::Arc::new(b.mesh.clone()),
-                std::mem::take(&mut b.at),
-            );
+            let mut whole = Shape::bare(Arc::new(b.mesh.clone()), std::mem::take(&mut b.at));
             whole.measure_face_areas();
             b.at = std::mem::take(&mut whole.at);
             whole.face
@@ -252,13 +253,27 @@ impl Run<'_> {
             let f = text("%3.5f", f64::from(best.whole as f32));
             p.put_err(format!("INITIAL FITNESS :  0.00000 \nFINAL FITNESS   :  {f} \n# generated patches : {} ({} self-intersecting)\n", made.all, made.crossed).as_bytes());
         }
+        Ok(())
+    }
+
+    /// The whole surface looked at after a defect.
+    fn look(&self, p: &mut Process, b: &Body, only: i32) -> Result<(), Stop> {
         let all = euler(b.faces.iter().copied());
         p.put_err(format!("AFTER CORRECTION, EULER IS {all} \n").as_bytes());
         let check = Check::of(&b.mesh);
-        if o.verbose >= 3 {
+        if self.o.verbose >= 3 {
             p.put_err(check.told().as_bytes());
         }
-        Ok(())
+        if check.is_whole() {
+            return Ok(());
+        }
+        if self.o.verbose < 3 {
+            p.put_err(check.told().as_bytes());
+        }
+        p.put_out(b"The original surface is not a valid tessellated manifold anymore!!!\\n");
+        p.put_err(b"\nAbort !!!\n");
+        let t = format!("Defect #{only}: The topology correction generated an invalid surface");
+        Err(super::refuse(p, codes::NO_FILE, &[t.as_bytes()]))
     }
 
     /// The best of the patches with one loop less.
@@ -280,7 +295,7 @@ impl Run<'_> {
         let crossed = |p: &mut Process, here: &mut Made| {
             here.crossed += 1;
             if loud {
-                p.put_err(b"\r      SELF-INTERSECTING PATCH");
+                p.put_err(b"\r      SELF-INTERSECTING PATCH\n");
             }
         };
         let mut t = 0;
@@ -309,7 +324,10 @@ impl Run<'_> {
                     return Ok(None);
                 };
                 here.all += 1;
-                Ok::<_, Stop>(Some(Sheet::of(&c)))
+                // (measured first: a vertex without a normal moves)
+                let mut s = Sheet::of(&c);
+                s.measure(p);
+                Ok::<_, Stop>(Some(s))
             };
             let Some(mut s) = cut(p, true, &mut here)? else {
                 continue;
@@ -323,7 +341,6 @@ impl Run<'_> {
                 s = again;
                 crosses = crosses_itself(&s);
             }
-            s.measure(p);
             if crosses {
                 crossed(p, &mut here);
                 if o.minimal && best.is_none() {
@@ -409,7 +426,9 @@ impl Run<'_> {
         if self.o.write {
             let name = format!("./defect_{}_{}.asc", site.n, self.saved);
             self.saved += 1;
-            let _ = (name, write::mris_write);
+            let mesh = Arc::new(Mesh::new(s.at.len(), s.faces.clone()));
+            let patch = Surface::new(mesh, columns(&s.at));
+            write::mris_write(p, &patch, name.as_bytes())?;
         }
         Ok(())
     }

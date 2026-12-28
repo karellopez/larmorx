@@ -25,7 +25,7 @@
 //! of the folded faces, and its pull, sixteen vertices side by side. It is larmorx's own design for `mris_sphere`.
 //!
 //! **Beside these**: how a surface bends ([`fundamental`], over any neighbours; [`discrete`], as the polyhedron it is), a part of a surface from a
-//! patch's file ([`patch`]), the face a point belongs to ([`face_table`]).
+//! patch's file ([`patch`]), the face a point belongs to ([`face_table`]), the lines about its triangles ([`summary`]).
 //!
 //! Everything runs on a [`larmorx_fs_core::Process`], which holds a program's streams, environment and defects' mode.
 #![forbid(unsafe_code)]
@@ -66,6 +66,7 @@ pub mod sample;
 mod settle;
 pub mod shape;
 mod space;
+pub mod summary;
 pub mod surface;
 mod tags;
 mod talairach;

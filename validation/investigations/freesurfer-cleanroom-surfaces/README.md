@@ -248,6 +248,10 @@ A subject without `stats/brainvol.stats` gets it (`larmorx_fs_surf::brain`): the
 
 ## `mris_remesh`: a surface's triangles made even
 
+**The four lines about the triangles at the end** (2026-12-28) are FreeSurfer's in the x87's numbers, imitated one operation after the other: 0.46 to 0.68 s for a head on one thread, a sixth of the program (busy machine). `larmorx_fs_surf::summary` works them out in
+doubles with a bound on the error of every number, only the angles of nearly 0 or 180 degrees in extended numbers, and gives them when both ends of every bound are printed alike: 0.05 to 0.09 s, 0.016 on eight threads. On three heads the same text; on 522 surfaces made for it (cubes, their
+corners moved by nothing to a whole edge) 346 times the same, 176 times in doubt (many equal areas: the spread is then all rounding) and left to the long way, never another text.
+
 recon-all runs it once a hemisphere, some 20 to 35 s each in FreeSurfer. What comes out hangs on the order of everything: edges are numbered as the triangles name them, equal lengths go by those numbers, and a point that was moved is what
 the next one sees. So the steps are FreeSurfer's, one after the other, and the surface is FreeSurfer's to the last bit, by default too. What makes it fast:
 

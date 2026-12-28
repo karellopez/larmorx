@@ -7,7 +7,7 @@ use larmorx_fs_core::{Process, Stop};
 use larmorx_fs_surf::shape::Shape;
 use larmorx_fs_surf::surface::Surface;
 use larmorx_fs_surf::threads::team;
-use larmorx_fs_surf::{Mesh, columns::Columns, read, write};
+use larmorx_fs_surf::{Mesh, columns::Columns, read, summary, write};
 use larmorx_fs_volumes::argparse::{Flag, Given, Kind, Parsed, Takes, parse};
 
 mod lists;
@@ -181,16 +181,21 @@ fn finish(
     );
     let at = s.at.clone();
     s.measure_but_distances(p)?;
+    let tell = |p: &mut Process| match summary::lines(&s, Some(&at), &at) {
+        Some(lines) => p.put_out(lines.as_bytes()),
+        // (a digit in doubt: every operation as FreeSurfer's)
+        None => quality::tell(p, &s, &at),
+    };
     // (FreeSurfer's crash loses this line)
     if p.mode().fix() {
         p.put_out(line.as_bytes());
         if quality::has_edges(p, &s)? {
-            quality::tell(p, &s, &at);
+            tell(p);
         }
     } else {
         quality::has_edges(p, &s)?;
         p.put_out(line.as_bytes());
-        quality::tell(p, &s, &at);
+        tell(p);
     }
     p.flush();
     surface.position = larmorx_fs_surf::shape::columns(&s.at);
@@ -205,4 +210,100 @@ fn finish(
     }
     say(p, "mris_remesh done\n");
     Ok(0)
+}
+
+#[cfg(test)]
+mod tests {
+    use std::io::Write;
+    use std::sync::{Arc, Mutex};
+
+    use super::*;
+
+    #[derive(Clone, Default)]
+    struct Text(Arc<Mutex<Vec<u8>>>);
+
+    impl Write for Text {
+        fn write(&mut self, b: &[u8]) -> std::io::Result<usize> {
+            self.0.lock().expect("the text").extend_from_slice(b);
+            Ok(b.len())
+        }
+
+        fn flush(&mut self) -> std::io::Result<()> {
+            Ok(())
+        }
+    }
+
+    /// A box of `n` squares a side, two triangles a square, its corners moved by up to `noise`.
+    fn made(n: i32, noise: f32, seed: u32) -> Surface {
+        let mut number = std::collections::HashMap::new();
+        let mut at: Vec<[f32; 3]> = Vec::new();
+        let mut faces = Vec::new();
+        let mut z = seed;
+        for side in 0..6 {
+            let (axis, end) = (side / 2, side % 2 * n);
+            for k in 0..n * n {
+                let (i, j) = (k / n, k % n);
+                let corner = |(a, b): (i32, i32)| {
+                    let mut p = [0; 3];
+                    (p[axis as usize], p[(axis as usize + 1) % 3]) = (end, a);
+                    p[(axis as usize + 2) % 3] = b;
+                    p
+                };
+                let square = [(i, j), (i + 1, j), (i + 1, j + 1), (i, j + 1)];
+                let mut q = square.map(corner).map(|p| {
+                    *number.entry(p).or_insert_with(|| {
+                        at.push(p.map(|c| {
+                            z ^= z << 13;
+                            z ^= z >> 17;
+                            z ^= z << 5;
+                            c as f32 + noise * ((z % 2001) as f32 / 1000.0 - 1.0)
+                        }));
+                        at.len() as u32 - 1
+                    })
+                });
+                if end == 0 {
+                    q.reverse();
+                }
+                faces.extend([[q[0], q[1], q[2]], [q[0], q[2], q[3]]]);
+            }
+        }
+        let mesh = Mesh::new(at.len(), faces);
+        Surface::new(mesh.into(), Columns::from_triples(at.into_iter()))
+    }
+
+    /// The four lines in doubles, where they are given, beside those made of FreeSurfer's operations: nearly flat faces, triangles that are
+    /// nearly lines, faces turned over; on any number of threads.
+    #[test]
+    fn the_four_lines_quickly() {
+        let mut sure = 0;
+        for (k, noise) in [0.0, 1e-5, 1e-3, 0.03, 0.4, 1.0].into_iter().enumerate() {
+            for (n, threads) in [(3, 1), (9, 2), (28, 3)] {
+                let out = Text::default();
+                let quiet = Box::new(std::io::sink());
+                let env = larmorx_fs_core::Environment::new();
+                let mode = larmorx_core::defects::UpstreamDefects::Fix;
+                let mut p = Process::new(env, mode, Box::new(out.clone()), quiet);
+                let surface = made(n, noise, 77 + k as u32);
+                let mut s = Shape::with_neighbours(&surface, 1, threads);
+                let before = s.at.clone();
+                s.measure_but_distances(&mut p).expect("the measures");
+                for sides in [None, Some(&before[..])] {
+                    p.flush();
+                    out.0.lock().expect("the text").clear();
+                    match sides {
+                        Some(before) => quality::tell(&mut p, &s, before),
+                        None => quality::tell_after(&mut p, &s, None),
+                    }
+                    p.flush();
+                    let folded = if sides.is_some() { &before } else { &s.at };
+                    if let Some(lines) = summary::lines(&s, sides, folded) {
+                        let theirs = out.0.lock().expect("the text").clone();
+                        assert_eq!(lines, String::from_utf8_lossy(&theirs), "{n} {noise}");
+                        sure += 1;
+                    }
+                }
+            }
+        }
+        assert!(sure >= 20, "{sure} of 36 were sure");
+    }
 }

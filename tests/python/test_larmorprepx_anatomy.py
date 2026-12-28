@@ -499,6 +499,9 @@ def test_the_command(tmp_path, templates, capsys):
     assert "ITK-50" in record["UpstreamDefects"]["Entries"]
     assert "k-means" in (log / "larmorprepx.log").read_text(encoding="utf-8")
     assert record["Command"][:3] == ["larmorprepx", "<dataset>", "<output>"]
+    # every template file it read, by its contents: the same name may hold another image tomorrow
+    assert {n.split("/")[0] for n in record["Templates"]} == {"tpl-OASIS30ANTs", "tpl-MNI152NLin2009cAsym"}  # fmt: skip
+    assert all(len(digest) == 64 for digest in record["Templates"].values())
     (failed,) = (out / "sub-03" / "log").iterdir()
     assert json.loads((failed / "larmorprepx.json").read_text())["Error"] is not None
     # Nothing tells where on this computer the run was

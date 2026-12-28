@@ -184,7 +184,7 @@ def test_fmripreps_command_line_is_understood():
     assert args.no_meaning == [
         "--fs-license-file", "--skip-bids-validation", "--notrack", "--skull-strip-fixed-seed",
     ]  # fmt: skip
-    assert args.surfaces == ["--medial-surface-nan"] and args.fs_no_reconall
+    assert args.medial_surface_nan and args.fs_no_reconall and args.msm is None
     assert args.participant_label == ["02", "01"] and args.mem == 16
     request = cli._request(args, [])
     assert request.settings.n_threads == 4 and request.settings.random_seed == 0
@@ -193,7 +193,7 @@ def test_fmripreps_command_line_is_understood():
     assert request.functional is None  # --anat-only
     # A second parser starts anew
     again = cli.build_parser().parse_args(["d", "o", "participant"])
-    assert again.no_meaning == [] and again.surfaces == []
+    assert again.no_meaning == []
 
 
 def test_words_about_the_functional_images():
@@ -239,7 +239,7 @@ def test_whose_releases_the_steps_follow():
     assert versions("--releases", "fmriprep-25.2.6") == FMRIPREP_25_2_6 != Versions()
 
 
-def test_words_about_the_surfaces(tmp_path):
+def test_words_about_the_surfaces(tmp_path, caplog):
     def request(*words: str):
         args = cli.build_parser().parse_args(["d", "o", "participant", *words])
         return cli._request(args, [])
@@ -251,19 +251,35 @@ def test_words_about_the_surfaces(tmp_path):
     assert request(*heads, "--cifti-output", "170k").cifti == "170k"
     assert not made.functional.good_voxels
     assert request(*heads, "--cifti-output", "--project-goodvoxels").functional.good_voxels
-    with pytest.raises(ValueError, match="needs --cifti-output"):
+    with pytest.raises(ValueError, match="needs --cifti-output, or onavg:den-10k"):
         request(*heads, "--project-goodvoxels")
+    made = request(*heads, "--project-goodvoxels", "--output-spaces", "onavg:den-10k")
+    assert made.functional.good_voxels and made.surfaces == ("onavg:den-10k",)
     assert request(*heads, "--fs-no-reconall").reconstructions is None
+    # MSM's place: larmorx's own registration unless it is told not to
+    assert request(*heads).folds == request(*heads, "--msm").folds == "gentle"
+    assert request(*heads, "--fslr-distortion", "moderate").folds == "moderate"
+    assert request(*heads, "--no-msm").folds is None
+    spaces = ["--output-spaces", "fsnative", "fsaverage:den-10k:den-164k", "fsaverage5", "T1w", "--medial-surface-nan"]  # fmt: skip
+    made = request(*heads, *spaces)
+    assert made.surfaces == ("fsnative", "fsaverage5", "fsaverage") and made.in_t1w and made.spaces == ()  # fmt: skip
+    assert made.functional.wall_nan and not request(*heads).functional.wall_nan
+    with pytest.raises(ValueError, match="the surfaces there are fsaverage, fsaverage6"):
+        request(*heads, "--output-spaces", "fsaverage3")
     with pytest.raises(ValueError, match="needs the participants' surfaces"):
         request("--cifti-output")
     with pytest.raises(ValueError, match="there is no folder"):
         request("--fs-subjects-dir", str(tmp_path / "none"))
+    # (fMRIPrep's --fs-no-reconall leaves them out as well, and says nothing)
+    with caplog.at_level("INFO", logger="larmorx.larmorprepx"):
+        assert request(*spaces).surfaces == ()
+    assert "fsnative, fsaverage5, fsaverage: left out, as the participants' surfaces are not there" in caplog.text  # fmt: skip
+    assert "--medial-surface-nan: no effect" in caplog.text
 
 
 @pytest.mark.parametrize(
     ("words", "message"),
     [
-        (["--medial-surface-nan"], "--medial-surface-nan: larmorprepx"),
         (["--slice-time-ref", "2"], "a number from 0 to 1"),
         (["--fallback-total-readout-time", "no"], "a time in seconds"),
         (["--reports-only", "--anat-only"], "does not have --reports-only"),

@@ -54,16 +54,9 @@ NO_MEANING: dict[tuple[str, ...], int | str] = {
     ("--bids-database-dir",): 1,
     ("--fmap-bspline",): 0,
     ("--fmap-no-demean",): 0,
-    ("--no-msm",): 0,
     ("--submm-recon",): 0,
     ("--no-submm-recon",): 0,
     ("--fs-no-resume",): 0,
-}
-#: fMRIPrep's options about the functional images on surfaces that are not there yet: refused, but with
-#: ``--anat-only``, where they mean nothing.
-SURFACES: dict[tuple[str, ...], int | str] = {
-    ("--medial-surface-nan",): 0,
-    ("--msm",): 0,
 }
 #: fMRIPrep's options larmorprepx does not have (yet).
 NOT_THERE: dict[tuple[str, ...], int | str] = {
@@ -152,7 +145,7 @@ def build_parser() -> argparse.ArgumentParser:
         description="Functional MRI preprocessed with larmorx: a BIDS dataset in, fMRIPrep-compatible "
         f"derivatives out. {NO_SURFACES}.",
     )
-    parser.set_defaults(no_meaning=[], surfaces=[])
+    parser.set_defaults(no_meaning=[])
     parser.add_argument("bids_dir", type=Path, help="the BIDS dataset (its folder)")
     parser.add_argument("output_dir", type=Path, help="the folder of the derivatives")
     parser.add_argument("analysis_level", choices=["participant"], help="'participant'")
@@ -194,7 +187,9 @@ def build_parser() -> argparse.ArgumentParser:
         help="templates to write the results in, by TemplateFlow's names: MNI152NLin2009cAsym:res-2, "
         "MNIPediatricAsym:cohort-3 (without res-: the T1w's own voxel size). "
         "Default: MNI152NLin2009cAsym. T1w (or anat): the functional images in the T1w's space; func: in their "
-        "own. The anatomy is always written in the T1w's",
+        "own; fsnative, fsaverage, fsaverage6, fsaverage5, fsaverage4: on FreeSurfer's surfaces, onavg:den-10k, fsLR:den-32k: on "
+        "these templates' (with --fs-subjects-dir). "
+        "The anatomy is always written in the T1w's",
     )  # fmt: skip
     g.add_argument(
         "--fs-subjects-dir", type=Path, metavar="FOLDER",
@@ -207,12 +202,25 @@ def build_parser() -> argparse.ArgumentParser:
     g.add_argument(
         "--cifti-output", nargs="?", choices=("91k", "170k"), const="91k", metavar="KIND",
         help="write the functional images on fsLR's cortex and in the structures below it as CIFTI files too (91k: 2 mm, the "
-        "default; 170k: 1.6 mm), with the surfaces and their curvature, depth and thickness there; needs --fs-subjects-dir. "
-        "The way to fsLR is that of fMRIPrep's --no-msm",
+        "default; 170k: 1.6 mm), with the surfaces and their curvature, depth and thickness there; needs --fs-subjects-dir",
+    )  # fmt: skip
+    g.add_argument(
+        "--msm", action=argparse.BooleanOptionalAction, default=None,
+        help="the way to fsLR: refined by the folds with larmorx's own registration, in the place of fMRIPrep's MSM (default), or, "
+        "with --no-msm, FreeSurfer's registration alone",
+    )  # fmt: skip
+    g.add_argument(
+        "--fslr-distortion", choices=("gentle", "moderate"), default="gentle",
+        help="how much that refinement may stretch the cortex: 'gentle', as much as MSM (default, for functional images), or 'moderate', "
+        "which lays the folds of two people better on each other (for thickness and folds)",
     )  # fmt: skip
     g.add_argument(
         "--project-goodvoxels", action="store_true",
-        help="for the CIFTI files: voxels whose signal varies much more than the cortex' near them give nothing to the surface",
+        help="for the CIFTI files and the templates' surfaces: voxels whose signal varies much more than the cortex' near them give nothing to the surface",
+    )  # fmt: skip
+    g.add_argument(
+        "--medial-surface-nan", action="store_true",
+        help="on FreeSurfer's surfaces: 'not a number' where the middle wall is, which is no cortex",
     )  # fmt: skip
     g.add_argument(
         "--subject-anatomical-reference", choices=("first-lex", "unbiased", "sessionwise"),
@@ -329,9 +337,8 @@ def build_parser() -> argparse.ArgumentParser:
     g.add_argument("-v", "--verbose", action="count", default=0, help="more messages")
     g.add_argument("--output-layout", choices=("bids",), default="bids", help=argparse.SUPPRESS)
 
-    for options, dest in ((NO_MEANING, "no_meaning"), (SURFACES, "surfaces")):
-        for flags, count in options.items():
-            _add(parser, flags, count, _Said, dest)
+    for flags, count in NO_MEANING.items():
+        _add(parser, flags, count, _Said, "no_meaning")
     for flags, count in NOT_THERE.items():
         _add(parser, flags, count, _Refused, "refused")
     return parser
@@ -364,21 +371,19 @@ def _request(args: argparse.Namespace, words: Sequence[str]) -> Any:
         OWN_SPACES,
         parse_space,
         parse_spaces,
+        parse_surfaces,
         templates_of,
     )
 
     log = logging.getLogger("larmorx.larmorprepx")
-    spaces, own = [], set()
+    spaces, own, on = [], set(), list[str]()
     for text in args.output_spaces if args.output_spaces is not None else [ALWAYS.template]:
+        if names := parse_surfaces(text):
+            on += [n for n in names if n not in on]
+            continue
         for space in parse_spaces(text):
             if space.template in OWN_SPACES:
                 own.add(space.template)
-                continue
-            if space.template.startswith("fs"):
-                log.warning(
-                    "%s is a surface: the functional images are written on fsLR alone (--cifti-output), it is left out",
-                    text,
-                )
                 continue
             spaces.append(space)
     force = {*args.force}
@@ -400,10 +405,23 @@ def _request(args: argparse.Namespace, words: Sequence[str]) -> Any:
         reconstructions = args.fs_subjects_dir.absolute()
         if not reconstructions.is_dir():
             raise ValueError(f"--fs-subjects-dir: there is no folder {args.fs_subjects_dir}")
-    if args.project_goodvoxels and args.cifti_output is None:
-        raise ValueError("--project-goodvoxels is for CIFTI files: it needs --cifti-output")
+    if args.project_goodvoxels and args.cifti_output is None and not any(":" in n for n in on):
+        raise ValueError(
+            "--project-goodvoxels is for CIFTI files and the templates' surfaces: it needs --cifti-output, or "
+            "onavg:den-10k or fsLR:den-32k among --output-spaces"
+        )
     if args.cifti_output is not None and reconstructions is None:
         raise ValueError(f"--cifti-output needs the participants' surfaces: {NO_SURFACES}")
+    if on and args.anat_only:
+        log.info("%s: a space of the functional images, no effect with --anat-only", ", ".join(on))
+    elif on and reconstructions is None:
+        # (fMRIPrep with --fs-no-reconall leaves them out and says nothing)
+        log.warning("%s: left out, as the participants' surfaces are not there. %s", ", ".join(on), NO_SURFACES)  # fmt: skip
+        on = []
+    if args.medial_surface_nan and all(":" in n for n in on):
+        log.info(
+            "--medial-surface-nan: no effect without fsnative or fsaverage among --output-spaces"
+        )
     jacobian = True if "fmap-jacobian" in force else None
     if jacobian is None and "fmap-jacobian" in args.ignore:
         jacobian = False
@@ -427,6 +445,7 @@ def _request(args: argparse.Namespace, words: Sequence[str]) -> Any:
         fd_threshold=args.fd_spike_threshold,
         dvars_threshold=args.dvars_spike_threshold,
         good_voxels=args.project_goodvoxels,
+        wall_nan=args.medial_surface_nan,
     )
     releases = args.releases or (
         "fmriprep-25.2.6" if args.upstream_defects == "reproduce" else "newest"
@@ -455,6 +474,7 @@ def _request(args: argparse.Namespace, words: Sequence[str]) -> Any:
         functional=None if args.anat_only else functional,
         native=bool(own & {"func", "run", "bold", "boldref", "sbref"}),
         in_t1w=bool(own & {"anat", "T1w"}),
+        surfaces=tuple(on),
         reference="unbiased" if args.longitudinal else args.subject_anatomical_reference,
         skull_strip=args.skull_strip_t1w,
         skull_strip_template=parse_space(args.skull_strip_template),
@@ -462,6 +482,7 @@ def _request(args: argparse.Namespace, words: Sequence[str]) -> Any:
         memory=args.mem,
         reconstructions=reconstructions,
         cifti=args.cifti_output,
+        folds=None if args.msm is False else args.fslr_distortion,
         stop_on_error=args.stop_on_first_crash,
         command=("larmorprepx", *words),
     )
@@ -478,8 +499,6 @@ def main(argv: Sequence[str] | None = None) -> int:
         print(f"larmorprepx: {NO_SURFACES}", file=sys.stderr)
         return 2
     args = parser.parse_args(words)
-    if args.surfaces and not args.anat_only:
-        parser.error(f"{' '.join(dict.fromkeys(args.surfaces))}: {NO_SURFACES}")
 
     log = logging.getLogger("larmorx.larmorprepx")
     screen = logging.StreamHandler(sys.stderr)
@@ -513,16 +532,14 @@ def _main(args: argparse.Namespace, words: Sequence[str], log: logging.Logger) -
 
     if args.no_meaning:
         log.info("no effect in larmorprepx: %s", " ".join(dict.fromkeys(args.no_meaning)))
-    if args.surfaces:
-        log.info("no effect with --anat-only: %s", " ".join(dict.fromkeys(args.surfaces)))
     if args.fs_subjects_dir is None and not args.fs_no_reconall:
         log.info(
             "no surfaces: the volume alone, as fMRIPrep's --fs-no-reconall (--fs-subjects-dir gives them)"
         )
-    if args.cifti_output is not None and "--no-msm" not in args.no_meaning:
+    if args.cifti_output is not None and args.msm is not False:
         log.info(
-            "fsLR: the way of fMRIPrep's --no-msm. fMRIPrep refines it with MSM unless told otherwise, which larmorx does not "
-            "have: a vertex of the CIFTI files lies some millimetres from the same vertex of fMRIPrep's usual ones"
+            "fsLR: the way is refined by the folds with larmorx's own registration, in the place of fMRIPrep's MSM: a vertex of "
+            "the CIFTI files lies some millimetres from the same vertex of fMRIPrep's (--no-msm: FreeSurfer's registration alone)"
         )  # fmt: skip
     try:
         request = _request(args, words)

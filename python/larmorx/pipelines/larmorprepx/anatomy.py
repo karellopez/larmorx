@@ -37,6 +37,7 @@ import shutil
 from collections.abc import Sequence
 from dataclasses import dataclass, replace
 from pathlib import Path
+from typing import Literal
 
 import numpy as np
 
@@ -562,6 +563,7 @@ def fit_anatomy(
     longitudinal: bool = False,
     reconstruction: Reconstruction | None = None,
     fslr: FsLR | None = None,
+    distortion: Literal["gentle", "moderate"] = "gentle",
     cifti: bool = False,
 ) -> Anatomy:
     """sMRIPrep's ``init_anat_fit_wf``.
@@ -571,7 +573,7 @@ def fit_anatomy(
     ``skull_strip``: ``"force"`` (the heads have their skulls: fMRIPrep's default), ``"skip"`` (they are
     brains already) or ``"auto"`` (look at the images). ``reconstruction``: the participant's from FreeSurfer: its brain
     refines the mask, which the tissues and the registrations then use, and its surfaces are the ``cortex``; ``fslr``: their
-    template's files; ``cifti``: the surfaces and maps of CIFTI files too."""
+    template's files; ``distortion``: how much the way there that is refined by the folds may stretch; ``cifti``: the surfaces and maps of CIFTI files too."""
     if skull_strip not in ("auto", "force", "skip"):
         raise ValueError(f"skull_strip must be 'auto', 'force' or 'skip', not {skull_strip!r}")
     paths = tuple(Path(i).absolute() for i in images)
@@ -618,5 +620,8 @@ def fit_anatomy(
     if reconstruction is not None and way is not None:
         if fslr is None:
             raise ValueError("a reconstruction's surfaces need fsLR's files: give fslr")
-        cortex = fit_cortex(reconstruction, way, brain.t1w, fslr, work, settings, cifti=cifti)
+        cortex = fit_cortex(
+            reconstruction, way, brain.t1w, fslr, work, settings,
+            lesion=None if lesion is None else Path(lesion).absolute(), distortion=distortion, cifti=cifti,
+        )  # fmt: skip
     return Anatomy(reference, brain, tissues, tuple(ways), stripped, cortex)

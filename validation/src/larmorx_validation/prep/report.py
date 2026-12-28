@@ -227,7 +227,7 @@ def _spread(rows: Sequence[Mapping[str, Any]]) -> list[str]:
 
 
 #: The surface part's steps, a table of their own.
-SURFACES = ("fs-way", "fs-mask", "fs-labels", "surfaces", "middle", "ribbon", "fslr-way", "fslr", "bold-bbr", "bold-gray")  # fmt: skip
+SURFACES = ("fs-way", "fs-mask", "fs-labels", "surfaces", "middle", "ribbon", "fslr-way", "fslr-folds", "fslr", "bold-bbr", "bold-gray")  # fmt: skip
 
 
 def _is_functional(row: Mapping[str, Any]) -> bool:

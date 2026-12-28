@@ -486,7 +486,6 @@ impl Patch {
                     }
                 }
             }
-            p.most = p.most.max(rows);
         }
         self.pairs = p;
     }

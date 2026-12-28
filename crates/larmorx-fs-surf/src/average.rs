@@ -4,12 +4,16 @@
 //!
 //! **How it is made fast.** The vertices are numbered along a curve in space, in blocks of [`BLOCK`], and inside a block by the
 //! number of their neighbours ([`Arrangement`]): neighbours lie together in memory, and every inner loop has a length the
-//! compiler knows, so the processor never guesses the end of a list wrongly. On several threads each block is a tile: it takes
-//! a copy of its vertices and of the rings around them, does several passes by itself, each over one ring less, and gives back its
-//! own vertices. The sums run over each vertex's neighbours in FreeSurfer's order, so the numbers are FreeSurfer's, for every
-//! numbering and every count of threads.
+//! compiler knows, so the processor never guesses the end of a list wrongly. On several threads each block is a tile for a few passes: it
+//! takes a copy of its vertices and of the rings around them, does the passes by itself, each over one ring less, and gives back its own
+//! vertices; many passes go ring by ring ([`levels`]), where nothing is computed twice. The sums run over each vertex's neighbours in
+//! FreeSurfer's order, so the numbers are FreeSurfer's, for every numbering and every count of threads.
 
 use larmorx_core::wide::{self, Kernel};
+
+mod levels;
+
+use levels::Levels;
 
 use crate::mesh::{Mesh, Order};
 use crate::real::{Exact, Real};
@@ -20,6 +24,10 @@ use crate::threads::each;
 pub const BLOCK: usize = 4096;
 /// The passes a tile does by itself.
 const DEEP: usize = 8;
+/// The averages from which on several threads put the values in another order for them ([`levels`]), and the vertices up to which they are not
+/// worth it.
+const LONG: usize = 12;
+const SMALL: usize = 8192;
 
 /// Consecutive vertices with the same number of neighbours: the first, how many, the neighbours of each, where their lists
 /// begin.
@@ -51,6 +59,7 @@ pub struct Arrangement {
     runs: Vec<Run>,
     near: Vec<u32>,
     tiles: std::sync::OnceLock<Vec<Tile>>,
+    levels: std::sync::OnceLock<Option<Levels>>,
 }
 
 /// The place of a neighbour, of either width.
@@ -269,6 +278,7 @@ impl Arrangement {
             runs,
             near: items,
             tiles: std::sync::OnceLock::new(),
+            levels: std::sync::OnceLock::new(),
         }
     }
 
@@ -283,6 +293,19 @@ impl Arrangement {
         }
         start[n] = self.near.len() as u32;
         (start, &self.near)
+    }
+
+    /// The vertices ring by ring, made when several threads first want many averages; none for a surface whose values all lie near one
+    /// processor, or whose rings are too large. (One thread is as fast over the whole surface: the passes are bound by their additions.)
+    fn levels(&self) -> Option<&Levels> {
+        let n = self.order.old_of().len();
+        let made = self.levels.get_or_init(|| {
+            let (start, near) = (n > SMALL).then(|| self.lists())?;
+            Levels::new(n, |v| {
+                &near[start[v as usize] as usize..start[v as usize + 1] as usize]
+            })
+        });
+        made.as_ref()
     }
 
     /// The tiles, made when several threads first want them.
@@ -351,6 +374,13 @@ impl Arrangement {
 
     /// `passes` means over the first ring of values in this arrangement's order.
     fn smooth<M: Mean>(&self, values: &mut Vec<Four>, passes: usize, threads: usize) {
+        if threads > 1
+            && passes >= LONG
+            && let Some(levels) = self.levels()
+        {
+            levels.average::<M>(values, passes, threads);
+            return;
+        }
         let mut work = vec![[0f32; 4]; values.len()];
         let tiled = threads > 1 && self.tiles().iter().all(|t| !t.all.is_empty());
         if !tiled {
@@ -551,6 +581,12 @@ impl Arrangement {
             return;
         }
         let terms = Terms::new(passes);
+        if threads > 1
+            && let Some(levels) = self.levels()
+        {
+            levels.blur(values, &terms, threads);
+            return;
+        }
         let n = values.len();
         let zeros = || vec![[0f32; 4]; n];
         let first = terms.weight[0];
@@ -716,6 +752,54 @@ mod tests {
             let mut three = start.clone();
             a.blur(&mut three, passes, 3);
             assert!(one == three);
+        }
+    }
+
+    /// Ring by ring on several threads: the bits of one thread over the whole surface, for one part, for two and a lonely vertex, for a
+    /// surface with few rings.
+    #[test]
+    fn ring_by_ring() {
+        let wheel = |n: usize, m: usize, first: u32| -> Vec<[u32; 3]> {
+            // (a tube of `n` rings of `m` vertices, open at its ends)
+            let place = |i: usize, j: usize| first + (i * m + j % m) as u32;
+            let square = |i: usize, j: usize| {
+                let (a, b) = (place(i, j), place(i + 1, j));
+                let (c, d) = (place(i + 1, j + 1), place(i, j + 1));
+                [[a, b, c], [a, c, d]]
+            };
+            (0..n - 1)
+                .flat_map(|i| (0..m).flat_map(move |j| square(i, j)))
+                .collect()
+        };
+        let two = [wheel(60, 60, 0), wheel(60, 90, 60 * 60)].concat();
+        let cases = [
+            (100 * 90, wheel(100, 90, 0)),
+            (60 * 60 + 60 * 90 + 1, two),
+            (11 * 800, wheel(11, 800, 0)),
+        ];
+        for (n, faces) in cases {
+            let mesh = Mesh::new(n, faces);
+            let of = |v: usize, k: usize| ((v * 7919 + k * 104_729) % 1013) as f32 / 97.0;
+            let at: Vec<Four> = (0..n)
+                .map(|v| [of(v, 0), of(v, 1), of(v, 2), 0.0])
+                .collect();
+            let a = Arrangement::new(&mesh, &at);
+            assert!(a.levels().is_some());
+            for passes in [12, 17, 100, 256] {
+                let start = a.order.arranged(&at);
+                let mut one = start.clone();
+                a.average(&mut one, passes, 1);
+                let mut few = start.clone();
+                a.blur(&mut few, passes, 1);
+                for threads in [2, 3, 8] {
+                    let mut many = start.clone();
+                    a.average(&mut many, passes, threads);
+                    assert!(one == many, "{passes} averages on {threads} threads");
+                    let mut many = start.clone();
+                    a.blur(&mut many, passes, threads);
+                    assert!(few == many, "{passes} blurred on {threads} threads");
+                }
+            }
         }
     }
 }

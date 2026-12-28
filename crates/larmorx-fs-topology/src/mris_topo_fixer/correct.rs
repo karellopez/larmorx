@@ -2,13 +2,15 @@
 //! Each defect's loops cut one after the other, of many cuts the one that fits the image best (`specs/mris_topo_fixer.md` §5).
 
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use larmorx_core::defects::FS_1547;
 use larmorx_fs_core::mri::Mri;
 use larmorx_fs_core::process::codes;
-use larmorx_fs_core::{Process, Stop};
+use larmorx_fs_core::{Environment, Process, Stop};
 use larmorx_fs_surf::crossing::crossing_faces;
 use larmorx_fs_surf::shape::{Four, Shape, columns};
+use larmorx_fs_surf::threads::each;
 use larmorx_fs_surf::{Mesh, Surface, write};
 
 use super::Check;
@@ -122,6 +124,7 @@ pub(crate) fn correct(p: &mut Process, w: &Work, mut s: Shape) -> Result<(Mesh, 
     let mut run = Run {
         o: w.o,
         known: &mut known,
+        threads: s.threads,
         saved: 0,
     };
     for ((_, d), n) in w.all.iter().zip(1..) {
@@ -149,8 +152,36 @@ struct Fitness {
 struct Run<'a> {
     o: &'a Options,
     known: &'a mut Known,
+    threads: usize,
     /// How many patches were written (`-write`).
     saved: usize,
+}
+
+/// One try at a loop: what is said of it, the patch, how it fits, and the same of the patch drawn to the image's border (which has no fitness
+/// where it crosses itself).
+#[derive(Default)]
+struct Try {
+    said: Vec<u8>,
+    sheet: Option<Sheet>,
+    crosses: bool,
+    fits: Option<Fitness>,
+    pulled: Option<(Sheet, Option<Fitness>)>,
+    /// To be judged once more by the run's own process: there is something to say.
+    again: bool,
+}
+
+/// A stream that only tells whether something was written.
+struct Heard(Arc<AtomicBool>);
+
+impl std::io::Write for Heard {
+    fn write(&mut self, b: &[u8]) -> std::io::Result<usize> {
+        self.0.store(true, Ordering::Relaxed);
+        Ok(b.len())
+    }
+
+    fn flush(&mut self) -> std::io::Result<()> {
+        Ok(())
+    }
 }
 
 /// One defect's search.
@@ -296,78 +327,107 @@ impl Run<'_> {
         let loud = o.verbose >= 4;
         let cloth = q.cloth();
         let mut finder = Finder::new(&cloth);
+        let mode = p.mode();
         let mut best: Option<(Sheet, Fitness)> = None;
         let mut here = Made::default();
-        let crossed = |p: &mut Process, here: &mut Made| {
-            here.crossed += 1;
-            if loud {
-                p.put_err(b"\r      SELF-INTERSECTING PATCH\n");
-            }
-        };
         let mut t = 0;
         while t < tries {
-            if loud {
-                let part = text("%3.2f", f64::from(100.0 * t as f32 / tries as f32));
-                p.put_err(format!("\r      {part}% [{t:5},{tries:5}]").as_bytes());
+            // The loops are drawn and cut one after the other: how many numbers a try draws hangs on whether its first cut crosses itself.
+            // Then all of a batch are judged, on as many threads as there are, and told and kept in their order. (A batch is one try until
+            // something is kept: in the minimal mode the number of tries hangs on that.)
+            let many = if best.is_none() && o.minimal {
+                1
+            } else {
+                (4 * self.threads as i64).min(tries - t)
+            };
+            let mut batch = Vec::new();
+            for _ in 0..many {
+                let mut said = Vec::new();
+                if loud {
+                    let part = text("%3.2f", f64::from(100.0 * t as f32 / tries as f32));
+                    said.extend(format!("\r      {part}% [{t:5},{tries:5}]").bytes());
+                }
+                let first = t == 0;
+                t += 1;
+                let mut cut = |p: &mut Process, small: bool, said: &mut Vec<u8>| {
+                    let c = if first {
+                        shortest(p, &mut finder, seeds, site.most)?
+                    } else {
+                        drawn(p, &mut finder, site.most)?
+                    };
+                    let c = c.and_then(|l| cut::along(p, &cloth, &l, small));
+                    let Some(c) = c.filter(|c| c.euler() == cloth.euler() + 2) else {
+                        said.extend(
+                            format!(
+                                "\r      PBM: Euler Number incorrect for surface (defect {})",
+                                site.n
+                            )
+                            .bytes(),
+                        );
+                        return Ok(None);
+                    };
+                    // (measured first: a vertex without a normal moves)
+                    let mut s = Sheet::of(&c);
+                    s.measure(p);
+                    Ok::<_, Stop>(Some(s))
+                };
+                let mut one = cut(p, true, &mut said)?;
+                here.all += usize::from(one.is_some());
+                let mut crosses = o.uncrossed && one.as_ref().is_some_and(crosses_itself);
+                if crosses {
+                    here.crossed += 1;
+                    said.extend(self.crossed());
+                    one = cut(p, false, &mut said)?;
+                    here.all += usize::from(one.is_some());
+                    crosses = one.as_ref().is_some_and(crosses_itself);
+                }
+                if crosses {
+                    here.crossed += 1;
+                    said.extend(self.crossed());
+                    if o.minimal && best.is_none() {
+                        tries = tries.max(50);
+                    }
+                }
+                batch.push(Try {
+                    said,
+                    sheet: one,
+                    crosses,
+                    ..Try::default()
+                });
             }
-            let first = t == 0;
-            t += 1;
-            let mut cut = |p: &mut Process, small: bool, here: &mut Made| {
-                let c = if first {
-                    shortest(p, &mut finder, seeds, site.most)?
-                } else {
-                    drawn(p, &mut finder, site.most)?
-                };
-                let c = c.and_then(|l| cut::along(p, &cloth, &l, small));
-                let Some(c) = c.filter(|c| c.euler() == cloth.euler() + 2) else {
-                    p.put_err(
-                        format!(
-                            "\r      PBM: Euler Number incorrect for surface (defect {})",
-                            site.n
-                        )
-                        .as_bytes(),
-                    );
-                    return Ok(None);
-                };
-                here.all += 1;
-                // (measured first: a vertex without a normal moves)
-                let mut s = Sheet::of(&c);
-                s.measure(p);
-                Ok::<_, Stop>(Some(s))
-            };
-            let Some(mut s) = cut(p, true, &mut here)? else {
-                continue;
-            };
-            let mut crosses = o.uncrossed && crosses_itself(&s);
-            if crosses {
-                crossed(p, &mut here);
-                let Some(again) = cut(p, false, &mut here)? else {
+            each(self.threads, batch.iter_mut().collect(), |t: &mut Try| {
+                let spoke = Arc::new(AtomicBool::new(false));
+                let [out, err] = [(); 2].map(|()| Box::new(Heard(spoke.clone())));
+                let mut own = Process::new(Environment::default(), mode, out, err);
+                let done = self.judge(&mut own, t, site, q.at.len());
+                t.again = done.is_err()
+                    || !own.take_notices().is_empty()
+                    || spoke.load(Ordering::Relaxed);
+            });
+            for mut t in batch {
+                p.put_err(&t.said);
+                if t.again {
+                    // (something to say: once more, with our own voice)
+                    self.judge(p, &mut t, site, q.at.len())?;
+                }
+                let Some(s) = t.sheet else {
                     continue;
                 };
-                s = again;
-                crosses = crosses_itself(&s);
-            }
-            if crosses {
-                crossed(p, &mut here);
-                if o.minimal && best.is_none() {
-                    tries = tries.max(50);
+                if let Some(f) = t.fits {
+                    self.keep(p, site, s, f, &mut best, "(o)is")?;
                 }
-            } else {
-                let f = self.fitness(p, site, &s)?;
-                self.keep(p, site, &s, f, &mut best, "(o)is")?;
+                let Some((s, f)) = t.pulled else {
+                    continue;
+                };
+                here.all += 1;
+                match f {
+                    Some(f) => self.keep(p, site, s, f, &mut best, "(M) is")?,
+                    None => {
+                        here.crossed += 1;
+                        p.put_err(&self.crossed());
+                    }
+                }
             }
-            if o.smooth == 0 && !o.fit {
-                continue;
-            }
-            self.pull(&mut s, q.at.len(), site);
-            here.all += 1;
-            if o.uncrossed && crosses_itself(&s) {
-                crossed(p, &mut here);
-                continue;
-            }
-            s.measure(p);
-            let f = self.fitness(p, site, &s)?;
-            self.keep(p, site, &s, f, &mut best, "(M) is")?;
         }
         if loud {
             p.put_err(b"\r                             \r");
@@ -385,6 +445,40 @@ impl Run<'_> {
         made.crossed += here.crossed;
         let _ = &FS_1547;
         Ok(best)
+    }
+
+    /// What is said of a patch that crosses itself.
+    fn crossed(&self) -> Vec<u8> {
+        if self.o.verbose >= 4 {
+            b"\r      SELF-INTERSECTING PATCH\n".to_vec()
+        } else {
+            Vec::new()
+        }
+    }
+
+    /// A try's patch judged, as it was cut and once more after it was drawn to the image's border.
+    fn judge(&self, p: &mut Process, t: &mut Try, site: &Site, given: usize) -> Result<(), Stop> {
+        let Some(s) = &t.sheet else {
+            return Ok(());
+        };
+        t.fits = if t.crosses {
+            None
+        } else {
+            Some(self.fitness(p, site, s)?)
+        };
+        if self.o.smooth == 0 && !self.o.fit {
+            return Ok(());
+        }
+        let mut s = s.clone();
+        self.pull(&mut s, given, site);
+        t.pulled = Some(if self.o.uncrossed && crosses_itself(&s) {
+            (s, None)
+        } else {
+            s.measure(p);
+            let f = self.fitness(p, site, &s)?;
+            (s, Some(f))
+        });
+        Ok(())
     }
 
     fn fitness(&self, p: &mut Process, site: &Site, s: &Sheet) -> Result<Fitness, Stop> {
@@ -409,7 +503,7 @@ impl Run<'_> {
         &mut self,
         p: &mut Process,
         site: &Site,
-        s: &Sheet,
+        s: Sheet,
         f: Fitness,
         best: &mut Option<(Sheet, Fitness)>,
         how: &str,
@@ -417,7 +511,7 @@ impl Run<'_> {
         if best.as_ref().is_some_and(|(_, b)| !(f.whole > b.whole)) {
             return Ok(());
         }
-        *best = Some((s.clone(), f));
+        let (s, _) = best.insert((s, f));
         if self.o.verbose >= 3 {
             let (v, c) = (-f.volume as f32, -f.bent as f32);
             let q = (-2.0 * f.bent) as f32;

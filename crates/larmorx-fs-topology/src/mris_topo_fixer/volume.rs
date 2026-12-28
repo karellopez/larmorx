@@ -14,6 +14,8 @@ type Point = [f32; 3];
 const PER_MM: f32 = 3.0;
 /// A voxel no face is near.
 const FAR: f32 = 1000.0;
+/// How far from a face a voxel's distance to it counts, mm: half a millimetre, and what single precision may add to it.
+const WITHIN: f32 = 0.51;
 
 fn less(a: Point, b: Point) -> Point {
     [a[0] - b[0], a[1] - b[1], a[2] - b[2]]
@@ -66,7 +68,10 @@ pub(crate) struct Volume {
     gray: Vec<f32>,
     /// The sides of the patch as it was given.
     first: Vec<f32>,
-    outer: Vec<Outer>,
+    /// The faces outside that touch the patch, and their numbers.
+    outer: Vec<(Outer, u32)>,
+    /// The distance to the nearest of the others, and that one's number.
+    around: Vec<(f32, u32)>,
     /// For each vertex of the patch the sum over its faces outside the patch, their normals by their angles there.
     sums: Vec<Point>,
     /// The normals of the faces outside the patch on its border's edges.
@@ -149,6 +154,7 @@ impl Volume {
             gray,
             first: Vec::new(),
             outer: Vec::new(),
+            around: vec![(FAR, u32::MAX); n],
             sums: vec![[0.0; 3]; list.len()],
             beyond: Vec::new(),
         };
@@ -205,38 +211,75 @@ impl Volume {
                     [0.0; 3]
                 }
             });
-            self.outer.push(Outer {
+            let by = f as u32;
+            if inner == [u32::MAX; 3] {
+                let edge =
+                    edge.map(|e| e.unwrap_or_else(|| plus(three(&normals[f]), three(&normals[f]))));
+                let f = Facet {
+                    q,
+                    n: three(&normals[f]),
+                    corner,
+                    edge,
+                };
+                let mut around = std::mem::take(&mut self.around);
+                self.measure(&f, |i, far| {
+                    if far.abs() < around[i].0.abs() {
+                        around[i] = (far, by);
+                    }
+                });
+                self.around = around;
+                continue;
+            }
+            let o = Outer {
                 q,
                 n: three(&normals[f]),
                 inner,
                 corner,
                 edge,
-            });
+            };
+            self.outer.push((o, by));
         }
     }
 
-    /// The voxels a face is measured from.
+    /// The voxels within half a millimetre of a face's box, and a hair more: what lies further from every face takes the side of what lies
+    /// beside it. (FreeSurfer measures from the voxels within a millimetre.)
     fn span(&self, q: &[Point; 3]) -> Option<[std::ops::Range<usize>; 3]> {
-        const WIDER: i32 = 3;
         let mut r = [0..0, 0..0, 0..0];
         for k in 0..3 {
             let (a, b) = (
                 q[0][k].min(q[1][k]).min(q[2][k]),
                 q[0][k].max(q[1][k]).max(q[2][k]),
             );
-            let of = |c: f32| (f64::from(PER_MM * (c - self.low[k])) + 0.5) as i32;
-            let (low, high) = (of(a) - WIDER, of(b) + WIDER);
-            let last = self.size[k] as i32 - 1;
-            if low > last || high < 0 {
+            let of = |c: f32| PER_MM * (c - self.low[k]);
+            let low = ((of(a) - PER_MM * WITHIN).ceil() as i32).max(0);
+            let high = ((of(b) + PER_MM * WITHIN).floor() as i32).min(self.size[k] as i32 - 1);
+            if low > high {
                 return None;
             }
-            r[k] = low.max(0) as usize..high.min(last) as usize + 1;
+            r[k] = low as usize..high as usize + 1;
         }
         Some(r)
     }
 
-    /// The distances of the voxels around a face to it, kept where they are the nearest so far.
-    fn measure(&self, f: &Facet, d: &mut [f32]) {
+    /// Of a row of voxels those within half a millimetre of a face's plane, `a` the first one's distance and `s` a step's.
+    fn beside_plane(xs: &std::ops::Range<usize>, a: f64, s: f64) -> std::ops::Range<usize> {
+        let within = f64::from(WITHIN);
+        if s.abs() < 1e-9 {
+            // (a face of no area has no plane: all of them)
+            return if a.abs() > within { 0..0 } else { xs.clone() };
+        }
+        let (u, v) = ((-within - a) / s, (within - a) / s);
+        let low = u.min(v).ceil().max(xs.start as f64) as usize;
+        let high = u.max(v).floor().min(xs.end as f64 - 1.0) as usize + 1;
+        if u.min(v) > xs.end as f64 || u.max(v) < xs.start as f64 {
+            0..0
+        } else {
+            low..high.max(low)
+        }
+    }
+
+    /// The distances of the voxels around a face to it.
+    fn measure(&self, f: &Facet, mut keep: impl FnMut(usize, f32)) {
         let Some([xs, ys, zs]) = self.span(&f.q) else {
             return;
         };
@@ -246,7 +289,14 @@ impl Volume {
         for z in zs {
             for y in ys.clone() {
                 let row = (z * self.size[1] + y) * self.size[0];
-                for x in xs.clone() {
+                let p = [
+                    f64::from(self.low[0]) - f64::from(f.q[0][0]),
+                    f64::from(self.low[1]) + y as f64 / 3.0 - f64::from(f.q[0][1]),
+                    f64::from(self.low[2]) + z as f64 / 3.0 - f64::from(f.q[0][2]),
+                ];
+                let n = f.n.map(f64::from);
+                let a = p[0] * n[0] + p[1] * n[1] + p[2] * n[2];
+                for x in Self::beside_plane(&xs, a, n[0] / 3.0) {
                     let q = [x, y, z];
                     let q: Point = std::array::from_fn(|k| self.low[k] + q[k] as f32 / PER_MM);
                     let v: [Point; 3] = std::array::from_fn(|k| less(q, f.q[k]));
@@ -279,10 +329,7 @@ impl Volume {
                         }
                         if outside { best } else { -best }
                     };
-                    let to = &mut d[row + x];
-                    if far.abs() < to.abs() {
-                        *to = far;
-                    }
+                    keep(row + x, far);
                 }
             }
         }
@@ -291,6 +338,11 @@ impl Volume {
     /// Which side of the surface with the patch `s` in it each voxel lies on: from -1 to 1 within half a millimetre.
     fn sides(&self, s: &Sheet) -> Vec<f32> {
         let mut d = vec![FAR; self.white.len()];
+        let nearest = |to: &mut f32, far: f32| {
+            if far.abs() < to.abs() {
+                *to = far;
+            }
+        };
         let normal = |f: usize| three(&s.face[f]);
         // the directions at the patch's corners, the faces outside it first
         let corner: Vec<Point> = (0..s.at.len())
@@ -328,10 +380,12 @@ impl Volume {
                     corner: t.map(|v| corner[v as usize]),
                     edge,
                 },
-                &mut d,
+                |i, far| nearest(&mut d[i], far),
             );
         }
-        for o in &self.outer {
+        // the faces outside that share something with the patch, and what the others gave once; of two as near the one that comes first
+        let mut around = self.around.clone();
+        for (o, by) in &self.outer {
             let edge = std::array::from_fn(|k| {
                 o.edge[k].unwrap_or_else(|| {
                     let (a, b) = (o.inner[k], o.inner[(k + 1) % 3]);
@@ -358,8 +412,16 @@ impl Volume {
                     corner: std::array::from_fn(of),
                     edge,
                 },
-                &mut d,
+                |i, far| {
+                    let to = &mut around[i];
+                    if far.abs() < to.0.abs() || (far.abs() == to.0.abs() && *by < to.1) {
+                        *to = (far, *by);
+                    }
+                },
             );
+        }
+        for (to, (far, _)) in d.iter_mut().zip(&around) {
+            nearest(to, *far);
         }
         self.settle(&mut d);
         d
@@ -384,27 +446,32 @@ impl Volume {
             }
         }
         let steps = [1, w, w * h];
+        let mut open: Vec<u32> = Vec::new();
+        for z in 1..deep - 1 {
+            for y in 1..h - 1 {
+                let row = at(0, y, z);
+                open.extend(
+                    (row + 1..row + w - 1)
+                        .filter(|&i| d[i] == FAR)
+                        .map(|i| i as u32),
+                );
+            }
+        }
         loop {
-            let mut changed = false;
-            for z in 1..deep - 1 {
-                for y in 1..h - 1 {
-                    for x in 1..w - 1 {
-                        let i = at(x, y, z);
-                        if d[i] != FAR {
-                            continue;
-                        }
-                        for s in steps {
-                            let near = [d[i - s], d[i + s]];
-                            if let Some(v) = near.iter().find(|v| v.abs() < FAR) {
-                                d[i] = if *v > 0.0 { 1.0 } else { -1.0 };
-                                changed = true;
-                                break;
-                            }
+            let before = open.len();
+            open.retain(|&i| {
+                let i = i as usize;
+                for s in steps {
+                    for v in [d[i - s], d[i + s]] {
+                        if v.abs() < FAR {
+                            d[i] = if v > 0.0 { 1.0 } else { -1.0 };
+                            return false;
                         }
                     }
                 }
-            }
-            if !changed {
+                true
+            });
+            if open.len() == before {
                 break;
             }
         }

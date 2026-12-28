@@ -4,14 +4,13 @@
 
 use larmorx_core::wide::{self, Kernel};
 use larmorx_fs_atlas::gca::Atlas;
-use larmorx_fs_core::maths::Returned;
 use larmorx_fs_core::maths::matrix::Matrix;
 use larmorx_fs_core::mri::VolGeom;
 use larmorx_fs_core::volume::cma::{is_brain, is_cerebellar_gm, is_cerebellar_wm};
 use larmorx_fs_core::{Process, Stop};
 use rayon::prelude::*;
 
-use super::Size;
+use super::{Size, product};
 use crate::segmentation::parallel;
 
 /// A matrix's rows: three products and the translation, in single precision.
@@ -72,20 +71,6 @@ fn apply(m: &Rows, [x, y, z]: [f32; 3]) -> [f32; 3] {
 
 fn rows(m: &Matrix) -> Rows {
     [1, 2, 3].map(|r| [1, 2, 3, 4].map(|c| m.at(r, c)))
-}
-
-/// `a b` in single precision, each sum from its first product on.
-fn times(a: &Rows, b: &Rows) -> Rows {
-    let last = [0.0, 0.0, 0.0, 1.0];
-    let of = |r: usize, c: usize| match r {
-        3 => last[c],
-        _ => b[r][c],
-    };
-    a.map(|a| {
-        std::array::from_fn(|c| {
-            ((a[0] * of(0, c) + a[1] * of(1, c)) + a[2] * of(2, c)) + a[3] * of(3, c)
-        })
-    })
 }
 
 /// A voxel of the grid of priors, held in the grid, and whether it is one that FreeSurfer reads: not at the grid's first
@@ -156,8 +141,14 @@ impl Kernel for Row<'_> {
     }
 }
 
-/// The matrix from the voxels of an atlas's volume to those of its grid of priors.
-fn to_priors(p: &mut Process, atlas: &Atlas, volume: &VolGeom) -> Result<Rows, Stop> {
+/// The matrix from the voxels of an atlas's volume to those of its grid of priors, and the one there from the head's voxels
+/// (the product of the whole matrices: a transform that was made of inverses may not have a last row of 0, 0, 0 and 1).
+fn to_priors(
+    p: &mut Process,
+    atlas: &Atlas,
+    volume: &VolGeom,
+    to_atlas: &Matrix,
+) -> Result<[Rows; 2], Stop> {
     let s = atlas.prior_spacing;
     let [w, h, d] = atlas.prior_dims.map(|n| n as i32);
     let grid = VolGeom {
@@ -172,10 +163,9 @@ fn to_priors(p: &mut Process, atlas: &Atlas, volume: &VolGeom) -> Result<Rows, S
     let to_ras = p.extract_i_to_r(volume)?;
     let from_ras = p.extract_i_to_r(&grid)?;
     let from_ras = p.inverse_of(&from_ras)?.ok_or(Stop::Exit(1))?;
-    match p.matrix_multiply(Some(&from_ras), Some(&to_ras), None)? {
-        Returned::New(m) => Ok(rows(&m)),
-        _ => Err(Stop::Exit(1)),
-    }
+    let to_priors = product(p, &from_ras, &to_ras)?;
+    let whole = product(p, &to_priors, to_atlas)?;
+    Ok([rows(&to_priors), rows(&whole)])
 }
 
 impl Guide {
@@ -186,12 +176,12 @@ impl Guide {
         volume: &VolGeom,
         to_atlas: &Matrix,
     ) -> Result<Guide, Stop> {
-        let to_priors = to_priors(p, atlas, volume)?;
+        let [to_priors, whole] = to_priors(p, atlas, volume, to_atlas)?;
         let to_atlas = rows(to_atlas);
         let count = atlas.priors();
         let mut g = Guide {
             dims: atlas.prior_dims,
-            whole: times(&to_priors, &to_atlas),
+            whole,
             steps: [to_atlas, to_priors],
             brain: Vec::with_capacity(count),
             white_cerebellum: Vec::with_capacity(count),

@@ -133,7 +133,7 @@ LINES: dict[str, tuple[str, list[str]]] = {
         f"{IO}", f"-surf ./s {IO}", f"-less -brainsurf ./s {IO}", f"-more -shk_br_surf 2 ./s {IO}", f"-LABEL -useSRAS {IO}", f"-first_temp -dark 0 {IO}", f"-wat+temp {IO}", f"-man 30 45 60 -dark 3 {IO}", f"-surf_debug -brainsurf ./s {IO}", "-surf ./s scanc.mgz o.mgz", "-LABEL centre.mgz o.mgz", "float.mgz o.mgz", f"-atlas {IO}", f"OMP_NUM_THREADS=4 -r 75 {IO}",
         *(f"-wat+temp {o} {IO}" for o in ("-brainsurf ./s", "-surf ./s", "-shk_br_surf 2 ./s -surf_debug", "-LABEL"))]),
     "real": ("a real head with the atlas: every way that the atlas is used", [
-        *(f"{o} {A} real.mgz o.mgz" for o in ("-T1", "-T1 -less -surf ./s", "-T1 -more -LABEL -surf ./s", "-T1 -atlas", "-T1 -b 0.5 -w 0.6", "-T1 -no_ta", "-T1 -no_seedpt", "-T1 -no_wta", "-T1 -wat -s 100 120 128", "OMP_NUM_THREADS=4 -T1 -first_temp", "-T1 -wat+temp")), f"{A} realnu.mgz o.mgz", f"{A} realscan.mgz o.mgz", "realscan.mgz o.mgz", f"-T1 -brain_atlas {_HOME}/{GCA} ras.lta real.mgz o.mgz"]),
+        *(f"{o} {A} real.mgz o.mgz" for o in ("-T1", "-T1 -less -surf ./s", "-T1 -more -LABEL -surf ./s", "-T1 -atlas", "-T1 -b 0.5 -w 0.6", "-T1 -no_ta", "-T1 -no_seedpt", "-T1 -no_wta", "-T1 -wat -s 100 120 128", "OMP_NUM_THREADS=4 -T1 -first_temp", "-T1 -wat+temp")), f"{A} realnu.mgz o.mgz", f"{A} realscan.mgz o.mgz", "realscan.mgz o.mgz", *(f"{o} -brain_atlas {_HOME}/{GCA} ras.lta {v} o.mgz" for o, v in (("-T1", "real.mgz"), ("-wat", "realscan.mgz"), ("", "realscan.mgz")))]),
 }  # fmt: skip
 LINES = {
     k: (what, [line if "OMP_NUM" in line else f"OMP_NUM_THREADS=1 {line}" for line in lines])

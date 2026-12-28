@@ -104,14 +104,14 @@ fn steps(p: &mut Process, b: &Balloon, s: &Scene, whole: &Whole) -> Result<Vec<S
     });
     let mut found = vec![None; b.vertices()];
     for (v, (found, mut bits)) in found.iter_mut().zip(rising).enumerate() {
+        // (the normal's step as it is: to the last digits of its places it is not of unit length)
+        let (on, out) = (place(v, 0.0), place(v, 1.0));
+        let [dx, dy, dz] = [0, 1, 2].map(|k| on[k] - out[k]);
         let mut best = 0.0;
         while bits != 0 {
             let e = 10.0 - 0.5 * bits.trailing_zeros() as f32;
             bits &= bits - 1;
-            let (here, inner) = (place(v, e), place(v, e - 1.0));
-            // (the step of a millimetre as it is: to the last digits of its places it is not of unit length)
-            let [x, y, z] = here;
-            let [dx, dy, dz] = [0, 1, 2].map(|k| inner[k] - here[k]);
+            let [x, y, z] = place(v, e);
             let mut slope = 0.0;
             p.mri_sample_volume_derivative_scale(s.volume, x, y, z, dx, dy, dz, &mut slope, 1.0)?;
             if slope > best {

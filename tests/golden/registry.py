@@ -15200,7 +15200,7 @@ def _(ctx: Context) -> dict[str, Any]:
 
 #: The lines of a script's log that are the moment's or the machine's.
 _SCRIPT_HIDDEN = (
-    r"(?m)^(cd|cwd|pid|Linux|Darwin|Windows_NT|Started at|Ended   at|#@# Surf Reg ..|\S+-Run-Time-\S+|FSRUNTIME@|#VMPC#|registration took) .*$|"
+    r"(?m)^(cd|cwd|pid|Linux|Darwin|Windows_NT|Started at|Ended   at|Ended at|#@# Surf Reg ..|\S+-Run-Time-\S+|FSRUNTIME@|#VMPC#|registration took) .*$|"
     r"^(?:Mon|Tue|Wed|Thu|Fri|Sat|Sun) .*$|elapsed since .*|(?:starting=|done) *[\d.]+ min|TimeStamp: \S+|VmPeak +\d+|"
     r"^(sysname|hostname|machine|user|seed) .*$|segmentation took .*"
 )
@@ -15216,11 +15216,13 @@ def _fs_script(ctx: Context, script: str, lines: Sequence[str], left: Sequence[s
         for name in sorted(here, key=len, reverse=True):
             text = text.replace(name + os.sep, "<dir>/").replace(name, "<dir>")
         text = re.sub(
-            r"(tmpdir\.(?:label-cortex|seg2cc)\.|tmp\.pctsurfcon\.)[\d.]+",
+            r"(tmpdir\.(?:label-cortex|seg2cc)\.|tmp\.pctsurfcon\.|tmp\.fslregister\.|reg0\.|mni152reg\.)[\d.]+",
             r"\1*",
             re.sub(_SCRIPT_HIDDEN, r"\1\2 *", text),
         )
         text = re.sub(r"\btmp\.\w{6}\b", "tmp.XXXXXX", text)
+        # (a line that is the machine's name)
+        text = re.sub(r"(?m)^(fslregister 8\.2\.0\n).*$", r"\1<machine>", text)
         # (`uname`'s line begins with the system's name)
         return re.sub(r"(?m)^(Linux|Darwin|Windows_NT) \*$", "<system> *", text)
 
@@ -15235,6 +15237,7 @@ def _fs_script(ctx: Context, script: str, lines: Sequence[str], left: Sequence[s
             "PBS_JOBID",
             "SLURM_JOB_ID",
             "FREESURFER_SEED",
+            "FSLDIR",
         ):
             os.environ.pop(name, None)
         for k, line in enumerate(lines):
@@ -15245,7 +15248,7 @@ def _fs_script(ctx: Context, script: str, lines: Sequence[str], left: Sequence[s
                 name, _, value = words.pop(0).partition("=")
                 os.environ[name] = value
             code, *streams = _core.cli_main(["larmorx", *globals_, "freesurfer", script, *words], [], None)  # fmt: skip
-            for name in ("FS_V8_XOPTS", "FS_GII", "FREESURFER_SEED"):
+            for name in ("FS_V8_XOPTS", "FS_GII", "FREESURFER_SEED", "FSLDIR"):
                 os.environ.pop(name, None)
             out.update(_status_outputs(f"{k}", (code, *map(masked, streams))))
             for log in sorted(ctx.dir.rglob("*.log")):
@@ -15263,6 +15266,8 @@ def _fs_script(ctx: Context, script: str, lines: Sequence[str], left: Sequence[s
                     # (a volume: its content, without the command lines in its tags, which name the machine)
                     b = gzip.decompress(b) if b[:2] == b"\x1f\x8b" else b
                     b = re.sub(rb"\0\0\0\x03.{8}ProgramName: .*?CompilerVersion: [^\0]*", b"<command line>", b, flags=re.DOTALL)  # fmt: skip
+                if path.suffix == ".lta":
+                    b = re.sub(rb"(?m)^(#|filename).*\n", b"", b)
                 if path.suffix == ".stats":
                     # (a table of statistics: without the lines that describe the run)
                     b = re.sub(rb"(?m)^# (cmdline|ColorTable|sysname|hostname|machine|user|SUBJECTS_DIR|\S*Time[Ss]tamp).*\n", b"", b)  # fmt: skip
@@ -15433,6 +15438,33 @@ def _(ctx: Context) -> dict[str, Any]:
         f"{seed} --s s --cortex", f"!{seed} --s s --lh-only --log my.log --tmp t", f"{seed} --s s --rh-only --nolog", f"{seed} --o new/out.mgh --t s/mri/orig.mgz {left} 100 --rh s/surf/rh.orig.nofix s/surf/rh.defect_labels rh.points 200",
         "", "--help", "--version", "--foo", "--s", "--s none", "--s d --cortex", f"{left} 1", "--o a.mgz --t s/mri/orig.mgz", f"--o a.mgz {left} 1", f"{left}", f"!{left}", "!--s s --sd .", f"--o a.mgh --t s/mri/orig.mgz {left} 1 --cortex", f"!--o a.mgh --t s/mri/orig.mgz {left} 1 --cortex",
     ], ["s/mri/*surface.defects.mgz", "new/out.mgh", "s/surf/*.pointset", "?h.points", "s/label/*.nofix.cortex.label"])  # fmt: skip
+
+
+@case("cli.freesurfer.fslregister", covers=("cli:freesurfer fslregister", "cli:freesurfer mni152reg"))  # fmt: skip
+def _(ctx: Context) -> dict[str, Any]:
+    """``larmorx freesurfer fslregister`` by larmorx's own FLIRT: a volume and one stored the other way round, its brain alone, everything that is written, a
+    subject whose name FreeSurfer's script reads as arithmetic; ``mni152reg`` on a made standard brain; messages."""
+    _fs_whole_subject(ctx.dir)
+    mov = (ctx.dir / "mov.mgh").read_bytes()
+    voxels = np.frombuffer(mov, ">f4", 22 * 12 * 12, 284).reshape(12, 12, 22)
+    right = struct.pack(">3f", 1, 0, 0), struct.pack(">3f", 3, 0, 0)
+    (ctx.dir / "turned.mgh").write_bytes(mov[:42] + right[0] + mov[54:78] + right[1] + mov[90:284] + voxels[:, :, ::-1].tobytes())  # fmt: skip
+    for name in ("s", "d"):
+        shutil.copyfile(ctx.dir / "s/mri/rawavg.mgz", ctx.dir / name / "mri/brainmask.mgz")
+        (ctx.dir / name / "mri/transforms").mkdir()
+    (ctx.dir / "d").rename(ctx.dir / "sub-01")
+    standard = ctx.dir / "fsl/data/standard"
+    standard.mkdir(parents=True)
+    lx.save(lx.load(ctx.dir / "mov.mgh"), standard / "MNI152_T1_2mm_brain.nii.gz")
+    short = "--reg out.dat --no-trans --maxangle 0"
+    out = _fs_script(ctx, "fslregister", [
+        f"--s s --mov mov.mgh {short} --lta out.lta --fslmat out.mat --out moved.mgh --niters 2", f"--s sub-01 --mov turned.mgh {short} --template-out t.mgh --noinitxfm --dof 7 --cost normcorr", f"--s s --mov mov.mgh {short} --betmov --nolog --fsvol orig.mgz",
+        "", "--version", "--help", "!--s a--version", "--foo", "--s", "--s none", "--s s", "--s s --mov none", "--s s --mov mov.mgh", f"--s s --mov mov.mgh {short} --initfslmat none", f"--s s --mov mov.mgh {short} --fsvol none", f"!--s s --mov mov.mgh {short}",
+    ], ["out.dat", "out.lta", "out.mat*", "moved.mgh", "t.mgh"])  # fmt: skip
+    more = _fs_script(ctx, "mni152reg", [
+        "FSLDIR=fsl --s s --o std.dat --save-vol", "", "-help", "--version", "FSLDIR=fsl --s none", "FSLDIR=fsl --s s --1", "--s s",
+    ], ["std.dat", "s/mri/mni152.orig.mgz"])  # fmt: skip
+    return out | {f"mni152reg {k}": v for k, v in more.items()}
 
 
 @case("cli.freesurfer.mri_mergelabels", covers=("cli:freesurfer mri_mergelabels",))

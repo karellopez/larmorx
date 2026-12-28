@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 """The clean rooms of ``crates/larmorx-fs-scripts`` under random testing: `rca-surfreg`, `label-cortex`, `mri_mergelabels`, `fscalc`, `mergeseg`,
-`seg2cc`, `vertexvol`, `pctsurfcon`, `defect2seg`, `mri_cor2label`, `mri_relabel_hypointensities`, `mri_volsynth`, the small scripts of names, tables and parameters and those of the
+`seg2cc`, `vertexvol`, `pctsurfcon`, `defect2seg`, `fslregister`, `mri_cor2label`, `mri_relabel_hypointensities`, `mri_volsynth`, the small scripts of names, tables and parameters and those of the
 longitudinal stream, by their implementers (FreeSurfer's scripts and programs are run, never opened).
 
 A case is a line of options as the script's suite draws them, in a folder made for the case from a seed: other surfaces, spheres and atlases for
@@ -159,6 +159,20 @@ def _defects(folder: Path, r: np.random.Generator) -> None:
         (folder / name.rsplit("/", 1)[1]).write_bytes((made / name).read_bytes())
 
 
+def _moved(folder: Path, r: np.random.Generator) -> None:
+    """The images moved a little in space, with other noise."""
+    import nibabel as nib
+
+    for name in ("bold.mgz", "bold.nii.gz", "t1.mgz", "four.mgz"):
+        image = nib.load(folder / name)
+        shift = np.eye(4)
+        shift[:3, 3] = r.normal(0, 2, 3)
+        v = np.asarray(image.dataobj, np.float32)
+        v = np.where(v > 0, v + r.normal(0, r.choice([1, 5, 15]), v.shape), 0).astype(np.float32)
+        kind = nib.Nifti1Image if name.endswith(".nii.gz") else nib.MGHImage
+        nib.save(kind(v, shift @ image.affine), folder / name)
+
+
 def _grids(folder: Path, r: np.random.Generator) -> None:
     """Other volumes as grids: their sizes, voxels, directions, types and frames."""
     mgh = _suite("freesurfer_mgh")
@@ -182,6 +196,7 @@ SCRIPTS: dict[str, tuple[str, str, World]] = {
     "vertexvol": ("freesurfer_vertexvol", "SUBJECTS_DIR=@D FREESURFER_HOME=@D/fs TZ=UTC", _measured),
     "pctsurfcon": ("freesurfer_pctsurfcon", "SUBJECTS_DIR=@D FREESURFER_HOME=fs TZ=UTC", _measured),
     "defect2seg": ("freesurfer_defect2seg", "SUBJECTS_DIR=@D FREESURFER_HOME=fs TZ=UTC FREESURFER_SEED=1234", _defects),
+    "fslregister": ("freesurfer_fslregister", "SUBJECTS_DIR=@D PATH=@D/fs/bin:/usr/bin:/bin FREESURFER_HOME=@D/fs TZ=UTC", _moved),
     "mri_cor2label": ("freesurfer_cor2label", "SUBJECTS_DIR=@D", _overlays),
     "mri_relabel_hypointensities": ("freesurfer_relabel_hypos", "", _cortices),
     "mri_volsynth": ("freesurfer_volsynth", "SUBJECTS_DIR=@D", _grids),
@@ -227,7 +242,8 @@ def _tool(script: str, weight: float, timeout: int) -> Tool:
         line = f"{env} {shlex.join(arguments(recipe))}"
         with getattr(suite, "opened", folder)(fill) as at:
             line = line.replace(scripts.HERE, str(at.where))
-            problem, how = compare(script, line, at, **suite.LINES.more)
+            own = getattr(suite, "compare_line", None)
+            problem, how = own(script, line, at) if own else compare(script, line, at, **suite.LINES.more)  # fmt: skip
         checks("as FreeSurfer's, or a defect named", not problem, metric="problem", value=int(bool(problem)), threshold=0, detail=problem[:1500])  # fmt: skip
         checks("how it compares", True, metric="how", value=how or problem[:80], threshold="reported")  # fmt: skip
 
@@ -289,6 +305,7 @@ SEG2CC = _tool("seg2cc", 1.0, 300)
 VERTEXVOL = _tool("vertexvol", 1.0, 300)
 PCTSURFCON = _tool("pctsurfcon", 1.0, 300)
 DEFECT2SEG = _tool("defect2seg", 1.0, 300)
+FSLREGISTER = _tool("fslregister", 1.0, 600)
 COR2LABEL = _tool("mri_cor2label", 1.0, 300)
 RELABEL_HYPOS = _tool("mri_relabel_hypointensities", 1.0, 300)
 VOLSYNTH = _tool("mri_volsynth", 1.0, 300)

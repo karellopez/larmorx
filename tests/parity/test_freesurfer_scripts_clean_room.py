@@ -26,6 +26,7 @@ SUITES = [
         "freesurfer_vertexvol",
         "freesurfer_pctsurfcon",
         "freesurfer_defect2seg",
+        "freesurfer_fslregister",
         "freesurfer_cor2label",
         "freesurfer_relabel_hypos",
         "freesurfer_volsynth",

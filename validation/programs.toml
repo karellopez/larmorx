@@ -839,6 +839,24 @@ next_release = ["replica", "clean-room"]
 
 [[program]]
 group = "freesurfer"
+name = "fslregister"
+command = "larmorx freesurfer fslregister"
+does = "Registers a volume to a subject's anatomy with FSL's FLIRT."
+api = "docs/api/freesurfer-scripts.md"
+records = { replica = ["freesurfer-fslregister"], clean-room = ["freesurfer-fslregister-clean-room"] }
+next_release = ["replica", "clean-room"]
+
+[[program]]
+group = "freesurfer"
+name = "mni152reg"
+command = "larmorx freesurfer mni152reg"
+does = "Registers FSL's standard brain to a subject's anatomy."
+api = "docs/api/freesurfer-scripts.md"
+records = { replica = ["freesurfer-mni152reg"], clean-room = ["freesurfer-fslregister-clean-room"] }
+next_release = ["replica", "clean-room"]
+
+[[program]]
+group = "freesurfer"
 name = "seg2cc"
 command = "larmorx freesurfer seg2cc"
 does = "Puts the corpus callosum's labels into a subject's segmentation."

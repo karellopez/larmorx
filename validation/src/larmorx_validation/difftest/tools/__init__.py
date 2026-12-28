@@ -133,6 +133,7 @@ TOOLS: dict[str, tuple[str, str]] = {
     "freesurfer-vertexvol-clean-room": ("freesurfer_scripts", "VERTEXVOL"),
     "freesurfer-pctsurfcon-clean-room": ("freesurfer_scripts", "PCTSURFCON"),
     "freesurfer-defect2seg-clean-room": ("freesurfer_scripts", "DEFECT2SEG"),
+    "freesurfer-fslregister-clean-room": ("freesurfer_scripts", "FSLREGISTER"),
     "freesurfer-mri-cor2label-clean-room": ("freesurfer_scripts", "COR2LABEL"),
     "freesurfer-mri-relabel-hypointensities-clean-room": ("freesurfer_scripts", "RELABEL_HYPOS"),
     "freesurfer-mri-volsynth-clean-room": ("freesurfer_scripts", "VOLSYNTH"),

@@ -1895,6 +1895,20 @@ reference = "FreeSurfer 8.2.0's `defect2seg`, run beside larmorx in a folder mad
 status = "`experimental` ({freesurfer-defect2seg-clean-room.pass} of {freesurfer-defect2seg-clean-room.compared} cases identical)"
 
 [[tool]]
+id = "freesurfer-fslregister-clean-room"
+title = "FreeSurfer's fslregister and mni152reg (a volume registered to a subject by FSL's FLIRT)"
+eco = "freesurfer"
+use = ["larmorx freesurfer fslregister", "larmorx freesurfer mni152reg"]
+how = "clean rooms, `experimental` (2026-12-28: every option, message, exit status and failure case of `specs/fslregister.md`; larmorx's own FLIRT and BET by default, the programs FreeSurfer's script starts with `reproduce`; the replicas in `larmorx-freesurfer`, not released yet; FS-2234, FS-2235, FS-2236 and FS-1274 corrected by default)"
+validation = "[{freesurfer-fslregister-clean-room.pass} of {freesurfer-fslregister-clean-room.compared}](record:freesurfer-fslregister-clean-room) cases: the same exit status, output, files and logs with `reproduce`; by default the registration of a recorded head 0.14 mm from FreeSurfer's on average"
+
+[[record]]
+id = "freesurfer-fslregister-clean-room"
+larmorx = "`larmorx freesurfer fslregister` and `larmorx freesurfer mni152reg` (clean rooms, `crates/larmorx-fs-cortex`)"
+reference = "FreeSurfer 8.2.0's `fslregister` and `mni152reg`, run beside larmorx in a folder made for the case"
+status = "`experimental` ({freesurfer-fslregister-clean-room.pass} of {freesurfer-fslregister-clean-room.compared} cases passed)"
+
+[[tool]]
 id = "freesurfer-seg2cc-clean-room"
 title = "FreeSurfer's seg2cc (the corpus callosum's labels in a segmentation)"
 eco = "freesurfer"

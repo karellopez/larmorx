@@ -568,7 +568,8 @@ class _Case:
     def _end(self) -> None:
         r, plan, seconds = self.r, self.plan, time.perf_counter() - self.start
         error, name = None, self.group.name
-        done = [self.done[n] for n in self.order if n in self.done]  # in the runs' order
+        parts = [n for n in self.order if n in self.done]  # in the runs' order
+        done = [self.done[n] for n in parts]
         files = tuple(f for d in done for f in d.files)
         defects = sorted({e for d in done for e in d.defects})
         if self.failed:
@@ -615,11 +616,13 @@ class _Case:
             "Stages": [
                 {
                     "Name": d.name,
+                    "Of": name,
                     "Folder": d.folder.name,
                     "ReadFromBefore": d.read,
                     "Seconds": d.seconds,
+                    "Memory": d.memory,
                 }
-                for part in done
+                for name, part in zip(parts, done, strict=True)
                 for d in part.stages
             ],
             "Seconds": round(seconds, 1),

@@ -19,12 +19,15 @@ record says after each one what the folder holds; :func:`alone` keeps a second p
 
 from __future__ import annotations
 
+import contextlib
 import dataclasses
 import hashlib
 import json
 import logging
 import os
+import re
 import shutil
+import sys
 import time
 import types
 import typing
@@ -38,7 +41,7 @@ from typing import Any, TypeVar
 from larmorx import _defects
 from larmorx.pipelines.larmorprepx.settings import Settings
 
-__all__ = ["Busy", "Done", "Steps", "Work", "alone", "file_digest", "stage"]
+__all__ = ["Busy", "Done", "Steps", "Work", "alone", "file_digest", "stage", "stage_of"]
 
 T = TypeVar("T")
 RESULT = "result.json"
@@ -136,12 +139,55 @@ def _from_json(value: Any, kind: Any, folder: Path) -> Any:
 @dataclasses.dataclass(frozen=True)
 class Done:
     """A stage of a run: its ``name``, the ``folder`` of its result, whether that was ``read`` (a
-    run before this one made it), and the ``seconds`` it took to make."""
+    run before this one made it), the ``seconds`` it took to make, and the ``memory`` it held at the most (GB, Python and what the
+    task still held included; ``None``: not measured, :class:`_Peak`)."""
 
     name: str
     folder: Path
     read: bool
     seconds: float
+    memory: float | None = None
+
+
+class _Peak:
+    """The most memory this process, or a program it started, held between the start and :meth:`gigabytes`. Linux forgets the
+    highest value when it is asked to; macOS does not, so there a stage has a number only when it held more than all before it; on
+    Windows nothing is measured."""
+
+    def __init__(self) -> None:
+        try:
+            Path("/proc/self/clear_refs").write_text("5", encoding="ascii")
+            self.again = True
+        except OSError:
+            self.again = False
+        self.before = self._highest()
+
+    @staticmethod
+    def _highest() -> tuple[float, float]:
+        """Of this process and of the largest program it waited for."""
+        try:
+            import resource
+        except ImportError:  # Windows
+            return 0.0, 0.0
+        unit = 1.0 if sys.platform == "darwin" else 1024.0
+        own, started = (resource.getrusage(w).ru_maxrss * unit / 1e9 for w in (resource.RUSAGE_SELF, resource.RUSAGE_CHILDREN))  # fmt: skip
+        with contextlib.suppress(OSError):  # (the system's own count never goes down)
+            for line in Path("/proc/self/status").read_text(encoding="utf-8").splitlines():
+                if line.startswith("VmHWM:"):
+                    own = float(line.split()[1]) * 1024 / 1e9
+        return own, started
+
+    def gigabytes(self) -> float | None:
+        own, started = self._highest()
+        found = [own] if self.again or own > self.before[0] else []
+        found += [started] if started > self.before[1] else []
+        return round(max(found), 2) if found and max(found) > 0 else None
+
+
+def stage_of(file: Path) -> str | None:
+    """The stage's folder a file lies in (``brain-eede69f2ecf7``), ``None`` for a file of no stage."""
+    names = (p.name for p in Path(file).parents)
+    return next((n for n in names if re.fullmatch(r"[a-z0-9]+-[0-9a-f]{12}", n)), None)
 
 
 def _notices(caught: Sequence[warnings.WarningMessage]) -> list[list[str]]:
@@ -390,12 +436,14 @@ class Work:
         stored = json.loads((folder / RESULT).read_text(encoding="utf-8"))
         _defects.warn([tuple(n) for n in stored.get("notices", [])])
         _LOGGER.info("%s: there already (%s)", name, folder.name)
-        self.history.append(Done(name, folder, True, stored.get("seconds", 0.0)))
+        self.history.append(
+            Done(name, folder, True, stored.get("seconds", 0.0), stored.get("memory"))
+        )
         return _from_json(stored["result"], kind, folder)
 
     def _finished(self, name: str, folder: Path, stored: Mapping[str, Any]) -> None:
         _LOGGER.info("%s: %.0f s", name, stored["seconds"])
-        self.history.append(Done(name, folder, False, stored["seconds"]))
+        self.history.append(Done(name, folder, False, stored["seconds"], stored["memory"]))
 
 
 def _made(
@@ -403,13 +451,14 @@ def _made(
 ) -> dict[str, Any]:  # fmt: skip
     """The stage run in ``folder``, and its record, which is written there last."""
     _LOGGER.info("%s ...", name)
-    start = time.perf_counter()
+    start, peak = time.perf_counter(), _Peak()
     with warnings.catch_warnings(record=True) as caught:
         warnings.simplefilter("always")
         result = function(*args, out_dir=folder, **kwargs)
     stored = {
         "key": key,
         "seconds": round(time.perf_counter() - start, 1),
+        "memory": peak.gigabytes(),
         "notices": _notices(caught),
         "result": _to_json(result, folder),
     }

@@ -3,7 +3,8 @@
 
     reconstruct.py WORKSPACE RUN WORK [--threads N] [--implementation replica] [--upstream-defects reproduce]
 
-RUN: ``ds000005-sub-01``. It goes on where it stopped, in WORK (a short path: FreeSurfer's programs end on long names). It
+RUN: ``ds000005-sub-01``, its recorded run with surfaces; or a run of the anatomy alone by its folder's name, ``ds002422-sub-02-anat-omp1``
+(how far two reconstructions of fMRIPrep's own lie apart: ``spread.sh``). It goes on where it stopped, in WORK (a short path: FreeSurfer's programs end on long names). It
 needs FREESURFER_HOME, LARMORX_FREESURFER_BIN and ``larmorx`` on the PATH.
 """
 
@@ -21,7 +22,11 @@ from larmorx.pipelines.larmorprepx.work import Work
 
 def inputs(workspace: Path, run: str) -> tuple[Path, Path, str]:
     """What fMRIPrep gave its first call of ``recon-all`` and the injection of the mask, and the participant."""
-    subject = "sub-" + run.split("sub-")[1]
+    subject = "sub-" + run.split("sub-")[1].split("-")[0]
+    if "-anat-" in run:
+        return *_of_anatomy(
+            workspace / f"oracles/fmriprep-25.2.6-yardstick/{run}/work", subject
+        ), subject
     work = workspace / f"oracles/fmriprep-25.2.6-yardstick/{run}-surfaces/work"
     stage = work / f"fmriprep_25_2_wf/{subject.replace('-', '_')}_wf/anat_fit_wf/surface_recon_wf"
     call = (stage / "autorecon1/command.txt").read_text("utf-8")
@@ -32,6 +37,15 @@ def inputs(workspace: Path, run: str) -> tuple[Path, Path, str]:
         work / said.split(" : /work/")[1].strip(),
         subject,
     )
+
+
+def _of_anatomy(work: Path, subject: str) -> tuple[Path, Path]:
+    """Of a run without surfaces: the T1w reference its brain extraction was given, and the brain that came out."""
+    fit = work / f"fmriprep_25_2_wf/{subject.replace('-', '_')}_wf/anat_fit_wf"
+    (brain,) = (fit / "brain_extraction_wf/atropos_wf/apply_mask").rglob("*_masked.nii*")
+    name = brain.name.replace("_corrected_xform_masked", "")
+    places = ("anat_validate", "anat_template_wf/anat_conform", "anat_template_wf/denoise")
+    return next(f for p in places for f in (fit / p).rglob(name)), brain
 
 
 def main() -> None:

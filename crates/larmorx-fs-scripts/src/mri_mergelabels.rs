@@ -16,7 +16,7 @@ const VERSION: &[u8] = b"mri_mergelabels 8.2.0";
 /// The program.
 pub(crate) fn program(p: &mut Process, argv: &[Vec<u8>]) -> Result<i32, Stop> {
     let args = argv.get(1..).unwrap_or_default();
-    if p.mode().reproduce() {
+    if p.mode().reproduce() && !on_the_path(p, "getpwdcmd") {
         p.note(&FS_1972, "the message of every run");
         p.put_err(b"getpwdcmd: Command not found.\n");
     }
@@ -58,6 +58,13 @@ pub(crate) fn program(p: &mut Process, argv: &[Vec<u8>]) -> Result<i32, Stop> {
     merged(p, &inputs, &output)?;
     line(p, &[b"Done"]);
     Ok(0)
+}
+
+/// Whether a folder of the `PATH` has a program of this name (FreeSurfer's own `fsfast/bin` has the one asked for: with a whole set-up of
+/// FreeSurfer, as in recon-all, nothing is said).
+fn on_the_path(p: &Process, name: &str) -> bool {
+    let path = p.env.get("PATH").map(path_of);
+    path.is_some_and(|path| std::env::split_paths(&path).any(|folder| folder.join(name).is_file()))
 }
 
 fn is_there(p: &mut Process, name: &[u8]) -> Result<(), Stop> {

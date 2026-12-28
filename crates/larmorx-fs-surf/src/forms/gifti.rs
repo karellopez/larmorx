@@ -8,7 +8,7 @@ use larmorx_core::cfmt::Streams;
 use larmorx_core::cscan::{sscanf_f32, sscanf_i32};
 use larmorx_core::defects::{
     Defect, FS_147, FS_381, FS_382, FS_383, FS_385, FS_386, FS_387, FS_389, FS_393, FS_395, FS_396,
-    FS_397, FS_398, Notices,
+    FS_397, FS_398, FS_521, Notices,
 };
 use larmorx_fs_core::clib::printf::sprintf_f64;
 use larmorx_fs_core::files::path_of;
@@ -18,8 +18,9 @@ use larmorx_fs_core::sse;
 use larmorx_fs_core::system::effective_user;
 use larmorx_io::gifti::{
     CoordSystem, DataArray, Dialect, GIFTI_ENCODING_B64GZ, GIFTI_ENDIAN_LITTLE,
-    GIFTI_IND_ORD_ROW_MAJOR, Gifti, GiftiImage, NIFTI_INTENT_POINTSET, NIFTI_INTENT_TIME_SERIES,
-    NIFTI_INTENT_TRIANGLE, NIFTI_TYPE_FLOAT32, NIFTI_TYPE_INT32, NvPairs, intent_to_string,
+    GIFTI_IND_ORD_ROW_MAJOR, Gifti, GiftiImage, NIFTI_INTENT_NONE, NIFTI_INTENT_POINTSET,
+    NIFTI_INTENT_TIME_SERIES, NIFTI_INTENT_TRIANGLE, NIFTI_TYPE_FLOAT32, NIFTI_TYPE_INT32, NvPairs,
+    intent_to_string,
 };
 
 use crate::columns::Columns;
@@ -30,6 +31,7 @@ use crate::write::space_of;
 
 pub mod parts;
 
+const NORMAL: i32 = 11;
 const LABEL: i32 = 1002;
 const GENMATRIX: i32 = 1004;
 const VECTOR: i32 = 1007;
@@ -1013,6 +1015,133 @@ pub(crate) fn write_shape(p: &mut Process, v: &[f32], name: &[u8], called: Optio
     g.darray = vec![Some(da)];
     g.num_da = 1;
     save(p, g, name)
+}
+
+/// The frames of a GIFTI file read as a volume of one row (§110.1).
+pub(crate) struct Frames {
+    pub vertices: i32,
+    pub values: Vec<Vec<f32>>,
+}
+
+/// `MRISreadGiftiAsMRI(name)`: the arrays of the first kind of overlay the file has; nothing after a message.
+pub(crate) fn as_volume(p: &mut Process, name: &[u8]) -> Result<Option<Frames>, Stop> {
+    const KINDS: [i32; 5] = [
+        NIFTI_INTENT_TIME_SERIES,
+        SHAPE,
+        NIFTI_INTENT_NONE,
+        NORMAL,
+        LABEL,
+    ];
+    let say = |p: &mut Process, before: &str, after: &str| {
+        let (before, after) = (before.as_bytes(), after.as_bytes());
+        p.put_err(&text(&[
+            b"MRISreadGiftiAsMRI: ",
+            before,
+            name,
+            after,
+            b"\n",
+        ]));
+        Ok(None)
+    };
+    let mut g = Gifti::new();
+    let path = path_of(name);
+    let image = if opens(p, name) {
+        with(p, |out, notices| {
+            g.read_image(&path, true, &FreeSurfer, out, notices)
+        })
+    } else {
+        let t = text(&[b"** failed to open GIFTI XML file '", name, b"'\n"]);
+        p.put_err(&t);
+        None
+    };
+    let Some(mut image) = image else {
+        p.put_err(b"MRISreadGiftiAsMRI: gifti_read_image() returned NULL\n");
+        return Ok(None);
+    };
+    if image.version.is_none() {
+        if p.mode().reproduce() {
+            p.note(&FS_395, "FreeSurfer's crash");
+            return Err(Stop::Exit(139));
+        }
+        p.note(&FS_395, "read all the same (FreeSurfer crashes)");
+    }
+    if image.version.as_deref() == Some(b"1") {
+        image.version = Some(b"1.0".to_vec());
+    }
+    let fix = p.mode().fix();
+    let valid = with(p, |out, notices| {
+        g.valid_gifti_image(Some(&image), true, &FreeSurfer, fix, out, notices)
+    });
+    if !valid {
+        return say(p, "GIFTI file ", " is invalid!");
+    }
+    let arrays: Vec<&DataArray> = image.darray.iter().flatten().collect();
+    let known = |a: &DataArray| KINDS.contains(&a.intent);
+    let Some(kind) = (KINDS.iter()).find(|&&k| arrays.iter().any(|a| a.intent == k)) else {
+        return say(p, "no overlay data found in file ", "");
+    };
+    let mut kind = *kind;
+    let mixed = arrays.iter().any(|a| known(a) && a.intent != kind);
+    let lost = mixed && p.mode().reproduce();
+    if mixed {
+        let what = if lost {
+            "a frame for the arrays of every kind, only those of no kind read, as FreeSurfer's usually are"
+        } else {
+            "the arrays of the first kind of overlay (FreeSurfer reads a kind from memory it never wrote)"
+        };
+        p.note(&FS_521, what);
+    }
+    let taken: Vec<&DataArray> = (arrays.into_iter())
+        .filter(|a| a.intent == kind || lost && known(a))
+        .collect();
+    let mut r = Reader {
+        p,
+        name,
+        outside: false,
+    };
+    let (rows, cols) = r.extents(&g, taken[0]);
+    for a in &taken[1..] {
+        let (n, c) = r.extents(&g, a);
+        if n != rows || c != 1 {
+            let after = format!(
+                ": nvertices={} ncols={} expected num_vertices={}",
+                n as i32, cols as i32, rows as i32
+            );
+            return say(r.p, "malformed time-series data array in file ", &after);
+        }
+    }
+    // (what the memory usually holds)
+    if lost {
+        kind = NIFTI_INTENT_NONE;
+    }
+    let t = format!(
+        "INFO: Found {} {} DataArray\n",
+        taken.len(),
+        intent_to_string(kind)
+    );
+    r.p.put_out(t.as_bytes());
+    let rows = rows.max(0) as usize;
+    let mut values = Vec::with_capacity(taken.len());
+    let count = taken.len();
+    for a in taken.into_iter().filter(|a| a.intent == kind) {
+        let mut v = if cols == 1 {
+            r.values(a, rows, 1)?
+        } else {
+            let first = |i: usize| r.value(a, i, 0).map(sse::narrow);
+            (0..rows).map(first).collect::<Result<_, Stop>>()?
+        };
+        if kind == LABEL {
+            for x in v.iter_mut().filter(|x| **x == -1.0) {
+                *x = 0.0;
+            }
+        }
+        values.push(v);
+    }
+    values.resize(count, vec![0.0; rows]);
+    Ok(Some(Frames {
+        vertices: rows as i32,
+        values,
+    }))
 }
 
 /// `mrisReadGIFTIdanum(name)` with a surface of `vertices` vertices given (§107): what the file says of each vertex, for

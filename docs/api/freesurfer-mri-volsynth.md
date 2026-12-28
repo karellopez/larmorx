@@ -11,9 +11,19 @@ It is in `main` and comes with the next release: 0.1.0rc1 does not have it.
 ## Ports
 
 It has **a replica**, FreeSurfer's program translated to Rust, in the package `larmorx-freesurfer` (FreeSurfer's licence: research
-use only; [licensing](../licensing.md)), which larmorx runs as a program of its own. Without that package the function raises
-`larmorx.ReplicaNotFoundError` and the command ends with status 127; both say how to install it. A clean room is to be written from
-[`specs/mri_volsynth.md`](../../specs/mri_volsynth.md). How the replica was compared with FreeSurfer's program: [the record](../validation/freesurfer-mri-volsynth.md).
+use only; [licensing](../licensing.md)), which larmorx runs as a program of its own.
+How it was compared with FreeSurfer's program: [the record](../validation/freesurfer-mri-volsynth.md).
+
+It has **a clean room** too (`crates/larmorx-fs-scripts`, Apache-2.0), in `pip install larmorx`, written from
+[`specs/mri_volsynth.md`](../../specs/mri_volsynth.md) and runs of FreeSurfer's program only
+([PROVENANCE](../../crates/larmorx-fs-scripts/PROVENANCE.md); [the record](../validation/freesurfer-volsynth-clean-room.md)).
+`implementation="auto"` (the default) takes the replica where its package is installed, and the clean room everywhere else.
+
+The same seed gives FreeSurfer's numbers, bit for bit, in every distribution and shape, smoothed and rescaled too. The smoothing through the Fourier
+transform (`fft`) is larmorx's own, in double precision: with FreeSurfer's behaviour asked for (`upstream_defects="reproduce"`) its values are FreeSurfer's
+to a few millionths of the largest; by default the kernel is normalised and its width is in mm (FS-2006).
+
+By default the ratios `tr` and `Fr` are ratios in every frame, where FreeSurfer divides the first alone (FS-2517).
 
 ## Python
 
@@ -96,7 +106,7 @@ The command takes every option of FreeSurfer's program, spelled as its own. An a
 | `--debug` | | What the program says while it runs. |
 | `SUBJECTS_DIR` | `subjects_dir` | The folder of the subjects. |
 | `--n-threads`, `OMP_NUM_THREADS` | `n_threads` | The threads, 0 every processor; the result does not depend on it. |
-| `--implementation`, `LARMORX_IMPLEMENTATION` | `implementation` | `auto` or `replica`. |
+| `--implementation`, `LARMORX_IMPLEMENTATION` | `implementation` | `auto`, `replica` or `clean-room`. |
 | `--rounding`, `LARMORX_ROUNDING` | `rounding` | `auto`, `exact` or `original`: whose last bits the exponentials, sines and the like have ([architecture](../architecture.md)). |
 | `--upstream-defects`, `LARMORX_UPSTREAM_DEFECTS` | `upstream_defects` | `fix` (default) or `reproduce`. |
 
@@ -121,5 +131,9 @@ What larmorx does about each, and FreeSurfer's behaviour with `upstream_defects=
 - **FS-2011**: mri_volsynth --cp with a control point file that does not read writes a volume of zeros, status 0; by default an error, status 1.
 - **FS-2012**: mri_volsynth --curv with a subjects folder, subject and hemisphere too long for its 1000-byte names: FreeSurfer writes past them and aborts (status 134); by default the whole names.
 - **FS-2135**: a random field rescaled in place (mri_volsynth --rescale) on a template that records command lines: FreeSurfer copies the volume's header onto itself and reads the lines after freeing them (they come out empty, or as other memory); larmorx keeps them in both modes, noted.
+- **FS-2517**: mri_volsynth --pdf tr and Fr with several frames: only the first frame is a ratio, the others are its numerator (the normal draws times the root of the degrees of freedom, or the first chi2 draws times the ratio of the degrees of freedom); corrected: every frame.
+- **FS-2518**: mri_volsynth --hsynth with a norm and a mask that holds values between 0 and 0.5: such a voxel counts, but its standard deviation is taken for 0, so every frame's variance and the whole volume are no numbers; corrected: it lies outside the mask.
+- **FS-2519**: mri_volsynth --cp with a control point outside the volume: FreeSurfer counts it in memory that is not the volume's (status 139, or a count at another voxel); corrected: it is left out.
+- **FS-2520**: mri_volsynth --pdf sphere with a --sphere-center more than 46340 voxels away: FreeSurfer's squared distance is more than its 32 bits hold, and voxels far outside are in the sphere; corrected: the distance as it is.
 
 Those of FreeSurfer's library that every program shares are in [the register](../findings/upstream-defects.md).

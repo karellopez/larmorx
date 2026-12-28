@@ -3,8 +3,8 @@
  "upstream": "FreeSurfer 8.2.0",
  "status": "experimental",
  "queue": "3.5-19 (mris_volmask, the whole program)",
- "commit": "177ec04e4e8e",
- "date": "2026-12-22",
+ "commit": "754498a462bc",
+ "date": "2026-12-27",
  "platform": "Linux x86_64",
  "recorded_steps": [
   {
@@ -29,6 +29,34 @@
    "exit": 0
   },
   {
+   "run": "ds000114-sub-01-classic-base",
+   "step": "0089-mris_volmask",
+   "mode": "reproduce",
+   "verdict": "reproduced",
+   "exit": 0
+  },
+  {
+   "run": "ds000114-sub-01-classic-long",
+   "step": "0076-mris_volmask",
+   "mode": "reproduce",
+   "verdict": "reproduced",
+   "exit": 0
+  },
+  {
+   "run": "ds000114-sub-01-classic-tp1",
+   "step": "0087-mris_volmask",
+   "mode": "reproduce",
+   "verdict": "reproduced",
+   "exit": 0
+  },
+  {
+   "run": "ds000114-sub-01-classic-tp2",
+   "step": "0087-mris_volmask",
+   "mode": "reproduce",
+   "verdict": "reproduced",
+   "exit": 0
+  },
+  {
    "run": "ds000228-sub-pixar008-classic-1thread",
    "step": "0087-mris_volmask",
    "mode": "reproduce",
@@ -45,6 +73,13 @@
   {
    "run": "ds000228-sub-pixar008-v8",
    "step": "0090-mris_volmask",
+   "mode": "reproduce",
+   "verdict": "reproduced",
+   "exit": 0
+  },
+  {
+   "run": "ds000256-sub-CTS203-classic-t2pial",
+   "step": "0095-mris_volmask",
    "mode": "reproduce",
    "verdict": "reproduced",
    "exit": 0
@@ -155,6 +190,34 @@
    "exit": 0
   },
   {
+   "run": "ds000114-sub-01-classic-base",
+   "step": "0089-mris_volmask",
+   "mode": "fix",
+   "verdict": "reproduced",
+   "exit": 0
+  },
+  {
+   "run": "ds000114-sub-01-classic-long",
+   "step": "0076-mris_volmask",
+   "mode": "fix",
+   "verdict": "reproduced",
+   "exit": 0
+  },
+  {
+   "run": "ds000114-sub-01-classic-tp1",
+   "step": "0087-mris_volmask",
+   "mode": "fix",
+   "verdict": "reproduced",
+   "exit": 0
+  },
+  {
+   "run": "ds000114-sub-01-classic-tp2",
+   "step": "0087-mris_volmask",
+   "mode": "fix",
+   "verdict": "reproduced",
+   "exit": 0
+  },
+  {
    "run": "ds000228-sub-pixar008-classic-1thread",
    "step": "0087-mris_volmask",
    "mode": "fix",
@@ -171,6 +234,13 @@
   {
    "run": "ds000228-sub-pixar008-v8",
    "step": "0090-mris_volmask",
+   "mode": "fix",
+   "verdict": "reproduced",
+   "exit": 0
+  },
+  {
+   "run": "ds000256-sub-CTS203-classic-t2pial",
+   "step": "0095-mris_volmask",
    "mode": "fix",
    "verdict": "reproduced",
    "exit": 0
@@ -263,10 +333,10 @@
  "open_probe": {
   "counts": {
    "reproduce": {
-    "SAME": 140
+    "SAME": 120
    },
    "fix": {
-    "SAME": 110,
+    "SAME": 90,
     "FIXED": 30
    }
   },
@@ -295,34 +365,1798 @@
   {
    "case": "mris_volmask",
    "mode": "reproduce",
-   "larmorx_mib": 255.6,
+   "larmorx_mib": 259.1,
    "freesurfer_mib": 1500.7
   },
   {
    "case": "mris_volmask",
    "mode": "fix",
-   "larmorx_mib": 255.7,
+   "larmorx_mib": 258.6,
    "freesurfer_mib": 1500.7
   }
  ],
- "speed": {
-  "ds000005-sub-01-classic 0087-mris_volmask": {
-   "1": {
-    "runs": 1,
-    "official_s": 651.4,
-    "port_s": 12.66
+ "heads": [],
+ "spread": [],
+ "speed": [
+  {
+   "head": "ds000005-sub-01-classic",
+   "step": "0087-mris_volmask",
+   "threads": {
+    "1": {
+     "runs": 3,
+     "official_s": 145.7,
+     "port_s": 5.81,
+     "clean_s": 0.69,
+     "recorded": true
+    },
+    "4": {
+     "runs": 3,
+     "official_s": 181.47,
+     "port_s": 2.99,
+     "clean_s": 0.32,
+     "recorded": true
+    }
    },
-   "4": {
-    "runs": 1,
-    "official_s": 193.93,
-    "port_s": 6.06
-   },
-   "8": {
-    "runs": 1,
-    "official_s": 225.22,
-    "port_s": 6.81
-   }
+   "clean_room": true,
+   "label": "recon-all's call, ds000005-sub-01"
   }
- },
- "speed_load": "a first estimate, one round (at one thread the faster of two), load average 45 to 64 from other work on the machine"
+ ],
+ "speed_load": "",
+ "steps": [
+  {
+   "run": "ds000005-sub-01-classic-1thread",
+   "step": "0087-mris_volmask",
+   "mode": "reproduce",
+   "verdict": "reproduced",
+   "exit": 0
+  },
+  {
+   "run": "ds000005-sub-01-classic",
+   "step": "0087-mris_volmask",
+   "mode": "reproduce",
+   "verdict": "reproduced",
+   "exit": 0
+  },
+  {
+   "run": "ds000005-sub-01-v8",
+   "step": "0090-mris_volmask",
+   "mode": "reproduce",
+   "verdict": "reproduced",
+   "exit": 0
+  },
+  {
+   "run": "ds000114-sub-01-classic-base",
+   "step": "0089-mris_volmask",
+   "mode": "reproduce",
+   "verdict": "reproduced",
+   "exit": 0
+  },
+  {
+   "run": "ds000114-sub-01-classic-long",
+   "step": "0076-mris_volmask",
+   "mode": "reproduce",
+   "verdict": "reproduced",
+   "exit": 0
+  },
+  {
+   "run": "ds000114-sub-01-classic-tp1",
+   "step": "0087-mris_volmask",
+   "mode": "reproduce",
+   "verdict": "reproduced",
+   "exit": 0
+  },
+  {
+   "run": "ds000114-sub-01-classic-tp2",
+   "step": "0087-mris_volmask",
+   "mode": "reproduce",
+   "verdict": "reproduced",
+   "exit": 0
+  },
+  {
+   "run": "ds000228-sub-pixar008-classic-1thread",
+   "step": "0087-mris_volmask",
+   "mode": "reproduce",
+   "verdict": "reproduced",
+   "exit": 0
+  },
+  {
+   "run": "ds000228-sub-pixar008-classic",
+   "step": "0087-mris_volmask",
+   "mode": "reproduce",
+   "verdict": "reproduced",
+   "exit": 0
+  },
+  {
+   "run": "ds000228-sub-pixar008-v8",
+   "step": "0090-mris_volmask",
+   "mode": "reproduce",
+   "verdict": "reproduced",
+   "exit": 0
+  },
+  {
+   "run": "ds000256-sub-CTS203-classic-t2pial",
+   "step": "0095-mris_volmask",
+   "mode": "reproduce",
+   "verdict": "reproduced",
+   "exit": 0
+  },
+  {
+   "run": "ds002422-sub-02-classic-1thread",
+   "step": "0087-mris_volmask",
+   "mode": "reproduce",
+   "verdict": "reproduced",
+   "exit": 0
+  },
+  {
+   "run": "ds002422-sub-02-classic",
+   "step": "0087-mris_volmask",
+   "mode": "reproduce",
+   "verdict": "reproduced",
+   "exit": 0
+  },
+  {
+   "run": "ds002422-sub-02-v8",
+   "step": "0090-mris_volmask",
+   "mode": "reproduce",
+   "verdict": "reproduced",
+   "exit": 0
+  },
+  {
+   "run": "ds004173-sub-603309-classic-1thread",
+   "step": "0087-mris_volmask",
+   "mode": "reproduce",
+   "verdict": "reproduced",
+   "exit": 0
+  },
+  {
+   "run": "ds004173-sub-603309-classic",
+   "step": "0087-mris_volmask",
+   "mode": "reproduce",
+   "verdict": "reproduced",
+   "exit": 0
+  },
+  {
+   "run": "ds004173-sub-603309-v8",
+   "step": "0090-mris_volmask",
+   "mode": "reproduce",
+   "verdict": "reproduced",
+   "exit": 0
+  },
+  {
+   "run": "ds005003-sub-RS001-classic-1thread",
+   "step": "0087-mris_volmask",
+   "mode": "reproduce",
+   "verdict": "reproduced",
+   "exit": 0
+  },
+  {
+   "run": "ds005003-sub-RS001-classic",
+   "step": "0087-mris_volmask",
+   "mode": "reproduce",
+   "verdict": "reproduced",
+   "exit": 0
+  },
+  {
+   "run": "ds005003-sub-RS001-v8",
+   "step": "0090-mris_volmask",
+   "mode": "reproduce",
+   "verdict": "reproduced",
+   "exit": 0
+  },
+  {
+   "run": "ds005454-sub-16-classic-1thread",
+   "step": "0087-mris_volmask",
+   "mode": "reproduce",
+   "verdict": "reproduced",
+   "exit": 0
+  },
+  {
+   "run": "ds005454-sub-16-classic",
+   "step": "0087-mris_volmask",
+   "mode": "reproduce",
+   "verdict": "reproduced",
+   "exit": 0
+  },
+  {
+   "run": "ds005454-sub-16-v8",
+   "step": "0090-mris_volmask",
+   "mode": "reproduce",
+   "verdict": "reproduced",
+   "exit": 0
+  },
+  {
+   "run": "ds000005-sub-01-classic-1thread",
+   "step": "0087-mris_volmask",
+   "mode": "fix",
+   "verdict": "reproduced",
+   "exit": 0
+  },
+  {
+   "run": "ds000005-sub-01-classic",
+   "step": "0087-mris_volmask",
+   "mode": "fix",
+   "verdict": "reproduced",
+   "exit": 0
+  },
+  {
+   "run": "ds000005-sub-01-v8",
+   "step": "0090-mris_volmask",
+   "mode": "fix",
+   "verdict": "reproduced",
+   "exit": 0
+  },
+  {
+   "run": "ds000114-sub-01-classic-base",
+   "step": "0089-mris_volmask",
+   "mode": "fix",
+   "verdict": "reproduced",
+   "exit": 0
+  },
+  {
+   "run": "ds000114-sub-01-classic-long",
+   "step": "0076-mris_volmask",
+   "mode": "fix",
+   "verdict": "reproduced",
+   "exit": 0
+  },
+  {
+   "run": "ds000114-sub-01-classic-tp1",
+   "step": "0087-mris_volmask",
+   "mode": "fix",
+   "verdict": "reproduced",
+   "exit": 0
+  },
+  {
+   "run": "ds000114-sub-01-classic-tp2",
+   "step": "0087-mris_volmask",
+   "mode": "fix",
+   "verdict": "reproduced",
+   "exit": 0
+  },
+  {
+   "run": "ds000228-sub-pixar008-classic-1thread",
+   "step": "0087-mris_volmask",
+   "mode": "fix",
+   "verdict": "reproduced",
+   "exit": 0
+  },
+  {
+   "run": "ds000228-sub-pixar008-classic",
+   "step": "0087-mris_volmask",
+   "mode": "fix",
+   "verdict": "reproduced",
+   "exit": 0
+  },
+  {
+   "run": "ds000228-sub-pixar008-v8",
+   "step": "0090-mris_volmask",
+   "mode": "fix",
+   "verdict": "reproduced",
+   "exit": 0
+  },
+  {
+   "run": "ds000256-sub-CTS203-classic-t2pial",
+   "step": "0095-mris_volmask",
+   "mode": "fix",
+   "verdict": "reproduced",
+   "exit": 0
+  },
+  {
+   "run": "ds002422-sub-02-classic-1thread",
+   "step": "0087-mris_volmask",
+   "mode": "fix",
+   "verdict": "reproduced",
+   "exit": 0
+  },
+  {
+   "run": "ds002422-sub-02-classic",
+   "step": "0087-mris_volmask",
+   "mode": "fix",
+   "verdict": "reproduced",
+   "exit": 0
+  },
+  {
+   "run": "ds002422-sub-02-v8",
+   "step": "0090-mris_volmask",
+   "mode": "fix",
+   "verdict": "reproduced",
+   "exit": 0
+  },
+  {
+   "run": "ds004173-sub-603309-classic-1thread",
+   "step": "0087-mris_volmask",
+   "mode": "fix",
+   "verdict": "reproduced",
+   "exit": 0
+  },
+  {
+   "run": "ds004173-sub-603309-classic",
+   "step": "0087-mris_volmask",
+   "mode": "fix",
+   "verdict": "reproduced",
+   "exit": 0
+  },
+  {
+   "run": "ds004173-sub-603309-v8",
+   "step": "0090-mris_volmask",
+   "mode": "fix",
+   "verdict": "reproduced",
+   "exit": 0
+  },
+  {
+   "run": "ds005003-sub-RS001-classic-1thread",
+   "step": "0087-mris_volmask",
+   "mode": "fix",
+   "verdict": "reproduced",
+   "exit": 0
+  },
+  {
+   "run": "ds005003-sub-RS001-classic",
+   "step": "0087-mris_volmask",
+   "mode": "fix",
+   "verdict": "reproduced",
+   "exit": 0
+  },
+  {
+   "run": "ds005003-sub-RS001-v8",
+   "step": "0090-mris_volmask",
+   "mode": "fix",
+   "verdict": "reproduced",
+   "exit": 0
+  },
+  {
+   "run": "ds005454-sub-16-classic-1thread",
+   "step": "0087-mris_volmask",
+   "mode": "fix",
+   "verdict": "reproduced",
+   "exit": 0
+  },
+  {
+   "run": "ds005454-sub-16-classic",
+   "step": "0087-mris_volmask",
+   "mode": "fix",
+   "verdict": "reproduced",
+   "exit": 0
+  },
+  {
+   "run": "ds005454-sub-16-v8",
+   "step": "0090-mris_volmask",
+   "mode": "fix",
+   "verdict": "reproduced",
+   "exit": 0
+  }
+ ],
+ "cases": [
+  {
+   "id": "ds000005-sub-01-classic/0087-mris_volmask",
+   "category": "recon-all",
+   "description": "recon-all's call: the cortex and the white matter between the surfaces, voxel by voxel",
+   "command": "mris_volmask --aseg_name aseg.presurf --label_left_white 2 --label_left_ribbon 3 --label_right_white 41 --label_right_ribbon 42 --save_ribbon --parallel sub-01",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "2/2",
+   "reason": "the recorded file's values and header, every byte but the command line it keeps, and the exit status, in `reproduce` and in `fix`"
+  },
+  {
+   "id": "ds000005-sub-01-classic-1thread/0087-mris_volmask",
+   "category": "recon-all",
+   "description": "recon-all's call: the cortex and the white matter between the surfaces, voxel by voxel",
+   "command": "mris_volmask --aseg_name aseg.presurf --label_left_white 2 --label_left_ribbon 3 --label_right_white 41 --label_right_ribbon 42 --save_ribbon --parallel sub-01",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "2/2",
+   "reason": "the recorded file's values and header, every byte but the command line it keeps, and the exit status, in `reproduce` and in `fix`"
+  },
+  {
+   "id": "ds000005-sub-01-v8/0090-mris_volmask",
+   "category": "recon-all",
+   "description": "recon-all's call: the cortex and the white matter between the surfaces, voxel by voxel",
+   "command": "mris_volmask --aseg_name aseg.presurf --label_left_white 2 --label_left_ribbon 3 --label_right_white 41 --label_right_ribbon 42 --save_ribbon --parallel sub-01",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "2/2",
+   "reason": "the recorded file's values and header, every byte but the command line it keeps, and the exit status, in `reproduce` and in `fix`"
+  },
+  {
+   "id": "ds000114-sub-01-classic-base/0089-mris_volmask",
+   "category": "recon-all",
+   "description": "recon-all's call: the cortex and the white matter between the surfaces, voxel by voxel",
+   "command": "mris_volmask --aseg_name aseg.presurf --label_left_white 2 --label_left_ribbon 3 --label_right_white 41 --label_right_ribbon 42 --save_ribbon --parallel sub-01",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "2/2",
+   "reason": "the recorded file's values and header, every byte but the command line it keeps, and the exit status, in `reproduce` and in `fix`"
+  },
+  {
+   "id": "ds000114-sub-01-classic-long/0076-mris_volmask",
+   "category": "recon-all",
+   "description": "recon-all's call: the cortex and the white matter between the surfaces, voxel by voxel",
+   "command": "mris_volmask --aseg_name aseg.presurf --label_left_white 2 --label_left_ribbon 3 --label_right_white 41 --label_right_ribbon 42 --save_ribbon --parallel sub-01",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "2/2",
+   "reason": "the recorded file's values and header, every byte but the command line it keeps, and the exit status, in `reproduce` and in `fix`"
+  },
+  {
+   "id": "ds000114-sub-01-classic-tp1/0087-mris_volmask",
+   "category": "recon-all",
+   "description": "recon-all's call: the cortex and the white matter between the surfaces, voxel by voxel",
+   "command": "mris_volmask --aseg_name aseg.presurf --label_left_white 2 --label_left_ribbon 3 --label_right_white 41 --label_right_ribbon 42 --save_ribbon --parallel sub-01",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "2/2",
+   "reason": "the recorded file's values and header, every byte but the command line it keeps, and the exit status, in `reproduce` and in `fix`"
+  },
+  {
+   "id": "ds000114-sub-01-classic-tp2/0087-mris_volmask",
+   "category": "recon-all",
+   "description": "recon-all's call: the cortex and the white matter between the surfaces, voxel by voxel",
+   "command": "mris_volmask --aseg_name aseg.presurf --label_left_white 2 --label_left_ribbon 3 --label_right_white 41 --label_right_ribbon 42 --save_ribbon --parallel sub-01",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "2/2",
+   "reason": "the recorded file's values and header, every byte but the command line it keeps, and the exit status, in `reproduce` and in `fix`"
+  },
+  {
+   "id": "ds000228-sub-pixar008-classic/0087-mris_volmask",
+   "category": "recon-all",
+   "description": "recon-all's call: the cortex and the white matter between the surfaces, voxel by voxel",
+   "command": "mris_volmask --aseg_name aseg.presurf --label_left_white 2 --label_left_ribbon 3 --label_right_white 41 --label_right_ribbon 42 --save_ribbon --parallel sub-01",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "2/2",
+   "reason": "the recorded file's values and header, every byte but the command line it keeps, and the exit status, in `reproduce` and in `fix`"
+  },
+  {
+   "id": "ds000228-sub-pixar008-classic-1thread/0087-mris_volmask",
+   "category": "recon-all",
+   "description": "recon-all's call: the cortex and the white matter between the surfaces, voxel by voxel",
+   "command": "mris_volmask --aseg_name aseg.presurf --label_left_white 2 --label_left_ribbon 3 --label_right_white 41 --label_right_ribbon 42 --save_ribbon --parallel sub-01",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "2/2",
+   "reason": "the recorded file's values and header, every byte but the command line it keeps, and the exit status, in `reproduce` and in `fix`"
+  },
+  {
+   "id": "ds000228-sub-pixar008-v8/0090-mris_volmask",
+   "category": "recon-all",
+   "description": "recon-all's call: the cortex and the white matter between the surfaces, voxel by voxel",
+   "command": "mris_volmask --aseg_name aseg.presurf --label_left_white 2 --label_left_ribbon 3 --label_right_white 41 --label_right_ribbon 42 --save_ribbon --parallel sub-01",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "2/2",
+   "reason": "the recorded file's values and header, every byte but the command line it keeps, and the exit status, in `reproduce` and in `fix`"
+  },
+  {
+   "id": "ds000256-sub-CTS203-classic-t2pial/0095-mris_volmask",
+   "category": "recon-all",
+   "description": "recon-all's call: the cortex and the white matter between the surfaces, voxel by voxel",
+   "command": "mris_volmask --aseg_name aseg.presurf --label_left_white 2 --label_left_ribbon 3 --label_right_white 41 --label_right_ribbon 42 --save_ribbon --parallel sub-01",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "2/2",
+   "reason": "the recorded file's values and header, every byte but the command line it keeps, and the exit status, in `reproduce` and in `fix`"
+  },
+  {
+   "id": "ds002422-sub-02-classic/0087-mris_volmask",
+   "category": "recon-all",
+   "description": "recon-all's call: the cortex and the white matter between the surfaces, voxel by voxel",
+   "command": "mris_volmask --aseg_name aseg.presurf --label_left_white 2 --label_left_ribbon 3 --label_right_white 41 --label_right_ribbon 42 --save_ribbon --parallel sub-01",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "2/2",
+   "reason": "the recorded file's values and header, every byte but the command line it keeps, and the exit status, in `reproduce` and in `fix`"
+  },
+  {
+   "id": "ds002422-sub-02-classic-1thread/0087-mris_volmask",
+   "category": "recon-all",
+   "description": "recon-all's call: the cortex and the white matter between the surfaces, voxel by voxel",
+   "command": "mris_volmask --aseg_name aseg.presurf --label_left_white 2 --label_left_ribbon 3 --label_right_white 41 --label_right_ribbon 42 --save_ribbon --parallel sub-01",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "2/2",
+   "reason": "the recorded file's values and header, every byte but the command line it keeps, and the exit status, in `reproduce` and in `fix`"
+  },
+  {
+   "id": "ds002422-sub-02-v8/0090-mris_volmask",
+   "category": "recon-all",
+   "description": "recon-all's call: the cortex and the white matter between the surfaces, voxel by voxel",
+   "command": "mris_volmask --aseg_name aseg.presurf --label_left_white 2 --label_left_ribbon 3 --label_right_white 41 --label_right_ribbon 42 --save_ribbon --parallel sub-01",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "2/2",
+   "reason": "the recorded file's values and header, every byte but the command line it keeps, and the exit status, in `reproduce` and in `fix`"
+  },
+  {
+   "id": "ds004173-sub-603309-classic/0087-mris_volmask",
+   "category": "recon-all",
+   "description": "recon-all's call: the cortex and the white matter between the surfaces, voxel by voxel",
+   "command": "mris_volmask --aseg_name aseg.presurf --label_left_white 2 --label_left_ribbon 3 --label_right_white 41 --label_right_ribbon 42 --save_ribbon --parallel sub-01",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "2/2",
+   "reason": "the recorded file's values and header, every byte but the command line it keeps, and the exit status, in `reproduce` and in `fix`"
+  },
+  {
+   "id": "ds004173-sub-603309-classic-1thread/0087-mris_volmask",
+   "category": "recon-all",
+   "description": "recon-all's call: the cortex and the white matter between the surfaces, voxel by voxel",
+   "command": "mris_volmask --aseg_name aseg.presurf --label_left_white 2 --label_left_ribbon 3 --label_right_white 41 --label_right_ribbon 42 --save_ribbon --parallel sub-01",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "2/2",
+   "reason": "the recorded file's values and header, every byte but the command line it keeps, and the exit status, in `reproduce` and in `fix`"
+  },
+  {
+   "id": "ds004173-sub-603309-v8/0090-mris_volmask",
+   "category": "recon-all",
+   "description": "recon-all's call: the cortex and the white matter between the surfaces, voxel by voxel",
+   "command": "mris_volmask --aseg_name aseg.presurf --label_left_white 2 --label_left_ribbon 3 --label_right_white 41 --label_right_ribbon 42 --save_ribbon --parallel sub-01",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "2/2",
+   "reason": "the recorded file's values and header, every byte but the command line it keeps, and the exit status, in `reproduce` and in `fix`"
+  },
+  {
+   "id": "ds005003-sub-RS001-classic/0087-mris_volmask",
+   "category": "recon-all",
+   "description": "recon-all's call: the cortex and the white matter between the surfaces, voxel by voxel",
+   "command": "mris_volmask --aseg_name aseg.presurf --label_left_white 2 --label_left_ribbon 3 --label_right_white 41 --label_right_ribbon 42 --save_ribbon --parallel sub-01",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "2/2",
+   "reason": "the recorded file's values and header, every byte but the command line it keeps, and the exit status, in `reproduce` and in `fix`"
+  },
+  {
+   "id": "ds005003-sub-RS001-classic-1thread/0087-mris_volmask",
+   "category": "recon-all",
+   "description": "recon-all's call: the cortex and the white matter between the surfaces, voxel by voxel",
+   "command": "mris_volmask --aseg_name aseg.presurf --label_left_white 2 --label_left_ribbon 3 --label_right_white 41 --label_right_ribbon 42 --save_ribbon --parallel sub-01",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "2/2",
+   "reason": "the recorded file's values and header, every byte but the command line it keeps, and the exit status, in `reproduce` and in `fix`"
+  },
+  {
+   "id": "ds005003-sub-RS001-v8/0090-mris_volmask",
+   "category": "recon-all",
+   "description": "recon-all's call: the cortex and the white matter between the surfaces, voxel by voxel",
+   "command": "mris_volmask --aseg_name aseg.presurf --label_left_white 2 --label_left_ribbon 3 --label_right_white 41 --label_right_ribbon 42 --save_ribbon --parallel sub-01",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "2/2",
+   "reason": "the recorded file's values and header, every byte but the command line it keeps, and the exit status, in `reproduce` and in `fix`"
+  },
+  {
+   "id": "ds005454-sub-16-classic/0087-mris_volmask",
+   "category": "recon-all",
+   "description": "recon-all's call: the cortex and the white matter between the surfaces, voxel by voxel",
+   "command": "mris_volmask --aseg_name aseg.presurf --label_left_white 2 --label_left_ribbon 3 --label_right_white 41 --label_right_ribbon 42 --save_ribbon --parallel sub-01",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "2/2",
+   "reason": "the recorded file's values and header, every byte but the command line it keeps, and the exit status, in `reproduce` and in `fix`"
+  },
+  {
+   "id": "ds005454-sub-16-classic-1thread/0087-mris_volmask",
+   "category": "recon-all",
+   "description": "recon-all's call: the cortex and the white matter between the surfaces, voxel by voxel",
+   "command": "mris_volmask --aseg_name aseg.presurf --label_left_white 2 --label_left_ribbon 3 --label_right_white 41 --label_right_ribbon 42 --save_ribbon --parallel sub-01",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "2/2",
+   "reason": "the recorded file's values and header, every byte but the command line it keeps, and the exit status, in `reproduce` and in `fix`"
+  },
+  {
+   "id": "ds005454-sub-16-v8/0090-mris_volmask",
+   "category": "recon-all",
+   "description": "recon-all's call: the cortex and the white matter between the surfaces, voxel by voxel",
+   "command": "mris_volmask --aseg_name aseg.presurf --label_left_white 2 --label_left_ribbon 3 --label_right_white 41 --label_right_ribbon 42 --save_ribbon --parallel sub-01",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "2/2",
+   "reason": "the recorded file's values and header, every byte but the command line it keeps, and the exit status, in `reproduce` and in `fix`"
+  },
+  {
+   "id": "options/recon",
+   "category": "options",
+   "description": "a small made subject",
+   "command": "mris_volmask --aseg_name aseg.presurf --label_left_white 2 --label_left_ribbon 3 --label_right_white 41 --label_right_ribbon 42 --save_ribbon --parallel subj",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the same"
+  },
+  {
+   "id": "options/defaults",
+   "category": "options",
+   "description": "a small made subject",
+   "command": "mris_volmask subj",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the same"
+  },
+  {
+   "id": "options/save-ribbon",
+   "category": "options",
+   "description": "a small made subject",
+   "command": "mris_volmask --save_ribbon subj",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the same"
+  },
+  {
+   "id": "options/save-distance",
+   "category": "options",
+   "description": "a small made subject",
+   "command": "mris_volmask --save_distance subj",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the same"
+  },
+  {
+   "id": "options/save-both-parallel",
+   "category": "options",
+   "description": "a small made subject",
+   "command": "mris_volmask --save_distance --save_ribbon --parallel subj",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the same"
+  },
+  {
+   "id": "options/lh-only",
+   "category": "options",
+   "description": "a small made subject",
+   "command": "mris_volmask --lh-only --save_ribbon --save_distance subj",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the same"
+  },
+  {
+   "id": "options/rh-only",
+   "category": "options",
+   "description": "a small made subject",
+   "command": "mris_volmask --rh-only --save_ribbon --save_distance subj",
+   "outcome": "corrected",
+   "verdict": "d13",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the corrections it names: FS-1698"
+  },
+  {
+   "id": "options/lh-parallel",
+   "category": "options",
+   "description": "a small made subject",
+   "command": "mris_volmask --lh-only --parallel --save_ribbon subj",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the same"
+  },
+  {
+   "id": "options/both-only",
+   "category": "options",
+   "description": "a small made subject",
+   "command": "mris_volmask --lh-only --rh-only subj",
+   "outcome": "corrected",
+   "verdict": "d13",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the corrections it names: FS-1699"
+  },
+  {
+   "id": "options/out-root",
+   "category": "options",
+   "description": "a small made subject",
+   "command": "mris_volmask --out_root mask --save_ribbon --save_distance subj",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the same"
+  },
+  {
+   "id": "options/cap1",
+   "category": "options",
+   "description": "a small made subject",
+   "command": "mris_volmask --cap_distance 1 --save_distance subj",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the same"
+  },
+  {
+   "id": "options/cap-half",
+   "category": "options",
+   "description": "a small made subject",
+   "command": "mris_volmask --cap_distance 0.5 --save_distance subj",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the same"
+  },
+  {
+   "id": "options/cap8",
+   "category": "options",
+   "description": "a small made subject",
+   "command": "mris_volmask --cap_distance 8 --save_distance subj",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the same"
+  },
+  {
+   "id": "options/cap0",
+   "category": "options",
+   "description": "a small made subject",
+   "command": "mris_volmask --cap_distance 0 --save_distance subj",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the corrections it names: FS-1903"
+  },
+  {
+   "id": "options/cap-negative",
+   "category": "options",
+   "description": "a small made subject",
+   "command": "mris_volmask --cap_distance -2 --save_distance subj",
+   "outcome": "both-error",
+   "verdict": "both-reject",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the corrections it names: FS-1903"
+  },
+  {
+   "id": "options/cap-text",
+   "category": "options",
+   "description": "a small made subject",
+   "command": "mris_volmask --cap_distance x --save_distance subj",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the corrections it names: FS-1903"
+  },
+  {
+   "id": "options/background",
+   "category": "options",
+   "description": "a small made subject",
+   "command": "mris_volmask --label_background 5 subj",
+   "outcome": "both-error",
+   "verdict": "both-reject",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the corrections it names: FS-1900"
+  },
+  {
+   "id": "options/background-ribbon",
+   "category": "options",
+   "description": "a small made subject",
+   "command": "mris_volmask --label_background 5 --save_ribbon subj",
+   "outcome": "both-error",
+   "verdict": "both-reject",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the corrections it names: FS-1900"
+  },
+  {
+   "id": "options/labels",
+   "category": "options",
+   "description": "a small made subject",
+   "command": "mris_volmask --label_left_white 2 --label_left_ribbon 3 --label_right_white 41 --label_right_ribbon 42 subj",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the same"
+  },
+  {
+   "id": "options/labels-equal-background",
+   "category": "options",
+   "description": "a small made subject",
+   "command": "mris_volmask --label_left_white 0 subj",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the same"
+  },
+  {
+   "id": "options/labels-ribbon-background",
+   "category": "options",
+   "description": "a small made subject",
+   "command": "mris_volmask --label_left_ribbon 0 --save_ribbon subj",
+   "outcome": "both-error",
+   "verdict": "both-reject",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the same"
+  },
+  {
+   "id": "options/labels-large",
+   "category": "options",
+   "description": "a small made subject",
+   "command": "mris_volmask --label_left_white 300 --label_right_white -1 subj",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the corrections it names: FS-1902"
+  },
+  {
+   "id": "options/labels-text",
+   "category": "options",
+   "description": "a small made subject",
+   "command": "mris_volmask --label_left_white x7 --label_right_white 7x subj",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the corrections it names: FS-1902"
+  },
+  {
+   "id": "options/aseg-name",
+   "category": "options",
+   "description": "a small made subject",
+   "command": "mris_volmask --aseg_name aseg.presurf subj",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the same"
+  },
+  {
+   "id": "options/aseg-float",
+   "category": "options",
+   "description": "a small made subject",
+   "command": "mris_volmask --aseg_name float2 --save_ribbon subj",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the same"
+  },
+  {
+   "id": "options/aseg-shifted",
+   "category": "options",
+   "description": "a small made subject",
+   "command": "mris_volmask --aseg_name shifted --save_ribbon --save_distance subj",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the same"
+  },
+  {
+   "id": "options/aseg-coarse",
+   "category": "options",
+   "description": "a small made subject",
+   "command": "mris_volmask --aseg_name coarse --save_distance subj",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the same"
+  },
+  {
+   "id": "options/edit-aseg",
+   "category": "options",
+   "description": "a small made subject",
+   "command": "mris_volmask --edit_aseg subj",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the same"
+  },
+  {
+   "id": "options/edit-aseg-lh",
+   "category": "options",
+   "description": "a small made subject",
+   "command": "mris_volmask --edit_aseg --lh-only subj",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the same"
+  },
+  {
+   "id": "options/edit-aseg-rh",
+   "category": "options",
+   "description": "a small made subject",
+   "command": "mris_volmask --edit_aseg --rh-only subj",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the same"
+  },
+  {
+   "id": "options/edit-aseg-both",
+   "category": "options",
+   "description": "a small made subject",
+   "command": "mris_volmask --edit_aseg --lh-only --rh-only subj",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the corrections it names: FS-1699"
+  },
+  {
+   "id": "options/edit-aseg-presurf",
+   "category": "options",
+   "description": "a small made subject",
+   "command": "mris_volmask --edit_aseg --aseg_name aseg.presurf --out_root x subj",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the same"
+  },
+  {
+   "id": "options/crossing",
+   "category": "options",
+   "description": "a small made subject",
+   "command": "mris_volmask --surf_white crossw --surf_pial crossp --save_distance --save_ribbon subj",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the same"
+  },
+  {
+   "id": "options/near",
+   "category": "options",
+   "description": "a small made subject",
+   "command": "mris_volmask --surf_white nearw --surf_pial nearp --save_distance --save_ribbon subj",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the same"
+  },
+  {
+   "id": "options/near-first-slice",
+   "category": "options",
+   "description": "a small made subject",
+   "command": "mris_volmask --surf_white loww --surf_pial lowp --save_distance --save_ribbon subj",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the same"
+  },
+  {
+   "id": "options/near-parallel",
+   "category": "options",
+   "description": "a small made subject",
+   "command": "mris_volmask --surf_white nearw --surf_pial nearp --save_distance --parallel subj",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the same"
+  },
+  {
+   "id": "options/partly-outside",
+   "category": "options",
+   "description": "a small made subject",
+   "command": "mris_volmask --surf_white partw --surf_pial partp --save_distance subj",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the same"
+  },
+  {
+   "id": "options/outside",
+   "category": "options",
+   "description": "a small made subject",
+   "command": "mris_volmask --surf_white outw --surf_pial outp --save_distance subj",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the same"
+  },
+  {
+   "id": "options/inside-out",
+   "category": "options",
+   "description": "a small made subject",
+   "command": "mris_volmask --surf_white turnw --surf_pial turnp --save_distance subj",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the same"
+  },
+  {
+   "id": "options/other-geometry",
+   "category": "options",
+   "description": "a small made subject",
+   "command": "mris_volmask --surf_white otherw --surf_pial otherp --save_distance subj",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the same"
+  },
+  {
+   "id": "options/no-geometry",
+   "category": "options",
+   "description": "a small made subject",
+   "command": "mris_volmask --surf_white nonew --surf_pial nonep --save_distance subj",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the same"
+  },
+  {
+   "id": "options/mirrored-geometry",
+   "category": "options",
+   "description": "a small made subject",
+   "command": "mris_volmask --surf_white mirrorw --surf_pial mirrorp --save_distance subj",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the same"
+  },
+  {
+   "id": "options/flat-face",
+   "category": "options",
+   "description": "a small made subject",
+   "command": "mris_volmask --surf_white flatw --surf_pial flatp --save_distance subj",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the same"
+  },
+  {
+   "id": "options/first-face-flat",
+   "category": "options",
+   "description": "a small made subject",
+   "command": "mris_volmask --surf_white flat0w --surf_pial flat0p --save_distance subj",
+   "outcome": "both-error",
+   "verdict": "both-reject",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the corrections it names: FS-1910"
+  },
+  {
+   "id": "options/not-finite",
+   "category": "options",
+   "description": "a small made subject",
+   "command": "mris_volmask --surf_white nanw --surf_pial nanp --save_distance subj",
+   "outcome": "both-error",
+   "verdict": "both-reject",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the same"
+  },
+  {
+   "id": "options/missing-white",
+   "category": "options",
+   "description": "a small made subject",
+   "command": "mris_volmask --surf_white nosuch subj",
+   "outcome": "both-error",
+   "verdict": "both-reject",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the corrections it names: FS-1905"
+  },
+  {
+   "id": "options/missing-pial",
+   "category": "options",
+   "description": "a small made subject",
+   "command": "mris_volmask --surf_pial nosuch subj",
+   "outcome": "both-error",
+   "verdict": "both-reject",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the corrections it names: FS-1905"
+  },
+  {
+   "id": "options/missing-aseg",
+   "category": "options",
+   "description": "a small made subject",
+   "command": "mris_volmask --aseg_name nosuch subj",
+   "outcome": "both-error",
+   "verdict": "both-reject",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the corrections it names: FS-01, FS-1905"
+  },
+  {
+   "id": "options/missing-right",
+   "category": "options",
+   "description": "a small made subject",
+   "command": "mris_volmask --surf_white onlyleft subj",
+   "outcome": "both-error",
+   "verdict": "both-reject",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the corrections it names: FS-1905"
+  },
+  {
+   "id": "options/missing-right-lh-only",
+   "category": "options",
+   "description": "a small made subject",
+   "command": "mris_volmask --surf_white onlyleft --lh-only subj",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the same"
+  },
+  {
+   "id": "options/missing-subject",
+   "category": "options",
+   "description": "a small made subject",
+   "command": "mris_volmask nobody",
+   "outcome": "both-error",
+   "verdict": "both-reject",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the corrections it names: FS-1905"
+  },
+  {
+   "id": "options/sd",
+   "category": "options",
+   "description": "a small made subject",
+   "command": "mris_volmask --sd @DIR@ subj",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the same"
+  },
+  {
+   "id": "options/sd-missing",
+   "category": "options",
+   "description": "a small made subject",
+   "command": "mris_volmask --sd nosuch subj",
+   "outcome": "both-error",
+   "verdict": "both-reject",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the corrections it names: FS-1905"
+  },
+  {
+   "id": "options/sd-empty",
+   "category": "options",
+   "description": "a small made subject",
+   "command": "mris_volmask --sd  subj",
+   "outcome": "both-error",
+   "verdict": "both-reject",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the same"
+  },
+  {
+   "id": "options/two-subjects",
+   "category": "options",
+   "description": "a small made subject",
+   "command": "mris_volmask subj other",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the same"
+  },
+  {
+   "id": "options/option-after",
+   "category": "options",
+   "description": "a small made subject",
+   "command": "mris_volmask subj --save_ribbon",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the same"
+  },
+  {
+   "id": "options/no-subject",
+   "category": "options",
+   "description": "a small made subject",
+   "command": "mris_volmask --save_ribbon",
+   "outcome": "both-error",
+   "verdict": "both-reject",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the corrections it names: FS-1907"
+  },
+  {
+   "id": "options/noargs",
+   "category": "options",
+   "description": "a small made subject",
+   "command": "mris_volmask",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the same"
+  },
+  {
+   "id": "options/help",
+   "category": "options",
+   "description": "a small made subject",
+   "command": "mris_volmask --help",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the same"
+  },
+  {
+   "id": "options/usage",
+   "category": "options",
+   "description": "a small made subject",
+   "command": "mris_volmask --usage",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the same"
+  },
+  {
+   "id": "options/help-and-more",
+   "category": "options",
+   "description": "a small made subject",
+   "command": "mris_volmask --help --save_ribbon subj",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the same"
+  },
+  {
+   "id": "options/version",
+   "category": "options",
+   "description": "a small made subject",
+   "command": "mris_volmask --version",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the same"
+  },
+  {
+   "id": "options/all-info",
+   "category": "options",
+   "description": "a small made subject",
+   "command": "mris_volmask --all-info",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the same"
+  },
+  {
+   "id": "options/version-and-more",
+   "category": "options",
+   "description": "a small made subject",
+   "command": "mris_volmask --version subj",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the same"
+  },
+  {
+   "id": "options/unknown",
+   "category": "options",
+   "description": "a small made subject",
+   "command": "mris_volmask --zz subj",
+   "outcome": "both-error",
+   "verdict": "both-reject",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the same"
+  },
+  {
+   "id": "options/dashes",
+   "category": "options",
+   "description": "a small made subject",
+   "command": "mris_volmask -- subj",
+   "outcome": "both-error",
+   "verdict": "both-reject",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the same"
+  },
+  {
+   "id": "options/one-dash",
+   "category": "options",
+   "description": "a small made subject",
+   "command": "mris_volmask -save_ribbon subj",
+   "outcome": "both-error",
+   "verdict": "both-reject",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the corrections it names: FS-1905"
+  },
+  {
+   "id": "options/last-surf_white",
+   "category": "options",
+   "description": "a small made subject",
+   "command": "mris_volmask --surf_white",
+   "outcome": "both-error",
+   "verdict": "both-reject",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the corrections it names: FS-1904"
+  },
+  {
+   "id": "options/last-surf_pial",
+   "category": "options",
+   "description": "a small made subject",
+   "command": "mris_volmask --surf_pial",
+   "outcome": "both-error",
+   "verdict": "both-reject",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the corrections it names: FS-1904"
+  },
+  {
+   "id": "options/last-aseg_name",
+   "category": "options",
+   "description": "a small made subject",
+   "command": "mris_volmask --aseg_name",
+   "outcome": "both-error",
+   "verdict": "both-reject",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the corrections it names: FS-1904"
+  },
+  {
+   "id": "options/last-out_root",
+   "category": "options",
+   "description": "a small made subject",
+   "command": "mris_volmask --out_root",
+   "outcome": "both-error",
+   "verdict": "both-reject",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the corrections it names: FS-1904"
+  },
+  {
+   "id": "options/last-label_background",
+   "category": "options",
+   "description": "a small made subject",
+   "command": "mris_volmask --label_background",
+   "outcome": "corrected",
+   "verdict": "d13",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the corrections it names: FS-1904"
+  },
+  {
+   "id": "options/last-label_left_white",
+   "category": "options",
+   "description": "a small made subject",
+   "command": "mris_volmask --label_left_white",
+   "outcome": "corrected",
+   "verdict": "d13",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the corrections it names: FS-1904"
+  },
+  {
+   "id": "options/last-cap_distance",
+   "category": "options",
+   "description": "a small made subject",
+   "command": "mris_volmask --cap_distance",
+   "outcome": "corrected",
+   "verdict": "d13",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the corrections it names: FS-1904"
+  },
+  {
+   "id": "options/last-sd",
+   "category": "options",
+   "description": "a small made subject",
+   "command": "mris_volmask --sd",
+   "outcome": "both-error",
+   "verdict": "both-reject",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the corrections it names: FS-1904"
+  },
+  {
+   "id": "options/no-subjects-dir",
+   "category": "options",
+   "description": "a small made subject",
+   "command": "mris_volmask subj",
+   "outcome": "both-error",
+   "verdict": "both-reject",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the same"
+  },
+  {
+   "id": "options/long-names",
+   "category": "options",
+   "description": "a small made subject",
+   "command": "mris_volmask --save_ribbon --out_root oooooooo\u2026(240 letters) subj",
+   "outcome": "corrected",
+   "verdict": "d13",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the corrections it names: FS-1906"
+  },
+  {
+   "id": "options/long-names-distance",
+   "category": "options",
+   "description": "a small made subject",
+   "command": "mris_volmask --save_distance --out_root oooooooo\u2026(240 letters) subj",
+   "outcome": "corrected",
+   "verdict": "d13",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the corrections it names: FS-1906"
+  },
+  {
+   "id": "options/read-only",
+   "category": "options",
+   "description": "a small made subject",
+   "command": "mris_volmask --save_ribbon --save_distance subj",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the corrections it names: FS-01, FS-1901"
+  },
+  {
+   "id": "options/big-recon",
+   "category": "options",
+   "description": "a recorded head",
+   "command": "mris_volmask --aseg_name aseg.presurf --label_left_white 2 --label_left_ribbon 3 --label_right_white 41 --label_right_ribbon 42 --save_ribbon --parallel subj",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the same"
+  },
+  {
+   "id": "options/random-100",
+   "category": "options",
+   "description": "a small made subject",
+   "command": "mris_volmask --save_distance --cap_distance 3.0 --parallel subj",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the same"
+  },
+  {
+   "id": "options/random-101",
+   "category": "options",
+   "description": "a small made subject",
+   "command": "mris_volmask --save_distance --cap_distance 1.5 --save_ribbon subj",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the same"
+  },
+  {
+   "id": "options/random-102",
+   "category": "options",
+   "description": "a small made subject",
+   "command": "mris_volmask --save_distance --cap_distance 3.0 subj",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the same"
+  },
+  {
+   "id": "options/random-103",
+   "category": "options",
+   "description": "a small made subject",
+   "command": "mris_volmask --save_distance --cap_distance 3.0 --save_ribbon --parallel subj",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the same"
+  },
+  {
+   "id": "options/random-104",
+   "category": "options",
+   "description": "a small made subject",
+   "command": "mris_volmask --save_distance --cap_distance 3.0 --parallel subj",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the same"
+  },
+  {
+   "id": "options/random-105",
+   "category": "options",
+   "description": "a small made subject",
+   "command": "mris_volmask --save_distance --cap_distance 1.5 --parallel subj",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the same"
+  },
+  {
+   "id": "options/random-106",
+   "category": "options",
+   "description": "a small made subject",
+   "command": "mris_volmask --save_distance --cap_distance 3.0 --save_ribbon --parallel subj",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the same"
+  },
+  {
+   "id": "options/random-107",
+   "category": "options",
+   "description": "a small made subject",
+   "command": "mris_volmask --save_distance --cap_distance 0.7 --save_ribbon subj",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the same"
+  },
+  {
+   "id": "options/random-108",
+   "category": "options",
+   "description": "a small made subject",
+   "command": "mris_volmask --save_distance --cap_distance 0.7 --parallel subj",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the same"
+  },
+  {
+   "id": "options/random-109",
+   "category": "options",
+   "description": "a small made subject",
+   "command": "mris_volmask --save_distance --cap_distance 3.0 subj",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the same"
+  },
+  {
+   "id": "options/random-110",
+   "category": "options",
+   "description": "a small made subject",
+   "command": "mris_volmask --save_distance --cap_distance 3.0 subj",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the same"
+  },
+  {
+   "id": "options/random-111",
+   "category": "options",
+   "description": "a small made subject",
+   "command": "mris_volmask --save_distance --cap_distance 3.0 --save_ribbon subj",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the same"
+  },
+  {
+   "id": "options/random-112",
+   "category": "options",
+   "description": "a small made subject",
+   "command": "mris_volmask --save_distance --cap_distance 0.7 subj",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the same"
+  },
+  {
+   "id": "options/random-113",
+   "category": "options",
+   "description": "a small made subject",
+   "command": "mris_volmask --save_distance --cap_distance 1.5 --save_ribbon --parallel subj",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the same"
+  },
+  {
+   "id": "options/random-114",
+   "category": "options",
+   "description": "a small made subject",
+   "command": "mris_volmask --save_distance --cap_distance 0.7 --save_ribbon --parallel subj",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the same"
+  },
+  {
+   "id": "options/random-115",
+   "category": "options",
+   "description": "a small made subject",
+   "command": "mris_volmask --save_distance --cap_distance 3.0 subj",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the same"
+  },
+  {
+   "id": "options/random-116",
+   "category": "options",
+   "description": "a small made subject",
+   "command": "mris_volmask --save_distance --cap_distance 1.5 subj",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the same"
+  },
+  {
+   "id": "options/random-117",
+   "category": "options",
+   "description": "a small made subject",
+   "command": "mris_volmask --save_distance --cap_distance 0.7 --save_ribbon subj",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the same"
+  },
+  {
+   "id": "options/random-118",
+   "category": "options",
+   "description": "a small made subject",
+   "command": "mris_volmask --save_distance --cap_distance 1.5 --parallel subj",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the same"
+  },
+  {
+   "id": "options/random-119",
+   "category": "options",
+   "description": "a small made subject",
+   "command": "mris_volmask --save_distance --cap_distance 3.0 subj",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the same"
+  },
+  {
+   "id": "options/random-120",
+   "category": "options",
+   "description": "a small made subject",
+   "command": "mris_volmask --save_distance --cap_distance 1.5 --save_ribbon --parallel subj",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the same"
+  },
+  {
+   "id": "options/random-121",
+   "category": "options",
+   "description": "a small made subject",
+   "command": "mris_volmask --save_distance --cap_distance 1.5 --save_ribbon subj",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the same"
+  },
+  {
+   "id": "options/random-122",
+   "category": "options",
+   "description": "a small made subject",
+   "command": "mris_volmask --save_distance --cap_distance 5.0 --save_ribbon --parallel subj",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the same"
+  },
+  {
+   "id": "options/random-123",
+   "category": "options",
+   "description": "a small made subject",
+   "command": "mris_volmask --save_distance --cap_distance 0.7 --save_ribbon --parallel subj",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the same"
+  },
+  {
+   "id": "options/random-124",
+   "category": "options",
+   "description": "a small made subject",
+   "command": "mris_volmask --save_distance --cap_distance 5.0 subj",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the same"
+  },
+  {
+   "id": "options/random-125",
+   "category": "options",
+   "description": "a small made subject",
+   "command": "mris_volmask --save_distance --cap_distance 3.0 --save_ribbon --parallel subj",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the same"
+  },
+  {
+   "id": "options/random-126",
+   "category": "options",
+   "description": "a small made subject",
+   "command": "mris_volmask --save_distance --cap_distance 1.5 --parallel subj",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the same"
+  },
+  {
+   "id": "options/random-127",
+   "category": "options",
+   "description": "a small made subject",
+   "command": "mris_volmask --save_distance --cap_distance 3.0 --save_ribbon --parallel subj",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the same"
+  },
+  {
+   "id": "options/random-128",
+   "category": "options",
+   "description": "a small made subject",
+   "command": "mris_volmask --save_distance --cap_distance 3.0 --save_ribbon --parallel subj",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the same"
+  },
+  {
+   "id": "options/random-129",
+   "category": "options",
+   "description": "a small made subject",
+   "command": "mris_volmask --save_distance --cap_distance 3.0 --save_ribbon subj",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the same"
+  },
+  {
+   "id": "options/random-130",
+   "category": "options",
+   "description": "a small made subject",
+   "command": "mris_volmask --save_distance --cap_distance 3.0 --save_ribbon --parallel subj",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the same"
+  },
+  {
+   "id": "options/random-131",
+   "category": "options",
+   "description": "a small made subject",
+   "command": "mris_volmask --save_distance --cap_distance 3.0 subj",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the same"
+  },
+  {
+   "id": "options/random-132",
+   "category": "options",
+   "description": "a small made subject",
+   "command": "mris_volmask --save_distance --cap_distance 5.0 subj",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the same"
+  },
+  {
+   "id": "options/random-133",
+   "category": "options",
+   "description": "a small made subject",
+   "command": "mris_volmask --save_distance --cap_distance 3.0 --parallel subj",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the same"
+  },
+  {
+   "id": "options/random-134",
+   "category": "options",
+   "description": "a small made subject",
+   "command": "mris_volmask --save_distance --cap_distance 3.0 subj",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the same"
+  },
+  {
+   "id": "options/random-135",
+   "category": "options",
+   "description": "a small made subject",
+   "command": "mris_volmask --save_distance --cap_distance 3.0 --save_ribbon subj",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the same"
+  },
+  {
+   "id": "options/random-136",
+   "category": "options",
+   "description": "a small made subject",
+   "command": "mris_volmask --save_distance --cap_distance 5.0 --save_ribbon --parallel subj",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the same"
+  },
+  {
+   "id": "options/random-137",
+   "category": "options",
+   "description": "a small made subject",
+   "command": "mris_volmask --save_distance --cap_distance 3.0 --save_ribbon --parallel subj",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the same"
+  },
+  {
+   "id": "options/random-138",
+   "category": "options",
+   "description": "a small made subject",
+   "command": "mris_volmask --save_distance --cap_distance 3.0 subj",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the same"
+  },
+  {
+   "id": "options/random-139",
+   "category": "options",
+   "description": "a small made subject",
+   "command": "mris_volmask --save_distance --cap_distance 3.0 --parallel subj",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one, in `reproduce`; in `fix` the same"
+  }
+ ],
+ "speed_note": "First estimates (loads of 28 to 47): the replica (commit 754498a46) and the clean room (commit ddca90a5c) in turns, three rounds each, beside other work; FreeSurfer's seconds are those of its own recorded runs of recon-all, on one thread and on four. FreeSurfer starts four threads with --parallel whatever OMP_NUM_THREADS says."
 }

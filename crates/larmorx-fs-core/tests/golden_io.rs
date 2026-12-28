@@ -277,7 +277,7 @@ const GOLDEN: &[(&str, &str)] = &[
     ),
     (
         "morph33.fix",
-        "52819bdd80faa6215c6802f125aa3c9ebeacee41e79279cfab6f12515fcba226",
+        "350235201a9c95daabea0bc537bcb6447038b2785fd3f7c3a5fb279b3facf7dc",
     ),
     (
         "values24.fix",
@@ -305,11 +305,11 @@ const GOLDEN: &[(&str, &str)] = &[
     ),
     (
         "morph34.fix",
-        "b5ae14c8071926fb2349c50f2364b74a2127787b1239fa954c1b5b8991ec3180",
+        "fdec42e43dee3d69bb2f5a3e72bc4fdd2a23f8b0427be53df7982d6bbbe1972c",
     ),
     (
         "morph34.reproduce",
-        "daea63cb0e696b9da0f99aaebe15a61ba9a8a49b6f174dd803693788f1b29de0",
+        "3f4ccc986aa6bf77c68cd19b62d5c91ff0276452706ca999171188ed7676208b",
     ),
     (
         "other-seeds.fix",
@@ -321,7 +321,7 @@ const GOLDEN: &[(&str, &str)] = &[
     ),
     (
         "morph33.reproduce",
-        "189573523983ede20adbf35ec3ad157eecded4fae32e5a0906ed595d5146e65f",
+        "1608c5f3c29c989a4011f298c2c877e6d4eea047696fa5913d360790ed6a984a",
     ),
 ];
 

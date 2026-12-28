@@ -110,6 +110,8 @@ FreeSurfer samples on one thread (`--profile` and `--v2slabel` on several). The 
 
 ## 7. The defects (`larmorx_core::defects`)
 
+**What a crash loses** (and in what order the streams stand in a script's log): standard output is written out after each matrix, `Mapping Source Volume onto ...`, `Done mapping volume to surface`, `Done loading source registration surface` and the line of an annotation's name that gets its `.annot`; else at 4,096 bytes, at an error of the library, at the end.
+
 - FS-1978: `sinc` gives every frame the first one's values. FS-1979: `cubic` without `--use-new` gives 0 everywhere. larmorx samples each frame; B-splines in both samplers.
 - FS-1980: `--frame 0` writes every frame; larmorx the first.
 - FS-1981: with `--use-new` or `--vsm`, `--projfrac`'s value is taken for millimetres and `--projdist`'s for a part of the thickness (not read: 0); larmorx takes each as it says.

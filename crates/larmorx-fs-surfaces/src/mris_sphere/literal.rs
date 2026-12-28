@@ -834,6 +834,7 @@ impl<'a> Unfolding<'a> {
         // (the first count is no step's: the steps are counted from the program's first)
         let (mut fewest, mut found, mut widened) = (folded, 0, 0);
         let mut same = 0;
+        let mut left = vec![false; self.run.shape.vertices()];
         while folded > 0 {
             if t % 100 == 0 {
                 let step = text("%2.4f", dt);
@@ -846,7 +847,7 @@ impl<'a> Unfolding<'a> {
                 )
                 .as_bytes(),
             );
-            self.smooth_once(p, dt, wide)?;
+            self.smooth_once(p, dt, wide, &mut left)?;
             t += 1;
             // (nobody looks at the distances any more)
             self.run.shape.project_back_to_measure();
@@ -886,12 +887,19 @@ impl<'a> Unfolding<'a> {
         Ok(())
     }
 
-    /// One step of it: the corners, and `wide` rings around them.
-    fn smooth_once(&mut self, p: &mut Process, dt: f64, wide: i32) -> Result<(), Stop> {
+    /// One step of it: the corners, and `wide` rings around them. `left`: the ripped vertices that were a corner once. Nothing takes their
+    /// mark away again (`specs/freesurfer-surfio.md` §99.2), and the rings go out from them too.
+    fn smooth_once(
+        &mut self,
+        p: &mut Process,
+        dt: f64,
+        wide: i32,
+        left: &mut [bool],
+    ) -> Result<(), Stop> {
         self.run.shape.measure_for_steps(p, false)?;
         let s = &self.run.shape;
         let n = s.vertices();
-        let mut marked = vec![false; n];
+        let mut marked = left.to_vec();
         for (f, q) in s.mesh.faces().iter().enumerate() {
             if s.face[f][3] < 0.0 {
                 for &v in q {
@@ -899,9 +907,15 @@ impl<'a> Unfolding<'a> {
                 }
             }
         }
+        if s.any_ripped() {
+            for (v, left) in left.iter_mut().enumerate() {
+                *left = marked[v] && s.is_ripped(v);
+            }
+        }
         for _ in 0..wide {
+            let beside = |v: usize| s.rings.within(v, 1).iter().any(|&w| marked[w as usize]);
             marked = (0..n)
-                .map(|v| marked[v] || s.rings.within(v, 1).iter().any(|&w| marked[w as usize]))
+                .map(|v| marked[v] || !s.is_ripped(v) && beside(v))
                 .collect();
         }
         let watched = self.run.watch.of(s);

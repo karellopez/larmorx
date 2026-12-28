@@ -30,6 +30,7 @@ from dataclasses import asdict
 from pathlib import Path
 
 from larmorx_validation.cleanroom_audit import restrictions as rs
+from larmorx_validation.cleanroom_audit import sourced as src
 from larmorx_validation.cleanroom_audit import transcripts as tr
 
 HERE = Path(__file__).resolve()
@@ -118,9 +119,23 @@ def scan(args: argparse.Namespace) -> int:
     files = tr.discover(roots)
     files.sort(key=lambda f: -Path(f.path).stat().st_size)
     print(f"cleanroom-audit: {len(files)} transcripts under {len(roots)} roots", flush=True)
-    jobs = [(asdict(f), asdict(ctx), [str(r) for r in roots]) for f in files]
+    out = Path(args.out)
+    out.mkdir(parents=True, exist_ok=True)
+    n = max(1, min(args.jobs, len(files)))
+    # First the scripts that commands read in (``source env.sh``): their ``cd`` counts for what follows.
+    first = [(f.path, asdict(ctx)) for f in files]
+    if n == 1:
+        parts = [src.collect_file(j) for j in first]
+    else:
+        with multiprocessing.get_context("spawn").Pool(n) as pool:
+            parts = list(pool.imap_unordered(src.collect_file, first))
+    copies = tuple(str(p) for p in [workspace / "archive" / "orchestration-notes"] if p.is_dir())
+    texts = src.assemble(parts, copies)
+    texts.save(out / "sourced.json.gz")
+    print(f"  {len(texts.versions)} scripts that commands read in ({time.time() - t0:.0f} s)", flush=True)  # fmt: skip
+    kept = str(out / "sourced.json.gz")
+    jobs = [(asdict(f), asdict(ctx), [str(r) for r in roots], kept) for f in files]
     results: list[tr.FileResult] = []
-    n = max(1, min(args.jobs, len(jobs)))
     if n == 1:
         results = [tr.parse_file_job(j) for j in jobs]
     else:
@@ -129,7 +144,6 @@ def scan(args: argparse.Namespace) -> int:
                 results.append(fr)
                 if k % 50 == 0:
                     print(f"  {k}/{len(jobs)} read ({time.time() - t0:.0f} s)", flush=True)
-    out = Path(args.out)
     summary = write_outputs(results, roots, ctx, out)
     summary["seconds"] = round(time.time() - t0, 1)
     (out / "summary.json").write_text(json.dumps(summary, indent=1, sort_keys=True) + "\n")
@@ -208,6 +222,9 @@ def write_outputs(results: list[tr.FileResult], roots, ctx: rs.Context, out: Pat
     # Who wrote into each scratch folder, and when (the orchestrator's briefs excepted): a folder
     # another agent wrote into before is that agent's, unless the reader's brief names it.
     task_writes: dict[str, list[tuple[str, str]]] = collections.defaultdict(list)
+    # Who wrote each file of a scratch folder first: a folder is an agent's own when it made a file there, not when it added a line to
+    # another's notes (since the scripts read in are followed, such lines are recognised: 2026-12-27).
+    made: dict[str, tuple[str, str]] = {}
     for key, calls in merged.items():
         if key.endswith("/main"):
             continue
@@ -216,10 +233,16 @@ def write_outputs(results: list[tr.FileResult], roots, ctx: rs.Context, out: Pat
                 m = rs.SCRATCH.match(a["path"]) if a["op"] in rs.WRITE_OPS else None
                 if m and m["task"]:
                     task_writes[m["task"]].append((c.ts, key))
+                    if (c.ts, key) < made.get(a["path"], ("~", "")):
+                        made[a["path"]] = (c.ts, key)
     first_write = {
         t: sorted({k: ts for ts, k in sorted(v, reverse=True)}.items(), key=lambda x: x[1])
         for t, v in task_writes.items()
     }
+    own_folders: dict[str, set[str]] = collections.defaultdict(set)
+    for path, (_, key) in made.items():
+        if m := rs.SCRATCH.match(path):
+            own_folders[key].add(m["task"])
     for key, copies in sorted(by_key.items()):
         calls = merged[key]
         best = copies[0]
@@ -227,7 +250,7 @@ def write_outputs(results: list[tr.FileResult], roots, ctx: rs.Context, out: Pat
         brief = next((f.brief for f in copies if f.brief), "")
         session, agent = key.split("/", 1)
         is_main = agent == "main"
-        own_tasks = {t for t, ws in first_write.items() if any(k == key for k, _ in ws)}
+        own_tasks = set(own_folders.get(key, ()))
         own_tasks |= set(SCRATCH_TASK.findall(brief))
         lines_out = []
         commits = []
@@ -242,6 +265,10 @@ def write_outputs(results: list[tr.FileResult], roots, ctx: rs.Context, out: Pat
                     gap_examples["unparsed_commands"].append(
                         {"key": key, "line": c.line, "error": c.unparsed[0]}
                     )
+            for path, how in c.sourced:
+                gaps["sourced_scripts_" + how.replace(" ", "_")] += 1
+                if how == "unknown" and len(gap_examples["sourced_scripts_unknown"]) < 40:
+                    gap_examples["sourced_scripts_unknown"].append(f"{key} line {c.line} {path}")
             if c.persisted == "missing":
                 gaps["persisted_output_missing"] += 1
                 gap_examples["persisted_output_missing"].append(f"{key} line {c.line}")

@@ -19,7 +19,7 @@ use super::onto::{Labels, Row, Rows, rows};
 use super::{Run, by_region};
 use crate::files;
 use crate::nearest::{Cells, Search};
-use crate::speech::{CRASHED, refuse, say, told};
+use crate::speech::{CRASHED, number, refuse, say, told};
 
 /// The ribbon's parts: the cortex of the left and of the right hemisphere.
 const LEFT: i32 = 3;
@@ -49,6 +49,9 @@ fn through(m: &[[f32; 4]; 3], x: [f32; 3]) -> [f32; 3] {
 /// A slice's voxels of the ribbon, by their numbers in the volume, and their nearest vertices.
 type Near = Vec<(usize, u32)>;
 
+/// The first voxel whose nearest vertex FreeSurfer's search does not reach, and that vertex.
+type Beyond = Option<([usize; 3], u32)>;
+
 /// The way between the ribbon and the output.
 struct Way {
     /// The output's grid.
@@ -56,6 +59,8 @@ struct Way {
     /// From its voxels to the ribbon's, and to the surface's coordinates.
     voxel: Option<Rows>,
     place: [[f32; 4]; 3],
+    /// The matrices as FreeSurfer shows them where a voxel has no vertex near: from the output's voxels to the ribbon's, `T`, `R`, `M`.
+    shown: [Matrix; 4],
 }
 
 impl Run<'_> {
@@ -230,6 +235,7 @@ impl Run<'_> {
             place: std::array::from_fn(|r| {
                 std::array::from_fn(|c| m.at(r as i32 + 1, c as i32 + 1))
             }),
+            shown: [back, t, once, m],
         })
     }
 
@@ -281,6 +287,28 @@ impl Run<'_> {
         Ok(out)
     }
 
+    /// FreeSurfer's last words of a voxel whose nearest vertex its search does not reach.
+    fn no_match(&mut self, way: &Way, voxel: [usize; 3], vertex: u32) {
+        let x = through(&way.place, voxel.map(|v| v as f32));
+        let [c, r, s] = voxel;
+        let [a, b, d] = x;
+        let text = format!(
+            "ERROR: MRIsurf2VolOpt(): No Match: {c:3} {r:3} {s:3}    {a:6.2} {b:6.2} {d:6.2}\n"
+        );
+        self.p.put_out(text.as_bytes());
+        let [a, b, d] = x.map(|v| number(f64::from(v)));
+        let head = format!("0    {c} {r} {s}     ");
+        let end = format!("  {vertex:5}");
+        let line: [&[u8]; 7] = [head.as_bytes(), &a, b" ", &b, b" ", &d, end.as_bytes()];
+        say(self.p, &line);
+        let titles = ["V -------------------------", "T = [", "R = [", "M = ["];
+        for (title, m) in titles.iter().zip(&way.shown) {
+            say(self.p, &[title.as_bytes()]);
+            self.p.matrix_print(Some(false), Some(m), 5);
+        }
+        self.p.flush();
+    }
+
     /// The output's voxels in this hemisphere's ribbon and the vertex nearest to each, slice by slice.
     fn nearest(&mut self, surface: &Surface, ribbon: &Mri, way: &Way) -> Result<Vec<Near>, Stop> {
         let part = match surface.hemisphere {
@@ -294,7 +322,7 @@ impl Run<'_> {
         let cortex = labels.any_of(ribbon.vox_per_vol as usize, part, self.threads);
         let g = &way.out.geom;
         let [row, rows, slices] = [g.width, g.height, g.depth].map(|n| n.max(0) as usize);
-        let mut near: Vec<(Near, bool)> = vec![Default::default(); slices];
+        let mut near: Vec<(Near, Beyond)> = vec![Default::default(); slices];
         // (a way that is no number leads nowhere)
         let (Some(voxel), Some(cells)) = (way.voxel, Cells::new(&surface.position)) else {
             return Ok(Vec::new());
@@ -320,14 +348,18 @@ impl Run<'_> {
                         continue;
                     };
                     last = Some(v);
-                    *beyond |= !cells.in_reach(v, x);
+                    if !cells.in_reach(v, x) && beyond.is_none_or(|b| [c, r] < [b.0[0], b.0[1]]) {
+                        *beyond = Some(([c, r, s], v));
+                    }
                     if cells.distance(v, x) < 1000.0 {
                         near.push((c + row * (r + rows * s), v));
                     }
                 }
             }
         });
-        if near.iter().any(|n| n.1)
+        // (FreeSurfer goes through the columns, their rows, their slices)
+        let first = near.iter().filter_map(|n| n.1).min();
+        if let Some((voxel, vertex)) = first
             && told(
                 self.p,
                 &FS_1271,
@@ -335,6 +367,7 @@ impl Run<'_> {
                 "the nearest of all vertices taken",
             )
         {
+            self.no_match(way, voxel, vertex);
             return Err(CRASHED);
         }
         Ok(near.into_iter().map(|n| n.0).collect())

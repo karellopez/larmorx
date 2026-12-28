@@ -49,11 +49,12 @@ spec an input and an operation` (status 1).
    (a leading `-` removed: `-mul` is `mul`; `sum` is `add`). A binary operation (`mul div mod add
    sub sub0 sqd atan2 mag eq lt lte gt gte upl lrl and or andbw orbw masked pow bcor pctdiff
    pctdiff0 sratio`) takes the next word (none: `ERROR: <op> requires two arguments` through
-   `tee`, status 1): `mris_calc -o <tmp>/tmp.mgh <tmp>/tmp.mgh <op> <word>` (a volume or a
+   `tee`, status 1; the only error line of the script that reaches the log): `mris_calc -o <tmp>/tmp.mgh <tmp>/tmp.mgh <op> <word>` (a volume or a
    number). A unary one (`sqr sqrt abs log log10 sign norm inv sig2p not`): `mris_calc -o
    <tmp>/tmp.mgh <tmp>/tmp.mgh <op>`. Each: the command line through `tee`, unless `--no-run` the
    output through `tee`, a failure status 1. Neither: `ERROR: operation <op> not recognized`,
-   status 1.
+   status 1. (`lrl` is taken here and then refused by `mris_calc`: `Unknown operation lrl failed.`, status 1.)
+   The programs' standard error is not logged (`mergeseg`'s and `seg2cc`'s neither).
 5. `----------------------` through `tee`; `mri_convert <tmp>/tmp.mgh <out>` (with `--odt`:
    `-odt <type> --no_scale 1`), as step 3; `rm -rf` the temporary folder unless no cleanup (the
    default log, inside it, goes with it); status 0. No end lines.

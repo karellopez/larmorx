@@ -321,7 +321,8 @@ def run_recorded(head: Path, checks: CheckList) -> None:
             checks(line, not problem and fine, detail=f"{problem or how}"[:900])
         # the volume recon-all's last call in the classic stream wrote, whole
         final = mri / "brain.finalsurfs.mgz"
-        if "classic" in str(head):
+        # (a longitudinal head's gets a base's edits after it)
+        if "classic" in str(head) and not any("-transfer" in c for c, _ in recorded_calls(head)):
             official(PROGRAM, ["-T", "5", "brain.mgz", "brainmask.mgz", "o.mgz"], at.where, {})
             # (the longitudinal stream then brings the base's edits over, in the same file)
             for *options, source, mask, target in logged_calls(head, PROGRAM):

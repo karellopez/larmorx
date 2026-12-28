@@ -86,6 +86,9 @@ pub struct Process {
     /// Nothing was written on standard error yet: C's `perror` then leaves another `errno` (EINVAL), which the next message tells
     /// (`specs/freesurfer-io.md` §46). A program sets it; the library alone is as after a first message.
     pub err_unused: bool,
+    /// The threads the work is really shared out on, when the caller has decided them (a script that runs a program for each hemisphere at
+    /// once); no program prints it. `None`: as many as the program was asked for.
+    pub team: Option<usize>,
     pub(crate) random: crate::random::RandomState,
     pub(crate) heartbeat: crate::diag::Heartbeat,
     pub(crate) logic: crate::logic::LogicState,
@@ -146,6 +149,7 @@ impl Process {
             out,
             err,
             err_unused: false,
+            team: None,
             random: Default::default(),
             heartbeat: Default::default(),
             logic: Default::default(),
@@ -221,6 +225,11 @@ impl Process {
     /// Writes `bytes` on standard output (errors of the stream are ignored, as C's are).
     pub fn put_out(&mut self, bytes: &[u8]) {
         let _ = self.out.write_all(bytes);
+    }
+
+    /// How many threads share out the work of a program that was asked for `said` of them: the caller's [`Process::team`] when it is set.
+    pub fn team_of(&self, said: usize) -> usize {
+        self.team.unwrap_or(said).max(1)
     }
 
     /// `errno` as C's `perror` leaves it: EINVAL when its line is the first on standard error. Asked before that line is written.

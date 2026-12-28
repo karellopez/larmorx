@@ -147,6 +147,14 @@ def _notices(caught: Sequence[warnings.WarningMessage]) -> list[list[str]]:
     return out
 
 
+def _key_of(folder: Path) -> str | None:
+    """The key a complete result was made for."""
+    try:
+        return json.loads((folder / RESULT).read_text(encoding="utf-8"))["key"]
+    except (OSError, ValueError, KeyError):
+        return None
+
+
 class Work:
     """A working folder. ``reuse=False`` runs every stage again."""
 
@@ -202,9 +210,12 @@ class Work:
             (partial / RESULT).write_text(
                 json.dumps(stored, indent=1) + "\n", encoding="utf-8", newline="\n"
             )
-            if folder.exists():
-                shutil.rmtree(folder)
-            partial.rename(folder)
+            if _key_of(folder) == key and self.reuse:  # another process made the same meanwhile
+                shutil.rmtree(partial)
+            else:
+                if folder.exists():
+                    shutil.rmtree(folder)
+                partial.rename(folder)
         except BaseException:
             shutil.rmtree(partial, ignore_errors=True)
             raise

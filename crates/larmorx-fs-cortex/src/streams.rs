@@ -48,10 +48,14 @@ impl Pending {
     }
 }
 
+/// What a stream into a pipe or a file holds before it is written.
+pub(crate) const BLOCK: usize = 4096;
+
 /// How standard output is held.
 #[derive(Clone, Copy, Debug, Default)]
 pub(crate) struct Holding {
-    /// How much is held at most, as the C library does with a pipe; `None`: everything until the next flush.
+    /// How much is held at most, as the C library does with a pipe; 0: nothing (a script's lines, each its shell's own);
+    /// `None`: everything until the next flush.
     pub block: Option<usize>,
     /// The first line is written as soon as it ends.
     pub first_line: bool,
@@ -94,12 +98,16 @@ impl Write for Held {
             let line = o.held.iter().position(|&c| c == b'\n');
             let whole = match (line.filter(|_| first_line), block) {
                 (Some(k), _) => k + 1,
+                (None, Some(0)) => o.held.len(),
                 (None, Some(n)) if o.held.len() > n => o.held.len() / n * n,
                 _ => 0,
             };
             if whole > 0 {
                 let text: Vec<u8> = o.held.drain(..whole).collect();
                 o.to.write_all(&text)?;
+                if block == Some(0) {
+                    o.to.flush()?;
+                }
             }
             Ok::<_, std::io::Error>(line.is_some())
         })?;

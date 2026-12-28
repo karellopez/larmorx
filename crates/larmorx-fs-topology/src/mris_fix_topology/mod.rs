@@ -32,6 +32,7 @@ mod fitness;
 mod greedy;
 mod grid;
 mod kinds;
+mod laid;
 mod learn;
 mod moves;
 mod options;
@@ -295,9 +296,10 @@ fn open(
         return Ok(None);
     }
     shape.place(fours(&other.position));
+    // (kept as they were read, before the measures move a vertex without a direction)
+    shape.save(p, set::ORIGINAL)?;
     shape.measure(p)?;
     shape.store();
-    shape.save(p, set::ORIGINAL)?;
     p.put_out(&[b"Reading vertex positions of ", &o.inflated[..], b"\n"].concat());
     if positions::read_vertex_positions(p, &mut other, &o.inflated)? != 0 {
         let t = [
@@ -402,6 +404,8 @@ struct Clock {
 fn find(p: &mut Process, f: &Files, g: &mut Given, threads: usize) -> Result<Vec<Defect>, Stop> {
     p.put_err(b"\nCorrection of the Topology\n");
     let s = &mut g.shape;
+    // (from the positions kept, not from those the measures moved a vertex without a direction to: observed)
+    s.back(p, set::CANONICAL)?;
     s.centre_sphere(p)?;
     s.save(p, set::CANONICAL)?;
     p.put_err(b"marking ambiguous vertices...\n");
@@ -545,6 +549,11 @@ fn end(
     }
     p.put_err(b"building final representation...\n");
     let outside = c.outside;
+    if how == Search::Greedy && p.mode().reproduce() {
+        // (the greedy search measures its surface last)
+        let at = std::mem::take(&mut c.current);
+        c.current = c.settled(at);
+    }
     let gone = c.renumber();
     p.put_err(
         format!("{gone} vertices and 0 faces have been removed from triangulation\n").as_bytes(),
@@ -556,7 +565,8 @@ fn end(
             "the crossing faces taken out of positions that are not written",
         );
         // (its answer is not kept: `-wi` writes the positions as they were too)
-        Shape::new(mesh.clone(), c.current.clone(), threads).remove_crossings(p);
+        let mut s = Shape::new(mesh.clone(), c.current.clone(), threads);
+        s.remove_crossings(p);
     } else if o.uncross {
         uncross(p, &mesh, &mut c.original, outside, threads);
     }

@@ -159,7 +159,8 @@ pre-weight is set (§3.0).
    (x, y, z) goes to the prior voxel `floor` of T (x, y, z, 1) (each coordinate, in `float`).
    Each voxel: its prior voxel clamped to the grid; when all three coordinates are above 0 and
    below 128, the value times `w + (1 - w) p` (in `float`; w the pre-weight, p the brain map's
-   value there), else 0; written back as a byte (clamped, rounded).
+   value there), else 0; written back as a byte: clamped, and rounded **with a half going up** (`floor(v + 0.5)`). The place and the value left to right in `float`: a program of these lines gives all
+   16,777,216 voxels of ds002422's weighted volume; with halves to the even number 16,368 of them are others (relay 58).
 1. **T1 detection** (no pre-weight and no `-noT1`): in the inner region, the counts of the values
    100 to 119; a T1 volume when the count of 110 is more than five times the mean of the 19 others
    (in `double`). For a T1 volume (detected or `-T1`): `\n      T1-weighted MRI image`; a
@@ -230,13 +231,14 @@ pre-weight is set (§3.0).
    its own (depth its value); else it joins the deepest, and the neighbouring basins whose depth
    is within the preflooding height (`100 (depth - value) < h Imax`) merge into it. With the
    watershed analysis on, a voxel whose 3 x 3 x 3 mean and variance (integer) lie in the white
-   matter's bounds counts as ambiguous in an auxiliary basin. `\ndone.`, `\nAnalyze...\n`; then
+   matter's bounds counts as ambiguous in an auxiliary basin. **The basins' histogram B** (§5.4 step 5 reads it) is made here and only here: when a voxel's deepest neighbour lies at that moment in the global minimum's or a seed's basin, and its value (of the weighted volume) is above 0 and **not above the white matter's
+   minimum** (step 4's last word, not yet widened), that value is counted once. A voxel that starts a basin, and every voxel of a basin that joins the main one later (here, thanks to the atlas, by likeness), is never counted. `\ndone.`, `\nAnalyze...\n`; then
    `\n      main basin size=<n %8ld> voxels, voxel volume =<v %.3f> ` and `\n                     =
    <n v %.0f> mmm3 = <n/1000 v %.3f> cm3` (FS-1656); the global minimum's and the seeds' values
    given back. `\ndone.`
 6. **Post-analysis.** `\nPostAnalyze...`. A main basin under a fifth of the estimate:
    `\n      Main basin size probably too small...looking for complement...`, the largest auxiliary
-   basin under twice the estimate met in a box above the centre joins the main basins (`OK`,
+   basin under twice the estimate met in a box above the centre joins the main basins (with `p = (int)(radius / 5)`, the radius of step 2: columns `(int)(x - p)` to `(int)(x + p) - 1`, rows `(int)(y - 2p)` to `(int)y - 1`, slices as the columns with z, the centre in `double`; columns outermost, then rows, then slices, the first of equals; what is asked at a voxel is the basin of the voxel it **points to**: FS-1657) (`OK`,
    `      Corrected main basin size = <n>`) or `Could not find a correcting basin` (FS-1657,
    FS-1658). With a basin prior: `Basin Prior`, each basin's prior (the sum of its voxels' brain
    priors), each auxiliary basin whose mean prior is above the basin prior merged into the main
@@ -309,7 +311,7 @@ fitted to; the **input** is the byte volume the skull strip received.
 
 1. The source becomes the input again (the atlas's first weighting undone); where §3.3 had scaled
    the volume by s, each voxel is `min(255, s v)` truncated. With the template weight:
-   `Weighting the input with prior template \n` and the weighting of §3.0 on the source.
+   `Weighting the input with prior template \n` and the weighting of §3.0 on the source, **with `w` the pre-weight again (0.82), not the template weight's own number, which is only a switch**: the surface is fitted to the weighted volume, voxel for voxel the one the watershed worked on (where the second statistics scaled nothing).
 2. `\n****************TEMPLATE DEFORMATION****************\n`. The coarse sphere
    `$FREESURFER_HOME/lib/bem/ic4.tri` is read (2,562 vertices; §5.9 for the surface files), then:
    the brain's centre and radius (§5.1), the first fit (§5.3), the tissues' values (§5.4), the
@@ -346,7 +348,7 @@ each coordinate `((m0 x + m1 y) + m2 z) + m3`; its **voxel** is `(int)(t + 0.5)`
   axis, the bounds; the lower bound starts from the volume's dimension on that axis (width,
   height, depth) and the upper from 0; the half extent is the smaller of the two distances from the
   mean to the bounds. The sphere is scaled by the three half extents, moved to the mean. The
-  brain's centre in voxels becomes the mean's.
+  brain's centre in voxels becomes the mean's (kept as three `float`s of voxels; where the skin's sphere starts, §5.9, it is turned back into surface coordinates in `float`).
   `\n      highly tesselated surface with <n> vertices`.
 
 Vertex normals are those of `specs/freesurfer-surfio.md` §40 (the sum of the faces' unit **corner** normals, not weighted by
@@ -393,7 +395,7 @@ i > 150; then nine passes more. `<n> iterations`.
 **Samples.** For a vertex, n1 is the one of the 26 unit vectors to a voxel's neighbours (the offsets
 (-1,-1,-1) to (1,1,1) in lexicographic order without the centre) with the least |n1·n| (the first
 of equals), n2 the unit vector along n x n1. The 36 samples are the volume's bytes (0 outside) at
-x - h n + a n1 + b n2, h = 0..3, a, b in -1..1; the layer means M_h = (2 centre + the four samples
+x - h n + a n1 + b n2, h = 0..3, a, b in -1..1 (left to right; in the second fit summed in `double` and rounded once to `float`, in the last fit and the skin's every step in `float`); the layer means M_h = (2 centre + the four samples
 with |a| + |b| = 1) / 6.
 
 ### 5.4 The tissues' values
@@ -417,7 +419,7 @@ or 73, 75, 78, 81, 83, 96; right: any other brain label.
    printed) and the same counts are added a second time.
 3. **Each region's fluid** (regions with more than 10 counts above value 0; the others take the
    whole brain's bounds; the whole brain with fewer than 10: `Error("\n GLOBAL region of the brain
-   empty !")`). The histogram is smoothed: each entry k from 2 to 253 becomes the sum of the fifths
+   empty !")`; **both tests belong to the region parameters: without them nothing is tested**, and a brain with nothing but zeros around it goes on). The histogram is smoothed: each entry k from 2 to 253 becomes the sum of the fifths
    (whole numbers) of the five entries around it (k-2 to k+2) as they were; entries 0, 1, 254 and 255
    become 0. The **peak** p: the first largest entry below 3c; the **half maximum** H: the
    last entry from p on (below 3c) of a run at half the peak's count or more (whole-number halves);
@@ -439,7 +441,7 @@ or 73, 75, 78, 81, 83, 96; right: any other brain label.
    ` RIGHT_CER `, ` LEFT_CER  `, `RIGHT_BRAIN`, `LEFT_BRAIN `, `   OTHER   `; FS-1660).
 4. **The grey matter's histograms:** (the white matter's bounds as step 2 left them, 10 wider on each side, also in "below the white matter's minimum" and the like from here on) for each vertex, the first depth h = 0..25 at which the 36
    values at x - (h + c) n + a n1 + b n2 (c = 0..3) are white matter: their mean within the widened
-   bounds, their standard deviation (divided by 36) at most the white matter's variance. Then back
+   bounds, their standard deviation (the root of the mean square about the mean, over 36) at most the white matter's variance. Then back
    out: the first h' from h down whose value on the normal is below the white matter's minimum less
    half its variance (whole numbers); from h' the first h'' down whose value is below the region's
    fluid half maximum (either may pass the surface: -1). For each depth from h'' to h' - 1, the nine
@@ -458,7 +460,10 @@ or 73, 75, 78, 81, 83, 96; right: any other brain label.
    matter's minimum (kept when T is 0 there); L = one less than the last entry of the run down from it
    at a quarter of its count or more; L' = max(0, 3 L / 2 - g / 2) (whole-number quotients); a line
    through T from L' to g gives the least grey value again (`\n (2) Problem ...` when it cannot).
-   Where the clean room's least grey values lie 1 or 2 away (its question), these are read otherwise than one expects: c is the whole brain's new peak; the white matter's minimum, for T's peak too, is the widened one (10 lower); B is what the regions before left, smoothed once more by each; a voxel outside the volume counts as 0 in the 36 values' mean and deviation and is left out of the histograms.
+   **Checked whole** (relay 58, for the fourth chain's question 12; its reading of B "prepared once" and of another going-out value were ways round one missing sentence: what B counts, §3 step 5): a model of steps 2, 4 and 5 with FreeSurfer's own coarse surface and the weighted volume gives its histograms to 0 to 12 counts of 40,000 to 150,000 (the model's voxels in `double`; with the T1 itself a sixth of them are others), with H as step 3 says it (with H - 1 or H + 1 hundreds are off);
+   and from FreeSurfer's F, G and B this step gives every number of it, g, its half minimum, L', both least values, for all 36 regions of six heads and for two calls without the atlas, B handed on from region to region. (One of them is FS-1663: ds004173's OTHER has no fluid at c - 2 to c + 2: G becomes 2^63 at every value from c on, B at every value where F is 0 and 0 where it is not.) All the numbers of these calls are in the fourth chain's folder `from-spec-writer/`.
+   "Problem with the least square interpolation in GM_MIN calculation." is said where B's half minimum is its peak itself (one point: 0 / 0): GLOBAL in three of the six heads, where the peak stands beside the flood's limit.
+   c is the whole brain's new peak; the white matter's minimum, for T's peak too, is the widened one (10 lower); a voxel outside the volume counts as 0 in the 36 values' mean and deviation and is left out of the histograms.
    *The lines' arithmetic*: the four sums are `float`s, each addition rounded (T's products and sums in `double` first), and so is everything after them (of 2,000 made histograms none gave another whole number in `double`).
 6. **The bounds.** `\n   \n                     CSF_MAX  TRANSITION  GM_MIN  GM`; for each region (the
    whole brain alone without the regions), with F the fluid's peak, M its largest value, H its half
@@ -565,12 +570,12 @@ last.
    vertex's fluid value f, grey value g and distance e. Kept when its derivative is above 5.
 2. When fewer than three quarters of the vertices lack one: c = (int)((c + mean f) / 2), and the whole
    brain's grey value likewise.
-3. A kept vertex whose e is within 3 mm of the mean e of its kept neighbours has f, g and weight 1
+3. A kept vertex whose e differs by less than 3 mm (strictly) from the mean e of its kept neighbours has f, g and weight 1
    (weight 0.5 when no neighbour is kept); any other c, the whole brain's grey value and weight 0.2
    (with `-atlas`, where the template lies farther out than the surface: the grey value halfway to
    the input's value at the vertex when that is above the mean f and below the white matter's, weight
    0.5 within a deviation, else 0.25).
-4. f and g are averaged with the neighbours' by their weights twice (the weight: the mean of the
+4. (Every average and the transition here: worked out in `double`, each result rounded to `float`.) f and g are averaged with the neighbours' by their weights twice (the weight: the mean of the
    weights); then each vertex's mean and deviation of f and of g over itself and its neighbours, the
    deviations held within 5 and 20; then all four averaged by the weights five times; the
    **transition** is (f dev_g + g dev_f) / (dev_f + dev_g).
@@ -581,9 +586,9 @@ last.
 surface, or near the faces with a wrong vertex as far as the template reaches; three lines of the
 centre's search). D = 0.8 St (`double`) + q Sn + f n (+ the atlas's two pulls):
 
-- q as in §5.5 in `float`, with R = d² / (2 (|c| + 0.00001)).
+- q as in §5.5 but wholly in `float`, its constants too (E0 = (1 / 3.33f + 1 / 10f) / 2, F0 = 6 / (1 / 3.33f - 1 / 10f) = 29.955021), with R = d² / (2 (|c| + 0.00001)).
 - f from the samples and the vertex's own values truncated (fluid F, transition t, grey g), v the
-  first layer's centre, X the white matter's maximum + 25: v = 0: -0.25; v <= F: -0.1; v < t: 0; v > X:
+  first layer's centre, X the white matter's (widened) maximum + 25; **St is not limited here**: v = 0: -0.25; v <= F: -0.1; v < t: 0; v > X:
   -0.1; else going in 1 to 9 mm along the normal, at the first place where the value and the one
   before it are both below t (a refused shape only): -0.1; both above X: -0.2; else as §5.5's
   comparison of the layers with t and g, the last 0.1 being 0.15.

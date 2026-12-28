@@ -155,6 +155,11 @@ pub struct Reg<'a> {
     pub(crate) forms: Option<Forms>,
     /// The exit status of a registration that could not go on.
     pub(crate) failed: Option<i32>,
+    /// The places the nodes are drawn to while `-align`'s new start moves them (empty: none; `NaN`: this node
+    /// to none).
+    pub(crate) drawn_to: Vec<[f32; 3]>,
+    /// What pulls at the nodes besides the terms while `-bigventricles` registers the ventricles (empty: nothing).
+    pub(crate) pulled: Vec<D3>,
     /// Whether the nodes have other labels than the atlas's own.
     pub(crate) relabelled: bool,
     /// `-TWM`'s points, and the positions of the last gradient that read them.
@@ -365,6 +370,8 @@ impl<'a> Reg<'a> {
             slopes: None,
             forms: None,
             failed: None,
+            drawn_to: Vec::new(),
+            pulled: Vec::new(),
             relabelled: false,
             temporal: None,
             temporal_at: Vec::new(),
@@ -500,6 +507,14 @@ impl<'a> Reg<'a> {
     /// item 210).
     pub fn reset_metric(&mut self) {
         self.orig.clone_from(&self.pos);
+    }
+
+    /// The nodes' present positions as those they started from, the barrier's original volumes made anew at them
+    /// (`-align`'s new start alone does this, §4.13).
+    pub(crate) fn start_here(&mut self) {
+        self.reset_metric();
+        self.start = Start::of(&self.orig, self.dims);
+        self.original_volumes();
     }
 
     /// The barrier's original volumes (§4.4): the parallelepipeds at the positions the morph was
@@ -878,6 +893,27 @@ impl<'a> Reg<'a> {
     /// The descent's direction (§4.7 steps 1 to 7) at the current positions: the terms, each
     /// node's length limited, the whole smoothed with `averages`.
     pub fn gradient(&mut self, w: &Weights, averages: i32) -> Vec<D3> {
+        let mut g = self.gradient_inside(w, averages);
+        // step 7: the borders take their inner neighbour's gradient (faces z, then y, then x; the
+        // first two within each slab)
+        let [nx, ny, nz] = self.dims;
+        let plane = ny * nz;
+        g.par_chunks_mut(plane).for_each(|slab| {
+            for row in slab.chunks_mut(nz) {
+                row[0] = row[1];
+                row[nz - 1] = row[nz - 2];
+            }
+            let (first, last) = ((ny - 1) * nz, (ny - 2) * nz);
+            slab.copy_within(nz..2 * nz, 0);
+            slab.copy_within(last..last + nz, first);
+        });
+        g.copy_within(plane..2 * plane, 0);
+        g.copy_within((nx - 2) * plane..(nx - 1) * plane, (nx - 1) * plane);
+        g
+    }
+
+    /// [`Reg::gradient`] with the grid's faces keeping their own (steps 1 to 6).
+    pub(crate) fn gradient_inside(&mut self, w: &Weights, averages: i32) -> Vec<D3> {
         let t0 = Instant::now();
         let [nx, ny, nz] = self.dims;
         let k = w.exp_k;
@@ -956,7 +992,10 @@ impl<'a> Reg<'a> {
         let (smooth, barrier) = (w.l_smoothness != 0.0, w.l_jacobian != 0.0);
         let plane = ny * nz;
         let chunk = slab_chunk(nx);
-        let further = (w.extra.any() || this.several()).then(|| this.extra_direction(w));
+        let further = (w.extra.any()
+            || this.several()
+            || !(this.drawn_to.is_empty() && this.pulled.is_empty()))
+        .then(|| this.extra_direction(w));
         let fill = |x: usize, q: &mut Plane| {
             let p = &this.pos[x * plane..(x + 1) * plane];
             q.fill(&this.start, x, nz, p, None);
@@ -1082,19 +1121,6 @@ impl<'a> Reg<'a> {
                 });
         }
         self.spool = [c0, c1, c2, t];
-        // step 7: the borders take their inner neighbour's gradient (faces z, then y, then x; the
-        // first two within each slab)
-        g.par_chunks_mut(plane).for_each(|slab| {
-            for row in slab.chunks_mut(nz) {
-                row[0] = row[1];
-                row[nz - 1] = row[nz - 2];
-            }
-            let (first, last) = ((ny - 1) * nz, (ny - 2) * nz);
-            slab.copy_within(nz..2 * nz, 0);
-            slab.copy_within(last..last + nz, first);
-        });
-        g.copy_within(plane..2 * plane, 0);
-        g.copy_within((nx - 2) * plane..(nx - 1) * plane, (nx - 1) * plane);
         crate::prof::add(3, pt);
         self.counters.gradient_calls += 1;
         self.counters.gradient_secs += t0.elapsed().as_secs_f64();

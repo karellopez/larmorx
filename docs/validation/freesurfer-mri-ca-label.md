@@ -1,6 +1,6 @@
 # Validation: FreeSurfer's `mri_ca_label` (replica)
 
-Status `experimental`. Generated 2026-12-23 on Linux x86_64 from commit `26c62a33eb61` with `validation/probes/fs-calabel/record.py` (the whole program: recon-all's call and every option).
+Status `experimental`. Generated 2026-12-27 on Linux x86_64 from commit `754498a462bc` with `validation/probes/fs-calabel/record.py` (the whole program: recon-all's call and every option).
 
 - **Replica:** crates-freesurfer/larmorx-freesurfer-atlas (src/mri_ca_label/) on the atlas functions of larmorx-freesurfer-gca (the labelling, its Markov field, the topology rule, the renormalization by structure alignment), the volume and filter functions of larmorx-freesurfer-volume and -filter, the larmorx-freesurfer program (`larmorx-freesurfer [--n-threads N] [--upstream-defects reproduce|fix] freesurfer mri_ca_label ...`).
 - **Reference:** FreeSurfer 8.2.0's official program ($FREESURFER_HOME/bin/mri_ca_label), its own source's functions one at a time (the fs-calabel probe), and recon-all's recorded calls on the FreeSurfer reference heads.
@@ -9,17 +9,19 @@ Status `experimental`. Generated 2026-12-23 on Linux x86_64 from commit `26c62a3
 
 The replay tool (`larmorx_validation freesurfer-replay`): `-relabel_unlikely 9 .3 -prior 0.5 -align norm.mgz transforms/talairach.m3z RB_all_2020-01-02.gca aseg.auto_noCCseg.mgz`, replayed with the port; the labels, the label intensities' file and the exit status compared:
 
-- `reproduce`: 6 of 6 steps reproduced.
-- `fix`: 6 of 6 steps reproduced.
+- `reproduce`: 12 of 12 steps reproduced.
+- `fix`: 12 of 12 steps reproduced.
 
-Voxels whose label the default changes from FreeSurfer's: ds000005-sub-01-classic-1thread 0, ds000228-sub-pixar008-classic-1thread 0, ds002422-sub-02-classic-1thread 0, ds004173-sub-603309-classic-1thread 0, ds005003-sub-RS001-classic-1thread 0, ds005454-sub-16-classic-1thread 0. (The default differs in the last bits of the logarithms; no label of these heads depends on them.)
+Voxels whose label the default changes from FreeSurfer's: ds000005-sub-01-classic 0, ds000005-sub-01-classic-1thread 0, ds000114-sub-01-classic-base 0, ds000114-sub-01-classic-long 0, ds000114-sub-01-classic-tp1 0, ds000114-sub-01-classic-tp2 0, ds000228-sub-pixar008-classic 0, ds000256-sub-CTS203-classic-t2pial 0, ds002422-sub-02-classic 0, ds004173-sub-603309-classic 0, ds005003-sub-RS001-classic 0, ds005454-sub-16-classic 0. (The default differs in the last bits of the logarithms; no label of these heads depends on them.)
 
 ## The whole program against the official one
 
 `validation/probes/fs-calabel/program.py`: command lines on small synthetic atlases and images (up to 32^3; with and without neighbour statistics, with hypointensities, as a temporal lobe's, of two inputs, with gradient inputs), every option, its messages and failures; the official program at one thread through the oracle-output cache, the port at the thread count given; exit status, both streams (times, peak memory and the thread count masked) and every file written. Not compared: the extra volumes of `-debug`, ported from the source only (no official run sets a diagnostic flag):
 
-- the port at 1 thread: 188 cases (the official program succeeds in 126, ends with an error in 34 and crashes in 28: there the files and messages before its end are compared); `reproduce` 188 identical, 0 different, 0 not ported; `fix` 124 identical, 64 different with a notice, 0 without one.
-- the port at 4 threads: 188 cases (the official program succeeds in 126, ends with an error in 34 and crashes in 28: there the files and messages before its end are compared); `reproduce` 188 identical, 0 different, 0 not ported; `fix` 124 identical, 64 different with a notice, 0 without one.
+- the port at 1 thread: 177 cases (the official program succeeds in 117, ends with an error in 34 and crashes in 26: there the files and messages before its end are compared); `reproduce` 177 identical, 0 different, 0 not ported; `fix` 113 identical, 64 different with a notice, 0 without one.
+- the port at 4 threads: 177 cases (the official program succeeds in 117, ends with an error in 34 and crashes in 26: there the files and messages before its end are compared); `reproduce` 177 identical, 0 different, 0 not ported; `fix` 113 identical, 64 different with a notice, 0 without one.
+
+11 more, with `-debug_voxel`, were the same on 2026-12-22 and are not run again: no official program is started with an option of debugging any more.
 
 ## The steps one at a time
 
@@ -36,16 +38,14 @@ Voxels whose label the default changes from FreeSurfer's: ds000005-sub-01-classi
 
 `tests/parity/test_memory_peak.py` (`MRI_CA_LABEL_CASES`; the rule: at most 10 % above FreeSurfer's peak plus 8 MiB):
 
-- `recon-all-short` (reproduce): larmorx 1739.2 MiB, FreeSurfer 1756.1 MiB.
-- `recon-all-short` (fix): larmorx 1745.0 MiB, FreeSurfer 1756.1 MiB.
+- `recon-all-short` (reproduce): larmorx 1785.9 MiB, FreeSurfer 1756.1 MiB.
+- `recon-all-short` (fix): larmorx 1786.6 MiB, FreeSurfer 1756.1 MiB.
 
 ## Speed
 
-`validation/probes/fs-speed/time_ca_label.sh`: recon-all's whole call on ds000005, both programs one after the other in one memory box, the same thread count on both sides (FreeSurfer runs it on one thread whatever the count); first figures of build 4b6df8b7, one run each beside other agents' work (load 22 to 41 on 32 threads), to be taken again on a quiet machine:
+`validation/probes/fs-speed/time_steps.py`: recon-all's whole call, FreeSurfer, the replica and the clean room (FreeSurfer runs it on one thread whatever the count). First estimates (loads of 28 to 47): the replica (commit 754498a46) and the clean room (commit ddca90a5c) in turns, two rounds each, beside other work; FreeSurfer's seconds are those of its own recorded runs of recon-all, on one thread and on four.
 
-- 1 thread (reproduce): FreeSurfer 1558.2 s, larmorx 104.8 s (1 run; peaks 2045.4 and 1738.1 MiB).
-- 4 threads (reproduce): FreeSurfer 1757.8 s, larmorx 122.2 s (1 run; peaks 2078.2 and 1757.0 MiB).
-- 8 threads (reproduce): FreeSurfer 1944.3 s, larmorx 112.7 s (1 run; peaks 2044.5 and 1757.0 MiB).
+- recon-all's call, ds000005-sub-01: 1 thread: FreeSurfer 1239.41 s, larmorx 119.46 s, the clean room 17.21 s (2 runs of each port, FreeSurfer's own recorded one); 4 threads: FreeSurfer 1121.7 s, larmorx 94.55 s, the clean room 10.73 s (2 runs of each port, FreeSurfer's own recorded one).
 
 ## Defects
 

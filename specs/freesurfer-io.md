@@ -6383,6 +6383,8 @@ image....` on standard output; each voxel `red + 256 green + 65536 blue`); the i
 image ends the program: `IMAGE type = 4 not supported` (an error, `ERROR_BADPARM`, status 252). Then
 `mri_read`'s usual ending (the name, the cached matrices, §42).
 
+**The same files read as maps of a sphere** (`mris_register`'s template and snapshots: `MRISPread`): the name's ending decides alone here too (a TIFF under another ending is no TIFF). A name that is not there: `ImageRead(<name>, <frame>) failed` with the number after `#` (-1 without one), for `.mat` without the number; `.pgm`, `.ppm`, `.pbm`: the `... not supported` of above in small letters; `.jpg` ends the program (255); `.rgb` crashes it.
+
 ## 123. Image files written (`MRIwriteType`'s type 21)
 
 A volume whose depth is not 1 ends the program: `MRIwriteType(<name>): image files cannnot have

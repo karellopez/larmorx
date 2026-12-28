@@ -27,6 +27,7 @@ from __future__ import annotations
 import argparse
 import dataclasses
 import hashlib
+import json
 import re
 import shlex
 import shutil
@@ -101,10 +102,15 @@ def status(code: int) -> int:
 
 
 def split_notices(text: str) -> tuple[str, list[str]]:
-    """The candidate's ``larmorx:`` lines (as defect IDs, or whole) apart from the program's own text."""
+    """The candidate's ``larmorx:`` lines (as defect IDs, or whole) apart from the program's own text. A defect's
+    line begins in the middle of one where the program's message before it has no line end."""
     keep, notes = [], []
     for ln in text.splitlines(keepends=True):
-        (notes if ln.startswith("larmorx: ") else keep).append(ln)
+        at = 0 if ln.startswith("larmorx: ") else ln.find("larmorx: upstream defect ")
+        if at != 0:
+            keep.append(ln if at < 0 else ln[:at])
+        if at >= 0:
+            notes.append(ln[at:])
     ids = [m.group(1) for n in notes if (m := re.search(r"defect ([A-Z]+-\d+)", n))]
     return "".join(keep), sorted(set(ids)) + [n.strip() for n in notes if "defect " not in n]
 
@@ -142,6 +148,11 @@ def differences(case: Case, mode: str, a: tuple, b: tuple, probe: Probe) -> list
     """What differs between two results of :func:`run_side`, FreeSurfer's first: the name of the thing
     (``exit status``, ``stdout``, ``stderr``, ``files left``, ``file <name>``) and how."""
     (rc0, o0, e0, _, f0), (rc1, o1, e1, _, f1) = a, b
+    # (a name that is no UTF-8 text: larmorx's have U+FFFD for each such byte, on every system)
+    f0, f1 = (
+        {k.encode("utf-8", "surrogateescape").decode("utf-8", "replace"): v for k, v in f.items()}
+        for f in (f0, f1)
+    )
     diffs = [] if rc0 == rc1 else [("exit status", f"exit {rc0} vs {rc1}")]
     endless = isinstance(rc0, str)
     if (case.memory or (probe.cut and (endless or rc0 > 128))) and mode == "reproduce":
@@ -255,6 +266,11 @@ def main(probe: Probe, doc: str) -> int:
     ap.add_argument("--seed", type=int, default=100)
     ap.add_argument("--no-big", action="store_true", help="only the made inputs")
     ap.add_argument("--show", action="store_true", help="print the official program's streams")
+    ap.add_argument(
+        "--json",
+        type=Path,
+        help="write every line's comparison here (for a record's list of cases)",
+    )
     a = ap.parse_args()
     ws = workspace()
     if ws is None:
@@ -280,7 +296,7 @@ def main(probe: Probe, doc: str) -> int:
     for kind in sorted({c.inputs for c in cases}):
         (root / kind).mkdir()
         probe.inputs[kind](ws, root / kind)
-    bad = 0
+    bad, rows = 0, []
     for case in cases:
         got = {}
         for side in ("fs", *modes):
@@ -290,6 +306,8 @@ def main(probe: Probe, doc: str) -> int:
             print(
                 f"--- {case.name}: {' '.join(case.words)}\n{got['fs'][1]}\n--- stderr\n{got['fs'][2]}"
             )
+        row = {"case": case.name, "args": list(map(str, case.words)), "inputs": case.inputs, "exit": got["fs"][0], "files": len(got["fs"][4])}  # fmt: skip
+        rows.append(row)
         for mode in modes:
             notes = got[mode][3]
             diffs = [d for _, d in differences(case, mode, got["fs"], got[mode], probe)]
@@ -297,6 +315,7 @@ def main(probe: Probe, doc: str) -> int:
             if verdict == "DIFFERS" and mode == "fix" and case.decided:
                 verdict = f"DECIDED ({case.decided})"
             bad += verdict == "DIFFERS"
+            row[mode] = {"verdict": verdict, "notices": list(notes), "differ": diffs}
             tail = f"exit {got['fs'][0]}, {len(got['fs'][4])} files; notices {notes}"
             print(
                 f"{case.name} [{mode}]: {verdict} ({tail})"
@@ -306,5 +325,7 @@ def main(probe: Probe, doc: str) -> int:
         for kept in root.glob("out-*"):
             shutil.rmtree(kept)
     shutil.rmtree(root)
+    if a.json:
+        a.json.write_text(json.dumps(rows, indent=1) + "\n", encoding="utf-8")
     print("COMPARE-PASS" if bad == 0 else f"COMPARE-FAIL {bad}")
     return 0 if bad == 0 else 1

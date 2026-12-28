@@ -137,7 +137,7 @@ angles of every face whose normal points to the origin (`specs/freesurfer-surfio
 faces; the vertex normals are not turned. It shows in §4's face term.
 
 1. The surface-RAS-to-voxel matrix of the brain volume is kept for every sampling below (§113).
-2. The sphere centred on its fitted centre (`specs/freesurfer-surfio.md`'s sphere centring; it reports `Finding true
+2. The sphere (its canonical positions **as they were saved**, not the current ones after the metric properties, which move a vertex without a normal: three small balls take two iterations more otherwise) centred on its fitted centre (`specs/freesurfer-surfio.md`'s sphere centring; it reports `Finding true
    center and radius of Spherical Surface...done` and `Surface centered at (<x>,<y>,<z>) with radius <r> in <n>
    iterations` **(observed)**), saved as the canonical positions.
 3. **Ambiguous faces.** Marks and curvatures cleared; the vertices of every edge not in exactly two faces marked 1; a
@@ -178,6 +178,9 @@ faces; the vertex normals are not turned. It shows in §4's face term.
     distributions (two 100-bin histograms and a 100 x 100 `float` image: `specs/freesurfer-surfio.md` §126.4) and the normal-dot
     distribution (100 bins: §126.3 there). The first are fitted on the unsmoothed positions **with the normals of step 9**, the defect vertices' being the sphere's,
     and count every vertex, defects included; the second computes its own normals on the smoothed positions.
+    **A defect vertex whose faces lie on each other in pairs has a normal of nothing but rounding** (relay 58; the topology chain's question 43): its corner normals cancel, but their `float` sum in the order of its faces leaves a last digit or two, and `specs/freesurfer-surfio.md` §40 takes any length above 0 for a normal and makes it 1 long. On their small ball x281 it is vertex 76, six faces in three pairs: on the smoothed positions the sum runs
+    (0.210389555, -0.971411824, 0.109978616), (0.0329648703, -1.94102144, 0.278435051), (-0.0880013183, -2.91520715, 0.0878325254), (0.0329648703, -1.94102144, 0.278435051), (0.210389555, -0.971411765, 0.109978616), (0, 5.96046448e-08, 0): the normal is **(0, 1, 0)**; on the sphere (the first distributions') it is (-0.44721359, 0, 0.89442718), so (-1, 0, 2) over its length. One count of each histogram hangs on it. §40's lines, every operation
+    in `float` and in the order written, faces in the order of the vertex's list, give FreeSurfer's normal of all 198 vertices to the last bit there; another order of the same sums gives this vertex another direction.
 11. On the temporary positions: each defect vertex's curvature -1 (discarded) or 1 (kept) (written as the curvature
     file `defect_status` when diagnostics are on); metric properties; curvatures cleared.
 12. **The three files** (curvature files written on the input surface's name, §122, with `FS_GII`'s value appended
@@ -562,9 +565,10 @@ VmPeak  <kB>`; status 0.
    the sum of its three corners (`float`, summed in order) gets its second and third corners swapped (each corner's place
    in its face list updated). Metric properties again; then on standard output `vertex <vno> seems to have inverted
    normal!` for each vertex whose normal points against its position, and for each of its faces `face <fno> seems to
-   have negative area!` (a negative area) and, for each corner, `face <fno> seems to have inverted normal!` when the
-   face's normal at that corner (§4b's corner normal) points against the vertex. Marks cleared; the current positions
-   back; metric properties.
+   have negative area!` (a negative area) and, for each of the face's **three** corners, `face <fno> seems to have inverted normal!` when the
+   face's normal at that corner (`specs/freesurfer-surfio.md` §40's corner normal, made unit, all in `float`, on the positions as the metric properties left them) has a dot product below 0 (`(nx x + ny y) + nz z` in `float`) with the place of **the vertex whose faces are gone through**, not of that corner. So a face is asked nine times, three at each of its vertices. The topology chain's face in a plane through the centre, (-1.2426015e-7, 70.71068, 70.71068), (17.648266, 61.658436, 76.72533),
+   (-17.648266, 76.72533, 61.658436): the products are 0, 4.2e-5 and -4.2e-5 for the three corners at every one of its vertices: one line at each, three in all, as FreeSurfer has them (relay 58). Marks cleared; the current positions
+   back; metric properties. (So the crossings that are taken out at the end, §4e, are looked for on a surface that has just been measured, its vertices without a normal moved: 643 faces at the first step on a small ball, 681 without it. After `-ga` the surface is **not** measured there: relay 58, the topology chain's runs.)
 4. **The table's order alone** (`-patches 0`; `FS_DEBUG_PATCH` naming another defect; the random search with more than
    200,000 edges): with the verbose diagnostic `tessellating patch....` (standard error); the patch made once with the
    table's edges in order (§4b's retessellation, no crossing lists), its faces found and oriented, smoothed and

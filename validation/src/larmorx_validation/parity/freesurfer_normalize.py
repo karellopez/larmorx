@@ -30,6 +30,7 @@ from larmorx_validation.parity.freesurfer_lines import (
     folder,
     logged_calls,
     times_on_threads,
+    written_by_options,
 )
 from larmorx_validation.parity.freesurfer_mask import lta
 from larmorx_validation.parity.freesurfer_morph import morph
@@ -387,9 +388,10 @@ def run_inside(count: int, seed: int, checks: CheckList) -> None:
 
 def run_head(head: Path, checks: CheckList) -> None:
     """recon-all's own two calls on a head, and its third one for a T2 image, against what the recording
-    kept."""
+    kept, the control points and the bias that a base's first call writes too."""
     for words in logged_calls(head, PROGRAM):
-        compare_recorded(PROGRAM, words, head, checks, mask=mask)
+        beside = {words[i]: head / "mri" / words[i] for i in written_by_options(PROGRAM, words)}
+        compare_recorded(PROGRAM, words, head, checks, mask=mask, beside=beside)
 
 
 LINES_OF = Lines(PROGRAM, fill, LINES, RANDOM, draw, {"mask": mask, "memory": MEMORY})

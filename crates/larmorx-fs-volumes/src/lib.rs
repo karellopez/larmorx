@@ -41,10 +41,12 @@
 //! | `mri_segment` | `specs/mri_segment.md` | [`mri_segment`] |
 //! | `mri_segstats` | `specs/mri_segstats.md` | [`mri_segstats`] |
 //! | `mri_vol2vol` | `specs/mri_vol2vol.md` | [`mri_vol2vol`] |
+//! | `mri_watershed` (in work, not in the list of programs yet) | `specs/mri_watershed.md` | [`mri_watershed`] |
 //! | `mris_calc` | `specs/mris_calc.md` | [`mris_calc`] |
 //! | `talairach_afd` | `specs/freesurfer-classic-small.md` §1 | [`talairach_afd`] |
 #![forbid(unsafe_code)]
 
+pub mod annotation;
 pub mod ants_denoise;
 pub mod ants_n4;
 pub mod apart;
@@ -90,8 +92,12 @@ pub mod mri_seg_diff;
 pub mod mri_segment;
 pub mod mri_segstats;
 pub mod mri_vol2vol;
+// (in work: not in the list of programs yet)
+#[allow(dead_code)]
+pub mod mri_watershed;
 pub mod mris_calc;
 pub mod regrid;
+pub mod removals;
 pub mod robust;
 pub mod script;
 pub mod segmentation;

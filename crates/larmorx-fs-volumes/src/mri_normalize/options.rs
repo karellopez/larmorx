@@ -4,7 +4,7 @@
 
 use larmorx_core::cscan::strtol10;
 use larmorx_core::defects::FS_1016;
-use larmorx_fs_core::clib::{atof, atoi, strerror};
+use larmorx_fs_core::clib::{atof, atoi};
 use larmorx_fs_core::labels::label::Label;
 use larmorx_fs_core::process::codes;
 use larmorx_fs_core::sse::narrow;
@@ -14,7 +14,6 @@ use larmorx_fs_core::{Process, Stop};
 use super::atlas::Brain;
 use super::{PROGRAM, failed, within};
 use crate::text::{doubles, floats};
-use crate::transform::apart;
 
 /// The most surfaces of a command line.
 const SURFACES: usize = 10;
@@ -487,7 +486,7 @@ fn option(p: &mut Process, o: &mut Options, act: Act, g: &Given) -> Result<(), S
             if only {
                 (o.only_points, o.no_1d) = (true, true);
             }
-            o.label = label(p, name)?;
+            o.label = crate::input::label(p, name)?;
             if o.label.is_none() {
                 let text = [PROGRAM.as_bytes(), b": could not read label from ", name];
                 p.error_exit(codes::NO_FILE, &text.concat())?;
@@ -564,28 +563,4 @@ fn option(p: &mut Process, o: &mut Options, act: Act, g: &Given) -> Result<(), S
 
 fn told(p: &mut Process, before: &[u8], name: &[u8], after: &[u8]) {
     p.put_out(&[before, name, after].concat());
-}
-
-/// A label's file.
-fn label(p: &mut Process, name: &[u8]) -> Result<Option<Label>, Stop> {
-    const INVALID: i32 = 22;
-    let (read, out, err) = apart(p, |p| p.label_read(None, name));
-    p.put_out(&out);
-    let perror = format!("{}\n", strerror(p.errno)).into_bytes();
-    if !matches!(read, Ok(None)) || !err.starts_with(&perror) {
-        p.put_err(&err);
-        return read;
-    }
-    // the C library's `perror`, the first to write on standard error, leaves another `errno`
-    // (observed), which the messages after it show
-    let shown = |e: i32| format!("error: {}\n", strerror(e)).into_bytes();
-    let (from, to) = (shown(p.errno), shown(INVALID));
-    let at = err.windows(from.len()).position(|w| w == from);
-    let at = at.unwrap_or(err.len());
-    p.put_err(&err[..at]);
-    if let Some(rest) = err.get(at + from.len()..) {
-        p.put_err(&[&to[..], rest].concat());
-    }
-    p.errno = INVALID;
-    read
 }

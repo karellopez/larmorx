@@ -556,6 +556,16 @@ def _ports(d: Description, records: str) -> list[str]:
             f"[`{d.spec}`](../../{d.spec}). How the replica was compared with FreeSurfer's program: {records}.",
         ]
     room = d.clean_room
+    if not records:
+        # (a program whose replica is not written yet)
+        return [
+            f"It has **a clean room** (`crates/{room['crate']}`, Apache-2.0), in `pip install larmorx`, written from",
+            f"[`{d.spec}`](../../{d.spec}) and runs of FreeSurfer's program only",
+            f"([PROVENANCE](../../crates/{room['crate']}/PROVENANCE.md); [the record](../validation/{room['record']}.md)).",
+            "A replica, FreeSurfer's program translated to Rust, is to be written for the package `larmorx-freesurfer`.",
+            "",
+            *room["about"].strip().splitlines(),
+        ]
     return [
         *replica,
         f"How it was compared with FreeSurfer's program: {records}.",

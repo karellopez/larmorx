@@ -17,6 +17,7 @@ copy is read, and a call is counted once by its tool-use id.
 
 from __future__ import annotations
 
+import functools
 import hashlib
 import json
 import re
@@ -25,6 +26,7 @@ from pathlib import Path
 
 from larmorx_validation.cleanroom_audit import accesses as acc
 from larmorx_validation.cleanroom_audit.restrictions import Context
+from larmorx_validation.cleanroom_audit.sourced import Sourced
 
 PERSISTED = re.compile(r"Full output saved to: (\S+/tool-results/[^\s/]+)")
 AGENT_ID = re.compile(r"agentId[\"']?\s*[:=]\s*[\"']?([a-z0-9]{8,})")
@@ -89,6 +91,9 @@ class Call:
     commits: list[dict] = field(default_factory=list)
     spawn: dict | None = None
     unparsed: list[str] = field(default_factory=list)
+    sourced: list[tuple[str, str]] = field(
+        default_factory=list
+    )  # scripts read in: (path, text from)
 
 
 @dataclass
@@ -156,8 +161,10 @@ def _persisted_path(stub: str, file: TranscriptFile, roots: list[str]) -> Path |
     return None
 
 
-def parse_file(file: TranscriptFile, ctx: Context, roots: list[str]) -> FileResult:
-    """One transcript, read as a stream: its calls with their accesses, and its statistics."""
+def parse_file(
+    file: TranscriptFile, ctx: Context, roots: list[str], texts: Sourced | None = None
+) -> FileResult:
+    """One transcript, read as a stream: its calls with their accesses, and its statistics. ``texts``: the scripts that commands read in."""
     fr = FileResult(file)
     p = Path(file.path)
     meta_path = p.with_name(p.stem + ".meta.json")
@@ -222,7 +229,7 @@ def parse_file(file: TranscriptFile, ctx: Context, roots: list[str]) -> FileResu
                 if isinstance(content, list):
                     for b in content:
                         if isinstance(b, dict) and b.get("type") == "tool_result":
-                            _result(b, r, pending, fr, file, roots, ctx, scripts)
+                            _result(b, r, pending, fr, file, roots, ctx, scripts, texts)
                 continue
             if t == "assistant" and isinstance(content, list):
                 cwd = r.get("cwd") or ""
@@ -246,7 +253,7 @@ def parse_file(file: TranscriptFile, ctx: Context, roots: list[str]) -> FileResu
     # Calls whose result never came (an interrupted run, the end of the file).
     for c in list(pending.values()):
         fr.calls_without_result += 1
-        _finish(c, "", ctx, scripts)
+        _finish(c, "", ctx, scripts, texts)
     fr.sha256 = h.hexdigest()
     fr.request_only_calls = len(requested - set(calls))
     fr.compaction_parent_missing = sum(1 for u in parents if u not in uuids)
@@ -258,7 +265,7 @@ def parse_file(file: TranscriptFile, ctx: Context, roots: list[str]) -> FileResu
     return fr
 
 
-def _result(b: dict, r: dict, pending: dict, fr: FileResult, file, roots, ctx, scripts) -> None:
+def _result(b, r, pending, fr: FileResult, file, roots, ctx, scripts, texts) -> None:
     cid = b.get("tool_use_id")
     c = pending.pop(cid, None)
     if c is None:
@@ -289,19 +296,21 @@ def _result(b: dict, r: dict, pending: dict, fr: FileResult, file, roots, ctx, s
             m = AGENT_ID.search(text)
             aid = m[1] if m else None
         c.spawn = {"agent": f"agent-{aid}" if aid else None}
-    _finish(c, text, ctx, scripts)
+    _finish(c, text, ctx, scripts, texts)
 
 
-def _finish(c: Call, text: str, ctx: Context, scripts: dict) -> None:
+def _finish(c: Call, text: str, ctx: Context, scripts: dict, texts: Sourced | None) -> None:
     inp = getattr(c, "input", {})
+    read_in = (lambda p: texts.text(p, c.ts)) if texts is not None else None
     try:
-        res = acc.call_accesses(c.tool, inp, text, c.cwd, ctx, scripts)
+        res = acc.call_accesses(c.tool, inp, text, c.cwd, ctx, scripts, read_in)
     except Exception as e:  # a parsing gap, never a crash of the audit
         c.unparsed.append(f"{type(e).__name__}: {e}"[:300])
         return
     c.accesses = [asdict(a) for a in res.accesses]
     c.commits = [asdict(k) for k in res.commits]
     c.unparsed.extend(res.unparsed)
+    c.sourced = list(res.sourced)
     if res.spawns:
         c.spawn = {**(c.spawn or {}), **res.spawns[0]}
     if c.tool == "Write":
@@ -310,8 +319,13 @@ def _finish(c: Call, text: str, ctx: Context, scripts: dict) -> None:
             scripts.pop(acc._abs(p, c.cwd, ctx), None)
 
 
+@functools.lru_cache(maxsize=1)
+def _texts(path: str) -> Sourced:
+    return Sourced.load(path)
+
+
 def parse_file_job(args: tuple) -> FileResult:
-    """For a process pool: ``(TranscriptFile fields, Context fields, roots)``."""
-    fdict, cdict, roots = args
+    """For a process pool: ``(TranscriptFile fields, Context fields, roots, the scripts' texts: a file of Sourced.save)``."""
+    fdict, cdict, roots, texts = args
     ctx = Context(cdict["workspace"], cdict["home"], tuple(cdict["fsldirs"]), cdict["freesurfer"])
-    return parse_file(TranscriptFile(**fdict), ctx, roots)
+    return parse_file(TranscriptFile(**fdict), ctx, roots, _texts(texts) if texts else None)

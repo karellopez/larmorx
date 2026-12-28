@@ -124,6 +124,8 @@ impl Folder {
             }
             variables.push(("SUBJECTS_DIR", &folder));
         }
+        // (where `mri_segstats --annot` writes its colour table)
+        variables.push(("TMPDIR", &folder));
         let env = Environment::from_pairs(variables);
         let status = larmorx_fs_volumes::run(program, &args, env, mode, streams.0, streams.1);
         let text = |s: Sink| String::from_utf8_lossy(&s.0.lock().unwrap()).replace('\0', "");
@@ -684,8 +686,58 @@ fn labels_their_volumes_and_statistics() {
     // the volume is shared out, not changed
     let line = "--seg @seg.mgh --sum @x --in @in.mgh --regheader --excludeid 2";
     assert_eq!(f.run("mri_segstats", line, Reproduce).0, 0);
-    let (status, _, err) = f.run("mri_segstats", "--sd s --sum @x --annot a lh b", Fix);
-    assert!(status == 1 && err.contains("larmorx does not"), "{err}");
+}
+
+/// The areas of a surface: a parcellation's, and a label's.
+#[test]
+fn areas_of_a_surface() {
+    let f = Folder::new();
+    for folder in ["s/surf", "s/label"] {
+        std::fs::create_dir_all(f.path(folder)).unwrap();
+    }
+    f.octahedron("s/surf/lh.white", 2.0);
+    // two colours on six vertices, and their table
+    let colours = [("one", [10i32, 20, 30]), ("two", [40, 50, 60])];
+    let number = |[r, g, b]: [i32; 3]| r + (g << 8) + (b << 16);
+    let mut b = 6i32.to_be_bytes().to_vec();
+    for v in 0..6i32 {
+        b.extend(v.to_be_bytes());
+        b.extend(number(colours[usize::from(v > 3)].1).to_be_bytes());
+    }
+    let word = |b: &mut Vec<u8>, w: &str| {
+        b.extend((w.len() as i32 + 1).to_be_bytes());
+        b.extend(w.as_bytes());
+        b.push(0);
+    };
+    for n in [1i32, -2, 2] {
+        b.extend(n.to_be_bytes());
+    }
+    word(&mut b, "made");
+    b.extend(2i32.to_be_bytes());
+    for (k, (name, rgb)) in colours.into_iter().enumerate() {
+        b.extend((k as i32).to_be_bytes());
+        word(&mut b, name);
+        rgb.iter()
+            .chain(&[0])
+            .for_each(|v| b.extend(v.to_be_bytes()));
+    }
+    std::fs::write(f.path("s/label/lh.made.annot"), b).unwrap();
+    f.text(
+        "s/label/lh.top.label",
+        "#!ascii label\n2\n0 0 0 0 0\n3 0 0 0 0\n",
+    );
+    let all = f.path("");
+    let areas = ("--annot s lh made", &["4", "2"][..]);
+    let label = ("--slabel s lh @s/label/lh.top.label", &["2"][..]);
+    for (what, wanted) in [areas, label] {
+        let line = format!("--sd {all} {what} --sum @out.txt");
+        let (status, out, err) = f.run("mri_segstats", &line, Fix);
+        assert_eq!(status, 0, "{what}: {out}{err}");
+        let text = String::from_utf8(f.read("out.txt")).unwrap();
+        let table = text.lines().filter(|l| !l.starts_with('#'));
+        let counts = table.map(|l| l.split_whitespace().nth(2).unwrap());
+        assert_eq!(counts.collect::<Vec<_>>(), wanted, "{text}");
+    }
 }
 
 #[test]
@@ -976,13 +1028,14 @@ fn the_white_matter_as_two_hemispheres() {
     let differ = made.iter().zip(&cut).filter(|(a, b)| **a > 0 && a != b);
     assert!(differ.count() < 100);
     let four = f.run_on(4, "mri_fill", line, Fix);
-    assert_eq!((four.0, f.voxels("o.mgh", 32_768)), (0, cut));
+    assert_eq!((four.0, f.voxels("o.mgh", 32_768)), (0, cut.clone()));
 
-    let (status, _, err) = f.run("mri_fill", "-topofix @wm.mgh @wm.mgh @o.mgh", Fix);
-    assert!(
-        status == 1 && err.contains("\nlarmorx does not fix "),
-        "{err}"
-    );
+    // voxels taken out so that the sides' surfaces have fewer holes
+    let (status, out, err) = f.run("mri_fill", &format!("-topofix @wm.mgh {line}"), Fix);
+    assert_eq!(status, 0, "{out}{err}");
+    let fixed = f.voxels("o.mgh", 32_768);
+    let differ = fixed.iter().zip(&cut).filter(|(a, b)| a != b);
+    assert!(differ.count() < 2_000);
     let (status, _, err) = f.run("mri_fill", "-T", Fix);
     assert!(status == 1 && err.contains("FS-1292"), "{err}");
 }
@@ -1563,4 +1616,45 @@ fn a_volume_in_the_rare_formats() {
     let text = String::from_utf8(f.read("s.tri")).unwrap();
     let corners: usize = text.lines().next().unwrap().trim().parse().unwrap();
     assert!(corners > 20 && text.lines().count() > corners);
+}
+
+/// An output into a folder that is not there yet, named in full with the computer's own separators.
+#[test]
+fn a_volume_into_a_new_folder() {
+    let f = Folder::new();
+    f.volume("in.mgh", [4, 5, 6], uneven);
+    let name: std::path::PathBuf = [&f.path("new"), "out.mgh"].iter().collect();
+    let name = name.to_str().unwrap();
+    for (k, mode) in [Fix, Reproduce].into_iter().enumerate() {
+        // (the second time the folder is there)
+        let line = format!("--mov @in.mgh --targ @in.mgh --regheader --o {name} --no-save-reg");
+        let (status, out, err) = f.run("mri_vol2vol", &line, mode);
+        assert_eq!(status, 0, "{k}: {out}{err}");
+        let made = std::fs::read(name).unwrap()[284..284 + 480].to_vec();
+        let made = made
+            .chunks(4)
+            .map(|b| f32::from_be_bytes(b.try_into().unwrap()) as u8);
+        assert!(made.eq(f.voxels("in.mgh", 120)), "{k}");
+    }
+}
+
+/// The holes of a subject's surfaces, whose transform to Talairach space beside them cannot be read.
+#[test]
+fn a_transform_beside_a_surface() {
+    let f = Folder::new();
+    for folder in ["s/surf", "s/mri/transforms"] {
+        std::fs::create_dir_all(f.path(folder)).unwrap();
+    }
+    f.volume("seg.mgh", [4, 5, 6], uneven);
+    f.octahedron("s/surf/lh.orig.nofix", 2.0);
+    f.octahedron("s/surf/rh.orig.nofix", 2.0);
+    f.text("s/mri/transforms/talairach.xfm", "nothing\n");
+    let all = f.path("");
+    let line = format!("--seg @seg.mgh --sd {all} --subject s --euler --sum @out.txt");
+    let (status, out, err) = f.run("mri_segstats", &line, Reproduce);
+    assert_eq!(status, 0, "{out}{err}");
+    let said = "mrisReadTransform: could not read xform file '";
+    assert_eq!(err.matches(said).count(), 2, "{err}");
+    let table = String::from_utf8(f.read("out.txt")).unwrap();
+    assert!(table.contains("SurfaceHoles"), "{table}");
 }

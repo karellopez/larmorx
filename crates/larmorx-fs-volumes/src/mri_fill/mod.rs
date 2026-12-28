@@ -15,6 +15,8 @@ pub(crate) mod moved;
 mod options;
 mod planes;
 mod sides;
+mod topology;
+mod ventricles;
 
 use std::time::Instant;
 
@@ -223,17 +225,12 @@ impl Job {
         saved.into_iter().for_each(|(k, v)| voxels[k] = v);
         p.put_err(b"done.\n");
         let seeds = self.seeds(p, &m, world)?;
-        let mut sides = None;
         let mut filled = match &mut seg {
-            Some(seg) => {
-                let (filled, of) = sides::fill(p, &self.o, &mut m, seg, self.threads)?;
-                sides = Some(of);
-                filled
-            }
+            Some(seg) => sides::fill(p, &self.o, &mut m, seg, self.threads)?,
             None => flood::both(p, &self.o, &mut m, seeds)?,
         };
         drop(seg);
-        self.after(p, &mut filled)?;
+        self.after(p, &mut filled, seeds, world)?;
         if let Some(table) = self.o.table.take() {
             p.put_out(b"Embedding colortable\n");
             filled.ct = Some(table);
@@ -243,7 +240,7 @@ impl Job {
         let minutes = start.elapsed().as_secs_f64() / 60.0;
         p.put_err(&doubles("filling took %2.1f minutes\n", &[minutes]));
         if self.o.only == [false; 2] {
-            self.check(p, &filled, sides, world[0])?;
+            self.check(p, &filled, world[0])?;
         }
         Ok(written(p, status))
     }
@@ -822,12 +819,19 @@ impl Job {
     }
 
     /// §4.4: what follows the fill.
-    fn after(&mut self, p: &mut Process, filled: &mut Mri) -> Result<(), Stop> {
+    fn after(
+        &mut self,
+        p: &mut Process,
+        filled: &mut Mri,
+        seeds: [[i32; 3]; 2],
+        world: [f64; 3],
+    ) -> Result<(), Stop> {
         if let Some(names) = self.o.atlas.take() {
-            return Err(alone::ventricles(p, &names));
+            ventricles::join(p, self, &names, filled, seeds, world)?;
         }
         if let Some(name) = self.o.fix.take() {
-            fills::fix_topology(p, &self.o, &mut self.reader, filled, name.as_deref())?;
+            let values = self.o.values;
+            topology::fix(p, &mut self.reader, filled, values, name.as_deref())?;
         }
         if let Some(edits) = self.o.edits.take() {
             alone::edit(p, &edits, !self.o.no_edits, filled)?;
@@ -835,27 +839,18 @@ impl Job {
         Ok(())
     }
 
-    /// §5: whether each side lies on its side of the callosum. (With a segmentation the sides are those
-    /// of the fill's last step, whatever values they got.)
-    fn check(
-        &mut self,
-        p: &mut Process,
-        filled: &Mri,
-        sides: Option<[Bits; 2]>,
-        middle: f64,
-    ) -> Result<(), Stop> {
+    /// §5: whether each side lies on its side of the callosum. (Of two sides with one value, all voxels are the
+    /// right's, and the left's misplaced ones are counted too; observed.)
+    fn check(&mut self, p: &mut Process, filled: &Mri, middle: f64) -> Result<(), Stop> {
         let m = p.mtalairach_from_voxel(filled, Some(&self.space().lta))?;
         let Some(m) = m else {
             return Ok(());
         };
         let e = extents(filled);
-        let sides = sides.unwrap_or_else(|| {
-            let voxels = filled.voxels.as_deref().unwrap_or_default();
-            let voxels = &voxels[..filled.vox_per_vol as usize];
-            self.o
-                .values
-                .map(|value| Bits::of(e, voxels, |v| i32::from(v) == value))
-        });
+        let voxels = filled.voxels.as_deref().unwrap_or_default();
+        let voxels = &voxels[..filled.vox_per_vol as usize];
+        let of = |value: i32| Bits::of(e, voxels, |v| v != 0 && i32::from(v) == value);
+        let sides = self.o.values.map(of);
         let row = [1, 2, 3, 4].map(|c| m.at(1, c));
         let [mut wrong, mut all] = [[0i32; 2]; 2];
         for (side, voxels) in sides.iter().enumerate() {
@@ -866,6 +861,9 @@ impl Job {
                 all[side] += 1;
                 wrong[side] += i32::from(if side == 0 { at < middle } else { at > middle });
             }
+        }
+        if self.o.values[0] == self.o.values[1] {
+            all[1] = 0;
         }
         let g = &filled.geom;
         let size = f64::from(g.xsize * g.ysize * g.zsize);

@@ -14,6 +14,8 @@ never run with those two options: its licence check would print the licence file
 FreeSurfer's ``mris_sphere``: the status, every line, every energy it computes among them, and the sphere, with ``reproduce``.
 
 ``golden.py --register <folder>``: the same for ``tests/register.rs`` (the folder made with ``FS_SURFACES_REGISTER_DUMP``) and ``mris_register``.
+
+``golden.py --remesh <folder>``: the same for ``tests/remesh.rs`` (the folder made with ``FS_SURFACES_REMESH_DUMP``) and ``mris_remesh``.
 """
 
 from __future__ import annotations
@@ -122,9 +124,33 @@ def registrations(folder: Path) -> int:
     return 1 if wrong else 0
 
 
+def remeshed(folder: Path) -> int:
+    wrong = 0
+    for case in sorted(folder.iterdir()):
+        words, mode, status, out, err = (case / "said").read_bytes().decode().split("\n=====\n")
+        with tempfile.TemporaryDirectory() as made:
+            at = Path(made)
+            shutil.copyfile(case / "lh.i", at / "lh.i")
+            code, *streams = official("mris_remesh", [*words.split(), "-i", "lh.i", "-o", "lh.o"], at, {})  # fmt: skip
+            code = code if code >= 0 else 128 - code
+            bad = ["status"] if code != int(status) else []
+            mine = [out, "".join(x for x in err.splitlines(True) if not x.startswith("larmorx: "))]
+            bad += [
+                n for n, a, b in zip(("output", "errors"), streams, mine, strict=True) if a != b
+            ]
+            theirs = (at / "lh.o").read_bytes() if (at / "lh.o").is_file() else b""
+            bad += ["surface"] if told(theirs) != told((case / "lh.o").read_bytes()) else []
+        # (the default corrects a defect there: only a difference is expected)
+        wrong += bool(bad) and mode == "reproduce"
+        print(case.name, mode, repr(words), ", ".join(bad) or "the same")
+    return 1 if wrong else 0
+
+
 def main() -> int:
     if sys.argv[1] == "--register":
         return registrations(Path(sys.argv[2]))
+    if sys.argv[1] == "--remesh":
+        return remeshed(Path(sys.argv[2]))
     if sys.argv[1] == "--told":
         return beside_the_library(Path(sys.argv[2]))
     if sys.argv[1] == "--sphere":

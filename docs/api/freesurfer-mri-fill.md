@@ -21,7 +21,8 @@ until its first release), and `"auto"` (the default) takes the replica where tha
 With `upstream_defects="reproduce"` it gives FreeSurfer's exit status, output, messages and files on every case compared ([the record](../validation/freesurfer-fill.md)). By default it differs only where a defect below is
 corrected.
 
-**Not there yet** (a line says so, exit status 1): `-topofix`, and `-atlas`'s filling of the ventricles. **Without a
+Every option is there. **With an atlas** (`-atlas`, no call of recon-all) a head took 4.8 seconds instead of FreeSurfer's 69, with a quarter of its
+memory (238 against 916 MB; one thread, a first measurement on a busy machine). **Without a
 segmentation** (no call of recon-all or fMRIPrep) a head takes 1.3 seconds of the processor's time instead of FreeSurfer's 27, and one seeded volume in about two thousand is cut through the pons elsewhere
 than FreeSurfer cuts it; with one, a voxel of the corpus callosum that lies as far from both sides, but for the last bit, went
 to the other side once in two thousand volumes.
@@ -74,7 +75,8 @@ left = filled.data == 255
 | `-D` | | the planes' numbers added to `cc.log` and `pons.log` |
 | `-auto-man <v> <v> <file>`, `-no-auto-man` | | the edits between two volumes made again on the fill |
 | `-pointset <in> <out> <points> ...` | | lines between points set to 0: a program of its own |
-| `-topofix <v>`, `-atlas <a> <s>` | | not there yet |
+| `-topofix <v>` | | voxels taken out of the white matter so that the sides' surfaces have fewer holes, by the intensities of `<v>` |
+| `-atlas <atlas> <subject>` | | the ventricles found with an atlas that FreeSurfer does not ship and the subject's own transform, and filled |
 | `-fillven <n>`, `-debug_voxel <x> <y> <z>` | | nothing |
 | `--help`, `--usage`, `-?`; `--version`, `--all-info` | | FreeSurfer's texts |
 | `LARMORX_UPSTREAM_DEFECTS`, `--upstream-defects` | `upstream_defects` | `fix` (default) or `reproduce` |
@@ -92,6 +94,8 @@ left = filled.data == 255
   sides that overlap): an error, in both modes. `-T` of 27 or more ends, with the matter's whole box filled.
 - **FS-1298**: a step that gives no volume crashes it. An error, exit status 1.
 - **FS-1299**: an output that cannot be written: exit status 0. Exit status 1.
+- **FS-1850**: `-topofix` with intensities of another extent than the fill's: other voxels' values, or a crash. An error, in
+  both modes.
 - **FS-1301**: `-lhonly` and `-rhonly` without a segmentation always crash. The other side is filled.
 - **FS-1302**: a fill from a seed outside the volume: another voxel's, or a crash. An error, exit status 1.
 - **FS-53**: a volume of several frames crashes it. The first frame.

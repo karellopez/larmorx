@@ -13,7 +13,9 @@ What it shows: the replica `crates-freesurfer/larmorx-freesurfer-recon` gives th
   `/tmp` of its own (`bwrap`), because the script leaves files there. In the real runs both sides run with the same stand-ins for the
   programs of the steps (`tests/fs_recon/stand_in.rs`; the official script finds them first on its `PATH`), so whole streams take seconds.
 - `recorded.py steps`: the port's recon-all from the T1-weighted image, its programs played from the recorded runs; every call and the whole
-  folder before it must be the recording's. `recorded.py dontrun`: `-dontrun` on the finished recorded subjects, both sides. Nothing is written into the
+  folder before it must be the recording's. `recorded.py dontrun`: `-dontrun` on the finished recorded subjects, both sides. The longitudinal
+  recordings (two time points, their base, one of them longitudinally) and the ones moved to `runs/` after they were made are played at the
+  place their steps name (relay 88: their dry runs had compared nothing before, as FreeSurfer's and the port refused the missing folder alike; a dry run without a command counts as a difference now). Nothing is written into the
   recordings (an empty folder is mounted over their `subjects`).
 - `smriprep_calls.py`: sMRIPrep's nine calls one after the other on one subject, asked for by sMRIPrep's own interface, which looks at the files between them; 31 scenarios, both sides, compared after every call
   (needs `smriprep` and `nipype` in the environment).

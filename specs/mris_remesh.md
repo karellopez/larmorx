@@ -54,7 +54,7 @@ value that is not a number, a missing value: the parser's messages and statuses.
 7. The remeshed surface made (§10), the input's kind, status, hemisphere, volume geometry, transforms and Talairach
    matrices copied to it.
 8. Prints `Removing intersections`; the self-intersections removed (surfio §154.6, holes not filled).
-9. Prints `Remeshed surface quality stats nv0 = <input's vertex count>  nv = <new count>  <new/input as %g>`; the
+9. (The one line of the program that is not written out at once: a crash behind it loses it.) Prints `Remeshed surface quality stats nv0 = <input's vertex count>  nv = <new count>  <new/input as %g>`; the
    surface's edges, corners, their metrics and the quality summary printed (surfio §115, §116: its four lines).
 10. The surface written to the output name (surfio §82). An unwritable output: FS-1522 (§11).
 11. Prints `mris_remesh done`, status 0.
@@ -185,7 +185,7 @@ Each run: every point's area weight `A[v]` = the sum over triangles in order of 
 points; every triangle's unit normal (§3); every point's normal = the sum of its triangles' unit normals (triangles in
 order, each added to its three points in position order), then times `1 / |sum|`; a length below 1e-7 prints
 `Remesher.createVertexN <v>: normal length is zero!`, `  tn : [<its triangles>]` and per triangle ` tria <t> : [<points>]
-tnormal: [<normal>]`, and the scaling still happens (infinite or NaN normal). Then for each point i in order, not on the
+tnormal: [<normal>]`, and the scaling still happens (infinite or NaN normal: FS-2341, §11). Then for each point i in order, not on the
 border: its neighbours (the map's entries of i, increasing number); none of i's edges may have more than two triangles
 (else i is left); `G = 0, d = 0`, for each neighbour j in order `d = d + A[j]`, `G = G + p[j] * A[j]`; `G = G * (1 / d)`;
 with the normal `N` of i, the matrix `R(r, c) = (r == c ? 1 : 0) - N[r] * N[c]`, `v = G - p[i]`, `w(r) = R(r,0) * v0 +
@@ -199,7 +199,7 @@ The average quality kept (`q0`). A negative `l` (or none): `l = 0.8 * average ed
 = l * 4 / 3` (evaluated as `(l * 4) / 3`) until one splits nothing; the rebuild; contraction passes (§5) with `L = l * 4
 / 5`, no limit, until one contracts nothing; the smoothing (§7). Then the rebuild and the tables' consistency check (a
 failure: the program ends silently with the failed test's number, 1 to 26, as its status; never observed); prints an
-empty line, `avg qual before   : <q0 as %g>  after: <average quality as %g>`, an empty line. (An `l` of 0 splits without
+empty line, `avg qual before   : <q0 as %g>  after: <average quality as %g>`, an empty line (the average quality of the last rebuild, §3 item 5: here the one just made). (An `l` of 0 splits without
 end until memory runs out; NaN only smooths.)
 
 ## 9. Remeshing to a vertex count `vn` (`--nvert`, `--desired-face-area`)
@@ -218,7 +218,7 @@ something and `maxndown` is not 0: a contraction pass with `L = targetl * 4 / 5`
 reduced by its count. The smoothing (§7); prints ` Points: <point count>`, `  avg edge: <average as %g>`. After the
 iterations `maxndown` must be 0, else the check fails (FS-1520: a target the contractions cannot reach; no iterations).
 Prints `Final Points: <point count>`, `final avg edge: <average as %g>`, an empty line, `avg qual before   : <q0 as %g>
-after: <average quality as %g>`, an empty line.
+after: <average quality as %g>`, an empty line. (**No rebuild follows the last smoothing here**: the quality told is the one of the tables' last rebuild, before that smoothing.)
 
 ## 10. The remeshed surface
 
@@ -242,7 +242,8 @@ properties computed.
   with `mris_remesh done`, status 0. By default: after the writer's own messages, `error: could not write <out>`, status 1.
 - A surface with a border (an open mesh) is remeshed (border points never move or contract); the edge and corner
   statistics of §2.9 then stop at the border as surfio §115 says (by default its errors and an empty quality summary;
-  FreeSurfer crashes, status 139, standard output not yet passed on lost: surfio's defect).
+  FreeSurfer **always** crashes here, status 139, and the line of §2.9 is lost with it: FS-535, nine runs of nine).
+- **FS-2341** (§7: a point whose triangles' unit normals cancel out): FreeSurfer prints the lines, the point becomes NaN, then in the same run its neighbours, and the program crashes (139) while it measures the surface it made; `avg qual ... after: nan` is its last line. Class a, rule A: by default the point stays where it is in that run. Never seen on a head (54 hemispheres).
 
 ## 12. The help text **(observed)**
 
@@ -260,7 +261,7 @@ remeshing iterations (default is 5))).
 1. **Black-box golden runs:** the official program (`$FREESURFER_HOME/bin/mris_remesh`, one thread, `FS_DISABLE_LANG=1`,
    never with `DIAG` or `DIAG_NO` set) on binary triangle files made with exact arithmetic (coordinates in quarter
    steps): the surface of a 6 x 6 x 6 cube (two triangles per unit square), the cube with one vertex pushed through the
-   opposite face, two overlapping cubes, the cube with one unit square open, the cube with a vertex in no triangle; the
+   opposite face, two overlapping cubes, the cube with one unit square open, the cube with a vertex in no triangle, a surface with an edge of three triangles (`NOT Manifold`; then `--remesh` fails a check or goes on); the
    cases: `--remesh --iters 3` on the first three; `--remesh` (5 iterations), `--iters 0`; `--nvert` 150 (2 iterations),
    300, 200 with one iteration on the dented cube (FS-1520), -5, 100 with `--iters 0` (FS-1520), 12 (2 iterations);
    `--edge-len` 0.6 (2 iterations), 1.7, -1 (1 iteration, the dent), `nan`; `--desired-face-area` 0.8 (2 iterations),

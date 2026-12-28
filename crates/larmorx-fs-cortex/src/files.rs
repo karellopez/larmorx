@@ -20,11 +20,32 @@ const INVALID: i32 = 22;
 
 /// The numbers of a volume's first frame, in the file's order.
 pub(crate) fn first_frame(m: &Mri) -> Vec<f32> {
+    frame(m, 0)
+}
+
+/// The numbers of one of a volume's frames.
+pub(crate) fn frame(m: &Mri, frame: usize) -> Vec<f32> {
     let size = m.bytes_per_vox.max(1) as usize;
     let bytes = m.voxels.as_deref().unwrap_or_default();
     let one = |b: &[u8]| Elem::decode(m.kind, b).to_f32();
     let n = m.vox_per_vol as usize;
+    let bytes = bytes.get(frame * n * size..).unwrap_or_default();
     bytes.chunks_exact(size).take(n).map(one).collect()
+}
+
+/// `mri_read(name, kind)`: an annotation as a volume too; none after the messages.
+pub(crate) fn of_kind(p: &mut Process, name: &[u8], kind: i32) -> Result<Option<Mri>, Stop> {
+    match kind {
+        ftype::ANNOT => crate::annotation::as_volume(p, name),
+        ftype::GCA | ftype::VTK | ftype::LABEL => {
+            p.put_err(format!("mri_read(): type = {kind}\n").as_bytes());
+            p.errno = 0;
+            let text = b"mri_read(): code inconsistency (file type recognized but not caught)";
+            p.error_printf(codes::BAD_PARM, text);
+            Ok(None)
+        }
+        _ => p.read_volume(name, kind, true),
+    }
 }
 
 /// `MRIread(name)`: a volume of any format, its values that are no numbers told and made 0.

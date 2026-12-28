@@ -28,14 +28,19 @@ __all__ = [
     "volume",
 ]
 
-#: The variables of this process that say where data are and which time zone the log's dates are in;
-#: no other reaches a run (CLAUDE.md rule 6).
+#: The variables of this process that say where data are, where a temporary file goes (a Windows drive has no ``/tmp``, the
+#: programs' last choice) and which time zone the log's dates are in; no other reaches a run (CLAUDE.md rule 6).
 _ENVIRONMENT = (
     "FREESURFER_HOME",
     "LARMORX_DATA_DIR",
     "XDG_CACHE_HOME",
     "HOME",
     "LOCALAPPDATA",
+    "FS_TMPDIR",
+    "TMPDIR",
+    "TMP",
+    "TEMP",
+    "TEMPDIR",
     "TZ",
 )
 

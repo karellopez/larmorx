@@ -5,6 +5,7 @@
 
 use larmorx_core::cscan;
 use larmorx_fs_core::clib::{Stol, stol};
+use larmorx_fs_core::files::last_separator;
 use larmorx_fs_core::{Process, Stop};
 
 /// The status of a command-line error.
@@ -219,7 +220,7 @@ pub fn parse(
     let own = given.0.split_off(flags.len());
     let [all_info, version, asks_help] = [0, 1, 2].map(|k| own[k].is_some());
     let program = argv.first().map_or(&b""[..], Vec::as_slice);
-    let name = program.rsplit(|b| *b == b'/').next().unwrap_or_default();
+    let name = last_separator(program).map_or(program, |k| &program[k + 1..]);
     if version {
         let line = Process::version_line(name);
         process.put_out(&[&line[..], b"\n"].concat());

@@ -12,7 +12,7 @@ from pathlib import Path
 
 import numpy as np
 
-from larmorx_validation.evidence import common, core, surface
+from larmorx_validation.evidence import common, core, surface, surface_cut
 from larmorx_validation.evidence import freesurfer_page as page
 from larmorx_validation.evidence import freesurfer_step as fs
 from larmorx_validation.evidence.freesurfer_step import Side
@@ -62,10 +62,12 @@ def step(ctx: core.Context, tool: str, program: str, case: str, run: str, which:
 
 
 def comparisons(ctx: core.Context, program: str, sides: list[Side], outs: list[Out], values: dict[str, dict[str, np.ndarray]],
-                effect: tuple[str, str] | None, tune: Callable[[list[dict]], list[dict]] | None = None, judge: Callable[[dict], dict | None] | None = None) -> list[dict]:  # fmt: skip
+                effect: tuple[str, str] | None, tune: Callable[[list[dict]], list[dict]] | None = None, judge: Callable[[dict], dict | None] | None = None,
+                compact: bool = False) -> list[dict]:  # fmt: skip
     """Every comparison with its numbers and its maps, an output each. ``values``: run -> output -> array;
     ``effect``: the words of FreeSurfer's output less its input (the run ``in``). ``tune``: a page's own list of comparisons, made of
-    the usual one; ``judge``: its verdict and reason (none: the usual ones) for a comparison with numbers that differ."""
+    the usual one; ``judge``: its verdict and reason (none: the usual ones) for a comparison with numbers that differ; ``compact``: a
+    distance's map is computed by the viewer, from the two surfaces."""
     diffs = fs.comparisons(program, sides, "fs")
     if tune:
         diffs = tune(diffs)
@@ -85,7 +87,8 @@ def comparisons(ctx: core.Context, program: str, sides: list[Side], outs: list[O
                 continue
             d = a.astype(np.float64) - b.astype(np.float64)
             v = (d if o.kind == "value" else np.linalg.norm(d.reshape(-1, 3), axis=1)).astype("<f4")
-            x["maps"][o.id] = {**core.blob(ctx, v), **surface.summary(np.abs(v)), "scale": float(np.percentile(np.abs(v), 99))}  # fmt: skip
+            kept = {"from": [f"{x[k]}:{o.id}" for k in ("a", "b")]} if compact and o.kind == "position" else core.blob(ctx, v)  # fmt: skip
+            x["maps"][o.id] = {**kept, **surface.summary(np.abs(v)), "scale": float(np.percentile(np.abs(v), 99))}  # fmt: skip
     same = {x["id"]: all(m["identical"] for m in x["metrics"].values()) for x in diffs}
     files = " and in ".join(f"`{o.base}`" for o in outs)
     fs.exact_verdicts([x for x in diffs if x["kind"] != "effect"], same, files, program)
@@ -103,18 +106,22 @@ def example(ctx: core.Context, *, ex_id: str, program: str, tool: str, entry, si
             shape: str, paint: str, title: str, summary: str, shows: str | Callable[[dict], str], command: str, note: str, caption: str,
             facts: list[dict], side: str = "lateral", zoom: float = 1.0, vertex: int | None = None, lines: dict | None = None,
             tables: list | None = None, tune: Callable[[list[dict]], list[dict]] | None = None, judge: Callable[[dict], dict | None] | None = None,
-            where: dict | None = None, times: str = "", names: dict[str, tuple[str, str]] | None = None, shown: tuple[list[str], list[str]] = ([], [])) -> dict:  # fmt: skip
+            where: dict | None = None, times: str = "", names: dict[str, tuple[str, str]] | None = None, shown: tuple[list[str], list[str]] = ([], []),
+            cut: surface_cut.Cut | None = None) -> dict:  # fmt: skip
     """The example's JSON. ``source``: the input panel's name, its line, its arrays and the shape it is drawn on; ``runs``:
     a run's arrays (its outputs and its own paints); ``shows``: the sentence, or a function of the comparisons. ``tune`` and ``judge``:
     see :func:`comparisons`; ``where`` and ``times``: the facts on the call and its seconds when it is no recorded step; ``names``: a run's
-    own name and second line; ``shown``: further runs and comparisons that the page shows at first."""
+    own name and second line; ``shown``: further runs and comparisons that the page shows at first; ``cut``: the
+    image cut through the chosen vertex, with these surfaces' lines (a panel's or ``shapes:<id>``)."""
     info = entry.info()
     name, sub, arrays, on = source
     sf.add("in", "input", name, sub, arrays, shape=on)
     for s in sides:
         label, line = (names or {}).get(s.label) or fs.label(program, s)
         sf.add(s.label, s.who, label, line, runs[s.label])
-    diffs = comparisons(ctx, program, sides, outs, {"in": arrays, **runs}, effect, tune, judge)
+    diffs = comparisons(
+        ctx, program, sides, outs, {"in": arrays, **runs}, effect, tune, judge, sf.compact
+    )
     by = {x["id"]: x for x in diffs}
     ports = [s.label for s in sides if s.who != "original" and s.mode == "fix"]
     first = outs[0]
@@ -135,13 +142,17 @@ def example(ctx: core.Context, *, ex_id: str, program: str, tool: str, entry, si
     for i in default["diffs"]:
         x = by[i]
         m = x["maps"].get(first.id)
-        if m and m.get("blob"):
+        if m and (m.get("blob") or m.get("from")):
             on_ = x.get("on", "b")
             p = next(q for q in sf.panels if q["id"] == x[on_])
             d = (runs[x["a"]] if x["a"] != "in" else arrays)[first.id].astype(np.float64) - (runs[x["b"]] if x["b"] != "in" else arrays)[first.id]  # fmt: skip
             v = d if first.kind == "value" else np.linalg.norm(d.reshape(-1, 3), axis=1)
             post_d[i] = sf.poster(p["id"], p.get("shape", shape), "", rot, value=v, rng=m["scale"], signed=first.kind == "value", **near)  # fmt: skip
             ranges[i] = m["scale"]
+    cuts = {}
+    if cut:
+        named = {x.of: sf.values[x.of if ":" in x.of else f"{x.of}:position"] for x in cut.lines}
+        cuts["cut"], cut_still = surface_cut.store(ctx, cut, named, faces, vertex)
     ds = page.data_of(head)
     extra = [["The original against its input: what the program changed", ["fs-in"]]] if effect else []  # fmt: skip
     accounted = ("bit-identical", "identical-cr", "d13") if judge else ("bit-identical",)
@@ -161,7 +172,7 @@ def example(ctx: core.Context, *, ex_id: str, program: str, tool: str, entry, si
         "surface": sf.describe(),
         "outputs": [{"id": o.id, "kind": o.kind, "name": o.name, "label": f"{o.base}: {o.name.lower()}", "unit": o.unit, "windows": [], "where": o.where, "map_note": o.map_note, **({"names": o.names} if o.names else {})} for o in outs],
         "panels": sf.panels, "diffs": diffs, "default": default,
-        "poster": {"aspect": 1, "panels": post_p, "diffs": post_d, "ranges": ranges, "caption": caption},
+        "poster": {"aspect": 1, "panels": post_p, "diffs": post_d, "ranges": ranges, "caption": caption, **({"cut": cut_still} if cut else {})},
         "chain": None, "metrics_note": note,
         "provenance": common.provenance(info, f"{tool}/{entry.case}", [ds]),
         "order": fs.order(sf.panels, diffs, extra),
@@ -169,6 +180,7 @@ def example(ctx: core.Context, *, ex_id: str, program: str, tool: str, entry, si
             "text": text.replace("{ports}", n_ports).replace(", and Both", ", and both") if good else "The outputs differ; see the metrics.",
             "verdicts": [{"diff": f"{p}-fs", "port": by[f"{p}-fs"]["port"], "verdict": by[f"{p}-fs"]["verdict"]} for p in ports],
         },
+        **cuts,
         **({"lines": lines} if lines else {}),
         **({"tables": tables} if tables else {}),
     }  # fmt: skip

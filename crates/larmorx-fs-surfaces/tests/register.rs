@@ -5,6 +5,7 @@
 //! **larmorx's own way** (recon-all's call): one sphere for every number of threads, every vector width and every platform. How far that
 //! one is from FreeSurfer's is judged on heads (`validation/investigations/freesurfer-mris-register-compare/`).
 
+use std::io::Write;
 use std::path::Path;
 
 use larmorx_core::defects::UpstreamDefects::{self, Fix, Reproduce};
@@ -91,8 +92,10 @@ fn hash(parts: &[&[u8]]) -> String {
 }
 
 const FILES: &str = "@lh.sphere @map.mgh @lh.o";
+/// A sphere so rough, and so fine, that folds are left at the end which only wider rings around them take out.
+const MANY_FOLDS: f32 = 20.0;
 /// The options, the sphere's roughness (mm), the mode, the hash.
-const CASES: [(&str, f32, UpstreamDefects, &str); 35] = [
+const CASES: [(&str, f32, UpstreamDefects, &str); 38] = [
     (
         "-curv -threads 1",
         0.5,
@@ -303,6 +306,25 @@ const CASES: [(&str, f32, UpstreamDefects, &str); 35] = [
         Fix,
         "f52cd2e69ac46f470e396aed534cf007954b4b2e339b3798875a1f042f9c0834",
     ),
+    // (the last folds lie beside the vertices that were left out: their marks stay)
+    (
+        "-n 1 -a 1 -nocurv -norot -keep-label @lh.keep.label",
+        MANY_FOLDS,
+        Reproduce,
+        "834c5e99d97f07e74494848fa1641a7ef40c22517baca4fc58761111df830d97",
+    ),
+    (
+        "-n 2 -a 4 -lap 0.4 -norot -nocurv -keep-label @lh.keep.label",
+        14.0,
+        Reproduce,
+        "b7d9ab5a9806a1848d6a9fc7598f5c25a1013c9a5b133b01df648229f0703bb8",
+    ),
+    (
+        "-n 1 -a 1 -nocurv -norot -keep-label @lh.keep.label",
+        MANY_FOLDS,
+        Fix,
+        "afd450e81580ad85e28c4d7aae2cb9c1a7cfc7840a6426abd737559c0048a83e",
+    ),
 ];
 
 #[test]
@@ -310,10 +332,11 @@ fn operation_by_operation() {
     let mut wrong = Vec::new();
     for (k, (words, rough, mode, expected)) in CASES.into_iter().enumerate() {
         // (a build without optimization takes minutes for all of them)
-        if cfg!(debug_assertions) && ![2, 14, 22].contains(&k) {
+        if cfg!(debug_assertions) && ![2, 14, 22, 35].contains(&k) {
             continue;
         }
-        let (dir, _) = folder(5, rough, 32);
+        let fine = if rough == MANY_FOLDS { 7 } else { 5 };
+        let (dir, _) = folder(fine, rough, 32);
         let mut hashes = Vec::new();
         for threads in if cfg!(debug_assertions) { 3..4 } else { 1..3 } {
             let line = format!("{words} {FILES}");
@@ -348,6 +371,80 @@ fn operation_by_operation() {
         }
     }
     assert!(wrong.is_empty(), "{wrong:#?}");
+}
+
+/// Both streams in one log, standard output held back until it is flushed, as the C library does with a pipe.
+#[derive(Clone, Default)]
+struct Log {
+    log: Text,
+    waits: Text,
+}
+
+struct Out(Log);
+struct Err(Log);
+
+impl Write for Out {
+    fn write(&mut self, b: &[u8]) -> std::io::Result<usize> {
+        self.0.waits.write(b)
+    }
+
+    fn flush(&mut self) -> std::io::Result<()> {
+        let held = std::mem::take(&mut *self.0.waits.0.lock().expect("what waits"));
+        self.0.log.write_all(&held)
+    }
+}
+
+impl Write for Err {
+    fn write(&mut self, b: &[u8]) -> std::io::Result<usize> {
+        self.0.log.write(b)
+    }
+
+    fn flush(&mut self) -> std::io::Result<()> {
+        Ok(())
+    }
+}
+
+/// The lines of both streams in the order a log of FreeSurfer's has them (`one_log.py` compares them), whatever a team's size.
+#[test]
+fn one_log() {
+    let (dir, _) = folder(5, 9.0, 32);
+    let log = Log::default();
+    let mut env = Environment::new();
+    env.set(b"SURFER_SIDEDOOR", b"1");
+    let at = |name: &str| dir.path().join(name).display().to_string().into_bytes();
+    let words = "-n 1 -a 1 -threads 1"
+        .split(' ')
+        .map(|w| w.as_bytes().to_vec());
+    let files = ["lh.sphere", "map.mgh", "lh.o"].map(at);
+    let args: Vec<_> = words.chain(files).collect();
+    let (out, err) = (Box::new(Out(log.clone())), Box::new(Err(log.clone())));
+    let status = larmorx_fs_surfaces::run("mris_register", &args, env, Reproduce, out, err);
+    assert_eq!(status, Some(0));
+    let text = String::from_utf8_lossy(&log.log.0.lock().expect("the log")).into_owned();
+    let kinds = [
+        ("reading surface", 's'),
+        ("reading template", 't'),
+        ("reading MRISP", 'm'),
+        ("MRISregister() --", 'R'),
+        ("randomSeed", 'e'),
+        ("tol=", 'l'),
+        ("--------------------", '-'),
+        ("1 Reading", '1'),
+        ("2 Reading", '2'),
+        ("curvature mean", 'c'),
+        ("warning: Sphere", 'w'),
+        ("Starting new", 'S'),
+        ("MRISregister() return", 'r'),
+        ("writing registered", 'o'),
+        ("-01: ", '0'),
+        ("FSRUNTIME@", 'f'),
+    ];
+    let of = |l: &str| kinds.iter().find(|(k, _)| l.trim_start().starts_with(k));
+    let order: String = text.lines().filter_map(of).map(|&(_, c)| c).collect();
+    assert_eq!(
+        order,
+        "stmRlel-1cwwcwwcwSwwcwwcwwwcwwcwwwcwwcwl2cwwcwwcwwwcwwcwwwcwwcwwwcwwcwro0f"
+    );
 }
 
 /// The faces turned over on a sphere.

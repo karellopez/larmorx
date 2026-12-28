@@ -256,7 +256,8 @@ class Derivatives:
         files["from fsnative"] = self.write(
             c.way.to_t1w, sources, c.way.tools, from_="fsnative", to="T1w", **common
         )
-        maker = c.way.tools
+        by = c.made.tools
+        maker = (*by, *c.way.tools)
         for name, path, desc in (("aseg", c.aseg, "aseg"), ("aparc", c.aparc, "aparcaseg")):
             files[name] = self.write(path, sources, maker, compress=True, desc=desc, suffix="dseg")
 
@@ -270,15 +271,16 @@ class Derivatives:
 
         s, surface, shape = c.surfaces, {"extension": ".surf.gii"}, {"extension": ".shape.gii"}
         reg = {"desc": "reg", "suffix": "sphere", **surface}
+        made_by = (*by, *s.tools)
         there = Surfaces(
             **{
-                k: pair(k, getattr(s, k), s.tools, suffix=k, **surface)
+                k: pair(k, getattr(s, k), made_by, suffix=k, **surface)
                 for k in ("white", "pial", "midthickness", "inflated", "sphere")
             },
-            registration=pair("registration", s.registration, s.tools, space="fsaverage", **reg),
-            thickness=pair("thickness", s.thickness, s.tools, suffix="thickness", **shape),
-            sulc=pair("sulc", s.sulc, s.tools, suffix="sulc", **shape),
-            curvature=pair("curvature", s.curvature, s.tools, suffix="curv", **shape),
+            registration=pair("registration", s.registration, made_by, space="fsaverage", **reg),
+            thickness=pair("thickness", s.thickness, made_by, suffix="thickness", **shape),
+            sulc=pair("sulc", s.sulc, made_by, suffix="sulc", **shape),
+            curvature=pair("curvature", s.curvature, made_by, suffix="curv", **shape),
             tools=s.tools,
         )
         raw = {"Type": "ROI", "RawSources": self._raw(sources)}

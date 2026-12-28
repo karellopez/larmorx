@@ -388,13 +388,20 @@ def test_the_folder_of_freesurfer(tmp_path, program, caplog):
     assert made.folder == what.place and reconall.is_ours(what.place)
     assert not reconall.is_ours(tmp_path / "work") and [p.name for p in what.place.parent.iterdir()] == ["sub-01"]  # fmt: skip
     record = json.loads((what.place / reconall.RECORD).read_text("utf-8"))
-    assert record["GeneratedBy"] == {"Name": "recon-all", "Port": "replica", "Package": "larmorx-freesurfer", "Version": "1"}  # fmt: skip
+    assert record["Tools"][0] == {
+        "name": "recon-all",
+        "port": "replica",
+        "package": "larmorx-freesurfer",
+        "version": "1",
+    }
+    assert [t.name for t in made.tools] == ["recon-all", "mris_expand"]
     # made of the same images: the one that is there, with what somebody has changed in it, and no working folder is needed
     _put(what.place / "surf/lh.white", "by hand")
     program.calls.clear()
     work = Work(tmp_path / "another")
     again = reconall.obtain(what, t1w, brain, work, FIX)
     assert program.calls == [] and again["surf/lh.white"].read_text() == "by hand"
+    assert again.tools == made.tools
     assert work.history[0].read and not (tmp_path / "another").exists()
     # of other images: made anew, and the first one is kept
     other = _brain(tmp_path / "in/other.nii.gz", (1.0, 1.4, 1.2))
@@ -444,7 +451,7 @@ def test_what_is_made_and_what_is_used(tmp_path, caplog):
         found = run._reconstruction(r, tmp_path, group)
     assert isinstance(found, surfaces.Reconstruction) and "is used as it is" in caplog.text
     # finished, by larmorprepx: whether of the same images is seen when they are there
-    _put(place / reconall.RECORD, '{"MadeOf": "k"}')
+    _put(place / reconall.RECORD, '{"MadeOf": "k", "Tools": []}')
     assert run._reconstruction(r, tmp_path, group) == reconall.ToMake(place)
     only = _request("--fs-subjects-dir", str(tmp_path))
     assert isinstance(run._reconstruction(only, tmp_path, group), surfaces.Reconstruction)

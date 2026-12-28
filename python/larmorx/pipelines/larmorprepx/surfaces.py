@@ -95,10 +95,11 @@ ON_SURFACE = ("white", "pial", "inflated", "sphere", "sphere.reg", "thickness", 
 @dataclass(frozen=True)
 class Reconstruction:
     """FreeSurfer's ``folder`` of a participant and the ``files`` the pipeline reads in it, by their names below it
-    (``"surf/lh.white"``)."""
+    (``"surf/lh.white"``); ``tools``: what made it, when larmorprepx did (:mod:`.reconall`)."""
 
     folder: Path = field(metadata={"not_in_key": True})
     files: Mapping[str, Path]
+    tools: tuple[Tool, ...] = field(default=(), metadata={"not_in_key": True})
 
     def __getitem__(self, name: str) -> Path:
         return self.files[name]

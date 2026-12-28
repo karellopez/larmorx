@@ -36,7 +36,7 @@ import time
 import uuid
 from collections.abc import Iterator, Sequence
 from contextlib import contextmanager
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass, replace
 from pathlib import Path
 from typing import Any
 
@@ -49,7 +49,7 @@ from larmorx.pipelines.larmorprepx._images import read
 from larmorx.pipelines.larmorprepx._lta import _grid
 from larmorx.pipelines.larmorprepx.settings import Settings
 from larmorx.pipelines.larmorprepx.surfaces import HEMISPHERES, Reconstruction
-from larmorx.pipelines.larmorprepx.tools import MissingToolError, port
+from larmorx.pipelines.larmorprepx.tools import MissingToolError, Tool, port
 from larmorx.pipelines.larmorprepx.work import Busy, Done, Steps, Work, stage
 
 __all__ = [
@@ -306,7 +306,8 @@ def reconstruct(
     average = out / "fsaverage"
     if average.is_symlink():  # recon-all's link to FreeSurfer's folder
         average.unlink()
-    return surfaces.reconstruction(out / subject)
+    tools = tuple(port(family, name, settings)[1] for family, name, _ in programs())
+    return replace(surfaces.reconstruction(out / subject), tools=tools)
 
 
 # ------------------------------------------------------------------------------------------------
@@ -324,15 +325,16 @@ class ToMake:
 
 def is_ours(place: Path) -> bool:
     """Whether larmorprepx made the reconstruction in ``place``."""
-    return _made_of(place) is not None
+    return _record(place)[0] is not None
 
 
-def _made_of(place: Path) -> str | None:
-    """The key of the images, the options and the programs a reconstruction of ours was made of."""
+def _record(place: Path) -> tuple[str | None, tuple[Tool, ...]]:
+    """Of a reconstruction of ours: the key of the images, the options and the settings it was made of, and what made it."""
     try:
-        return str(json.loads((place / RECORD).read_text(encoding="utf-8"))["MadeOf"])
+        said = json.loads((place / RECORD).read_text(encoding="utf-8"))
+        return str(said["MadeOf"]), tuple(Tool(**t) for t in said["Tools"])
     except (OSError, ValueError, KeyError, TypeError):
-        return None
+        return None, ()
 
 
 def obtain(what: ToMake, t1w: Path, brain: Path, work: Work, settings: Settings) -> Reconstruction:
@@ -341,22 +343,17 @@ def obtain(what: ToMake, t1w: Path, brain: Path, work: Work, settings: Settings)
     under another name, never removed, as somebody may have worked on it."""
     words: dict[str, Any] = {"subject": what.place.name, "submillimetre": what.submillimetre}
     key = work.key(reconstruct, (t1w, brain), {**words, "settings": settings})
-    before = _made_of(what.place)
+    before, tools = _record(what.place)
     if before == key and work.reuse:
         _LOGGER.info("reconall: there already (%s)", what.place)
         work.history.append(Done(reconstruct.stage_name, what.place, True, 0.0))  # type: ignore[attr-defined]
-        return surfaces.reconstruction(what.place)
+        return replace(surfaces.reconstruction(what.place), tools=tools)
     made = work.run(reconstruct, t1w, brain, **words, settings=settings)
     what.place.parent.mkdir(parents=True, exist_ok=True)
     partial = what.place.with_name(f".{what.place.name}.{uuid.uuid4().hex[:6]}")
     try:
         shutil.copytree(made.folder, partial, symlinks=True)
-        _, tool = port("freesurfer", "recon-all", settings)
-        record = {
-            "Name": "larmorprepx",
-            "MadeOf": key,
-            "GeneratedBy": {"Name": tool.name, "Port": tool.port, "Package": tool.package, "Version": tool.version},
-        }  # fmt: skip
+        record = {"Name": "larmorprepx", "MadeOf": key, "Tools": [asdict(t) for t in made.tools]}
         text = json.dumps(record, indent=2) + "\n"
         (partial / RECORD).write_text(text, encoding="utf-8", newline="\n")
         if what.place.exists():
@@ -372,7 +369,7 @@ def obtain(what: ToMake, t1w: Path, brain: Path, work: Work, settings: Settings)
     except BaseException:
         shutil.rmtree(partial, ignore_errors=True)
         raise
-    return surfaces.reconstruction(what.place)
+    return replace(surfaces.reconstruction(what.place), tools=made.tools)
 
 
 # ------------------------------------------------------------------------------------------------

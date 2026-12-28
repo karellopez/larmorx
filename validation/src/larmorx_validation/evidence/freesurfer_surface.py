@@ -61,10 +61,13 @@ def step(ctx: core.Context, tool: str, program: str, case: str, run: str, which:
 
 
 def comparisons(ctx: core.Context, program: str, sides: list[Side], outs: list[Out], values: dict[str, dict[str, np.ndarray]],
-                effect: tuple[str, str] | None) -> list[dict]:  # fmt: skip
+                effect: tuple[str, str] | None, tune: Callable[[list[dict]], list[dict]] | None = None, judge: Callable[[dict], dict | None] | None = None) -> list[dict]:  # fmt: skip
     """Every comparison with its numbers and its maps, an output each. ``values``: run -> output -> array;
-    ``effect``: the words of FreeSurfer's output less its input (the run ``in``)."""
+    ``effect``: the words of FreeSurfer's output less its input (the run ``in``). ``tune``: a page's own list of comparisons, made of
+    the usual one; ``judge``: its verdict and reason (none: the usual ones) for a comparison with numbers that differ."""
     diffs = fs.comparisons(program, sides, "fs")
+    if tune:
+        diffs = tune(diffs)
     if effect:
         diffs.append({"id": "fs-in", "a": "fs", "b": "in", "kind": "effect", "label": f"{fs.original_name(program)} − its input", "port": "original", "links": [],
                       "role_label": "the original against its input: what the program changed", "on": "a"})  # fmt: skip
@@ -85,6 +88,10 @@ def comparisons(ctx: core.Context, program: str, sides: list[Side], outs: list[O
     same = {x["id"]: all(m["identical"] for m in x["metrics"].values()) for x in diffs}
     files = " and in ".join(f"`{o.base}`" for o in outs)
     fs.exact_verdicts([x for x in diffs if x["kind"] != "effect"], same, files, program)
+    if judge:
+        for x in diffs:
+            if x["kind"] != "effect":
+                x.update(judge(x) or {})
     if effect:
         diffs[-1]["verdict"], diffs[-1]["reason"] = None, effect[1]
     return diffs
@@ -94,16 +101,19 @@ def example(ctx: core.Context, *, ex_id: str, program: str, tool: str, entry, si
             source: tuple[str, str, dict, str], outs: list[Out], runs: dict[str, dict[str, np.ndarray]], effect: tuple[str, str] | None,
             shape: str, paint: str, title: str, summary: str, shows: str | Callable[[dict], str], command: str, note: str, caption: str,
             facts: list[dict], side: str = "lateral", zoom: float = 1.0, vertex: int | None = None, lines: dict | None = None,
-            tables: list | None = None) -> dict:  # fmt: skip
+            tables: list | None = None, tune: Callable[[list[dict]], list[dict]] | None = None, judge: Callable[[dict], dict | None] | None = None,
+            where: dict | None = None, times: str = "", names: dict[str, tuple[str, str]] | None = None) -> dict:  # fmt: skip
     """The example's JSON. ``source``: the input panel's name, its line, its arrays and the shape it is drawn on; ``runs``:
-    a run's arrays (its outputs and its own paints); ``shows``: the sentence, or a function of the comparisons."""
+    a run's arrays (its outputs and its own paints); ``shows``: the sentence, or a function of the comparisons. ``tune`` and ``judge``:
+    see :func:`comparisons`; ``where`` and ``times``: the facts on the call and its seconds when it is no recorded step; ``names``: a run's
+    own name and second line."""
     info = entry.info()
     name, sub, arrays, on = source
     sf.add("in", "input", name, sub, arrays, shape=on)
     for s in sides:
-        label, line = fs.label(program, s)
+        label, line = (names or {}).get(s.label) or fs.label(program, s)
         sf.add(s.label, s.who, label, line, runs[s.label])
-    diffs = comparisons(ctx, program, sides, outs, {"in": arrays, **runs}, effect)
+    diffs = comparisons(ctx, program, sides, outs, {"in": arrays, **runs}, effect, tune, judge)
     by = {x["id"]: x for x in diffs}
     ports = [s.label for s in sides if s.who != "original" and s.mode == "fix"]
     first = outs[0]
@@ -133,17 +143,18 @@ def example(ctx: core.Context, *, ex_id: str, program: str, tool: str, entry, si
             ranges[i] = m["scale"]
     ds = page.data_of(head)
     extra = [["The original against its input: what the program changed", ["fs-in"]]] if effect else []  # fmt: skip
-    good = all(x["verdict"] == "bit-identical" for x in diffs if x["kind"] == "main")
-    n_ports = "Both ports give" if len(ports) == 2 else "The replica gives"
+    accounted = ("bit-identical", "identical-cr", "d13") if judge else ("bit-identical",)
+    good = all(x["verdict"] in accounted for x in diffs if x["kind"] == "main")
+    n_ports = "Both ports give" if len(ports) == 2 else "The clean room gives" if ports == ["clean-fix"] else "The replica gives"  # fmt: skip
     text = shows(by) if callable(shows) else shows
     return {
         "id": ex_id, "title": title, "summary": summary,
         "facts": [
             {"label": "Data", "text": f"{ds['dataset']}, {ds['subject']} ({ds['licence']}): {page.HEADS[head]}; the {side_name(hemi)} hemisphere, {sf.count:,} vertices and {len(faces):,} faces. A cortical surface shows no face"},
-            {"label": "Step", "text": f"recon-all's step {info['step'].split('-')[0].lstrip('0')} on this head (classic stream), its folder rebuilt as it was before the step"},
+            where or {"label": "Step", "text": f"recon-all's step {info['step'].split('-')[0].lstrip('0')} on this head (classic stream), its folder rebuilt as it was before the step"},
             {"label": "Command", "text": f"`{command}`"},
             *facts,
-            {"label": "Seconds", "text": page.seconds(program, sides, info)},
+            {"label": "Seconds", "text": times or page.seconds(program, sides, info)},
             {"label": "Programs", "text": "; ".join(info["versions"].values())},
         ],
         "surface": sf.describe(),

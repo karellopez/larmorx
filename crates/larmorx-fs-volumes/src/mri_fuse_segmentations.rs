@@ -17,6 +17,7 @@ use rayon::prelude::*;
 
 use crate::ends::failed;
 use crate::formats::AnyFormat;
+use crate::regrid;
 use crate::segmentation::parallel;
 use crate::small::Volumes;
 use crate::text::doubles;
@@ -377,7 +378,11 @@ fn transform(p: &mut Process, name: &[u8], norm: &Mri, input: &Mri) -> Result<Tr
 
 /// A volume brought into the input's space.
 fn moved(p: &mut Process, t: &mut Transform, m: &mut Mri, how: i32) -> Result<Mri, Stop> {
-    let out = p.transform_apply_type(t, m, None, how)?;
+    let threads = p.io_threads();
+    let out = match &mut t.map {
+        Map::Array(a) => regrid::by_array(p, m, None, a, how, threads)?,
+        Map::Morph(_) => p.transform_apply_type(t, m, None, how)?,
+    };
     match out {
         VolOut::New(m) => Ok(m),
         _ => Err(Stop::Exit(1)),

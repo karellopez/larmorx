@@ -213,7 +213,7 @@ python -m larmorx_validation prep --list                                      # 
 
 <!-- tables -->
 
-larmorx 08ea2002f7a4, 23676e910fc7, 330c76dc8bfe, 342d60eb1d1b, 38c84febbfc6, 397b9f4525b2, 4fb272464d30, 54c166bb69c0, 59b77e7535fd, 807a94af7ca9, 84a451c585f5, 84ef26ca8ec1, 927ac57fbff8, 9346c96772a4, ac858f98d891, beeab2e83308, bfa98f90fd48, c5721e3ca69f, d0d520191a08, d202f9f6c71d, e4e875353c07, f857ef3b60ee, ffce5e81925e; fMRIPrep 25.2.6's recorded runs.
+larmorx 08ea2002f7a4, 23676e910fc7, 330c76dc8bfe, 342d60eb1d1b, 38c84febbfc6, 397b9f4525b2, 4fb272464d30, 54c166bb69c0, 59b77e7535fd, 807a94af7ca9, 84a451c585f5, 84ef26ca8ec1, 927ac57fbff8, 9346c96772a4, ac858f98d891, beeab2e83308, bfa98f90fd48, c5721e3ca69f, c5fe5c6fe65b, d0d520191a08, d202f9f6c71d, e4e875353c07, f857ef3b60ee, ffce5e81925e; fMRIPrep 25.2.6's recorded runs.
 
 ### Every recorded run, each step of the anatomy on fMRIPrep's input
 
@@ -344,6 +344,7 @@ Each participant recorded four or five times with the same images and seed (one 
 | ribbon mask | 3 | 3 |  |
 | cortex | 6 | 6 |  |
 | fsLR sphere | 6 | 6 |  |
+| refined fsLR sphere | 6 | 0 | 2.56 mm (95 %: 5.48) (ds002422-sub-02-surfaces) |
 | white on fsLR | 6 | 6 |  |
 | pial on fsLR | 6 | 6 |  |
 | midthickness on fsLR | 6 | 6 |  |

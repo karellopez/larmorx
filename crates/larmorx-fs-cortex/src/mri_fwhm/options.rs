@@ -202,8 +202,12 @@ pub(super) fn parse(p: &mut Process, argv: &[Vec<u8>]) -> Result<Options, Stop> 
     let mut o = Options::new();
     o.said = words.join(&b' ');
     let words = words.get(1..).unwrap_or_default().to_vec();
-    if versions > 0 && words.is_empty() {
-        return Err(Stop::Exit(0));
+    if versions > 0 {
+        // (it is written out before the other options are looked at)
+        p.flush();
+        if words.is_empty() {
+            return Err(Stop::Exit(0));
+        }
     }
     if words.is_empty() {
         p.put_out(USAGE);

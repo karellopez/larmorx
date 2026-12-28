@@ -7689,7 +7689,15 @@ FS_SMALL_CLEAN_ROOMS = [
     ("mri_relabel_hypointensities", "{mri}/aseg.presurf.mgz {surf} out.mgz"),
     ("mri_volsynth", "--template {mri}/norm.mgz --seed 1 --fwhm 4 --o out.mgz"),
     ("make_upright", "{mri}/norm.mgz up.mgz up.lta"),
+    ("vertexvol", "--s head --lh"),
+    ("pctsurfcon", "--s head --lh-only"),
+    ("defect2seg", "--s head --cortex"),
 ]  # fmt: skip
+#: What the scripts that take a subject read of it.
+FS_SMALL_FILES = (
+    "norm.mgz", "orig.mgz", "rawavg.mgz", "aseg.presurf.mgz", "lh.white", "lh.pial", "lh.area", "lh.area.pial", "lh.thickness", "lh.orig.nofix", "lh.defect_labels", "rh.orig.nofix", "rh.defect_labels",
+    "lh.cortex.label", "lh.aparc.annot",
+)  # fmt: skip
 
 
 @pytest.mark.parametrize("threads", [1, 4])
@@ -7704,15 +7712,23 @@ def test_freesurfer_small_clean_rooms_need_no_more_memory_than_freesurfer(
     if not heads or not Path("/usr/bin/time").is_file():
         pytest.skip("a recorded head or /usr/bin/time was not found")
     head = min(heads, key=lambda h: (h / "surf" / "lh.white").stat().st_size)
-    (tmp_path / "head" / "mri").mkdir(parents=True)
-    for name in (suite.GIVEN, "norm.mgz"):
-        shutil.copyfile(head / "mri" / name, tmp_path / "head" / "mri" / name)
+    kinds = {".mgz": "mri", ".label": "label", ".annot": "label"}
+    given = [f"{kinds.get(Path(n).suffix, 'surf')}/{n}" for n in (suite.GIVEN, *FS_SMALL_FILES)]
+
+    def lay() -> None:
+        shutil.rmtree(tmp_path / "head", ignore_errors=True)
+        for folder in ("mri", "surf", "label", "stats", "scripts"):
+            (tmp_path / "head" / folder).mkdir(parents=True)
+        for name in given:
+            shutil.copyfile(head / name, tmp_path / "head" / name)
+
+    lay()
     home = suite.freesurfer_env()["FREESURFER_HOME"]
     more = {"SUBJECTS_DIR": str(tmp_path), "FREESURFER_HOME": home}
     more["OMP_NUM_THREADS"] = str(threads)
     call = [program, *line.format(mri=head / "mri", surf=head / "surf").split()]
     code, theirs, _ = _original_peak_of(call, tmp_path, **more)
-    (tmp_path / "head" / "mri" / "aseg.auto.mgz").unlink(missing_ok=True)
+    lay()
     cmd = [sys.executable, "-m", "larmorx", "--implementation", "clean-room", "freesurfer", *call]
     env = dict(os.environ) | more
     mine_code, mib, entry, _ = larmorx_peak(cmd, env, tmp_path, theirs, lambda: None)

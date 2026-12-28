@@ -11,9 +11,18 @@ It is in `main` and comes with the next release: 0.1.0rc1 does not have it.
 ## Ports
 
 It has **a replica**, FreeSurfer's program translated to Rust, in the package `larmorx-freesurfer` (FreeSurfer's licence: research
-use only; [licensing](../licensing.md)), which larmorx runs as a program of its own. Without that package the function raises
-`larmorx.ReplicaNotFoundError` and the command ends with status 127; both say how to install it. A clean room is to be written from
-[`specs/pctsurfcon.md`](../../specs/pctsurfcon.md). How the replica was compared with FreeSurfer's program: [the record](../validation/freesurfer-pctsurfcon.md).
+use only; [licensing](../licensing.md)), which larmorx runs as a program of its own.
+How it was compared with FreeSurfer's program: [the record](../validation/freesurfer-pctsurfcon.md).
+
+It has **a clean room** too (`crates/larmorx-fs-scripts`, Apache-2.0), in `pip install larmorx`, written from
+[`specs/pctsurfcon.md`](../../specs/pctsurfcon.md) and runs of FreeSurfer's program only
+([PROVENANCE](../../crates/larmorx-fs-scripts/PROVENANCE.md); [the record](../validation/freesurfer-pctsurfcon-clean-room.md)).
+`implementation="auto"` (the default) takes the replica where its package is installed, and the clean room everywhere else.
+
+The script is a function here: no shell and no other program is started. The map is FreeSurfer's in every value on the recorded heads of both streams, and so is every line of the
+table but those that describe the run.
+
+**Speed**, a first estimate on a busy machine: a hemisphere of a recorded head in 0.9, 0.7 and 0.5 s on 1, 4 and 8 threads (FreeSurfer: 3 s).
 
 ## Python
 
@@ -69,7 +78,7 @@ The command takes every option of FreeSurfer's program, spelled as its own. An a
 | `--tmp`, `--tmpdir`, `--nocleanup`, `--nolog`, `--debug` | | For looking at its work. |
 | `SUBJECTS_DIR` | `subjects_dir` | The folder of the subjects. |
 | `--n-threads`, `OMP_NUM_THREADS` | `n_threads` | The threads, 0 every processor; the result does not depend on it. |
-| `--implementation`, `LARMORX_IMPLEMENTATION` | `implementation` | `auto` or `replica`. |
+| `--implementation`, `LARMORX_IMPLEMENTATION` | `implementation` | `auto`, `replica` or `clean-room`. |
 | `--rounding`, `LARMORX_ROUNDING` | `rounding` | `auto`, `exact` or `original`: whose last bits the exponentials, sines and the like have ([architecture](../architecture.md)). |
 | `--upstream-defects`, `LARMORX_UPSTREAM_DEFECTS` | `upstream_defects` | `fix` (default) or `reproduce`. |
 

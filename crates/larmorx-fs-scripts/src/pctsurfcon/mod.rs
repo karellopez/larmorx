@@ -13,11 +13,10 @@ use larmorx_fs_core::strings::file_name_only;
 use larmorx_fs_core::{Environment, Process, Stop, system};
 
 use crate::frame::{
-    Asked, as_given, asked, installed, lacking, line, make_folder, programs, refuse, there,
+    Asked, as_given, asked, installed, line, make_folder, plainly, programs, refuse, there,
     undefined, unrecognized, untraced, unused, value, word, words,
 };
 use crate::shell::{date, uname, why};
-use crate::steps::{Stream, launch};
 
 const VERSION: &[u8] = b"pctsurfcon 8.2.0";
 const USAGE: &[u8] = include_bytes!("usage.txt");
@@ -377,27 +376,8 @@ impl Run {
 fn step(p: &mut Process, argv: &[Vec<u8>], env: &Environment) -> Result<(), Stop> {
     let shown: Vec<&[u8]> = argv.iter().map(Vec::as_slice).collect();
     line(p, &shown);
-    p.flush();
-    let mode = p.mode();
-    let ended = launch(argv, env, mode, |from, text| match from {
-        Stream::Out => p.put_out(text),
-        Stream::Err => p.put_err(text),
-    });
-    let Some(ended) = ended else {
-        return Err(lacking(p, argv));
-    };
-    // (what the script's shell says of a program that crashed)
-    match ended.signal() {
-        Some(11) => p.put_err(b"Segmentation fault\n"),
-        Some(6) => p.put_err(b"Abort\n"),
-        _ => {}
-    }
-    for n in ended.notices {
-        p.note(n.defect, n.detail);
-    }
-    if ended.status == 0 {
-        Ok(())
-    } else {
-        Err(Stop::Exit(1))
+    match plainly(p, argv, env, <[u8]>::to_vec)? {
+        0 => Ok(()),
+        _ => Err(Stop::Exit(1)),
     }
 }

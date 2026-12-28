@@ -348,6 +348,7 @@ dependencies = [
  "larmorx-fs-core",
  "larmorx-fs-surf",
  "larmorx-fs-volumes",
+ "larmorx-fsl",
  "larmorx-io",
  "rayon",
  "sha2",
@@ -376,6 +377,7 @@ dependencies = [
  "larmorx-fs-measures",
  "larmorx-fs-surf",
  "larmorx-fs-surfaces",
+ "larmorx-fs-topology",
  "larmorx-fs-volumes",
  "tempfile",
 ]

@@ -16,7 +16,7 @@ import numpy as np
 
 from larmorx_validation.parity import freesurfer_segreg as segreg
 from larmorx_validation.parity.freesurfer_file_names import available, freesurfer_env, larmorx
-from larmorx_validation.parity.freesurfer_lines import Lines, folder, undated
+from larmorx_validation.parity.freesurfer_lines import Lines, folder, folder_then, undated
 from larmorx_validation.parity.freesurfer_mri_info import recorded
 from larmorx_validation.parity.freesurfer_scripts import Kept, mask, run_lines, subject
 from larmorx_validation.parity.harness import SKIPPED, Case, CaseResult, CheckList, Outcome, Suite
@@ -116,7 +116,9 @@ def run_head(head: Path, side: str, mode: str, threads: int, checks: CheckList) 
         made, was = (undated((d / "surf" / f"{side}.w-g.pct.mgh").read_bytes()) for d in (mine, head))  # fmt: skip
         end = 284 + 4 * int(np.prod(np.frombuffer(was, ">i4", 4, 4)))
         checks(f"{side}.w-g.pct.mgh: the header and every value", made[:end] == was[:end])
-        made, was = (RUN.sub(b"", (d / "stats" / f"{side}.w-g.pct.stats").read_bytes()).replace(str(d.parent).encode(), b"") for d in (mine, head))  # fmt: skip
+        # (each table with its own folder of the subjects, as it was named when it was made)
+        folders = {mine: at.where, head: folder_then(head).rsplit("/", 1)[0]}
+        made, was = (RUN.sub(b"", (d / "stats" / f"{side}.w-g.pct.stats").read_bytes()).replace(str(folders[d]).encode(), b"") for d in (mine, head))  # fmt: skip
         first = next((f"{a!r} / {b!r}" for a, b in zip(made.splitlines(), was.splitlines(), strict=False) if a != b), "")  # fmt: skip
         checks(f"{side}.w-g.pct.stats: every line but the run's", made == was, detail=first)
 

@@ -15523,8 +15523,9 @@ def _(ctx: Context) -> dict[str, Any]:
     """``larmorx freesurfer pctsurfcon``: recon-all's call of both hemispheres and every option that changes the numbers, another image with its registration,
     a log that is there already, messages."""
     _fs_whole_subject(ctx.dir)
+    # (a folder for `mri_segstats`' colour table: a Windows drive has no /tmp; every line after the first has it too)
     return _fs_script(ctx, "pctsurfcon", [
-        "--s s", "--s s --rh-only --neg --pial --no-mask --mgz --nearest --gm-proj-abs 1.5 --wm-proj-abs 2 --b x", "!--mov mov.mgh --reg start.dat --no-rh --gm-proj-frac 0.5 --nolog",
+        f"TMPDIR={ctx.dir.as_posix()}/tmp --s s", "--s s --rh-only --neg --pial --no-mask --mgz --nearest --gm-proj-abs 1.5 --wm-proj-abs 2 --b x", "!--mov mov.mgh --reg start.dat --no-rh --gm-proj-frac 0.5 --nolog",
         "", "--version", "--help", "!--s a-version", "--foo", "--b", "--lh-only", "--s none", "--s s --fsvol none", "--s s --reg none", "--s s --gm-proj-abs 1 --gm-proj-frac 0.2", "--s s --lh-only --tmp t --wm-proj-abs x",
     ], ["s/surf/*.w-g.pct.*", "s/surf/rh.x.mgz", "s/stats/*.stats"])  # fmt: skip
 

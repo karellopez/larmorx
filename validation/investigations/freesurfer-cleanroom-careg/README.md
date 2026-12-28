@@ -183,7 +183,7 @@ Every command that runs an original program or uses the oracle cache starts with
 
 `small.py` runs `mri_ca_register` on an atlas of 64³ voxels and small heads of plain arithmetic (those of
 `../freesurfer-cleanroom-calabel/small.py`), FreeSurfer's official program beside a candidate, about a second a run:
-120 command lines for the inputs, masks, earlier morphs, changes of the atlas, terms, schedules, several images, output
+127 command lines for the inputs, masks, earlier morphs, changes of the atlas, terms, schedules, several images, output
 names, the ventricles registered first and squeezed nodes (`made.py` makes those heads, their atlas and that morph). The
 steps are of a fixed size, so that nothing depends on a search's last digits and the two morphs can be compared node by
 node; where a search is what is compared, `SEARCHED` says how far a node may lie.

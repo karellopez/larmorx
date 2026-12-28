@@ -137,7 +137,6 @@ UNDEFINED_DEFECTS: dict[str, str] = {
     "FS-615": "a T2 mask without a segmentation: a crash at the first bright voxel",
     "FS-343": "mri_ca_register -INSERT after -GSMOOTH writes past a point's classes and aborts (memory)",
     "FS-340": "mris_ca_label -aseg reads voxels outside the segmentation's volume (memory)",
-    "FS-1354": "-histo-norm: the labels its list does not name take what memory held",
     "FS-1462": "mri_ca_normalize counts intensities past its histogram's end (memory)",
     "FS-1463": "mri_ca_normalize reads a histogram without a peak before its first bin (memory)",
     "FS-1467": "mri_ca_normalize -long with a label of 1000 or more writes past its tables (memory)",

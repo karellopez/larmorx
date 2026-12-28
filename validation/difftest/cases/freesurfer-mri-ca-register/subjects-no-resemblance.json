@@ -1,0 +1,213 @@
+{
+ "defect": null,
+ "description": "-histo-norm on an image whose values no subject has: a likeness of 0, not a NaN",
+ "expect": "pass",
+ "found": {
+  "detail": "reproduce: FreeSurfer's: output: @@ -17,153 +17,153 @@\n      -subject 1573_5 (0): sim = 0.000000\n      -type 0, subject 1574_6, (1): sim = 0.000000\n      -type 0, subject 1575_5, (2): sim = 0.000000\n ",
+  "n": 425,
+  "seed": "20261231",
+  "shrink_moves": [],
+  "signature": [
+   "reproduce: FreeSurfer's"
+  ]
+ },
+ "id": "subjects-no-resemblance",
+ "implementations": [
+  "clean-room"
+ ],
+ "reason": "",
+ "recipe": {
+  "extra": {
+   "head": {
+    "dtype": "uint8",
+    "fall": 3,
+    "gain": 97,
+    "kind": "one",
+    "larger": 0,
+    "noise": 2,
+    "seed": 784122964,
+    "spots": 0
+   }
+  },
+  "features": {
+   "area": 0.5,
+   "atlas sigma": 4,
+   "averages": 4,
+   "blur": 0.5,
+   "bright": 100,
+   "distance": 0.5,
+   "dt": 0.1,
+   "dtype": "uint8",
+   "exp_k": 5,
+   "extreme": false,
+   "fall": 3,
+   "folds": 0,
+   "gain": 97,
+   "head": "one",
+   "intensities": "i.txt",
+   "jacobian": 0.5,
+   "label": 0,
+   "label distance": 3,
+   "larger ventricles": 0,
+   "last level": 1,
+   "levels": 2,
+   "likelihood": 0.1,
+   "longest": 0.6,
+   "map": 0.2,
+   "momentum": 0,
+   "noise": 2,
+   "option -A": false,
+   "option -B": false,
+   "option -DIST": false,
+   "option -DT": false,
+   "option -EXAMPLE": false,
+   "option -FLASH_PARMS": false,
+   "option -GSMOOTH": false,
+   "option -INSERT": false,
+   "option -J": false,
+   "option -K": false,
+   "option -LABEL_DIST": false,
+   "option -LIKELIHOOD": false,
+   "option -LL": false,
+   "option -L_LABEL": false,
+   "option -M": false,
+   "option -MAP": false,
+   "option -MAX_GRAD": false,
+   "option -MIN_AVGS": false,
+   "option -NEG": false,
+   "option -NOCEREBELLUM": false,
+   "option -NSMALL": true,
+   "option -REGULARIZE": false,
+   "option -REGULARIZE_MEAN": false,
+   "option -RELABEL": false,
+   "option -RENORM": false,
+   "option -RESET": false,
+   "option -S": false,
+   "option -SMOOTHNESS": false,
+   "option -T2MASK": false,
+   "option -TL": false,
+   "option -TOL": false,
+   "option -TWM": false,
+   "option -USEVAR": false,
+   "option -WM": false,
+   "option -area": false,
+   "option -histo-norm": true,
+   "option -mask": true,
+   "option -no-re-init": false,
+   "option -ri": false,
+   "option -scale_smoothness": false,
+   "option -secondpassrenorm": false,
+   "option -side": false,
+   "option -uncompress": false,
+   "option -write_gca": false,
+   "option way": false,
+   "own likelihood": 0.2,
+   "ratio": false,
+   "regular means": 0.5,
+   "regular variances": 0.5,
+   "scaled": 1,
+   "searched steps": false,
+   "side": "-RH",
+   "sigma": 0,
+   "small steps": 3,
+   "smoothness": 0.1,
+   "spots": 0,
+   "start": "-T",
+   "steps": 4,
+   "tolerance": 0.01,
+   "way": "-align-after"
+  },
+  "groups": [
+   {
+    "args": [
+     "-levels",
+     "2"
+    ],
+    "name": "-levels",
+    "optional": false
+   },
+   {
+    "args": [
+     "-N",
+     "4"
+    ],
+    "name": "-N",
+    "optional": false
+   },
+   {
+    "args": [
+     "-FIXED"
+    ],
+    "name": "-FIXED",
+    "optional": false
+   },
+   {
+    "args": [
+     "-VF",
+     "v.txt"
+    ],
+    "name": "-VF",
+    "optional": true
+   },
+   {
+    "args": [
+     "-mask",
+     "m.mgh"
+    ],
+    "name": "-mask",
+    "optional": true
+   },
+   {
+    "args": [
+     "-NSMALL",
+     "3"
+    ],
+    "name": "-NSMALL",
+    "optional": true
+   },
+   {
+    "args": [
+     "-histo-norm"
+    ],
+    "name": "-histo-norm",
+    "optional": true
+   },
+   {
+    "args": [
+     "-T",
+     "h.lta"
+    ],
+    "name": "start",
+    "optional": false
+   },
+   {
+    "args": [
+     "h.mgh",
+     "a.gca",
+     "o.m3z"
+    ],
+    "name": "files",
+    "optional": false
+   }
+  ],
+  "inputs": {},
+  "n": 425,
+  "options": [
+   "-FIXED",
+   "-N",
+   "-NSMALL",
+   "-VF",
+   "-histo-norm",
+   "-levels",
+   "-mask",
+   "start"
+  ],
+  "seed": "20261231",
+  "tool": "freesurfer-mri-ca-register"
+ },
+ "rule": null,
+ "status": "fixed",
+ "suite": "freesurfer-mri-ca-register-clean-room",
+ "tier": "smoke",
+ "tool": "freesurfer-mri-ca-register"
+}

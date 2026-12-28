@@ -102,6 +102,8 @@ CASES = {
     "temporal-lobe": f"{V} -TL a.gca {END}",
     "temporal-lobe-earlier": f"{V} -TL a.gca -L h.m3z identity.nofile {GIVEN}",
     "temporal-lobe-map": f"{V} -MAP .5 -TL a.gca {END}",
+    "temporal-lobe-earlier-map": f"{F} -MAP .5 -TWM points.dat -TL a.gca -L h.m3z h.lta {GIVEN}",
+    "temporal-lobe-earlier-two": f"{F} -TL two.gca -X h.m3z h.mgh h2.mgh two.gca o.m3z",
     "temporal-lobe-barrier": f"{F} -LL 0 -LABEL 0 -TL a.gca -X h.m3z {GIVEN}",
     # the atlas
     "smooth-atlas": f"{V} -GSMOOTH 4 {END}",
@@ -116,6 +118,7 @@ CASES = {
     "flash": f"{V} -FLASH -T h.lta t.mgh pd.gca o.m3z",
     "insert": f"{V} -INSERT 17 100 20 30 30 2 {END}",
     "subjects-histograms": f"{V} -histo-norm {END}",
+    "subjects-histograms-dark": f"{F} -histo-norm -mask m.mgh {END}",
     "scales": f"{V} -ri i.txt -ri j.txt {END}",
     "sequence": f"{V} -cross-sequence {END}",
     "sequence-new": f"{V} -cross-sequence-new {END}",
@@ -194,6 +197,7 @@ CASES = {
     "two-flash": f"{V} -FLASH -T h.lta t.mgh t.mgh pd.gca o.m3z",
     "two-for-one": f"{F} -T h.lta h.mgh h2.mgh a.gca o.m3z",
     "two-inserted": f"{F} -INSERT 17 100 20 30 30 2 {TWO}",
+    "two-inserted-aligned": f"{F} -align -INSERT 17 100 20 30 30 2 -write_gca q.gca {TWO}",
     "two-intensities": f"{F} -RENORM r.txt {TWO}",
     "one-of-two": f"{F} -T h.lta h.mgh two.gca o.m3z",
     # what is written
@@ -397,7 +401,8 @@ def difference(name: str, a: str | bytes | None, b: str | bytes | None, near: fl
         if x.shape != y.shape:
             return f"{x.shape} against {y.shape}"
         e = np.abs(x[:, :3] - y[:, :3]).max()
-        means = (x[:, 3] != y[:, 3]).sum()
+        # (a class's mean to the last of single precision's digits)
+        means = (np.abs(x[:, 3] - y[:, 3]) > 2e-7 * np.abs(x[:, 3]) + 1e-6).sum()
         return "" if e <= near and not means else f"displacements up to {e:.3g}, {means} means (up to {np.abs(x[:, 3] - y[:, 3]).max():.3g})"  # fmt: skip
     if len(a) == len(b) and (at := volume_of(name, a)):
         # the places of the nodes as a volume's voxels, whatever stands before and after them

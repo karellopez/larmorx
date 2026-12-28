@@ -234,18 +234,23 @@ pub(crate) fn insert(
             &FS_2325,
             "-INSERT with several inputs: the structure's covariance",
         );
-        if !p.mode().reproduce() {
-            // (a class of 25 everywhere is an inserted one: its inputs vary by themselves)
-            for of in atlas
-                .class_cov
-                .chunks_mut(k)
-                .filter(|of| of.iter().all(|&v| v == 25.0))
-            {
-                let mut at = 0;
-                for i in 0..n {
-                    of[at + 1..at + n - i].fill(0.0);
-                    at += n - i;
-                }
+        let exact = p.mode().reproduce();
+        // (a class of 25 everywhere is an inserted one: its inputs vary by themselves; FreeSurfer fills the first
+        // input's mean and variance and leaves the others 0)
+        let classes = atlas
+            .class_cov
+            .chunks_mut(k)
+            .zip(atlas.class_mean.chunks_mut(n));
+        for (of, mean) in classes.filter(|(of, _)| of.iter().all(|&v| v == 25.0)) {
+            if exact {
+                of[1..].fill(0.0);
+                mean[1..].fill(0.0);
+                continue;
+            }
+            let mut at = 0;
+            for i in 0..n {
+                of[at + 1..at + n - i].fill(0.0);
+                at += n - i;
             }
         }
     }

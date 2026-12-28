@@ -32,13 +32,6 @@ from larmorx_validation.difftest.core import Tool, arguments, deep, group, requi
 NAME = "freesurfer-mri-ca-register"
 #: MGH's types.
 KINDS = {"uint8": 0, "int32": 1, "float32": 3, "int16": 4}
-#: The options that need an earlier morph's own start, or one of another kind of head, and which cannot stand together.
-APART = (
-    {"-align", "-align-after", "-cross-sequence", "-cross-sequence-new", "-RENORM_MAP"},
-    {"-L", "-X", "-T"},
-    {"-LH", "-RH"},
-    {"-bigventricles", "-uncompress"},
-)
 #: How far a node may lie from FreeSurfer's (voxels): after some steps of a fixed size, the farthest; after searched
 #: ones, on average (larmorx's own runs lie as far apart when a last digit of the start changes).
 NEAR = 1e-3
@@ -116,6 +109,9 @@ def draw(d: gen.Draw) -> dict:
     ]  # fmt: skip
     share = 0.08
     options = [g for g in pool if d.chance(f"option {g['name']}", share)]
+    if any(g["name"] == "-TL" for g in options):
+        # (after `-TL`'s steps FreeSurfer moves the labels that `-histo-norm`'s list lacks by what memory held: FS-1354)
+        options = [g for g in options if g["name"] != "-histo-norm"]
     start = d.choice("start", ("-T", "-X", "-L", "none"), (0.75, 0.1, 0.1, 0.05))
     start = {"-T": ["-T", "h.lta"], "-X": ["-X", "h.m3z"], "-L": ["-L", "h.m3z", "h.lta"], "none": []}[start]  # fmt: skip
     files = ["h.mgh", "a.gca", "o.m3z"]
@@ -177,10 +173,11 @@ def case(recipe: dict, impl: str, *, cid=None, description=None, case_prefix=Non
 
 
 def forms(text: str) -> list[str]:
-    """The lines' forms without what a searched step decides: its numbers, the lines of folds and undone steps."""
+    """The lines' forms without what a searched step decides: its numbers, the lines of folds, undone steps and reliefs
+    (FreeSurfer itself makes one to three reliefs more or fewer when `-K` changes in its seventh digit)."""
     import re
 
-    keep = [s for s in text.splitlines() if s.strip() and not re.match(r"iter \d|after \d+ iter|rms increased|-+ unfolding|starting |ending |switching |  iter ", s)]  # fmt: skip
+    keep = [s for s in text.splitlines() if s.strip() and not re.match(r"iter \d|after \d+ iter|rms increased|-+ unfolding| ?starting |ending |switching |  iter ", s)]  # fmt: skip
     return [re.sub(r"-?\d+(\.\d+)?(e[+-]?\d+)?", "#", s) for s in keep]
 
 

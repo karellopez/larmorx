@@ -9,6 +9,7 @@ use larmorx_core::defects::FS_2323;
 use larmorx_fs_core::Process;
 
 use crate::em::program::{End, line};
+use crate::image::Image;
 use crate::program::{Run, initial_morph, settings};
 use crate::reg::{Gaussians, P3, Reg};
 use crate::{descent, morph};
@@ -18,6 +19,7 @@ pub(crate) fn register(
     p: &mut Process,
     run: &Run<'_>,
     name: &[u8],
+    more: &[Image],
     kept: Option<Vec<u8>>,
 ) -> Result<Vec<P3>, End> {
     let atlas = super::atlas::read(p, name, &run.opts.place, |_| {
@@ -44,7 +46,9 @@ pub(crate) fn register(
         reg.faces_in_mask = p.mode().reproduce();
     }
     reg.every_size = true;
-    if run.s.extra.map != 0.0 {
+    if !more.is_empty() {
+        reg.with_more(more.to_vec(), &atlas);
+    } else if run.s.extra.map != 0.0 {
         reg.forms = Some(super::forms::Forms::new(&atlas));
     }
     reg.atlas = Some(atlas);

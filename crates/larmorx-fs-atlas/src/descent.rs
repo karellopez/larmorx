@@ -430,7 +430,7 @@ impl Reg<'_> {
         // a relief's last move stands for the last step's (§4.12)
         let mut have_last = {
             let mut g = Vec::new();
-            let did = self.relieve(p, w, s, &mut g, &mut last);
+            let did = self.relieve(p, w, s, &mut g, &mut last).is_some();
             if did {
                 self.recycle(g);
             }
@@ -504,7 +504,9 @@ impl Reg<'_> {
             );
             crate::prof::add(7, pt);
             // (a retry of the step then follows the relief's last direction, §4.12)
-            if self.relieve(p, w, s, &mut g, &mut delta) {
+            // (and the step's first look for folds takes the relief's last count, that of a round taken back too)
+            let relief = self.relieve(p, w, s, &mut g, &mut delta);
+            if relief.is_some() {
                 there = None;
             }
             let pt = crate::prof::start();
@@ -516,7 +518,7 @@ impl Reg<'_> {
                 None => self.energy(&pos, w),
             };
             self.pos = pos;
-            let mut after = (e.negative == 0 || s.noneg < 0).then_some(e);
+            let mut after = (relief.unwrap_or(e.negative) == 0 || s.noneg < 0).then_some(e);
             crate::prof::add(9, pt);
             let pt = crate::prof::start();
             let mut retries = -1i32;
@@ -671,7 +673,7 @@ impl Reg<'_> {
                             good = false;
                             small = 0;
                             have_last = false;
-                            if searched && self.relieve(p, w, s, &mut g, &mut last) {
+                            if searched && self.relieve(p, w, s, &mut g, &mut last).is_some() {
                                 known = None;
                             }
                         }

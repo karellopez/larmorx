@@ -330,7 +330,7 @@ fn register(
         if let Some(name) = &s.temporal_lobe {
             // (FreeSurfer keeps the earlier morph's nodes without a volume in both registrations)
             let kept = given.as_ref().map(|g| g.invalid.clone());
-            let ended = careg::lobe::register(p, &run, name, kept.clone())?;
+            let ended = careg::lobe::register(p, &run, name, &reg.more, kept.clone())?;
             if given.is_some() && p.mode().reproduce() {
                 // (FS-2323: the earlier morph is lost, the temporal lobe's taken)
                 given = None;
@@ -341,9 +341,17 @@ fn register(
                     std::mem::take(&mut morph.class),
                 );
                 let gauss = Gaussians::new(&atlas);
+                let before = reg;
                 reg = Reg::new(morph.dims, pos, label, class, gauss, &image);
                 reg.every_size = true;
                 reg.atlas = Some(atlas.clone());
+                // (the images, the densities and the points stay)
+                reg.temporal = before.temporal;
+                if !before.more.is_empty() {
+                    reg.with_more(before.more, &atlas);
+                } else if s.extra.map != 0.0 {
+                    reg.forms = Some(Forms::new(&atlas));
+                }
                 if let Some(invalid) = kept {
                     reg.given(reg.pos.clone(), None, invalid);
                     reg.faces_in_mask = true;

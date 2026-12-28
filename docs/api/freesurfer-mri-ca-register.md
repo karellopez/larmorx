@@ -240,6 +240,8 @@ behaviour where it has one ([the register](upstream-defects.md)). recon-all's ca
 - **FS-1486**: a head of unsigned 16-bit voxels is never blurred. Here it is blurred like the other
   types.
 
+- **FS-343**: `-GSMOOTH` with `-INSERT` crashes where the smoothed atlas has no such structure yet. Here the
+  structure is inserted.
 - **FS-615**: `-T2MASK` crashes where a voxel outside the brain is left. Here the mask is made.
 - **FS-1352**: `-cross-sequence` and `-RENORM_MAP` crash with an atlas that has no label above 100. Here
   every label is looked at.
@@ -260,6 +262,9 @@ behaviour where it has one ([the register](upstream-defects.md)). recon-all's ca
   goes on with the values alone, or crashes with several images. Here the atlas is refused.
 - **FS-2460**: after `-align` FreeSurfer draws the nodes to where their structures were found, but loses those
   places after its first step, a tenth of the way. Here they are kept.
+- **FS-2465**: after `-L` or `-X`, FreeSurfer takes the nodes on the grid's outer faces for folded ones
+  whenever it undoes folds, and draws the border inwards. Here the border stays. recon-all's longitudinal
+  call makes no folds to undo (measured on one time point), so its result does not change.
 
 Several other behaviours are kept in both modes, because pipelines may rely on them or because
 correcting them has not been measured yet. The specification lists them

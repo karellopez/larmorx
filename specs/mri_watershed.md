@@ -412,7 +412,10 @@ or 73, 75, 78, 81, 83, 96; right: any other brain label.
 
 1. **A vertex's region:** going in from the vertex, for h = 0..25, for c = 0..3, for a, b in -1..1,
    the point x - (h + c) n + a n1 + b n2: the first whose region is one of the four named ones; none:
-   OTHER. FS-1661: a point outside the prior grid or without a label.
+   OTHER. **FS-1661**, a point on this way that lies in the volume but outside the prior grid, or on a prior point without a label (a wrong registration: ds005454's). By default it is passed over like an unnamed one. In FreeSurfer the search **ends** there and the vertex has *no region*; with `reproduce` (the replica gives the recorded brain of ds005454 so, byte for byte) such a vertex:
+   - in step 2 counts in the whole brain's histogram alone and in no region's `nb` (13,608 of ds005454's 39,306 counts); and **each point it counts moves the third number of its n2 by one unit in the last place** (its bits as a whole number, plus 1), which the next points of the same nine are made with; n1 and n2 are fresh for each vertex in each of the two rounds, and in step 4;
+   - in step 4 takes OTHER's **fluid peak** as its fluid half maximum, and its grey counts go into the whole brain's histogram and into **OTHER's fluid histogram** F (as step 3 left it), which OTHER's step 5 then reads;
+   - in the second fit (§5.5) has the bounds M = OTHER's fluid half maximum H, t = OTHER's grey value g, g = OTHER's least grey value m (as §5.4 step 6 leaves them).
 2. **The fluid's histograms** (the whole brain's and each region's; the source's bytes): for each
    vertex, the darkest value (below `Imax`, the first of equals; a place outside the volume is passed over, here and in the counts: it is not a 0) at x - h n, h = -2..1; when it is
    below three times the CSF value c, the nine values at x - h n + a n1 + b n2 are counted, in the

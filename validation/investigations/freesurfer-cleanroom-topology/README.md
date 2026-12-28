@@ -16,6 +16,17 @@ LARMORX_KEEP_TOPOLOGY=<folder> cargo test --release -p larmorx-fs-topology --tes
 - Every official run goes through the oracle-output cache; `beside.py` refuses any option it does not know to be harmless (a debugging option of an official FreeSurfer program prints the licence file).
 - **One term at a time**: `-mri 0 -curv 0 -unmri 0` leaves the curvatures alone in the printed fitness, six decimals of it, over a thousand first patches a run (`-niters 0 -patches 1000`): the way each rounding was found.
 
+## `mris_topo_fixer` (relay 4, 2026-12-28)
+
+`loops.py` asks both programs for ONE loop of a large defect from the same seed and reads the faces it went through off the written surface:
+
+```sh
+scripts/orchestration/boxed.sh 12 python -P validation/investigations/freesurfer-cleanroom-topology/loops.py --run ds005454-sub-16-classic --hemi lh --defect 14 --seeds 1-20 --program 'python -m larmorx --implementation clean-room freesurfer'
+```
+
+So the loop finder's last rules were found: what the races leave to the front (a closed region keeps the race's values in the front's own queue, whose order they spoil), who joins when neither race can by itself. With them 134 of 134 single loops
+of two large defects are FreeSurfer's, and on three whole hemispheres every printed line but one count; before, every made subject was right and no whole head.
+
 ## Results (relay 3, 2026-12-27; `reproduce`)
 
 - **Every line of the runs on the twelve recorded hemispheres is FreeSurfer's**, and every file (relay 2: nine of twelve). Question 16 below was which corner of a new face stands first: the

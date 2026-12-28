@@ -212,6 +212,8 @@ const CLEAN_ROOMS: &[CleanRoom] = &[
     surfaces("mris_place_surface"),
     surfaces("mris_register"),
     surfaces("mris_remesh"),
+    topology("mris_remove_intersection"),
+    topology("mris_topo_fixer"),
     surfaces("mris_sphere"),
     script("pctsurfcon"),
     script("rca-base-init"),

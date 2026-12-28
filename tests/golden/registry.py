@@ -15982,16 +15982,18 @@ def _(ctx: Context) -> dict[str, Any]:
     return {k: np.asarray(lx.load(v).data) for k, v in names.items()}
 
 
-def _topology_subject(folder: Path, side: int, seed: int) -> None:
+def _topology_subject(folder: Path, side: int, seed: int, apart: bool = False) -> None:
     """A subject's folder for ``mris_fix_topology``: a ball of ``4 side side + 2`` vertices with a tube between two of its triangles
-    (a handle) and two neighbours in each other's place on the sphere, its first surface dented; a brain bright inside it."""
+    (a handle; ``apart``: two that no edge joins, so that every edge lies in two of them) and two neighbours in each other's place on the
+    sphere, its first surface dented; a brain bright inside it."""
     at, faces = _fs_octahedron(side, seed)
     at, faces = np.round(np.asarray(at, np.float64)), [list(map(int, t)) for t in faces]
     sphere = at * (100 / np.sqrt((at**2).sum(1)))[:, None]
     middle = np.array([sphere[t].sum(0) for t in faces])
     one = len(faces) // 3
     far = ((middle - middle[one]) ** 2).sum(1)
-    other = min((f for f in range(len(faces)) if not set(faces[f]) & set(faces[one])), key=lambda f: far[f])  # fmt: skip
+    near = set(faces[one]).union(*(t for t in faces if apart and set(t) & set(faces[one])))
+    other = min((f for f in range(len(faces)) if not set(faces[f]) & near), key=lambda f: far[f])
     a, b = faces[one], [faces[other][k] for k in (0, 2, 1)]
     faces = [t for f, t in enumerate(faces) if f not in (one, other)]
     for k in range(3):
@@ -16060,6 +16062,60 @@ def _(ctx: Context) -> dict[str, Any]:
     return out
 
 
+@case("cli.freesurfer.mris_topo_fixer", covers=("cli:freesurfer mris_topo_fixer",))
+def _(ctx: Context) -> dict[str, Any]:
+    """``larmorx freesurfer mris_topo_fixer``: a handle cut open along loops of its faces, in both modes; one loop alone, no matching, each
+    of the two terms alone, no try at all, the patches written, the surface as text, two pieces, messages."""
+    out: dict[str, Any] = {}
+    lines = [
+        "-int -seed 1234 -pct .1 -nmin 2 -errors s lh", "!-int -seed 1234 -pct .1 -nmin 2 -errors s lh", "-int -minimal -seed 7 -errors s lh", "-seed 5 -pct .03 -nmin 1 -warnings s lh", "-int -seed 5 -pct .05 -nmin 1 -match 0 -asc s lh",
+        "-int -seed 5 -pct .05 -curv 0 -usual_contrast s lh", "-int -seed 5 -pct .05 -unmri 0 -inverted_contrast s lh", "-int -seed 5 -pct .03 -nmin 1 -match 0 -smooth 2 -write s lh 1", "-int -seed 5 s lh 7", "-int -seed 5 -pct .03 -nmin 1 two lh",
+        "-pct", "!-pct", "-seed 5 none lh", "-u",
+    ]  # fmt: skip
+    with _fs_files(ctx) as masked:
+        _topology_subject(ctx.dir, 9, 3, apart=True)
+        (ctx.dir / "s/surf/lh.qsphere.nofix").rename(ctx.dir / "s/surf/lh.qsphere")
+        shutil.copytree(ctx.dir / "s", ctx.dir / "two")
+        # (a second piece: a pyramid beside the ball)
+        for name, far in (("qsphere", 0.0), ("orig.nofix", 13.0)):
+            path = ctx.dir / f"two/surf/lh.{name}"
+            b = path.read_bytes()
+            at = b.index(b"\n\n") + 2
+            n, f = (int(v) for v in np.frombuffer(b, ">i4", 2, at))
+            points = np.frombuffer(b, ">f4", 3 * n, at + 8).reshape(-1, 3)
+            faces = np.frombuffer(b, ">i4", 3 * f, at + 8 + 12 * n).reshape(-1, 3)
+            more = np.array([[0, 0, 100], [96, 0, -28], [-48, 80, -28], [-48, -80, -28]]) * (0.01 if far else 1) + far  # fmt: skip
+            points = np.concatenate([points, more.astype(">f4")])
+            faces = np.concatenate([faces, n + np.array([[0, 1, 2], [0, 2, 3], [0, 3, 1], [1, 3, 2]])])  # fmt: skip
+            head = b[:at] + struct.pack(">2i", len(points), len(faces))
+            path.write_bytes(head + points.astype(">f4").tobytes() + faces.astype(">i4").tobytes())
+        os.environ["SUBJECTS_DIR"] = "."
+        given = {p for p in ctx.dir.rglob("*") if p.is_file()}
+        for k, line in enumerate(lines):
+            globals_ = ["--n-threads", "3", *(["--upstream-defects", "reproduce"] if line[:1] == "!" else [])]  # fmt: skip
+            words = ["-orig_name", "orig.nofix", "-out_name", "new", *line.lstrip("!").split()]
+            code, *streams = _core.cli_main(["larmorx", *globals_, "freesurfer", "mris_topo_fixer", *words], [], "clean-room")  # fmt: skip
+            streams = [re.sub(r"(topology fixing took) .*", r"\1", masked(s)) for s in streams]
+            out.update(_status_outputs(f"{k}", (code, *streams)))
+            for path in sorted(p for p in ctx.dir.rglob("*") if p.is_file() and p not in given):
+                out[f"{k}:{path.name}"] = _surface_numbers(path)
+                path.unlink()
+    return out
+
+
+@case("py.freesurfer.mris_topo_fixer", covers=("lx.freesurfer.mris_topo_fixer",))
+def _(ctx: Context) -> dict[str, Any]:
+    """``lx.freesurfer.mris_topo_fixer`` of a subject's folder: the corrected surface."""
+    _topology_subject(ctx.dir, 8, 4, apart=True)
+    (ctx.dir / "s/surf/lh.qsphere.nofix").rename(ctx.dir / "s/surf/lh.qsphere")
+    r = lx.freesurfer.mris_topo_fixer(
+        "s", "lh", seed=1234, orig_name="orig.nofix", out_name="new", pct=0.05, nmin=2, keep_intersections=True,
+        subjects_dir=ctx.dir, implementation="clean-room", n_threads=2,
+    )  # fmt: skip
+    new = lx.freesurfer.read_surface(r.output)
+    return {"vertices": new.vertices, "faces": new.faces}
+
+
 @case("py.freesurfer.mris_fix_topology", covers=("lx.freesurfer.mris_fix_topology",))
 def _(ctx: Context) -> dict[str, Any]:
     """``lx.freesurfer.mris_fix_topology`` of a subject's folder: the corrected surface, the defects each vertex belongs to."""
@@ -16110,11 +16166,26 @@ def _first_surface_inputs(folder: Path) -> None:
     (folder / "some.label").write_text(f"#!ascii label  , from subject  vox2ras=TkReg\n45\n{rows}")
 
 
-def _first_surface_lines(ctx: Context, tool: str, lines: Sequence[str]) -> dict[str, Any]:
+def _crossing_inputs(folder: Path) -> None:
+    """The same files, and the slab's surface with a part of its top pushed through its bottom."""
+    _first_surface_inputs(folder)
+    b = (folder / "lh.two").read_bytes()
+    start = b.index(b"\n\n") + 2
+    n = int(np.frombuffer(b, ">i4", 1, start)[0])
+    at = np.frombuffer(b, ">f4", 3 * n, start + 8).reshape(-1, 3).copy()
+    at[(at[:, 2] == 3) & (at[:, 0] < 8) & (at[:, 1] > 3), 2] -= 4.25
+    (folder / "lh.crossed").write_bytes(b[: start + 8] + at.tobytes() + b[start + 8 + 12 * n :])
+    rows = "".join(f"{v} 0 0 0 0\n" for v in range(0, n, 2))
+    (folder / "half.label").write_text(f"#!ascii label  , from subject  vox2ras=TkReg\n{(n + 1) // 2}\n{rows}")  # fmt: skip
+
+
+def _first_surface_lines(
+    ctx: Context, tool: str, lines: Sequence[str], inputs: Callable[[Path], None] = _first_surface_inputs
+) -> dict[str, Any]:  # fmt: skip
     """The answers of one of these programs to some lines, with every file a line writes; ``!`` before a line: the defects reproduced."""
     out: dict[str, Any] = {}
     with _fs_files(ctx) as masked:
-        _first_surface_inputs(ctx.dir)
+        inputs(ctx.dir)
         given = {p: p.read_bytes() for p in ctx.dir.rglob("*") if p.is_file()}
         for k, line in enumerate(lines):
             globals_ = ["--n-threads", "2", *(["--upstream-defects", "reproduce"] if line[:1] == "!" else [])]  # fmt: skip
@@ -16125,6 +16196,7 @@ def _first_surface_lines(ctx: Context, tool: str, lines: Sequence[str]) -> dict[
                 streams = [s.replace(name + sep, "<dir>/") for s in streams]
             streams = [re.sub(r"(#VMPC# \w+ ).*", r"\1*", masked(s)) for s in streams]
             streams = [re.sub(r"(?m)^.*supposed to be reproducible but seed not set\n", "", s) for s in streams]  # fmt: skip
+            streams = [re.sub(r"(removal took )\S+", r"\1*", s) for s in streams]
             out.update(_status_outputs(f"{k}", (code, *streams)))
             for path in sorted(p for p in ctx.dir.rglob("*") if p.is_file()):
                 content = path.read_bytes()
@@ -16171,6 +16243,30 @@ def _(ctx: Context) -> dict[str, Any]:
     call = "-s lh.two -d lh.defects -o x"
     lines = [call, f"!{call}", f"{call} -c -l some.label", "-h", "-s lh.two", f"{call} -l none.label", "-s lh.two -d lh.defects -o none/x"]  # fmt: skip
     return _first_surface_lines(ctx, "mris_defects_pointset", lines)
+
+
+@case("cli.freesurfer.mris_remove_intersection", covers=("cli:freesurfer mris_remove_intersection",))  # fmt: skip
+def _(ctx: Context) -> dict[str, Any]:
+    """``larmorx freesurfer mris_remove_intersection``: crossing faces drawn apart, with the holes filled and as text; a map of them after a
+    move along the normals; notches as points and as a map with its colours; sharp folds smoothed; what cannot be written in both modes
+    (FS-1509), a value that is missing (FS-1510), a label beyond the surface (FS-1513), messages."""
+    lines = [
+        "lh.crossed x", "-fill-holes lh.crossed x.asc", "lh.two x", "lh.crossed none/x", "!lh.crossed none/x", "-fill-holes -map lh.crossed x.mgh -0.5", "-notches lh.crossed 0.5 -9 half.label 1 -1 0 p x.mgh lh.two",
+        "-notches lh.crossed 0.5 -9 half.label 1", "-notches lh.crossed 0.5 x half.label 1 -1 0 p", "-remove-hah lh.crossed 95 1 4 x m.mgh", "-V 7 lh.crossed x", "-zz", "none x",
+    ]  # fmt: skip
+    return _first_surface_lines(ctx, "mris_remove_intersection", lines, _crossing_inputs)
+
+
+@case("py.freesurfer.mris_remove_intersection", covers=("lx.freesurfer.mris_remove_intersection",))
+def _(ctx: Context) -> dict[str, Any]:
+    """``lx.freesurfer.mris_remove_intersection`` of a file, and of what comes back in memory."""
+    _crossing_inputs(ctx.dir)
+    room: dict[str, Any] = {"implementation": "clean-room"}
+    r = lx.freesurfer.mris_remove_intersection(ctx.dir / "lh.crossed", fill_holes=True, **room)
+    again = lx.freesurfer.mris_remove_intersection(r.output, **room)
+    # (the last line names the temporary file the surface comes back by)
+    first, second = (_letters(re.sub(r"(corrected surface to ).*", r"\1", str(x.log))) for x in (r, again))  # fmt: skip
+    return {"vertices": r.output.vertices, "faces": r.output.faces, "log": first, "again": again.output.vertices, "log_again": second}  # fmt: skip
 
 
 @case("py.freesurfer.first_surface", covers=("lx.freesurfer.mri_tessellate", "lx.freesurfer.mris_extract_main_component", "lx.freesurfer.mris_euler_number", "lx.freesurfer.mris_defects_pointset"))  # fmt: skip

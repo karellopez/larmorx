@@ -35,7 +35,7 @@ impl Piece {
 }
 
 /// The piece each vertex lies in, by its number from 0, and how many there are.
-fn pieces(mesh: &Mesh) -> (Vec<u32>, usize) {
+pub(crate) fn pieces(mesh: &Mesh) -> (Vec<u32>, usize) {
     const NONE: u32 = u32::MAX;
     let near = mesh.neighbours();
     let mut of = vec![NONE; mesh.vertices()];
@@ -180,7 +180,7 @@ pub(crate) fn program(p: &mut Process, argv: &[Vec<u8>]) -> Result<i32, Stop> {
 }
 
 /// One piece as a surface of its own, with the volume's geometry and nothing of how the whole was made.
-fn alone(s: &Surface, of: &[u32], main: u32) -> Surface {
+pub(crate) fn alone(s: &Surface, of: &[u32], main: u32) -> Surface {
     let mut to = vec![u32::MAX; of.len()];
     let mut at: [Vec<f32>; 3] = Default::default();
     let mut n = 0;

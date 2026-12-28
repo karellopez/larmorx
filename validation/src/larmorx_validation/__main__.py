@@ -127,6 +127,8 @@ PARITY_MODULES = {
     "freesurfer-expand": "freesurfer_expand",
     "freesurfer-first-surface": "freesurfer_first_surface",
     "freesurfer-fix-topology": "freesurfer_fix_topology",
+    "freesurfer-remove-intersection": "freesurfer_remove_intersection",
+    "freesurfer-topo-fixer": "freesurfer_topo_fixer",
     "freesurfer-place": "freesurfer_place",
     "freesurfer-volmask": "freesurfer_volmask",
     "freesurfer-small-transforms": "freesurfer_small_transforms",

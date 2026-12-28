@@ -1,0 +1,48 @@
+{
+ "defect": null,
+ "description": "three handles, the patches drawn to the image's border",
+ "expect": "divergence",
+ "found": {
+  "detail": "the answer: 'SUBJECTS_DIR=.  -orig_name orig.nofix -out_name new -seed 380871 -errors -match 0 -smooth 2 -pct .3 -inverted_contrast drawn lh': reproduce: file drawn/surf/lh.new at 43: b' UNKNOWN on *\\n\\n\\x00\\x00\\x02N\\x00\\x00\\x04\\x98\\xbe\\x86\\xb1\\xb2\\xbd\\xd3\\x01\\rA*\\xaa\\xe3>\\xc8L\\xeb\\xbd\\xd1w\\xafA*\\xb",
+  "n": 3298,
+  "seed": "20261228",
+  "shrink_moves": [],
+  "signature": [
+   "the answer"
+  ]
+ },
+ "id": "topo-fixer-last-digits",
+ "implementations": [
+  "clean-room"
+ ],
+ "reason": "20 of 590 vertices one or two last digits apart (2.9e-6 mm) after the moves to the image's border; the operation is not found",
+ "recipe": {
+  "extra": {
+   "seed": 164769170
+  },
+  "features": {
+   "extreme": false
+  },
+  "groups": [
+   {
+    "args": [
+     "mris_topo_fixer"
+    ],
+    "name": "program",
+    "optional": true
+   }
+  ],
+  "inputs": {},
+  "n": 3298,
+  "options": [
+   "mris_topo_fixer"
+  ],
+  "seed": "20261228",
+  "tool": "freesurfer-topo-fixer"
+ },
+ "rule": null,
+ "status": "open",
+ "suite": "freesurfer-topo-fixer",
+ "tier": "full",
+ "tool": "freesurfer-topo-fixer"
+}

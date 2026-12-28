@@ -1,0 +1,42 @@
+{
+ "defect": null,
+ "description": "crossing faces with the holes filled that are still there after 102 steps",
+ "expect": "pass",
+ "found": {
+  "detail": "the answer: '-fill-holes r.surf x.asc': reproduce: out at 11626: 'um=160)\\n101: 161 intersecting\\nmrisMarkIntersections(): Filling any holes\\n  Found 0 holes\\nt' / 'um=160)\\n101: 161 intersecting\\nterminating search with 123 intersecting\\nwriting corrected s'",
+  "n": 11560,
+  "seed": "20261228",
+  "shrink_moves": [
+   "dropped program (mris_remove_intersection)"
+  ],
+  "signature": [
+   "the answer"
+  ]
+ },
+ "id": "remove-intersection-last-step",
+ "implementations": [
+  "clean-room"
+ ],
+ "reason": "the search's last step ends it before the faces are looked at again",
+ "recipe": {
+  "extra": {
+   "seed": 406624392
+  },
+  "features": {
+   "extreme": false
+  },
+  "groups": [],
+  "inputs": {},
+  "n": 11560,
+  "options": [
+   "mris_remove_intersection"
+  ],
+  "seed": "20261228",
+  "tool": "freesurfer-remove-intersection"
+ },
+ "rule": null,
+ "status": "fixed",
+ "suite": "freesurfer-remove-intersection",
+ "tier": "smoke",
+ "tool": "freesurfer-remove-intersection"
+}

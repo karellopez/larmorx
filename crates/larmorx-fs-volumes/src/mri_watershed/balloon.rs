@@ -188,6 +188,19 @@ impl Balloon {
         }
     }
 
+    /// A number a vertex as the mean of it and its neighbours', so many times.
+    pub fn averaged(&self, v: &mut Vec<f32>, times: usize) {
+        for _ in 0..times {
+            *v = (0..v.len())
+                .map(|i| {
+                    let near = self.shape.rings.within(i, 1);
+                    let sum = near.iter().fold(v[i], |s, &j| s + v[j as usize]);
+                    sum / (near.len() + 1) as f32
+                })
+                .collect();
+        }
+    }
+
     /// Passes of `pull`, each moving every vertex at once, until the surface stands; their count. `each` looks at the surface
     /// before a pass.
     pub fn fit(

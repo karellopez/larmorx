@@ -248,6 +248,8 @@ fn strip(
         p.put_out(b"Weighting the input with atlas information before watershed\n");
         guide.weigh(&mut v, size, weight, threads);
     }
+        std::fs::write(f, &v).unwrap();
+    }
     let Some(found) = basins::find(p, o, &mut v, size, guide, m, threads)? else {
         return Ok(None);
     };

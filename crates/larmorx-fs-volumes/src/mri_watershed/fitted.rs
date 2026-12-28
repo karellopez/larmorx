@@ -209,8 +209,11 @@ fn second(
         return Ok(0);
     }
     p.put_out(b"\n      matching...");
-    fine.normals(p);
-    let regions = tissues::regions(p, fine, guide);
+    let lx = std::env::var("LX_R").unwrap_or_default();
+    if lx == "1" {
+        fine.normals(p);
+    }
+    let mut regions = tissues::regions(p, fine, guide);
     let mut planes = Vec::new();
     let until = Until {
         measure: 1.0,

@@ -100,7 +100,11 @@ pub fn check(p: &mut Process, o: &Options, b: &mut Balloon, grid: &Grid) -> Resu
     for at in &mut sphere.shape.at {
         (0..3).for_each(|a| at[a] = (f64::from(at[a]) * scale) as f32);
     }
-    smoothed(p, b, 10);
+    let mut mids = vec![middle(&b.shape)];
+    for _ in 0..10 {
+        smoothed(p, b, 1);
+        mids.push(middle(&b.shape));
+    }
     let mut copy = b.shape.clone();
     copy.set_hops(p, 2)?;
     copy.measure(p)?;
@@ -117,7 +121,7 @@ pub fn check(p: &mut Process, o: &Options, b: &mut Balloon, grid: &Grid) -> Resu
         })
         .collect();
     for field in &mut fields {
-        copy.average_numbers(field, 20);
+        b.averaged(field, 20);
         normalize(p, &copy, field);
     }
     let home = p.env.get("FREESURFER_HOME").unwrap_or_default().to_vec();

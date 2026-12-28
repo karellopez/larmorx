@@ -637,6 +637,20 @@ impl Watershed {
             let mut merged = 0;
             for k in MAIN + 1..self.basins.len() as u32 {
                 let b = self.basins[k as usize];
+                    && b.up == k
+                    && priors[k as usize] / f64::from(b.size) > f64::from(prior) - 0.01
+                {
+                    let o = b.own as usize;
+                    eprintln!(
+                        "  basin {} {} {} size {} prior {} mean {}",
+                        o % size[0],
+                        o / size[0] % size[1],
+                        o / size[0] / size[1],
+                        b.size,
+                        priors[k as usize],
+                        priors[k as usize] / f64::from(b.size)
+                    );
+                }
                 if b.up == k && priors[k as usize] / f64::from(b.size) > f64::from(prior) {
                     self.join(k, MAIN);
                     merged += 1;
@@ -728,5 +742,6 @@ impl Watershed {
 
 fn steps(w: usize, h: usize) -> [isize; 6] {
     let (y, z) = (w as isize, (w * h) as isize);
-    [-z, -y, -1, 1, y, z]
+    // (of neighbours equally deep the first here counts)
+    [-z, z, -y, y, -1, 1]
 }

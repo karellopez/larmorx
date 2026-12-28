@@ -6,7 +6,7 @@ use larmorx_core::math::tanhf_glibc;
 use larmorx_fs_core::mri::Mri;
 use larmorx_fs_core::{Process, Stop};
 
-use super::balloon::{Balloon, Until, V3, displaced, three};
+use super::balloon::{Balloon, Until, V3, pulled, three};
 use super::fitted::Samples;
 use super::tissues::{self, Tissue};
 
@@ -299,13 +299,7 @@ pub fn darkest(p: &mut Process, b: &mut Balloon, image: &Image, passes: i32) -> 
         &until,
         |b, v, around, _| {
             let n = three(&b.shape.normal[v]);
-            displaced(
-                around.tangent,
-                around.normal,
-                0.5,
-                n,
-                f64::from(way.borrow()[v]),
-            )
+            pulled(around.tangent, around.normal, n, way.borrow()[v])
         },
         |b, _, _| {
             let mut e: Vec<f32> = (0..b.vertices())
@@ -323,7 +317,7 @@ pub fn darkest(p: &mut Process, b: &mut Balloon, image: &Image, passes: i32) -> 
                     best.1
                 })
                 .collect();
-            b.shape.average_numbers(&mut e, 2);
+            b.averaged(&mut e, 2);
             e.iter_mut().for_each(|v| *v = v.clamp(-0.5, 0.5));
             *way.borrow_mut() = e;
             Ok(())

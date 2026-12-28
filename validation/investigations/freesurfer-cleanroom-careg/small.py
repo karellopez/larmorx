@@ -60,6 +60,7 @@ OWN = {
     "points.dat": lambda: POINTS.encode(),
     "q.m3z": lambda: made.squeezed(label_small),
     "w.gca": made.atlas,
+    "p.gca": lambda: made.atlas(True),
     "w.mgh": lambda: made.head(label_small, 5.0, True),
     "wf.mgh": lambda: made.head(label_small, 6.0, False),
 }
@@ -140,6 +141,9 @@ CASES = {
     "ventricles-first-level": f"{ALONE} -MIN_AVGS 16384 wf.mgh w.gca o.m3z",
     "ventricles-then-all": "-levels 1 -N 2 -FIXED -VF v.txt -bigventricles -MIN_AVGS 16384 wf.mgh w.gca o.m3z",
     "ventricles-none": f"{ALONE} {END}",
+    "ventricles-placed": f"{ALONE} -MIN_AVGS 4096 -T h.lta w.mgh p.gca o.m3z",
+    "ventricles-placed-float": f"{ALONE} -MIN_AVGS 4096 -T h.lta wf.mgh p.gca o.m3z",
+    "ventricles-given": f"{ALONE} -MIN_AVGS 4096 -L h.m3z h.lta w.mgh p.gca o.m3z",
     # the terms
     "map": f"{V} -MAP .5 {END}",
     "distance": f"{V} -DIST 1 {END}",
@@ -206,6 +210,9 @@ SEARCHED = {
     "ventricles": (2e-2, 5e-3),
     "ventricles-first-level": (1e-3, 5e-3),
     "ventricles-then-all": (1e-3, 5e-3),
+    "ventricles-placed": (1e-3, 5e-3),
+    "ventricles-placed-float": (1e-3, 5e-3),
+    "ventricles-given": (1e-3, 5e-3),
 }
 
 

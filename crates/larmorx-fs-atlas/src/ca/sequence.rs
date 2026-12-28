@@ -356,7 +356,8 @@ pub(crate) fn by_tissue(
                 "{} ({l}): scaling by {} = {} (was {})",
                 label_name(i32::from(l)),
                 f("%2.2f", f64::from(scale)),
-                f("%2.1f", f64::from(scale) * f64::from(most)),
+                // (a single-precision product: 0.85 x 25 is told as 21.2)
+                f("%2.1f", f64::from(scale * most as f32)),
                 f("%2.1f", f64::from(most))
             ),
         );

@@ -67,6 +67,7 @@ TOOLS: dict[str, tuple[str, str]] = {
     "dcm2niix": ("dcm2niix", "TOOL"),
     "freesurfer-talairach": ("freesurfer_talairach", "TOOL"),
     "freesurfer-mri-ca-normalize": ("freesurfer_canorm_clean_room", "TOOL"),
+    "freesurfer-mri-ca-register": ("freesurfer_careg_clean_room", "TOOL"),
     "freesurfer-anatomical-stats": ("freesurfer_anatomical_stats", "TOOL"),
     "freesurfer-mri-nu-correct": ("freesurfer_nu_correct_clean_room", "TOOL"),
     "freesurfer-gwstats": ("freesurfer_gwstats", "TOOL"),

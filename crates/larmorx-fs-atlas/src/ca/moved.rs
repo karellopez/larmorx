@@ -496,8 +496,9 @@ impl<'a> Moved<'a> {
         let border = &self.onto.all[..data.len()];
         let counts = (first[2]..last[2].max(first[2]))
             .into_par_iter()
+            // (on the heap: a waiting task holds its accumulator on the stack)
             .map(|z| {
-                let mut counts = [0u32; 256];
+                let mut counts = vec![0u32; 256];
                 for y in first[1]..last[1] {
                     for x in first[0]..last[0] {
                         let o = (z * dims[1] + y) * dims[0] + x;
@@ -517,7 +518,7 @@ impl<'a> Moved<'a> {
                 counts
             })
             .reduce(
-                || [0u32; 256],
+                || vec![0u32; 256],
                 |mut a, b| {
                     for (a, b) in a.iter_mut().zip(b) {
                         *a += b;

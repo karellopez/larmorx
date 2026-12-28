@@ -765,7 +765,7 @@ section gives these values for recon-all's call.)
 
 1. The labels at its start (§4.3); every node takes part in the likelihood (no zero nodes: `enabling zero nodes`).
 2. **Levels** `ℓ` = 5, 4, 3, 2, 1, 0 (six by default, `-LEVELS`). The gradient's averages `a` start at 256 (`-A`) and
-   are divided by 4 (integer division) after each level: 256, 64, 16, 4, 1, 0. At the start of the level where `a`
+   are divided by 4 (integer division) after each level: 256, 64, 16, 4, 1, 0. (`-MIN_AVGS n`: when the divided number is below `n` no level follows, and the registration ends whole, its second pass too though `npasses = 2` was told: with 100 the 256 alone, with 64 256 and 64.) At the start of the level where `a`
    equals the reset averages (0 by default: the last), `resetting metric properties...`: the current positions become
    the original positions (`φ⁰ := φ`: the smoothness term's reference from then on, §4.4, and what the file holds as
    original positions, §3.5). **The original volumes `a⁰` of the barrier are not recomputed** (MUST; relay 32, the
@@ -910,7 +910,7 @@ Momentum cleared; `r*` := the RMS at the current positions, `dt*` := 0. Then **r
    1. it leaves negative nodes and is the round's first candidate (`dt` equal to `b` within 1e-15): `b := b / 10`
       and the **same** candidate is tried again (its folds are the same, so only `b` changes; FS-1481);
    2. it leaves negative nodes and the folding rule is exactly 1 (no folds): the round's scan ends here;
-   3. `r < r*` (strictly): `r* := r`, `dt* := dt` (with folds allowed a folding candidate can be the best);
+   3. `r < r*` (strictly): `r* := r`, `dt* := dt` (with folds allowed a folding candidate can be the best). The scan is never cut short at a rise: with `-RH`, `-LIKELIHOOD` or the ventricles' pull the RMS along a direction has two minima, and the lower one may be the farther;
    4. `dt*` equals `B` (within 1e-15): `B := 10 B` (the scan goes on).
 2. After a round's scan: after the 11th round, the rounds end. Otherwise `B := 10 b` (the round's `b`, after any
    1.1), and a new round follows only while `dt*` equals `b` (within 1e-15), i.e. the best is the round's first
@@ -988,7 +988,8 @@ negative nodes (§4.4.1's count `n`), `iter 0, gcam->neg = <n>`; then **rounds**
 
 1. **The mask**: the nodes that are not position-invalid and have a volume `a₁ ≤ 0` with `a₁⁰ > 0` or `a₂ ≤ 0` with
    `a₂⁰ > 0`, dilated `h` times by the 3 × 3 × 3 neighbourhood (`h` starts at `max(0, s_p − 2)`: 0 for recon-all's
-   spacing 2).
+   spacing 2). **After `-L` or `-X` (FS-2465) every node of the grid's six faces is in it**, in every unfolding and every round: such a node's volumes are 0, never computed, and an earlier morph gives it an original volume above 0 as every other node (without one it is 0 there). So each round draws the whole border inwards, which folds the grid behind it: 19 folds of a ball turned inside out become 2681, 237, 2491, 165, 2655, 219, 13, 160, 802, 377, 208, 388, 174 and 0, `after 13 iterations, nbhd size=2, neg = 0`, whatever
+   their number was (a program of these rules gives these fourteen counts and the line; without the faces 2 and 0). The faces' nodes are not counted in `n`. By default (rule A) they are left out of the mask, as in a registration without an earlier morph; `reproduce` FreeSurfer's.
 2. **Invalid nodes**: every area- or position-invalid node inside the mask dilated once more takes the mean of the
    positions of the valid nodes among its 26 neighbours inside the grid (none: unchanged).
 3. **The means, from a copy**: with the positions as they stand after 2 copied first, every node of the mask, and
@@ -1012,7 +1013,7 @@ recorded heads: no such line in their logs **(observed)**; with the no-folds rul
 step there never leaves folds, so in recon-all's call only registrations 3 and 4 can reach it). Exactly (MUST for its
 lines; relay 31, the clean room's item 208):
 
-- **Its weights**: every weight 0 but `λ_J` = 1 (the likelihood, label and smoothness weights 0), no averaging (`a` =
+- **Its weights**: every weight 0 but `λ_J` = 1 (the likelihood, label and smoothness weights 0; **`-MAP`'s and `-LIKELIHOOD`'s stay**, in the RMS and in the direction, where the image itself stands in place of the blurred one: so in §4.12's relief too), no averaging (`a` =
   0), folds allowed in its search, tolerance 0.01 (%). Its gradient is §4.7's steps 4, 5 and 7: the Jacobian term,
   **the length limit** (0.3 per node) and the borders (no smoothing, `a` being 0). Because its label weight is 0, its
   gradients neither clear nor set the label term's marks and distances (§4.8): those stay exactly as the main
@@ -1612,7 +1613,7 @@ A node is **squeezed** at the ratio `q` when it is valid (neither position- nor 
 **When a relief runs**: before the RMS of §4.6 item 1; after **every** step's move, before the fold retries of §4.6 step 4 (so a retry starts from the saved positions and what the relief did is gone, and **it moves along the relief's last direction**, which stands in the nodes in place of the step's); at every switch from momentum to searched steps. Likewise what a momentum step takes as `Δ_last` after a relief is the relief's last move. One rule of the descent changes with `-uncompress`: a step with `c ≤ 0` is undone, but the end mark stays as it is (§4.7's exact rule, item 2: no `e := 1`).
 
 **The relief** (nothing, and no line, without a squeezed node):
-- Weights, averages and borders as in §4.7's fold descent (the Jacobian term alone with `λ_J` 1, no averaging, the length limit, the borders), but **the folding rule stays the registration's** (1 by default: the search's scan ends at a candidate that folds, and the refinement keeps none that does). The barrier's `k` stays the registration's 20 (`-K`): the function sets a `k` of its own, 5, that nothing reads.
+- Weights, averages and borders as in §4.7's fold descent (the Jacobian term alone with `λ_J` 1, no averaging, the length limit, the borders; `-MAP`'s and `-LIKELIHOOD`'s weights stay as there: **their direction takes the slope of the image itself, not of the blurred one**; `-DIST`, `-area` are 0), but **the folding rule stays the registration's** (1 by default: the search's scan ends at a candidate that folds, and the refinement keeps none that does). The barrier's `k` stays the registration's 20 (`-K`): the function sets a `k` of its own, 5, that nothing reads.
 - ` starting rms=%2.5f, compressed=<n>, removing compressions in lattice....` (a blank first).
 - Rounds from 1, at most 150; the first is a searched one ("O"):
   1. the direction; its longest length over all nodes, `m` (`double`; below 1e-15: 1);
@@ -1639,6 +1640,8 @@ After the renormalisation of §4.9a and the array file, **when no `-L`/`-X` morp
       **During the first level's first run of linear steps only**, after each one: the current positions become the original ones and **the barrier's original volumes `a⁰` are computed anew at them** (the exception to §4.4's "never recomputed"), the morph's affine `A` (what the file's affine tag holds) becomes `T A` (`float`), and `det of total affine transform updated to be %2.3f` (its determinant).
    2. **One step of the nodes on their own**: the direction `t - φ` for a node with a target, 0 for the others, plus the smoothness term with the base weight `λ_S` (2; not divided by the averages) and the Jacobian term; the length limit; the smoothing by `a` averages (the grid's faces keep their own direction, no step 7 of §4.7 here either); the step search with `d = dt₀` and, in its factor `(√a + 1)`, **`-A`'s 256 at every level**; the move; `-uncompress`'s relief. Its change `c = 100 (before - after) / before` with all weights (`float`s). Its line (`..., PA, navgs=<a>`) goes to the log only. While `c` is above `-tol`, back to 1 (its linear steps then never touch the original positions, `a⁰` or `A`).
 5. The step `dt₀` is set back; the line numbers go on into registration 1's snapshots. Then the atlas's means are regularised (§4.2 step 6), and what follows is the program's usual way.
+
+With `-DIST` the linear steps' RMS leaves that term out; `-area` measures from the volumes of the morph's making, which this start does not move (the second chain's 506).
 
 The morph file's affine tag then holds `A` as 4.1 left it. (Checked against numbers that a copy of FreeSurfer's program prints, relay 57: the targets, `T` and `A` of the first step, the search's centre and the averages.)
 
@@ -1671,7 +1674,7 @@ At the end `end_rms %2.3f, pct change = %2.1f%%` (`100 (start - end) / (start + 
 
 Found by the clean room with black-box runs of FreeSurfer's program on small made data (64³ voxels, 32³ nodes, 95 calls: `validation/investigations/freesurfer-cleanroom-careg/small.py`), where its files are FreeSurfer's with `reproduce` in every case. In the order the program takes them:
 
-- **The order of the options.** inputs; `-mask`; `-T2MASK`/`-AMASK`; "reading GCA"; `-LH`/`-RH`/`-NOCEREBELLUM`; `-GSMOOTH`; FLASH and parameter atlases brought to the inputs; "freeing gibbs priors"; `-RENORM` (first time); `-EXAMPLE`; `-FLASH_PARMS`; `-TWM`; the covariances (`-REGULARIZE`, NOVAR); `-RH`'s line; `-INSERT`; the morph made, or read (`-L`, `-X`); `-TL` (then no `-WM`); `-Z`'s line; `-histo-norm`; `-WM`; then one of: labels' histograms (`-cross-sequence`, `-RENORM_MAP`), tissues' (`-cross-sequence-new`), `-align`; the means' regularisation; `-RESET`; `-ri`; `-RENORM` again; `-bigventricles`; registration 1. Of `-align` and `-align-after` the last one given counts.
+- **The order of the options.** inputs; `-mask`; `-T2MASK`/`-AMASK`; "reading GCA"; `-LH`/`-RH`/`-NOCEREBELLUM`; `-GSMOOTH`; FLASH and parameter atlases brought to the inputs; "freeing gibbs priors"; `-RENORM` (first time); `-EXAMPLE`; `-FLASH_PARMS`; `-TWM`; `-B`'s blur (so the voxels `-TWM` set are blurred too); the covariances (`-REGULARIZE`, NOVAR); the morph made, or read (`-L`, `-X`); `-RH`'s line; `-INSERT`; `-TL` (then no `-WM`); `-Z`'s line; `-histo-norm`; `-WM`; then one of: labels' histograms (`-cross-sequence`, `-RENORM_MAP`), tissues' (`-cross-sequence-new`), `-align`; the means' regularisation; `-RESET`; `-ri`; `-RENORM` again; `-bigventricles`; registration 1. Of `-align` and `-align-after` the last one given counts.
 - The affine's map of voxels to prior points is made in single precision (the printed voxel counts then are FreeSurfer's), and a peak is a single-precision number after its last product. With both, `talairach.label_intensities.txt` is FreeSurfer's on seven recorded heads of seven.
 - Without `-T` the morph's file holds the identity as its affine. The names in the file lie over the word `unknown` (a short name leaves its last letters behind the name's zero byte); after `-L`/`-X` over what the earlier file's fields held.
 - `-Z 0` prints one line more and has no effect; `-NEG` prints the rule it gives; the weights' line names the weights that are not 0, in the order `l_map l_jacobian l_label l_dist l_log_likelihood l_smoothness l_area` (`-LIKELIHOOD`'s never).
@@ -1680,7 +1683,7 @@ Found by the clean room with black-box runs of FreeSurfer's program on small mad
 - With `-L`/`-X`: `-RENORM_MAP`, `-cross-sequence` and `-align` find the structures through the morph's inverse; `-cross-sequence-new` finds no voxel (two error lines a voxel) and scales by 1 (FS-2321).
 - **`-TWM`**: the input's voxel at each point takes the mean of class 2 or 41 at its node (the side whose labels' priors add up to more there; the right one if equal), 100 where the node has no such class. The label term: a node put by hand and the one above it are never outliers; the one below may be; a node taken away does not take a neighbour put by hand along. `twm.morphed.mgz`: the points at the last label gradient. Without `-T` a crash (FS-2322).
 - The label term's energy is weighted twice: λ Σ|λ d|.
-- **`-MAP w`**: energy: over all nodes, -log of the sum of the densities of the labels listed at the prior point (no priors; a sum below 2⁻²³ counts as 1e-6). Direction: Σ p_l (μ_l - I)/var_l over Σ p_l, times the blurred image's unit slope and w; none where the sum is below 1e-15.
+- **`-MAP w`**: energy: over all nodes but those the label term has marked (as the likelihood's; its direction takes them all), -log of the sum of the densities of the labels listed at the prior point (no priors; a sum below 2⁻²³ counts as 1e-6). Direction: Σ p_l (μ_l - I)/var_l over Σ p_l, times the blurred image's unit slope and w; none where the sum is below 1e-15.
 - **`-DIST w`**: energy: Σ over a node's 26 neighbours (held inside the grid) of (|d| - |d0|)², d and d0 the ways now and at the start. Direction: Σ (|d| - |d0|) d/|d| over the neighbours that have a volume.
 - **`-area w`**: energy (a - a0)², a the mean of a node's two volumes (the one it has at a face). Direction, s = a - a0 of the cell's own node: + s(p) unit(n1+n2+n3) of the next cell, - s(p) unit(n1+n2+n3) of the previous cell, and for each axis k: - s(p-e_k) unit(n_k of p-e_k's next cell) + s(p+e_k) unit(n_k of p+e_k's previous cell); n the cross products of the cell's edges. Unit vectors, not the gradient.
 - The nodes at the six edges between a first and a last face of the grid have no volume: they are no neighbours in `-DIST`'s direction (though pulled themselves), their ways are not in its energy (the ways TO them are), and `-area` neither counts nor pulls them; after `-L`/`-X` it pulls every node.

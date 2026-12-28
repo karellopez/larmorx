@@ -1,14 +1,14 @@
 # Parity: FreeSurfer mri_watershed: the clean room
 
-**All cases agree.** 25 cases on the `standard` tier: 25 pass, 0 rejected by both, 0 expected divergences, 0 failures.
+**All cases agree.** 26 cases on the `standard` tier: 26 pass, 0 rejected by both, 0 expected divergences, 0 failures.
 
 - **Validated:** larmorx freesurfer mri_watershed (the clean room, crates/larmorx-fs-volumes)
 - **Reference:** FreeSurfer 8.2.0's mri_watershed, run beside larmorx in a folder made for the case
 - **Test data:** larmorx-testdata `c9e326c56e38`, tier `standard`
 - **Generated:** 2026-12-28 on Linux x86_64, with `python -m larmorx_validation parity freesurfer-watershed --tier standard`
-- **Original programs:** 172 runs: 0 from the oracle cache, 172 run (172 never cached: the original varies); cache `<workspace>/oracles/cache`, mode `use`
+- **Original programs:** 228 runs: 0 from the oracle cache, 228 run (228 never cached: the original varies); cache `<workspace>/oracles/cache`, mode `use`
 
-**Compared:** 128 chosen lines (every option, on heads made for the test and on a real one with recon-all's atlas, and the failures), heads made with a seed and seeded options: exit status, both streams and every file written, the surfaces among them.
+**Compared:** 134 chosen lines (every option, on heads made for the test and on a real one with recon-all's atlas, and the failures), heads made with a seed and seeded options: exit status, both streams and every file written, the surfaces among them.
 Recon-all's call on the recorded heads, against what the recordings kept: every byte of the volume and the log's lines, in both modes, on one thread and on four.
 
 **Time** of recon-all's call on a recorded head (`mri_watershed -T1 -brain_atlas average/RB_all_withskull_2020_01_02.gca transforms/talairach_with_skull.lta T1.mgz out.mgz`, 256³ voxels), in seconds, the program's start, reading and writing included (the machine's load was 20: a first estimate unless it is near 0):
@@ -31,14 +31,14 @@ Recon-all's call on the recorded heads, against what the recordings kept: every 
 | Category | Cases | Pass | Both reject | Expected divergence | Fail |
 |---|---|---|---|---|---|
 | lines | 6 | 6 | 0 | 0 | 0 |
-| random | 2 | 2 | 0 | 0 | 0 |
+| random | 3 | 3 | 0 | 0 | 0 |
 | recorded | 17 | 17 | 0 | 0 | 0 |
 
 ## Environment
 
 | Component | Version |
 |---|---|
-| larmorx | 0.1.0rc1 (7b2798a1dd74) |
+| larmorx | 0.1.0rc1 (fb3dc349e39d) |
 | larmorx-testdata | c9e326c56e38 |
 | Python | 3.12.16 |
 | Platform | Linux x86_64 (Linux-6.8.0-138-generic-x86_64-with-glibc2.35) |
@@ -61,6 +61,7 @@ The clean room was written from `specs/mri_watershed.md` and runs of FreeSurfer'
 | `real` | pass | 2/2 | a real head with the atlas: every way that the atlas is used |
 | `random-smoke` | pass | 2/2 | 3 lines drawn with volumes made for them |
 | `random-standard` | pass | 2/2 | 40 lines drawn with volumes made for them |
+| `random-further` | pass | 2/2 | further heads made with a seed |
 | `calls-ds000005-sub-01-classic` | pass | 4/4 | recon-all's call on a recorded head |
 | `calls-ds000005-sub-01-v8` | pass | – | recon-all's call on a recorded head |
 | `calls-ds000114-sub-01-classic-base` | pass | – | recon-all's call on a recorded head |

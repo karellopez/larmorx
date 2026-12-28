@@ -2,6 +2,7 @@
 //! A sphere that is fitted to a head in small steps (`specs/mri_watershed.md` §5.1 to §5.3): its vertices, where they lie
 //! in the volume, the passes that move them, and the voxels it holds.
 
+use larmorx_core::wide::Kernel;
 use larmorx_fs_core::mri::VolGeom;
 use larmorx_fs_core::process::codes;
 use larmorx_fs_core::{Process, Stop};
@@ -84,6 +85,81 @@ impl Grid {
     #[inline(always)]
     pub fn value(&self, v: &[u8], at: V3) -> u8 {
         self.voxel(at).map_or(0, |k| v[self.place(k)])
+    }
+}
+
+/// The nine places of a layer around a vertex, in the plane across its normal.
+pub const NINE: [[f32; 2]; 9] = {
+    let mut to = [[0.0; 2]; 9];
+    let mut k = 0;
+    while k < 9 {
+        to[k] = [(k / 3) as f32 - 1.0, (k % 3) as f32 - 1.0];
+        k += 1;
+    }
+    to
+};
+
+/// Four such layers from a depth on, as FreeSurfer's fits read them: how far in, and the two steps across.
+const LAYERS: [[f32; 36]; 3] = {
+    let mut to = [[0.0; 36]; 3];
+    let mut k = 0;
+    while k < 36 {
+        to[0][k] = (k / 9) as f32;
+        to[1][k] = NINE[k % 9][0];
+        to[2][k] = NINE[k % 9][1];
+        k += 1;
+    }
+    to
+};
+
+/// The 36 values of four layers around a vertex: `x - h n + a u + b w`. `ONCE`: each place worked out in double precision and
+/// rounded once (the second fit's), else a float at every step.
+pub struct Layers<'a, const ONCE: bool> {
+    pub volume: &'a [u8],
+    pub grid: &'a Grid,
+    pub at: V3,
+    pub normal: V3,
+    pub plane: [V3; 2],
+    /// The first layer's depth.
+    pub depth: f32,
+}
+
+impl<const ONCE: bool> Kernel for Layers<'_, ONCE> {
+    type Out = [f32; 36];
+
+    #[inline(always)]
+    fn run<const BYTES: usize>(self) -> [f32; 36] {
+        let mut at = [[0f32; 36]; 3];
+        let [u, w] = self.plane;
+        for (k, at) in at.iter_mut().enumerate() {
+            let (x, n, u, w) = (self.at[k], self.normal[k], u[k], w[k]);
+            for (i, at) in at.iter_mut().enumerate() {
+                let [h, a, b] = [LAYERS[0][i] + self.depth, LAYERS[1][i], LAYERS[2][i]];
+                *at = if ONCE {
+                    let d = |v: f32| f64::from(v);
+                    (d(x) - d(h) * d(n) + d(a) * d(u) + d(b) * d(w)) as f32
+                } else {
+                    ((x - h * n) + a * u) + b * w
+                };
+            }
+        }
+        // the voxels: a place outside the volume gets a number beyond it
+        let mut place = [[0i32; 36]; 3];
+        for (to, r) in place.iter_mut().zip(&self.grid.to_voxel) {
+            for (i, to) in to.iter_mut().enumerate() {
+                let t = ((r[0] * at[0][i] + r[1] * at[1][i]) + r[2] * at[2][i]) + r[3];
+                *to = (f64::from(t) + 0.5) as i32;
+            }
+        }
+        let [w, h, d] = self.grid.size.map(|n| n as u32);
+        let mut one = [0u32; 36];
+        for (i, one) in one.iter_mut().enumerate() {
+            let [x, y, z] = [0, 1, 2].map(|k| place[k][i] as u32);
+            let inside = (x < w) & (y < h) & (z < d);
+            let k = x.wrapping_add(w.wrapping_mul(y.wrapping_add(h.wrapping_mul(z))));
+            *one = if inside { k } else { u32::MAX };
+        }
+        one.map(|k| f32::from(self.volume.get(k as usize).copied().unwrap_or(0)))
     }
 }
 

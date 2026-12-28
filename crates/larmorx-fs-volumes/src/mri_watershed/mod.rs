@@ -114,6 +114,11 @@ pub(crate) fn program(p: &mut Process, argv: &[Vec<u8>]) -> Result<i32, Stop> {
     };
     options::seeds_inside(p, &o, size)?;
     let mut again = o.weighted;
+    let ends = |end: &[u8]| input.ends_with(end);
+    let unchanged = is_conformed(p, &m.geom)
+        && m.kind == types::UCHAR
+        && m.nframes == 1
+        && (ends(b".mgz") || ends(b".mgh"));
     if !is_conformed(p, &m.geom) {
         p.put_out(b"conforming input...\n");
         let to_input = match &space {
@@ -144,11 +149,28 @@ pub(crate) fn program(p: &mut Process, argv: &[Vec<u8>]) -> Result<i32, Stop> {
         p.put_out(b"\n**********************************************************\n         MRIstripSkull failed.\n************************************************************\n");
         return Ok(255);
     };
+    let mut stripped = Some(stripped);
     if again {
-        let Some(mut whole) = reader.read_named(p, input)? else {
-            return Err(error(p, "read failed\n"));
+        // (the file once more: where nothing was changed, what was read of it is still there)
+        let whole = stripped.take_if(|_| unchanged && o.keep.is_none());
+        m = match whole {
+            Some(mut whole) => {
+                whole.cmdlines.pop();
+                // (a masked volume is a new one, which does not know how the phase was encoded)
+                whole.pedir = None;
+                let (to, on) = (&mut whole.voxels, &m.voxels);
+                for (to, on) in to.iter_mut().flatten().zip(on.iter().flatten()) {
+                    *to = if *on == 0 { 0 } else { *to };
+                }
+                whole
+            }
+            None => {
+                let Some(mut whole) = reader.read_named(p, input)? else {
+                    return Err(error(p, "read failed\n"));
+                };
+                masks::masked(p, &mut whole, &mut m)?
+            }
         };
-        m = masks::masked(p, &mut whole, &mut m)?;
     }
     if let Some(t) = o.threshold {
         masks::below(p, &mut m, t, threads)?;
@@ -160,8 +182,8 @@ pub(crate) fn program(p: &mut Process, argv: &[Vec<u8>]) -> Result<i32, Stop> {
     p.put_out(b"\n\n******************************\nSaving ");
     p.put_out(&[output, b"\n"].concat());
     p.mri_write(&mut m, output, -1)?;
-    if let (Some([.., name]), Some([before, after])) = (&o.keep, &edits) {
-        masks::keep(p, &m, &stripped, [before, after], name)?;
+    if let (Some([.., name]), Some([before, after]), Some(of)) = (&o.keep, &edits, &stripped) {
+        masks::keep(p, &m, of, [before, after], name)?;
     }
     p.put_out(b"done\n");
     masks::others(p, &mut m, &o.masks)?;
@@ -288,9 +310,11 @@ fn strip(
     let size: Size = [g.width, g.height, g.depth].map(|n| n.max(0) as usize);
     let input = &m.voxels.as_deref().ok_or(CRASHED)?[..size.iter().product()];
     let mut v = input.to_vec();
+    let mut weighted = None;
     if let (Some(guide), Some(weight)) = (guide, o.weight.filter(|&w| w != 0.0)) {
         p.put_out(b"Weighting the input with atlas information before watershed\n");
         guide.weigh(&mut v, size, weight, threads);
+        weighted = (o.weighted && o.template != Template::None).then(|| v.clone());
     }
     let Some(found) = basins::find(p, o, &mut v, size, guide, m, threads)? else {
         return Ok(None);
@@ -308,7 +332,7 @@ fn strip(
             guide,
             threads,
         };
-        fitted::fitted(p, &subject, size)?
+        fitted::fitted(p, &subject, size, weighted)?
     };
     let mut out = crate::voxels::like(p, m, types::UCHAR, 1)?;
     let voxels = out.voxels.as_deref_mut().ok_or(CRASHED)?;

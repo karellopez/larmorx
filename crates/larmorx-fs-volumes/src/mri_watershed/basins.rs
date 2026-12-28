@@ -8,7 +8,7 @@ use larmorx_fs_core::{Process, Stop};
 use rayon::prelude::*;
 
 use super::alike;
-use super::guide::Guide;
+use super::guide::{Guide, Place};
 use super::options::Options;
 use super::white::{self, White};
 use super::{CRASHED, Size, error};
@@ -184,7 +184,7 @@ pub fn find(
     let mut seeds: Vec<(usize, u8)> = Vec::new();
     let mut at: Vec<[usize; 3]> = o.seeds.iter().map(|s| s.map(|v| v as usize)).collect();
     if let (Some(guide), true) = (guide, o.atlas_seeds) {
-        at.extend(from_atlas(p, v, size, guide, &white));
+        at.extend(from_atlas(p, v, size, guide, &white, threads));
     }
     for &s in &at {
         let k = place_of(s);
@@ -253,7 +253,7 @@ pub fn find(
     white.settle(p, csf);
     w.white = white;
     p.put_out(format!("\n      preflooding height equal to {} percent", o.height).as_bytes());
-    w.flood(v, size, o, threads);
+    w.flood(v, size, o);
     p.put_out(b"\ndone.");
     p.put_out(b"\nAnalyze...\n");
     let voxel = {
@@ -468,25 +468,37 @@ fn from_atlas(
     size: Size,
     guide: &Guide,
     white: &White,
+    threads: usize,
 ) -> Vec<[usize; 3]> {
     p.put_out(b"\n      Looking for seedpoints ");
     let [w, h, d] = size;
-    let place = |[x, y, z]: [usize; 3]| x + w * (y + h * z);
-    let voxels =
-        || (0..d).flat_map(move |z| (0..h).flat_map(move |y| (0..w).map(move |x| [x, y, z])));
-    let (mut n, mut sum, mut squares) = (0u32, 0f32, 0f32);
-    let mut sure = Vec::new();
-    for at in voxels() {
-        let prior = guide.at(&guide.white_cerebellum, at);
-        if prior > 0.0 {
-            let v = f32::from(v[place(at)]);
-            n += 1;
-            sum += v;
-            squares += v * v;
-            if prior > 0.9 {
-                sure.push(at);
+    // the cerebellum's voxels in the order of the volume: their values, and where the atlas is sure
+    let slice = |z: usize| {
+        let mut values: Vec<u8> = Vec::new();
+        let mut sure: Vec<[usize; 3]> = Vec::new();
+        let mut places = vec![Place::default(); w];
+        for y in 0..h {
+            guide.row(y, z, &mut places);
+            for (x, place) in places.iter().enumerate() {
+                let prior = guide.white_cerebellum[place.held()];
+                if prior > 0.0 {
+                    values.push(v[x + w * (y + h * z)]);
+                    if prior > 0.9 {
+                        sure.push([x, y, z]);
+                    }
+                }
             }
         }
+        (values, sure)
+    };
+    let slices: Vec<_> =
+        crate::segmentation::parallel(threads, || (0..d).into_par_iter().map(slice).collect());
+    let (mut n, mut sum, mut squares) = (0u32, 0f32, 0f32);
+    for &v in slices.iter().flat_map(|s| &s.0) {
+        let v = f32::from(v);
+        n += 1;
+        sum += v;
+        squares += v * v;
     }
     let mean = sum / n as f32;
     let deviation = (squares / n as f32 - mean * mean).sqrt();
@@ -495,11 +507,11 @@ fn from_atlas(
         (d[0] * d[0] + d[1] * d[1] + d[2] * d[2]).sqrt()
     };
     let mut found: Vec<[usize; 3]> = Vec::new();
-    for at in sure {
+    for &at in slices.iter().flat_map(|s| &s.1) {
         if found.len() == 2 {
             break;
         }
-        let v = f32::from(v[place(at)]);
+        let v = f32::from(v[at[0] + w * (at[1] + h * at[2])]);
         let near = (v - mean).abs() < deviation / 2.0;
         if near && found.iter().all(|&s| apart(at, s) > 10.0) {
             found.push(at);
@@ -507,16 +519,29 @@ fn from_atlas(
     }
     let cerebellum = found.len();
     p.put_out(format!("\n        {cerebellum} found in the cerebellum ").as_bytes());
-    for at in voxels() {
-        if found.len() == 20 {
-            break;
-        }
-        let value = i32::from(v[place(at)]);
-        if value < white.min || value > white.max {
-            continue;
-        }
-        if found.iter().all(|&s| apart(at, s) > 40.0) && guide.at(&guide.brain, at) > 0.995 {
-            found.push(at);
+    let values = white.min..=white.max;
+    let mut places = vec![Place::default(); w];
+    'volume: for (k, row) in v.chunks(w).enumerate() {
+        let mut known = false;
+        for (x, _) in row
+            .iter()
+            .enumerate()
+            .filter(|(_, v)| values.contains(&i32::from(**v)))
+        {
+            let at = [x, k % h, k / h];
+            if found.iter().any(|&s| apart(at, s) <= 40.0) {
+                continue;
+            }
+            if !known {
+                guide.row(at[1], at[2], &mut places);
+                known = true;
+            }
+            if guide.brain[places[x].held()] > 0.995 {
+                found.push(at);
+                if found.len() == 20 {
+                    break 'volume;
+                }
+            }
         }
     }
     let others = found.len() - cerebellum;
@@ -526,7 +551,7 @@ fn from_atlas(
 
 impl Watershed {
     /// §3.5: the basins, from the brightest voxel down.
-    fn flood(&mut self, v: &[u8], size: Size, o: &Options, threads: usize) {
+    fn flood(&mut self, v: &[u8], size: Size, o: &Options) {
         let [w, h, _] = size;
         let counts = histogram(v, size);
         let brightest = usize::from(self.brightest);
@@ -546,10 +571,22 @@ impl Watershed {
                 }
             }
         }
-        let _ = threads;
         let limit = u32::from(o.height) * u32::from(self.brightest);
         let steps: [isize; 6] = steps(w, h);
-        for k in order {
+        // (the voxels of one value lie all over the volume: a few of them are looked at together first, so that the memory
+        // brings what they need at once)
+        const TOGETHER: usize = 64;
+        let mut looked = 0u32;
+        let ahead = |of: &[u32], place: usize| {
+            order[place..].iter().take(TOGETHER).fold(0u32, |any, &k| {
+                let near = |s: isize| of[(k as usize).wrapping_add_signed(s)];
+                any ^ near(steps[0]) ^ near(steps[1]) ^ near(steps[2]) ^ near(steps[3]) ^ near(1)
+            })
+        };
+        for (place, &k) in order.iter().enumerate() {
+            if place % TOGETHER == 0 {
+                looked ^= ahead(&self.of, place);
+            }
             let k = k as usize;
             let value = v[k];
             let mut near = [NONE; 6];
@@ -560,7 +597,7 @@ impl Watershed {
                 if b == NONE {
                     continue;
                 }
-                let b = self.top(b);
+                let b = if b == MAIN { MAIN } else { self.top(b) };
                 if near[..n].contains(&b) {
                     continue;
                 }
@@ -598,6 +635,7 @@ impl Watershed {
                 }
             }
         }
+        std::hint::black_box(looked);
     }
 
     /// §3.6.
@@ -618,17 +656,21 @@ impl Watershed {
         }
         if let (Some(guide), Some(prior)) = (guide, o.basin_prior.filter(|&b| b != 0.0)) {
             p.put_out(b"Basin Prior\n");
+            let tops = self.tops();
             let mut priors = vec![0f64; self.basins.len()];
+            let mut places = vec![Place::default(); size[0]];
             for (row, range) in inner(size) {
-                for (x, k) in (2..).zip(range) {
-                    let b = self.of[k];
-                    if b == NONE {
-                        continue;
-                    }
-                    let top = self.top(b);
-                    if top != MAIN {
-                        let at = [x, row % size[1], row / size[1]];
-                        priors[top as usize] += guide.within(&guide.brain, at);
+                let of = &self.of[range];
+                if of.iter().all(|&b| b <= MAIN) {
+                    continue;
+                }
+                guide.row(row % size[1], row / size[1], &mut places);
+                for (&b, place) in of.iter().zip(&places[2..]) {
+                    let top = tops[b as usize];
+                    if top > MAIN
+                        && let Some(k) = place.strict()
+                    {
+                        priors[top as usize] += f64::from(guide.brain[k]);
                     }
                 }
             }

@@ -36,7 +36,7 @@ pub fn merge(p: &mut Process, w: &mut Watershed, share: i32, v: &[u8], size: Siz
     let half = w.white.half.map(|v| v.clamp(0, 255) as u8);
     let alike = |k: usize| (half[0]..=half[1]).contains(&v[k]);
     let tops = w.tops();
-    let mut found = candidates(w, &tops, &near, alike, size, threads);
+    let mut found = candidates(w, &tops, &near, v, half, size, threads);
     let mut marked = vec![0u64; v.len().div_ceil(64)];
     // how many of a basin's voxels count
     let mut counts: BTreeMap<u32, u32> = BTreeMap::new();
@@ -134,37 +134,48 @@ pub fn merge(p: &mut Process, w: &mut Watershed, share: i32, v: &[u8], size: Siz
 }
 
 fn candidates(
-    w: &Watershed,
+    found: &Watershed,
     tops: &[u32],
     near: &[isize; 27],
-    alike: impl Fn(usize) -> bool + Sync,
+    v: &[u8],
+    half: [u8; 2],
     size: Size,
     threads: usize,
 ) -> Vec<Candidate> {
+    let (basin_of, basins) = (&found.of, &found.basins);
     let rows: Vec<_> = inner(size).map(|(_, range)| range).collect();
+    let [w, h, _] = size;
     let of_row = |row: &std::ops::Range<usize>| {
+        // how many of each column's nine voxels around the row have the value
+        let mut columns = vec![0u8; row.len() + 2];
+        for z in 0..3 {
+            for y in 0..3 {
+                let first = row.start + z * w * h + y * w - w * h - w - 1;
+                for (n, k) in columns.iter_mut().zip(&v[first..]) {
+                    *n += u8::from((half[0]..=half[1]).contains(k));
+                }
+            }
+        }
         let mut out = Vec::new();
-        for at in row.clone() {
-            let basin = tops[w.of[at] as usize];
+        for (at, n) in row.clone().zip(columns.windows(3)) {
+            if n[0] + n[1] + n[2] < ALIKE {
+                continue;
+            }
+            let basin = tops[basin_of[at] as usize];
             if basin <= MAIN {
                 continue;
             }
-            let (mut all, mut beside) = (0, 0);
-            for j in near.iter().map(|&s| at.wrapping_add_signed(s)) {
-                if alike(j) {
-                    all += 1;
-                    beside += u8::from(tops[w.of[j] as usize] == MAIN);
-                }
-            }
-            if all >= ALIKE {
-                out.push(Candidate {
-                    at,
-                    basin,
-                    beside,
-                    own: w.basins[basin as usize].own as usize == at,
-                    marked: false,
-                });
-            }
+            let around = near.iter().map(|&s| at.wrapping_add_signed(s));
+            let mains = around.filter(|&j| {
+                (half[0]..=half[1]).contains(&v[j]) && tops[basin_of[j] as usize] == MAIN
+            });
+            out.push(Candidate {
+                at,
+                basin,
+                beside: mains.count() as u8,
+                own: basins[basin as usize].own as usize == at,
+                marked: false,
+            });
         }
         out
     };

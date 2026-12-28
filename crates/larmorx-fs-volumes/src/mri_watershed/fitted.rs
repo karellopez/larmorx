@@ -6,11 +6,12 @@ use std::sync::atomic::{AtomicBool, Ordering};
 
 use larmorx_core::defects::FS_1851;
 use larmorx_core::math::tanh_glibc;
+use larmorx_core::wide;
 use larmorx_fs_core::mri::{Mri, VolGeom};
 use larmorx_fs_core::{Process, Stop};
 
 use super::balloon::{
-    Around, Balloon, Grid, Until, V3, along, displaced, held, pulled, reach, three,
+    Around, Balloon, Grid, Layers, Until, V3, along, displaced, held, pulled, reach, three,
 };
 use super::basins::Watershed;
 use super::guide::Guide;
@@ -31,7 +32,13 @@ pub struct Subject<'a> {
 }
 
 /// The strip's result: the input within the last surface, or what the options make of it.
-pub fn fitted(p: &mut Process, s: &Subject, size: Size) -> Result<Vec<u8>, Stop> {
+/// `weighted`: the input as the watershed's was weighted.
+pub fn fitted(
+    p: &mut Process,
+    s: &Subject,
+    size: Size,
+    weighted: Option<Vec<u8>>,
+) -> Result<Vec<u8>, Stop> {
     let Subject {
         options: o,
         found,
@@ -41,7 +48,10 @@ pub fn fitted(p: &mut Process, s: &Subject, size: Size) -> Result<Vec<u8>, Stop>
         threads,
     } = *s;
     let geometry = &volume.geom;
-    let mut source = input.to_vec();
+    let mut source = Vec::new();
+    if weighted.is_none() || found.scale != 1.0 {
+        source.extend_from_slice(input);
+    }
     if found.scale != 1.0 {
         for v in &mut source {
             *v = (found.scale * f32::from(*v)).min(255.0) as u8;
@@ -49,7 +59,10 @@ pub fn fitted(p: &mut Process, s: &Subject, size: Size) -> Result<Vec<u8>, Stop>
     }
     if let (Some(guide), true, Some(weight)) = (guide, o.weighted, o.weight) {
         p.put_out(b"Weighting the input with prior template \n");
-        guide.weigh(&mut source, size, weight, threads);
+        match weighted.filter(|_| found.scale == 1.0) {
+            Some(v) => source = v,
+            None => guide.weigh(&mut source, size, weight, threads),
+        }
     }
     p.put_out(b"\n****************TEMPLATE DEFORMATION****************\n");
     let mut tkregister = o.surface_ras;
@@ -297,31 +310,32 @@ fn second(
 }
 
 /// The values around a vertex: four layers of nine from its place inwards (§5.3).
-pub struct Samples([[f32; 9]; 4]);
+pub struct Samples([f32; 36]);
 
 impl Samples {
     /// The second fit's: each place worked out in double precision and rounded once.
     fn wide(b: &Balloon, v: &[u8], x: V3, n: V3) -> Samples {
-        Samples::made(b, v, n, |plane, h, ab| {
-            tissues::across_wide(x, n, plane, h, ab)
-        })
+        Samples::made::<true>(b, v, x, n)
     }
 
     /// The others'.
     pub fn of(b: &Balloon, v: &[u8], x: V3, n: V3) -> Samples {
-        Samples::made(b, v, n, |plane, h, ab| tissues::across(x, n, plane, h, ab))
+        Samples::made::<false>(b, v, x, n)
     }
 
-    #[inline(always)]
-    fn made(b: &Balloon, v: &[u8], n: V3, at: impl Fn([V3; 2], f32, [f32; 2]) -> V3) -> Samples {
-        let plane = tissues::plane(n);
-        let layer =
-            |h: usize| tissues::NINE.map(|ab| f32::from(b.grid.value(v, at(plane, h as f32, ab))));
-        Samples([0, 1, 2, 3].map(layer))
+    fn made<const ONCE: bool>(b: &Balloon, volume: &[u8], at: V3, normal: V3) -> Samples {
+        Samples(wide::run(Layers::<ONCE> {
+            volume,
+            grid: &b.grid,
+            at,
+            normal,
+            plane: tissues::plane(normal),
+            depth: 0.0,
+        }))
     }
 
     fn mean(&self, h: usize) -> f32 {
-        let l = &self.0[h];
+        let l = &self.0[9 * h..][..9];
         (2.0 * l[4] + l[1] + l[3] + l[5] + l[7]) / 6.0
     }
 
@@ -342,7 +356,7 @@ impl Samples {
 
     /// The value at the vertex.
     pub fn first(&self) -> f32 {
-        self.0[0][4]
+        self.0[4]
     }
 
     /// The force on the skin's surface by the bone's value and the transition.
@@ -394,7 +408,7 @@ impl Samples {
             return 0.3;
         }
         // (where the bounds overlap, FS-1661, a sample is the first of the two)
-        let all = self.0.iter().flatten();
+        let all = self.0.iter();
         let greys = all.clone().filter(|&&v| v >= g).count();
         let darks = all.filter(|&&v| v < t && v < g).count();
         let others = 36 - greys - darks;

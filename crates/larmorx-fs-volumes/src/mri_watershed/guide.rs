@@ -2,6 +2,7 @@
 //! What an atlas says of the head's voxels (`specs/mri_watershed.md` §2.4, §3.0, §5.4): how likely each is brain or
 //! cerebellum, and the region it lies in.
 
+use larmorx_core::wide::{self, Kernel};
 use larmorx_fs_atlas::gca::Atlas;
 use larmorx_fs_core::maths::Returned;
 use larmorx_fs_core::maths::matrix::Matrix;
@@ -11,6 +12,7 @@ use larmorx_fs_core::{Process, Stop};
 use rayon::prelude::*;
 
 use super::Size;
+use crate::segmentation::parallel;
 
 /// A matrix's rows: three products and the translation, in single precision.
 pub type Rows = [[f32; 4]; 3];
@@ -86,6 +88,74 @@ fn times(a: &Rows, b: &Rows) -> Rows {
     })
 }
 
+/// A voxel of the grid of priors, held in the grid, and whether it is one that FreeSurfer reads: not at the grid's first
+/// faces, not beyond 128 voxels.
+#[derive(Clone, Copy, Default)]
+pub struct Place(u32);
+
+impl Place {
+    /// At a first face, or from 128 on when it is held in the grid.
+    const EDGE: u32 = 1 << 31;
+    /// Outside the grid before it was held.
+    const OUTSIDE: u32 = 1 << 30;
+
+    #[inline(always)]
+    pub fn held(self) -> usize {
+        (self.0 & !(Place::EDGE | Place::OUTSIDE)) as usize
+    }
+
+    #[inline(always)]
+    pub fn is_within(self) -> bool {
+        self.0 & Place::EDGE == 0
+    }
+
+    /// Its place; none outside the grid or at an edge.
+    #[inline(always)]
+    pub fn strict(self) -> Option<usize> {
+        (self.0 < Place::OUTSIDE).then_some(self.0 as usize)
+    }
+}
+
+/// A row of the head's voxels and the prior voxels below them.
+struct Row<'a> {
+    guide: &'a Guide,
+    y: f32,
+    z: f32,
+    to: &'a mut [Place],
+}
+
+impl Kernel for Row<'_> {
+    type Out = ();
+
+    #[inline(always)]
+    fn run<const BYTES: usize>(self) {
+        const LIMIT: i32 = 128;
+        const PIECE: usize = 32;
+        for (first, to) in (0..).step_by(PIECE).zip(self.to.chunks_mut(PIECE)) {
+            let mut place = [0u32; PIECE];
+            let mut flags = [0u32; PIECE];
+            for (m, n) in self.guide.whole.iter().zip(self.guide.dims) {
+                let n = n as i32;
+                for i in 0..PIECE {
+                    let x = (first + i as i32) as f32;
+                    let v = ((m[0] * x + m[1] * self.y) + m[2] * self.z) + m[3];
+                    // (the floor of a number that a whole one of 32 bits can hold)
+                    let cut = v as i32;
+                    let k = cut - i32::from(cut as f32 > v);
+                    let held = k.clamp(0, n - 1);
+                    let edge = u32::from(held <= 0 || held >= LIMIT);
+                    let outside = u32::from(k != held);
+                    flags[i] |= edge << 31 | outside << 30;
+                    place[i] = place[i] * n as u32 + held as u32;
+                }
+            }
+            for (i, to) in to.iter_mut().enumerate() {
+                *to = Place(place[i] | flags[i]);
+            }
+        }
+    }
+}
+
 /// The matrix from the voxels of an atlas's volume to those of its grid of priors.
 fn to_priors(p: &mut Process, atlas: &Atlas, volume: &VolGeom) -> Result<Rows, Stop> {
     let s = atlas.prior_spacing;
@@ -155,57 +225,35 @@ impl Guide {
         Ok(g)
     }
 
-    /// The place on the grid of the prior voxel below a head's voxel, held in the grid; none at its first faces.
-    #[inline]
-    fn below(&self, at: [f32; 3]) -> (usize, bool) {
-        const LIMIT: i32 = 128;
-        let mut place = 0;
-        let mut within = true;
-        for (v, n) in apply(&self.whole, at).into_iter().zip(self.dims) {
-            let k = (v.floor() as i32).clamp(0, n as i32 - 1);
-            within &= k > 0 && k < LIMIT;
-            place = place * n + k as usize;
-        }
-        (place, within)
-    }
-
-    /// The value of one of the maps at a head's voxel; 0 outside the grid and at its first faces.
-    pub fn within(&self, map: &[f32], [x, y, z]: [usize; 3]) -> f64 {
-        const LIMIT: f32 = 128.0;
-        let mut place = 0;
-        for (v, n) in apply(&self.whole, [x as f32, y as f32, z as f32])
-            .into_iter()
-            .zip(self.dims)
-        {
-            let k = v.floor();
-            if !(k > 0.0 && k < LIMIT && k < n as f32) {
-                return 0.0;
-            }
-            place = place * n + k as usize;
-        }
-        f64::from(map[place])
-    }
-
-    /// The value of one of the maps at a head's voxel, held in the grid.
-    pub fn at(&self, map: &[f32], [x, y, z]: [usize; 3]) -> f32 {
-        map[self.below([x as f32, y as f32, z as f32]).0]
+    /// The prior voxels below a row of the head's voxels.
+    pub fn row(&self, y: usize, z: usize, to: &mut [Place]) {
+        wide::run(Row {
+            guide: self,
+            y: y as f32,
+            z: z as f32,
+            to,
+        });
     }
 
     /// §3.0: each voxel by how likely it is brain, `weight` of it kept whatever that is.
     pub fn weigh(&self, v: &mut [u8], [w, h, _]: Size, weight: f32, threads: usize) {
-        let row = |(k, row): (usize, &mut [u8])| {
-            let (y, z) = ((k % h) as f32, (k / h) as f32);
-            for (x, v) in row.iter_mut().enumerate().filter(|(_, v)| **v != 0) {
-                let (place, within) = self.below([x as f32, y, z]);
-                *v = if within {
-                    let by = weight + (1.0 - weight) * self.brain[place];
-                    (f32::from(*v) * by).round().clamp(0.0, 255.0) as u8
-                } else {
-                    0
-                };
+        let slice = |(z, slice): (usize, &mut [u8])| {
+            let mut places = vec![Place(0); w];
+            for (y, row) in slice.chunks_mut(w).enumerate() {
+                if row.iter().fold(0, |any, v| any | v) == 0 {
+                    continue;
+                }
+                self.row(y, z, &mut places);
+                for (v, p) in row.iter_mut().zip(&places) {
+                    let by = weight + (1.0 - weight) * self.brain[p.held()];
+                    let new = (f64::from(f32::from(*v) * by) + 0.5) as u8;
+                    *v = if p.is_within() { new } else { 0 };
+                }
             }
         };
-        crate::segmentation::parallel(threads, || v.par_chunks_mut(w).enumerate().for_each(row));
+        parallel(threads, || {
+            v.par_chunks_mut(w * h).enumerate().for_each(slice);
+        });
     }
 
     /// §5.4: the region of a head's voxel.

@@ -5,9 +5,10 @@
 use std::sync::LazyLock;
 
 use larmorx_core::defects::{FS_1661, FS_1662, FS_1663};
+use larmorx_core::wide;
 use larmorx_fs_core::{Process, Stop};
 
-use super::balloon::{Balloon, V3, dot, length, three};
+use super::balloon::{Balloon, Layers, NINE, V3, dot, length, three};
 use super::basins::Watershed;
 use super::error;
 use super::guide::{Guide, region};
@@ -94,29 +95,11 @@ pub fn plane(n: V3) -> [V3; 2] {
     [a, c.map(|v| v / l)]
 }
 
-/// The same, each sum in double precision and rounded once.
-#[inline(always)]
-pub fn across_wide(x: V3, n: V3, [u, w]: [V3; 2], h: f32, [a, b]: [f32; 2]) -> V3 {
-    let d = |v: f32| f64::from(v);
-    [0, 1, 2].map(|k| (d(x[k]) - d(h) * d(n[k]) + d(a) * d(u[k]) + d(b) * d(w[k])) as f32)
-}
-
 /// `x - h n + a n1 + b n2`.
 #[inline(always)]
 pub fn across(x: V3, n: V3, [u, w]: [V3; 2], h: f32, [a, b]: [f32; 2]) -> V3 {
     [0, 1, 2].map(|k| ((x[k] - h * n[k]) + a * u[k]) + b * w[k])
 }
-
-/// The nine places of a layer.
-pub const NINE: [[f32; 2]; 9] = {
-    let mut to = [[0.0; 2]; 9];
-    let mut k = 0;
-    while k < 9 {
-        to[k] = [(k / 3) as f32 - 1.0, (k % 3) as f32 - 1.0];
-        k += 1;
-    }
-    to
-};
 
 /// §5.4.1: each vertex's region; the whole brain without an atlas.
 pub fn regions(p: &mut Process, b: &Balloon, guide: Option<&Guide>) -> Vec<u8> {
@@ -294,13 +277,14 @@ pub fn measure(
         let plane = plane(n);
         let mut deep = None;
         for h in 0..=25 {
-            let mut values = [0f32; 36];
-            for c in 0..4 {
-                for (k, ab) in NINE.into_iter().enumerate() {
-                    let at = across(x, n, plane, (h + c) as f32, ab);
-                    values[c as usize * 9 + k] = f32::from(b.grid.value(source, at));
-                }
-            }
+            let values = wide::run(Layers::<false> {
+                volume: source,
+                grid: &b.grid,
+                at: x,
+                normal: n,
+                plane,
+                depth: h as f32,
+            });
             let mean = values.iter().map(|&v| f64::from(v)).sum::<f64>() / 36.0;
             let spread = (values
                 .iter()

@@ -699,4 +699,52 @@ mod tests {
             }
         }
     }
+
+    /// Many averages without the vertices that do not take part (a round piece, others here and there, a ring that parts the rest in two):
+    /// ring by ring on several threads, the bits of each vertex's mean worked out by itself.
+    #[test]
+    fn without_those_left_out() {
+        let (n, m) = (110, 90);
+        let place = |i: usize, j: usize| (i * m + j % m) as u32;
+        let faces = (0..n - 1)
+            .flat_map(|i| (0..m).map(move |j| (i, j)))
+            .flat_map(|(i, j)| {
+                let (a, b) = (place(i, j), place(i + 1, j));
+                let (c, d) = (place(i + 1, j + 1), place(i, j + 1));
+                [[a, b, c], [a, c, d]]
+            })
+            .collect();
+        let mesh = Mesh::new(n * m, faces);
+        let out: Vec<bool> = (0..n * m)
+            .map(|v| {
+                let (i, j) = (v / m, v % m);
+                i.abs_diff(30).pow(2) + j.abs_diff(40).pow(2) < 300 || v % 97 == 5 || i == 70
+            })
+            .collect();
+        let near = mesh.neighbours().without(&out);
+        let at: Vec<Four> = (0..n * m)
+            .map(|v| [(v / m) as f32, (v % m) as f32, (v * 7919 % 101) as f32, 0.0])
+            .collect();
+        let a = Arrangement::of(&near, &at);
+        assert!(a.levels().is_some());
+        for passes in [LONG, LONG + 9] {
+            let mut want = at.clone();
+            for _ in 0..passes {
+                want = (0..n * m)
+                    .map(|v| {
+                        let own = near.of(v);
+                        let sum = own.iter().fold(want[v], |s, &w| {
+                            std::array::from_fn(|k| s[k] + want[w as usize][k])
+                        });
+                        Divided::mean(sum, own.len())
+                    })
+                    .collect();
+            }
+            for threads in [1, 2, 3, 8] {
+                let mut v = a.order.arranged(&at);
+                a.smooth::<Divided>(&mut v, passes, threads);
+                assert!(a.order.restored(&v) == want, "{passes} on {threads}");
+            }
+        }
+    }
 }

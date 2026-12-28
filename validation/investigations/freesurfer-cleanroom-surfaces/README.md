@@ -133,11 +133,12 @@ Where the time goes on one thread: drawing the neighbours 3 s; some 450 looks at
 **Faster on 2026-12-28, every sphere the same, bit for bit** (mris_sphere's two calls and mris_register's on two heads, on 1, 2 or 3, and 8 threads: `same`). First estimates on a busy machine (load 35 to 48), seconds, both builds within the hour; a hemisphere of
 79,909 vertices for `mris_sphere`, one of 119,164 for `mris_register`:
 
-| | 1 thread, before | 1 thread, now | 8 threads, before | 8 threads, now |
-|---|---|---|---|---|
-| `mris_sphere`, full call | 20.4 | 16.0 | 8.7 | 5.1 |
-| `mris_register`, recon-all's call | 12.0 | 9.0 | 5.9 | 3.6 |
-| `mris_sphere -q` | 3.0 | 2.3 | 2.5 | 1.2 |
+| | 1 thread, before | 1 thread, now | 8 threads, before | 8 threads, now | 4 threads, now |
+|---|---|---|---|---|---|
+| `mris_sphere`, full call | 20.4 | 15.5 | 8.7 | 5.1 | 4.8 |
+| `mris_register`, recon-all's call | 12.0 | 7.8 | 5.9 | 3.6 | 3.4 |
+| `mris_sphere -q` | 3.0 | 2.2 | 2.5 | 1.2 | 0.9 |
+| `mris_remesh`, recon-all's call | 2.3 | 1.3 | 2.1 | | 1.3 |
 
 - *The look at every pair of neighbours*: 17.2 to 9.7 ms, with the pull 17.4 to 14.3 (6.2 million pairs, one thread, the two builds in turns). All rows of sixteen vertices used to be fetched before the first was worked on, more than the nearest cache holds; now six
   at a time. And the compiler had kept the greatest square of a distance in four short vectors, and split the whole loop for it: as a whole number, which stands in the same order, it stays in one.

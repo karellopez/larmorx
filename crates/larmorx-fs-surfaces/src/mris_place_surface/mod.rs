@@ -1072,6 +1072,7 @@ impl Placement<'_> {
             if number == 1 && self.o.shrink >= 0.0 {
                 // (before its midline)
                 shrink::shrink(p, s, self.o.shrink)?;
+                held.stood = None;
             }
             if self.freeze.is_repeated() {
                 p.put_out(b"Freezing midline and others\n");
@@ -1103,6 +1104,8 @@ impl Placement<'_> {
                 let voxel = self.voxel.into();
                 let (at, targets) = (&self.white, &mut self.targets);
                 second.find(p, s, at, self.side, &self.geometry, voxel, targets)?;
+                // (it leaves the measures of a smoothed surface)
+                held.stood = None;
             } else if self.o.darkest {
                 cover::darkest(p, s, first, &self.way, self.voxel, &mut self.targets);
             } else {

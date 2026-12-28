@@ -43,7 +43,9 @@ if TYPE_CHECKING:
         transforms,
         workbench,
     )
+    from larmorx._assets import Asset, assets, fetch
     from larmorx._defects import UpstreamDefectWarning
+    from larmorx._fetch import FetchError
     from larmorx._replica import Implementation, ReplicaError, ReplicaNotFoundError
     from larmorx.dicom import dcm2niix
     from larmorx.image import Image, as_image
@@ -72,18 +74,24 @@ _SUBMODULES = frozenset(
     }
 )
 _NAMES = {
+    "Asset": "larmorx._assets",
+    "FetchError": "larmorx._fetch",
     "UpstreamDefectWarning": "larmorx._defects",
     "Implementation": "larmorx._replica",
     "ReplicaError": "larmorx._replica",
     "ReplicaNotFoundError": "larmorx._replica",
     "Image": "larmorx.image",
     "as_image": "larmorx.image",
+    "assets": "larmorx._assets",
     "dcm2niix": "larmorx.dicom",
+    "fetch": "larmorx._assets",
     "load": "larmorx.io",
     "save": "larmorx.io",
 }
 
 __all__ = [
+    "Asset",
+    "FetchError",
     "Image",
     "Implementation",
     "ReplicaError",
@@ -93,10 +101,12 @@ __all__ = [
     "afni",
     "ants",
     "as_image",
+    "assets",
     "bids",
     "confounds",
     "dcm2niix",
     "dicom",
+    "fetch",
     "freesurfer",
     "fsl",
     "io",

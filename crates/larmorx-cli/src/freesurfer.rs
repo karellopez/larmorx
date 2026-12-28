@@ -10,6 +10,7 @@ use std::io::Write;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex, mpsc};
 
+use larmorx_core::assets::ToFetch;
 use larmorx_core::cli::Overrides;
 use larmorx_core::defects::{self, UpstreamDefects};
 use larmorx_fs_classic::talairach;
@@ -36,7 +37,7 @@ struct CleanRoom {
     /// Why this program has no replica to run.
     no_replica: Option<&'static str>,
     run: fn(&'static str, &Run, UpstreamDefects, Streams) -> i32,
-    /// The data the run needs and does not find, which larmorx's Python package fetches first.
+    /// The data the run needs and does not find, which is fetched first.
     data: fn(&Run) -> Option<Data>,
 }
 
@@ -369,7 +370,7 @@ pub struct Data {
     pub what: &'static str,
     /// Where they go, in larmorx's data cache.
     pub folder: PathBuf,
-    pub files: Vec<talairach::atlas::ToFetch>,
+    pub files: Vec<ToFetch>,
 }
 
 /// Whether `tool` has a clean room here (the replica registry's `original`, made at compile time).

@@ -19,6 +19,7 @@
 //! replica only (Workbench's wb_command, 2026-12-23) says how to install it.
 #![forbid(unsafe_code)]
 
+pub mod fetch;
 pub mod freesurfer;
 pub mod replica;
 
@@ -27,6 +28,7 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 pub use larmorx_ants::cli::{FileLoader, TransformLoader};
+use larmorx_core::assets;
 use larmorx_core::cli::Overrides;
 use larmorx_core::defects::UpstreamDefects;
 use larmorx_core::math::Rounding;
@@ -161,28 +163,19 @@ pub fn python_program(args: &[String]) -> Option<PythonProgram> {
     })
 }
 
-/// The data that the command `args` (program name first) needs and does not find, which the Python
-/// package's console script fetches before it runs the command (`python/larmorx/cli`): FreeSurfer's
-/// atlases, the surface registration's named standards. The standalone program fetches nothing: the
-/// tool says what is missing.
+/// The data that the command `args` (program name first) needs and does not find, which the standalone
+/// program ([`main`]) and the Python package's console script (`python/larmorx/cli`) fetch before they
+/// run the command: FreeSurfer's atlases, the surface registration's named standards.
 pub fn data_needed(args: &[String]) -> Option<freesurfer::Data> {
     let rest = args.get(1..)?;
     let (globals, k) = parse_globals(rest).ok()?;
     let (family, tool) = (rest.get(k)?, rest.get(k + 1)?);
     if family == "surface" {
         let (folder, files) = larmorx_surface_registration::cli::to_fetch(&rest[k + 2..])?;
-        let files = files.into_iter();
         return Some(freesurfer::Data {
             what: "the fsLR standard sphere and its sulcal depth",
             folder,
-            files: files
-                .map(|f| larmorx_fs_classic::talairach::atlas::ToFetch {
-                    name: f.name,
-                    url: f.url,
-                    bytes: f.bytes,
-                    sha256: f.sha256,
-                })
-                .collect(),
+            files,
         });
     }
     if family != "freesurfer" || globals.implementation == Some(Implementation::Replica) {
@@ -195,6 +188,22 @@ pub fn data_needed(args: &[String]) -> Option<freesurfer::Data> {
         atlases: None,
     };
     freesurfer::data(tool, &run)
+}
+
+/// Fetches the data that a command needs. When that fails the command runs all the same: it says which
+/// files are missing and ends as it does without them.
+fn fetch_data(data: &freesurfer::Data, err: &mut dyn Write) {
+    let files: Vec<(&str, &str, u64, &str)> = data
+        .files
+        .iter()
+        .map(|f| (f.name.as_str(), f.url.as_str(), f.bytes, f.sha256))
+        .collect();
+    let env = |n: &str| std::env::var_os(n);
+    let mut lines = fetch::Lines { err, stop: None };
+    let done = assets::Service::new(&env, &mut lines).files(data.what, &data.folder, &files);
+    if let Err((_, e)) = done {
+        let _ = writeln!(lines.err, "larmorx: could not fetch {}: {e}", data.what);
+    }
 }
 
 /// Exit code for invalid usage (unknown command or option).
@@ -312,6 +321,9 @@ pub struct Options<'a> {
     pub replica_dirs: Vec<PathBuf>,
     /// How a replica's output reaches the user.
     pub replica_output: replica::Output,
+    /// Whether a person wants `larmorx fetch` to stop (a caller that takes the keyboard's signal
+    /// itself, as Python does; the standalone program ends by it).
+    pub interrupted: Option<&'a (dyn Fn() -> bool + Sync)>,
 }
 
 impl Default for Options<'_> {
@@ -324,6 +336,7 @@ impl Default for Options<'_> {
             implementation: None,
             replica_dirs: Vec::new(),
             replica_output: replica::Output::Capture,
+            interrupted: None,
         }
     }
 }
@@ -386,7 +399,8 @@ where
         (Some("-h" | "--help"), _) => (0, out.write_all(usage(&prog).as_bytes())),
         (Some("fetch"), None) => {
             let rest: Vec<String> = args.collect();
-            (fetch(&prog, &rest, out, err), Ok(()))
+            let stop = options.interrupted;
+            (fetch::main(&prog, &rest, stop, out, err), Ok(()))
         }
         (Some("dcm2niix"), None) => {
             let rest: Vec<String> = args.collect();
@@ -578,73 +592,17 @@ fn run_tool(
     }
 }
 
-/// `larmorx fetch fsl-standard [<package>]`: FSL's standard images fetched ahead into larmorx's
-/// data cache (`larmorx_fsl::data`, `specs/bet.md` §5.4), from FSL's site or from `<package>` (a
-/// copy of FSL's `fsl-data_standard` package, a file or a URL; else `LARMORX_FSL_DATA_PACKAGE`),
-/// checksum-verified; prints the directory that holds them.
-fn fetch(prog: &str, args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> u8 {
-    let settings = larmorx_fsl::cli::Settings::from_process();
-    fetch_with(prog, args, &settings, out, err)
-}
-
-/// [`fetch`] with the environment given.
-fn fetch_with(
-    prog: &str,
-    args: &[String],
-    settings: &larmorx_fsl::cli::Settings,
-    out: &mut dyn Write,
-    err: &mut dyn Write,
-) -> u8 {
-    use larmorx_fsl::data;
-    let usage = format!(
-        "Usage: {prog} fetch fsl-standard [<package>]\n\nFetches FSL's standard images (MNI152_T1_2mm, its dilated brain mask, its eye mask: FSL's data,\nunder the FSL Licence, non-commercial use) once into larmorx's data cache ({}), from\nFSL's site or from <package>, a copy of {}.tar.bz2 (a file or a URL);\nstandard_space_roi and bet's -S, -B, -A, -A2 read them there.\n",
-        data::CACHE_ENV,
-        data::PACKAGE.name
-    );
-    let (Some(what), extra) = (args.first(), args.get(1..).unwrap_or_default()) else {
-        let _ = err.write_all(usage.as_bytes());
-        return EXIT_USAGE;
-    };
-    if what != "fsl-standard" || extra.len() > 1 {
-        let _ = err.write_all(usage.as_bytes());
-        return EXIT_USAGE;
-    }
-    let Some(cache) = data::cache_dir(settings) else {
-        let _ = writeln!(
-            err,
-            "error: no data cache: set {} (no home directory found)",
-            data::CACHE_ENV
-        );
-        return 1;
-    };
-    let dir = data::package_dir(&cache, &data::PACKAGE);
-    let have = data::IMAGES.iter().all(|i| {
-        let f = dir.join("standard").join(format!("{}.nii.gz", i.name));
-        data::sha256_file(&f).is_ok_and(|h| h == i.sha256)
-    });
-    if !have {
-        let source = extra.first().cloned().or_else(|| {
-            settings
-                .get(data::PACKAGE_ENV)
-                .filter(|s| !s.is_empty())
-                .map(str::to_owned)
-        });
-        let source = source.unwrap_or_else(|| data::PACKAGE.url.to_owned());
-        if let Err(e) = data::fetch(settings, &data::FSL, &source, &cache, err) {
-            let _ = writeln!(err, "error: {e}");
-            return 1;
-        }
-    }
-    let _ = writeln!(out, "{}", dir.display());
-    0
-}
-
 /// Entry point of the standalone `larmorx` and `lx` binaries. Replica programs are also looked
 /// for next to the binary, and write to its standard output and error directly.
 ///
 /// Arguments that are not valid UTF-8 are converted lossily.
 pub fn main() -> ExitCode {
-    let args = std::env::args_os().map(|a| a.to_string_lossy().into_owned());
+    let args: Vec<String> = std::env::args_os()
+        .map(|a| a.to_string_lossy().into_owned())
+        .collect();
+    if let Some(data) = data_needed(&args) {
+        fetch_data(&data, &mut io::stderr());
+    }
     let options = Options {
         replica_dirs: std::env::current_exe()
             .ok()
@@ -749,7 +707,9 @@ Options (before the family; each one given wins over the environment variable it
   package runs them.
 
 Data:
-  {prog} fetch fsl-standard [<package>]   FSL's standard images, fetched ahead into the data cache
+  {prog} fetch                 the files from outside that the programs need (atlases, standard images),
+                                and which are there; each program fetches its own at the first use
+  {prog} fetch all             all of them now ({prog} fetch --help: a part, a check of what is there)
 
 Bit-exact replicas (docs/licensing.md):
 {replicas}
@@ -1295,42 +1255,6 @@ mod tests {
                 r.tool
             );
         }
-    }
-
-    #[test]
-    fn fetch_refuses_a_wrong_package() {
-        let dir = tempfile::tempdir().unwrap();
-        let bad = dir.path().join("not-the-package.tar.bz2");
-        std::fs::write(&bad, b"not FSL's package").unwrap();
-        let (code, out, err) = run_capture(&["lx", "fetch"]);
-        assert_eq!((code, out.as_str()), (EXIT_USAGE, ""));
-        assert!(err.starts_with("Usage: lx fetch fsl-standard"), "{err}");
-        // the cache the environment names: a wrong package is refused by its size, nothing kept
-        let cache = dir.path().join("cache");
-        let settings = larmorx_fsl::cli::Settings {
-            vars: [(
-                larmorx_fsl::data::CACHE_ENV.to_owned(),
-                cache.to_string_lossy().into_owned(),
-            )]
-            .into(),
-            dir: None,
-            stdin: None,
-            output_type_default: Default::default(),
-        };
-        let args = [
-            "fsl-standard".to_owned(),
-            bad.to_string_lossy().into_owned(),
-        ];
-        let (mut o, mut e) = (Vec::new(), Vec::new());
-        let code = fetch_with("lx", &args, &settings, &mut o, &mut e);
-        let err = String::from_utf8(e).unwrap();
-        assert_eq!(code, 1, "{err}");
-        assert!(err.contains("not FSL's fsl-data_standard"), "{err}");
-        assert!(
-            !larmorx_fsl::data::package_dir(&cache, &larmorx_fsl::data::PACKAGE)
-                .join("standard/MNI152_T1_2mm.nii.gz")
-                .exists()
-        );
     }
 
     #[test]

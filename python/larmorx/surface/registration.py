@@ -12,6 +12,7 @@ does and ``docs/validation/surface-register.md`` for what was measured.
 
 from __future__ import annotations
 
+import logging
 import os
 import warnings
 from collections.abc import Sequence
@@ -223,7 +224,8 @@ def _standard(name: str, hemisphere: str | None, person: Surface):
 
     folder, files = _core.surface_standard_files(name)
     if files:
-        _fetch.fetch(f"the {name} standard sphere and its sulcal depth", folder, files)
+        what = f"the {name} standard sphere and its sulcal depth"
+        _fetch.fetch(what, folder, files, say=logging.getLogger("larmorx").info)
     (points, faces), structure, values = _core.surface_standard(name, hemisphere, person.structure)
     return Surface(points, faces, structure), [values]
 

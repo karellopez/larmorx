@@ -33,6 +33,7 @@ __all__ = [
 _ENVIRONMENT = (
     "FREESURFER_HOME",
     "LARMORX_DATA_DIR",
+    "LARMORX_OFFLINE",
     "XDG_CACHE_HOME",
     "HOME",
     "LOCALAPPDATA",

@@ -1442,13 +1442,25 @@
    "par-reproduce/said": {"bytes": 647, "sha256": "de4561aa22256d21cad491965b56c50ea7c90a6568923989095cf33c64e2fd67"}
   },
   "cli.fetch": {
+   "check:status": {"dtype": "<f8", "sample": "000000000000f03f", "sha256": "6c3c396ed6b5c36dcae172271f462051b1266b851e92df3deea8ac65478fd712", "shape": [], "sum": "1.0"},
+   "check:stderr": {"bytes": 0, "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"},
+   "check:stdout": {"bytes": 21, "sha256": "1ee31a9f901b09baf88fb34f558ad84cdeee764f0312609f1532521d95025245"},
    "files": {"bytes": 23, "sha256": "7685b6780134a884bc239c749deaeef99abeabe6fbcee60a8ad6ad6b917a5d4c"},
+   "list:status": {"dtype": "<f8", "sample": "0000000000000000", "sha256": "af5570f5a1810b7af78caf4bc70a660f0df51e42baf91d4de5b2328de0e83dfc", "shape": [], "sum": "0.0"},
+   "list:stderr": {"bytes": 0, "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"},
+   "list:stdout": {"bytes": 1696, "sha256": "6a54d62e0308e4ae9298c7de1a44e29a1a382ec12d5ac79dd9ba52b74f6649bc"},
+   "offline:status": {"dtype": "<f8", "sample": "000000000000f03f", "sha256": "6c3c396ed6b5c36dcae172271f462051b1266b851e92df3deea8ac65478fd712", "shape": [], "sum": "1.0"},
+   "offline:stderr": {"bytes": 478, "sha256": "1cc6a5601211315e4a7a9403f65624af5bc28ea222a7aa2edc0ec1f69fd08d43"},
+   "offline:stdout": {"bytes": 0, "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"},
    "refused:status": {"dtype": "<f8", "sample": "000000000000f03f", "sha256": "6c3c396ed6b5c36dcae172271f462051b1266b851e92df3deea8ac65478fd712", "shape": [], "sum": "1.0"},
    "refused:stderr": {"bytes": 121, "sha256": "aba31cec2ae6c3fec634b580a7e1431b9d3477b229356781bbba2d16820bfb39"},
    "refused:stdout": {"bytes": 0, "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"},
-   "usage:status": {"dtype": "<f8", "sample": "0000000000000040", "sha256": "3f710ac088db33363087de2b9a657541fe5447821debaa9fe5cbd538eb1a5f29", "shape": [], "sum": "2.0"},
-   "usage:stderr": {"bytes": 398, "sha256": "baea431faa8ca5f5bb1527cbd74c3e644af99831af53f7f8790fccb482627910"},
-   "usage:stdout": {"bytes": 0, "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"}
+   "unknown:status": {"dtype": "<f8", "sample": "0000000000000040", "sha256": "3f710ac088db33363087de2b9a657541fe5447821debaa9fe5cbd538eb1a5f29", "shape": [], "sum": "2.0"},
+   "unknown:stderr": {"bytes": 225, "sha256": "462ea89d39a4f2d4e72b66aeaa93be67b16163429b4751380aaa5a8d962a9e76"},
+   "unknown:stdout": {"bytes": 0, "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"},
+   "usage:status": {"dtype": "<f8", "sample": "0000000000000000", "sha256": "af5570f5a1810b7af78caf4bc70a660f0df51e42baf91d4de5b2328de0e83dfc", "shape": [], "sum": "0.0"},
+   "usage:stderr": {"bytes": 0, "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"},
+   "usage:stdout": {"bytes": 814, "sha256": "e657cea281ee8260e02f884a3fe7371b228b8531853735ec9926052a9bec440c"}
   },
   "cli.freesurfer.AntsDenoiseImageFs": {
    "0:out.mgh": {"dtype": "|u1", "sample": "00c042417cd03e00", "sha256": "40ae49500d0dcb106abee83334d69fe173c13eb16f11af6cb76e9eae0d133b70", "shape": [7059], "sum": "782445.0"},
@@ -9725,6 +9737,10 @@
    "otsu": {"dtype": "<f4", "sample": "0000000000000000000000400000000000000000000000400000000000000000", "sha256": "a333b7d8f80c62f3a75643a031415dbeea3d8c6492bb0256549643cc0a957f7f", "shape": [24, 20, 16], "sum": "2514.0"},
    "otsu.thresholds": {"dtype": "<f8", "sample": "000000b01ea53140000000e028ce7a40", "sha256": "2f4b42e9d273c9170e43a10ba263fd90ec8f22953db4968564806470fcb83eca", "shape": [2], "sum": "446.52997875213623"},
    "threshold": {"dtype": "<f4", "sample": "000080bf000080bf00000040000080bf000080bf00000040000080bf000080bf", "sha256": "2fd43188d40d9b1819640701e4f2bae1e38e194e5aafda29037ec6fe211ede14", "shape": [24, 20, 16], "sum": "-4224.0"}
+  },
+  "py.assets": {
+   "refused": {"bytes": 93, "sha256": "ed60df817338d576bd3645cb3321933a80281ade0b27cf3d9e05b0da6903e001"},
+   "sets": {"bytes": 1339, "sha256": "80c0580a9f97913268703ab495d930f62396c309b4faca3e4fd7985392705a20"}
   },
   "py.bids.layout": {
    "derivatives": {"dtype": "|u1", "sample": "5b6973422c722f5d", "sha256": "871e1d0cb7534fcce3f820cc1e8a3a570e846ca1ffe048d45245a694925c669c", "shape": [484], "sum": "42509.0"},

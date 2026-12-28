@@ -41,9 +41,8 @@ sdcflows computes it (rule C; niworkflows' ``RegridToZooms``, :func:`larmorx.niw
 from __future__ import annotations
 
 import hashlib
+import logging
 import os
-import shutil
-import tempfile
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
@@ -51,7 +50,7 @@ from typing import Any
 
 import numpy as np
 
-from larmorx import _defects, _nipype
+from larmorx import _core, _defects, _fetch, _nipype
 from larmorx._defects import UpstreamDefectsName
 from larmorx.image import Image
 from larmorx.io.nibabel_header import load_nibabel, nibabel_affine, set_xform
@@ -87,29 +86,18 @@ _DATA = Path(__file__).resolve().parent / "data"
 #: sdcflows' threshold (``interfaces/utils.py``), compared with nibabel's obliquity in radians.
 OBLIQUE_THRESHOLD_DEG = 0.5
 #: sdcflows 2.17.1's ``data/fmap_atlas.nii.gz`` (the same in 2.15.1).
-FMAP_ATLAS_SHA256 = "72b8d2cc7ff3324f3bfaf52712bc191256e795bcff5ee168563b89e584aa40bb"
-FMAP_ATLAS_URL = (
-    "https://raw.githubusercontent.com/nipreps/sdcflows/2.17.1/sdcflows/data/fmap_atlas.nii.gz"
+FMAP_ATLAS_SHA256 = next(
+    sha256
+    for row in _core.assets_table()
+    if row[0] == "sdcflows-syn"
+    for name, _, sha256, *_ in row[7]
+    if name == "fmap_atlas.nii.gz"
 )
 #: The environment variable naming a local copy of the atlas (offline machines, tests).
 FMAP_ATLAS_ENV = "LARMORX_SDCFLOWS_ATLAS"
 NIWORKFLOWS_VERSION = "1.15.4"
 
-
-def _cache_dir() -> Path | None:
-    """larmorx's data cache (``LARMORX_DATA_DIR``; else the platform's user cache folder)."""
-    env = os.environ
-    if env.get("LARMORX_DATA_DIR"):
-        return Path(env["LARMORX_DATA_DIR"])
-    if os.name == "nt":
-        return Path(env["LOCALAPPDATA"]) / "larmorx" / "cache" if env.get("LOCALAPPDATA") else None
-    import sys
-
-    if sys.platform == "darwin":
-        return Path(env["HOME"]) / "Library" / "Caches" / "larmorx" if env.get("HOME") else None
-    if env.get("XDG_CACHE_HOME"):
-        return Path(env["XDG_CACHE_HOME"]) / "larmorx"
-    return Path(env["HOME"]) / ".cache" / "larmorx" if env.get("HOME") else None
+_log = logging.getLogger("larmorx")
 
 
 def _sha256(path: Path) -> str:
@@ -131,29 +119,13 @@ def fmap_atlas() -> str:
         if _sha256(p) != FMAP_ATLAS_SHA256:
             raise ValueError(f"{p} is not sdcflows' fmap_atlas.nii.gz (SHA-256 differs)")
         return str(p)
-    cache = _cache_dir()
-    if cache is None:
-        raise RuntimeError(
-            "no data cache for sdcflows' fmap_atlas.nii.gz: set LARMORX_DATA_DIR, or "
-            f"{FMAP_ATLAS_ENV} to a copy of the file"
-        )
-    target = cache / "sdcflows-2.17.1" / "fmap_atlas.nii.gz"
-    if target.is_file() and _sha256(target) == FMAP_ATLAS_SHA256:
-        return str(target)
-    import urllib.request
-
-    target.parent.mkdir(parents=True, exist_ok=True)
-    fd, tmp = tempfile.mkstemp(dir=target.parent, suffix=".part")
     try:
-        with os.fdopen(fd, "wb") as out, urllib.request.urlopen(FMAP_ATLAS_URL, timeout=120) as r:
-            shutil.copyfileobj(r, out)
-        if _sha256(Path(tmp)) != FMAP_ATLAS_SHA256:
-            raise ValueError(f"the file fetched from {FMAP_ATLAS_URL} is not the pinned atlas")
-        os.replace(tmp, target)
-    finally:
-        if os.path.exists(tmp):
-            os.remove(tmp)
-    return str(target)
+        folders = _fetch.fetch_sets(["sdcflows-syn"], say=_log.info)
+    except _fetch.FetchError as e:
+        raise _fetch.FetchError(
+            f"sdcflows' fmap_atlas.nii.gz: {e} ({FMAP_ATLAS_ENV} names a copy of the file)"
+        ) from None
+    return str(folders["sdcflows-syn"] / "fmap_atlas.nii.gz")
 
 
 def fmap_atlas_affine() -> str:

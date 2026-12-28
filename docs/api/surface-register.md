@@ -71,7 +71,7 @@ name; a GIFTI file does not say whose sign it has, so `invert=True` turns it.
 
 `reference="fsLR"` stands for the two files a side that fMRIPrep gives MSM (the HCP pipelines', version 5.0.0:
 `fsaverage.L_LR.spherical_std.164k_fs_LR.surf.gii` and `L.refsulc.164k_fs_LR.shape.gii`). They are fetched into
-LARMORX's data cache at the first use (9 MB; `LARMORX_DATA_DIR` names another folder) and checked against their SHA-256
+LARMORX's data cache at the first use (9 MB; `LARMORX_DATA_DIR` names another folder; [fetch.md](fetch.md)) and checked against their SHA-256
 each time they are read; they are under the HCP pipelines' own licence, of the BSD kind. Which half of the brain is meant
 is read from the sphere's file or its name (`lh.`, `hemi-L`), or given by `hemisphere="L"`. Any other standard goes in as
 `reference_sphere` and `reference_maps`.
@@ -117,8 +117,7 @@ larmorx --n-threads 4 surface register \
 
 It prints the agreement and the distortion. Exit status: 0; 1 when a file cannot be read or written or
 its content does not fit (with `--strict` also where a warning would be given: then no file is written); 2 for a
-wrong command line. The standalone program fetches nothing: without the standard's files it says where they
-belong.
+wrong command line.
 
 | Option | Python | Notes |
 |---|---|---|

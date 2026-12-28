@@ -506,11 +506,11 @@ fn python_programs_and_fetch_take_the_options() {
         d,
         &["--n-threads", "2"],
         &[("OMP_NUM_THREADS", "2")],
-        &["fetch"],
+        &["fetch", "--help"],
         &[],
     );
-    assert_eq!(o.status.code(), Some(2));
-    assert!(text(&o.stderr).contains("fetch fsl-standard"));
+    assert_eq!(o.status.code(), Some(0));
+    assert!(text(&o.stdout).contains("fetch fsl-standard"));
 }
 
 #[test]

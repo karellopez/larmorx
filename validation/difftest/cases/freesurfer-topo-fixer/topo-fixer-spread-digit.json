@@ -1,0 +1,48 @@
+{
+ "defect": null,
+ "description": "a defect whose first curvature's spread is 0.0125",
+ "expect": "divergence",
+ "found": {
+  "detail": "the answer: 'SUBJECTS_DIR=.  -orig_name orig.nofix -out_name new -seed 491835 -warnings -int -smooth 1 -pct .02 -nmin 20 drawn lh': reproduce: err at 1738: ')\\n      -curv (k1=-0.138 (0.012) , r1 = 7.235 | k2=-0.129 (0.006), r2 = 7.774 )\\n      -cur' / ')\\n      -curv (k1=-0.138 (0.013) , r1 = 7.235",
+  "n": 1944,
+  "seed": "20261228",
+  "shrink_moves": [],
+  "signature": [
+   "the answer"
+  ]
+ },
+ "id": "topo-fixer-spread-digit",
+ "implementations": [
+  "clean-room"
+ ],
+ "reason": "one printed digit: the curvatures' spread 0.01249981 where FreeSurfer's rounds to 0.013",
+ "recipe": {
+  "extra": {
+   "seed": 496326685
+  },
+  "features": {
+   "extreme": false
+  },
+  "groups": [
+   {
+    "args": [
+     "mris_topo_fixer"
+    ],
+    "name": "program",
+    "optional": true
+   }
+  ],
+  "inputs": {},
+  "n": 1944,
+  "options": [
+   "mris_topo_fixer"
+  ],
+  "seed": "20261228",
+  "tool": "freesurfer-topo-fixer"
+ },
+ "rule": null,
+ "status": "open",
+ "suite": "freesurfer-topo-fixer",
+ "tier": "full",
+ "tool": "freesurfer-topo-fixer"
+}

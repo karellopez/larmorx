@@ -87,7 +87,7 @@ pub(crate) fn learn(
         |x, y| spread.joint.at([x as f64, y as f64, 0.0]) as f32,
         |_, b| b as f32,
     );
-    let usual = [0, 1].map(|k| (pairs.means[k].into(), scatter(&pairs.each[k])));
+    let usual = [0, 1].map(|k| (pairs.means[k].into(), scatter_double(&pairs.each[k])));
     let whole = of_pairs(
         100,
         |x, y| pairs.image[y * 100 + x],
@@ -128,6 +128,22 @@ fn scatter(h: &Histogram) -> f64 {
     }
     let m = s / n;
     f64::from((s2 / n - m * m).max(0.0)).sqrt()
+}
+
+/// The same in double precision, as the curvatures' is.
+fn scatter_double(h: &Histogram) -> f64 {
+    let top = h.counts.iter().fold(0f32, |m, &c| m.max(c));
+    let (mut s, mut s2, mut n) = (0f64, 0f64, 0f64);
+    for (&b, &c) in h.bins.iter().zip(&h.counts) {
+        if f64::from(c) >= 0.01 * f64::from(top) {
+            let (b, c) = (f64::from(b), f64::from(c));
+            s += b * c;
+            s2 += b * b * c;
+            n += c;
+        }
+    }
+    let m = s / n;
+    (s2 / n - m * m).max(0.0).sqrt()
 }
 
 /// The two means of a distribution of pairs, added up in single precision, the first of a pair outermost.
@@ -182,20 +198,17 @@ impl Known {
 
     /// FreeSurfer's lines about a defect.
     pub fn told(&self, n: i32, list: &[u32], at: &[Four], a: &Around) -> String {
-        let mut middle = [0f64; 3];
-        let mut sum = 0f32;
+        // (the mean of their voxels and of their intensities, in single precision: observed)
+        let (mut middle, mut sum) = ([0f32; 3], 0f32);
         for &v in list {
             let q = at[v as usize];
-            (0..3).for_each(|k| middle[k] += f64::from(q[k]));
-            sum += self.image.at([q[0].into(), q[1].into(), q[2].into()]) as f32;
+            let voxel = self.image.way.of([q[0].into(), q[1].into(), q[2].into()]);
+            (0..3).for_each(|k| middle[k] += voxel[k] as f32);
+            sum += self.image.grid.at(voxel) as f32;
         }
-        let many = list.len() as f64;
-        let [x, y, z] = self
-            .image
-            .way
-            .of(middle.map(|c| c / many))
-            .map(|c| c as i32);
-        let average = text("%3.3f", (sum / list.len() as f32).into());
+        let many = list.len() as f32;
+        let [x, y, z] = middle.map(|c| (c / many) as i32);
+        let average = text("%3.3f", (sum / many).into());
         let two = |v: f64| text("%2.2f", v);
         let line = |[w, g]: [Mean; 2]| {
             let [w, g] = [w, g].map(|(m, s)| format!("( {} , {} )", two(m), two(s)));

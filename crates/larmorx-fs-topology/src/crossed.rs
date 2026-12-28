@@ -359,7 +359,8 @@ impl Untangling<'_> {
         let (mut before, mut least) = (at.len(), at.len());
         let mut best = at.to_vec();
         let mut idle = 0;
-        for step in 0..=101 {
+        const LAST: usize = 101;
+        for step in 0..=LAST {
             if count == 0 {
                 break;
             }
@@ -380,6 +381,10 @@ impl Untangling<'_> {
             before = count;
             p.put_out(format!("{step:03}: {count} intersecting\n").as_bytes());
             bubble(p, mesh, at, &moving, 100, self.watched, self.threads);
+            if step == LAST {
+                // (what that move did is not looked at any more: observed)
+                break;
+            }
             c.moved(p, at, &moving)?;
             moving = listed(self.marked(p, mesh, &c));
             count = c.count();

@@ -12,6 +12,7 @@ calls (`docs/larmorprepx/design.md`; the results: `docs/larmorprepx/comparison.m
 | `reconstruct.py <workspace> <run> <work>` | larmorprepx's reconstruction (`reconall.reconstruct`) from what fMRIPrep gave its own |
 | `compare_heads.py <reference> <other> --average <fsaverage>` | two reconstructions by what is in them: voxels, labels, surfaces, maps and parcels, tables; `heads.json` holds the numbers of the page |
 | `same_folder.py <reference> <other>` | the same two folders file by file, what FreeSurfer writes about time, computer and folders left out |
+| `t2pial_check.py <workspace> <rebuilt step>` | the call that places the outer surface by a T2w image, on a recorded head, against FreeSurfer's |
 | `interrupted.py <finished> <work> --keep 4 --stops 8 -- <reconstruct.py ...>` | a reconstruction that is killed again and again; then `same_folder.py` |
 
 ```

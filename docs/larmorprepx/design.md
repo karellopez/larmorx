@@ -96,7 +96,7 @@ read it, and every functional run is registered on the cortex' boundary. Without
 | Step (fMRIPrep's node) | Its programs and settings | larmorprepx runs | Against fMRIPrep |
 |---|---|---|---|
 | The cortex reconstructed (`surface_recon_wf`): nine calls of `recon-all`, its brain mask replaced by the pipeline's after the first | `recon-all` 7.3.2's classic stream | `reconstruct`: `recon-all` 8.2.0's classic stream, larmorx's own | exact: every voxel, vertex, map and parcel, 3 heads of 3 (but `talairach.xfm`, 0.03 mm, and the parcels' `GrayVol`, FreeSurfer 8's own change) |
-| The outer surface by the T2w or FLAIR image | `-T2pial`, `-FLAIRpial`, when its voxels are under 1.2 mm | `reconstruct` | on no record |
+| The outer surface by the T2w or FLAIR image | `-T2pial`, `-FLAIRpial`, when its voxels are under 1.2 mm | `reconstruct` | on no record of fMRIPrep's; the call exact against FreeSurfer 8.2.0's own |
 | FreeSurfer's head and the T1w (`fsnative2t1w_xfm`) | `mri_robust_register --satit --iscale` | `register_reconstruction` | exact |
 | The refined brain mask (`refinement_wf`, `applyrefined`) | `mri_vol2vol --interp nearest`, niworkflows' `grow_mask`, `fslmaths -mas` | `refine_brain_mask` | exact |
 | The segmentations on the T1w's grid (`segs_to_native_wf`) | `mri_vol2vol --interp nearest` | `segmentation_on_t1w` | exact |

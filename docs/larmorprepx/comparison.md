@@ -122,23 +122,30 @@ Three participants were recorded with FreeSurfer 7.3.2 and `--cifti-output 91k` 
 ### The reconstruction itself
 
 `recon-all` as larmorprepx runs it (`--fs-reconall`: the replica, two halves with the pipeline's brain between them, 16 calls after it; [design.md](design.md)), given what fMRIPrep gave FreeSurfer 7.3.2 in the three recorded runs with surfaces: the T1w reference and the brain. FreeSurfer 8.2.0's own `recon-all -no-v8`, whose programs larmorx
-ports, was run on the same images in fMRIPrep's calls, to tell what FreeSurfer changed from what larmorprepx does (`validation/investigations/larmorprepx-recon-all`; the first head is done, two run).
+ports, was run on the same images in fMRIPrep's calls, to tell what FreeSurfer changed from what larmorprepx does (`validation/investigations/larmorprepx-recon-all`; two heads are done, the third runs).
 
 | | larmorprepx against fMRIPrep's FreeSurfer 7.3.2 | against FreeSurfer 8.2.0 itself |
 |---|---|---|
-| Heads | ds000005-sub-01, ds002422-sub-02, ds000228-sub-pixar008 (3.5 years) | ds000005-sub-01 |
-| The first half (`orig`, `nu`, `T1`), the brain, `norm`, `brain`, `wm`, `filled` | every voxel the same, 3 of 3 | every voxel the same |
-| `aseg`, `aparc+aseg`, `wmparc`, the ribbon | every voxel the same, 3 of 3 | every voxel the same |
-| Every surface, from `orig.nofix` to `pial` and `sphere.reg`, the middle one too | every vertex and triangle the same, 3 of 3 | the same |
+| Heads | ds000005-sub-01, ds002422-sub-02, ds000228-sub-pixar008 (3.5 years) | ds000005-sub-01, ds002422-sub-02 |
+| The first half (`orig`, `nu`, `T1`), the brain, `norm`, `brain`, `wm`, `filled` | every voxel the same, 3 of 3 | every voxel the same, 2 of 2 |
+| `aseg`, `aparc+aseg`, `wmparc`, the ribbon | every voxel the same, 3 of 3 | every voxel the same, 2 of 2 |
+| Every surface, from `orig.nofix` to `pial` and `sphere.reg`, the middle one too | every vertex and triangle the same, 3 of 3 | the same, 2 of 2 |
 | Thickness, depth, curvature, area; the three sets of parcels | the same, 3 of 3 | the same |
-| The parcels' tables | the same but for `GrayVol`, 2 % apart (median; 7 % at most): FreeSurfer 8.2.0's `recon-all` asks for another formula than 7.3.2's (`-no-th3`, `-th3`) | the same |
+| The parcels' tables | the same but for `GrayVol`, 2 % apart (median of the parcels; 8 % at most): FreeSurfer 8.2.0's `recon-all` asks for another formula than 7.3.2's (`-no-th3`, `-th3`) | the same |
 | `talairach.xfm`, and with it `eTIV` | at most 0.03 mm on a head's outside, 0.003 to 0.006 %: `talairach_avi` is a clean room (Washington University's program has no replica) | the same distance |
 
 So with `--fs-reconall` the surfaces, and all that follows from them, are fMRIPrep's own when the pipeline's T1w reference and brain are. In the whole chain they are not quite: the brain comes from ANTs' registration, which moves with its threads ("The anatomy").
 
-- **Time**: 39 to 50 minutes a head on 2 threads, 25 to 32 of them `mri_ca_register`'s (a first estimate, beside other work; FreeSurfer 8.2.0 took 1 h 41 on 4 threads at the same time, fMRIPrep's image about 1 h 30 on 8). **Memory**: 4.4 GB at the peak (FreeSurfer's largest program: 2.1; the replica of `recon-all` keeps its programs' memory until a call ends).
+- **Time**: 39 to 50 minutes a head on 2 threads, 25 to 32 of them `mri_ca_register`'s (a first estimate, beside other work; FreeSurfer 8.2.0 took 1 h 41 and 2 h 17 on 4 threads at the same time). **Memory**: 4.4 GB at the peak (FreeSurfer's largest program: 2.1; the replica of `recon-all` keeps its programs' memory until a call ends).
 - **After a stop**: a reconstruction of ds000005-sub-01 that was killed eight times at random moments, four of them in the first seconds of a step, and started again each time ends with the same 255 files as the one that was left alone (what the files say of time and place aside), but for the colours in `surface.defects.mgz`,
   which FreeSurfer draws by chance (its own two runs of this head differ in them too; `interrupted.py`, `same_folder.py`).
+
+**The whole command, from the raw images to the CIFTI files, with its own reconstruction** (ds000005-sub-01, three runs, `--fs-reconall --cifti-output`, defaults, in one go: exit 0, 1 h 10 on 2 threads, 4.8 GB at the peak): of fMRIPrep's 149 files the two spheres of MSM are missing. Here everything differs a little from the first step on: the T1w reference
+(ANTs' denoising is not the same in two runs of fMRIPrep's either), the brain, and FreeSurfer's errors, which are corrected. The two reconstructions lie 0.09 mm (white surface) and 0.10 mm (outer surface) apart on average, 95 % within 0.3; on fsaverage the thickness correlates at r = 0.946 (0.17 mm on average), the depth at 0.996, the curvature at 0.978;
+97.8 % of the vertices have the same Desikan parcel, the parcels' thickness differs by 1.1 % (median); the structures' Dice is 0.95 on average. The runs' time courses on fsLR's cortex correlate at 0.88 to 0.89 with fMRIPrep's (median), against 0.90 to 0.91 when larmorprepx starts from fMRIPrep's reconstruction; below the cortex 0.996 to 0.999, in the T1w's space and in MNI's
+as before. How far two reconstructions of fMRIPrep's own lie apart has not been measured: it is the number these need beside them.
+
+**Without any other package**: the same command on fMRIPrep's finished reconstruction, with no replica to be found, ends with exit 0 (27 min on 2 threads), and all its 220 files have the same bytes as those of the run that wrote the surfaces before.
 
 ### The way to fsLR
 

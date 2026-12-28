@@ -2073,5 +2073,1222 @@
     "largest": 0.03700787401574803
    }
   }
+ },
+ "ds002422: larmorx, FreeSurfer 8.2.0": {
+  "volumes": {
+   "orig": {
+    "differ": 0,
+    "of": 8080232,
+    "largest": 0.0,
+    "r": 1.0
+   },
+   "orig_nu": {
+    "differ": 0,
+    "of": 8080232,
+    "largest": 0.0,
+    "r": 1.0
+   },
+   "nu": {
+    "differ": 0,
+    "of": 4285190,
+    "largest": 0.0,
+    "r": 1.0
+   },
+   "T1": {
+    "differ": 0,
+    "of": 4285190,
+    "largest": 0.0,
+    "r": 1.0
+   },
+   "brainmask": {
+    "differ": 0,
+    "of": 1625827,
+    "largest": 0.0,
+    "r": 1.0
+   },
+   "norm": {
+    "differ": 0,
+    "of": 1629326,
+    "largest": 0.0,
+    "r": 1.0
+   },
+   "brain": {
+    "differ": 0,
+    "of": 1625794,
+    "largest": 0.0,
+    "r": 1.0
+   },
+   "brain.finalsurfs": {
+    "differ": 0,
+    "of": 1625440,
+    "largest": 0.0,
+    "r": 1.0
+   },
+   "wm": {
+    "differ": 0,
+    "of": 841272,
+    "largest": 0.0,
+    "r": 1.0
+   },
+   "filled": {
+    "differ": 0,
+    "of": 820024,
+    "largest": 0.0,
+    "r": 1.0
+   }
+  },
+  "labels": {
+   "aseg.auto_noCCseg": {
+    "differ": 0,
+    "of": 1359523,
+    "dice_brain": 1.0,
+    "dice_mean": 1.0,
+    "dice_lowest": 1.0,
+    "lowest": 2,
+    "volume_median": 0.0,
+    "volume_largest": 0.0,
+    "structures": 35
+   },
+   "aseg.presurf": {
+    "differ": 0,
+    "of": 1359626,
+    "dice_brain": 1.0,
+    "dice_mean": 1.0,
+    "dice_lowest": 1.0,
+    "lowest": 2,
+    "volume_median": 0.0,
+    "volume_largest": 0.0,
+    "structures": 40
+   },
+   "aseg": {
+    "differ": 0,
+    "of": 1350814,
+    "dice_brain": 1.0,
+    "dice_mean": 1.0,
+    "dice_lowest": 1.0,
+    "lowest": 2,
+    "volume_median": 0.0,
+    "volume_largest": 0.0,
+    "structures": 40
+   },
+   "aparc+aseg": {
+    "differ": 0,
+    "of": 1350814,
+    "dice_brain": 1.0,
+    "dice_mean": 1.0,
+    "dice_lowest": 1.0,
+    "lowest": 2,
+    "volume_median": 0.0,
+    "volume_largest": 0.0,
+    "structures": 106
+   },
+   "aparc.a2009s+aseg": {
+    "differ": 0,
+    "of": 1350814,
+    "dice_brain": 1.0,
+    "dice_mean": 1.0,
+    "dice_lowest": 1.0,
+    "lowest": 2,
+    "volume_median": 0.0,
+    "volume_largest": 0.0,
+    "structures": 184
+   },
+   "wmparc": {
+    "differ": 0,
+    "of": 1350814,
+    "dice_brain": 1.0,
+    "dice_mean": 1.0,
+    "dice_lowest": 1.0,
+    "lowest": 4,
+    "volume_median": 0.0,
+    "volume_largest": 0.0,
+    "structures": 173
+   },
+   "ribbon": {
+    "differ": 0,
+    "of": 1148183,
+    "dice_brain": 1.0,
+    "dice_mean": 1.0,
+    "dice_lowest": 1.0,
+    "lowest": 2,
+    "volume_median": 0.0,
+    "volume_largest": 0.0,
+    "structures": 4
+   }
+  },
+  "surfaces": {
+   "lh.orig.nofix": {
+    "vertices": [
+     148718,
+     148718
+    ],
+    "same_mesh": true,
+    "vertex_largest": 0.0,
+    "vertex_mean": 0.0,
+    "mean": 0.0,
+    "p95": 0.0,
+    "largest": 0.0
+   },
+   "lh.orig": {
+    "vertices": [
+     150016,
+     150016
+    ],
+    "same_mesh": true,
+    "vertex_largest": 0.0,
+    "vertex_mean": 0.0,
+    "mean": 0.0,
+    "p95": 0.0,
+    "largest": 0.0
+   },
+   "lh.white.preaparc": {
+    "vertices": [
+     150016,
+     150016
+    ],
+    "same_mesh": true,
+    "vertex_largest": 0.0,
+    "vertex_mean": 0.0,
+    "mean": 0.0,
+    "p95": 0.0,
+    "largest": 0.0
+   },
+   "lh.white": {
+    "vertices": [
+     150016,
+     150016
+    ],
+    "same_mesh": true,
+    "vertex_largest": 0.0,
+    "vertex_mean": 0.0,
+    "mean": 0.0,
+    "p95": 0.0,
+    "largest": 0.0
+   },
+   "lh.pial": {
+    "vertices": [
+     150016,
+     150016
+    ],
+    "same_mesh": true,
+    "vertex_largest": 0.0,
+    "vertex_mean": 0.0,
+    "mean": 0.0,
+    "p95": 0.0,
+    "largest": 0.0
+   },
+   "lh.inflated": {
+    "vertices": [
+     150016,
+     150016
+    ],
+    "same_mesh": true,
+    "vertex_largest": 0.0,
+    "vertex_mean": 0.0,
+    "mean": 0.0,
+    "p95": 0.0,
+    "largest": 0.0
+   },
+   "lh.sphere": {
+    "vertices": [
+     150016,
+     150016
+    ],
+    "same_mesh": true,
+    "vertex_largest": 0.0,
+    "vertex_mean": 0.0,
+    "mean": 0.0,
+    "p95": 0.0,
+    "largest": 0.0
+   },
+   "rh.orig.nofix": {
+    "vertices": [
+     143508,
+     143508
+    ],
+    "same_mesh": true,
+    "vertex_largest": 0.0,
+    "vertex_mean": 0.0,
+    "mean": 0.0,
+    "p95": 0.0,
+    "largest": 0.0
+   },
+   "rh.orig": {
+    "vertices": [
+     146541,
+     146541
+    ],
+    "same_mesh": true,
+    "vertex_largest": 0.0,
+    "vertex_mean": 0.0,
+    "mean": 0.0,
+    "p95": 0.0,
+    "largest": 0.0
+   },
+   "rh.white.preaparc": {
+    "vertices": [
+     146541,
+     146541
+    ],
+    "same_mesh": true,
+    "vertex_largest": 0.0,
+    "vertex_mean": 0.0,
+    "mean": 0.0,
+    "p95": 0.0,
+    "largest": 0.0
+   },
+   "rh.white": {
+    "vertices": [
+     146541,
+     146541
+    ],
+    "same_mesh": true,
+    "vertex_largest": 0.0,
+    "vertex_mean": 0.0,
+    "mean": 0.0,
+    "p95": 0.0,
+    "largest": 0.0
+   },
+   "rh.pial": {
+    "vertices": [
+     146541,
+     146541
+    ],
+    "same_mesh": true,
+    "vertex_largest": 0.0,
+    "vertex_mean": 0.0,
+    "mean": 0.0,
+    "p95": 0.0,
+    "largest": 0.0
+   },
+   "rh.inflated": {
+    "vertices": [
+     146541,
+     146541
+    ],
+    "same_mesh": true,
+    "vertex_largest": 0.0,
+    "vertex_mean": 0.0,
+    "mean": 0.0,
+    "p95": 0.0,
+    "largest": 0.0
+   },
+   "rh.sphere": {
+    "vertices": [
+     146541,
+     146541
+    ],
+    "same_mesh": true,
+    "vertex_largest": 0.0,
+    "vertex_mean": 0.0,
+    "mean": 0.0,
+    "p95": 0.0,
+    "largest": 0.0
+   }
+  },
+  "maps": {
+   "lh.thickness": {
+    "r": 1.0,
+    "mean": 0.0,
+    "shift": 0.0
+   },
+   "lh.sulc": {
+    "r": 0.9999999999999998,
+    "mean": 0.0,
+    "shift": 0.0
+   },
+   "lh.curv": {
+    "r": 0.9999999999999998,
+    "mean": 0.0,
+    "shift": 0.0
+   },
+   "lh.area": {
+    "r": 0.9999999999999999,
+    "mean": 0.0,
+    "shift": 0.0
+   },
+   "lh.volume": {
+    "r": 1.0,
+    "mean": 0.0,
+    "shift": 0.0
+   },
+   "rh.thickness": {
+    "r": 1.0,
+    "mean": 0.0,
+    "shift": 0.0
+   },
+   "rh.sulc": {
+    "r": 1.0,
+    "mean": 0.0,
+    "shift": 0.0
+   },
+   "rh.curv": {
+    "r": 1.0,
+    "mean": 0.0,
+    "shift": 0.0
+   },
+   "rh.area": {
+    "r": 1.0,
+    "mean": 0.0,
+    "shift": 0.0
+   },
+   "rh.volume": {
+    "r": 0.9999999999999999,
+    "mean": 0.0,
+    "shift": 0.0
+   }
+  },
+  "parcels": {
+   "lh.aparc": {
+    "same": 1.0
+   },
+   "lh.aparc.a2009s": {
+    "same": 1.0
+   },
+   "lh.aparc.DKTatlas": {
+    "same": 1.0
+   },
+   "rh.aparc": {
+    "same": 1.0
+   },
+   "rh.aparc.a2009s": {
+    "same": 1.0
+   },
+   "rh.aparc.DKTatlas": {
+    "same": 1.0
+   }
+  },
+  "tables": {
+   "aseg volumes": {
+    "median": 0.0,
+    "largest": 0.0
+   },
+   "lh aparc thickness": {
+    "median": 0.0,
+    "largest": 0.0
+   },
+   "lh aparc area": {
+    "median": 0.0,
+    "largest": 0.0
+   },
+   "lh aparc volume": {
+    "median": 0.0,
+    "largest": 0.0
+   },
+   "rh aparc thickness": {
+    "median": 0.0,
+    "largest": 0.0
+   },
+   "rh aparc area": {
+    "median": 0.0,
+    "largest": 0.0
+   },
+   "rh aparc volume": {
+    "median": 0.0,
+    "largest": 0.0
+   }
+  }
+ },
+ "ds002422: FreeSurfer 8.2.0, 7.3.2": {
+  "volumes": {
+   "orig": {
+    "differ": 0,
+    "of": 8080232,
+    "largest": 0.0,
+    "r": 1.0
+   },
+   "orig_nu": {
+    "differ": 0,
+    "of": 8080232,
+    "largest": 0.0,
+    "r": 1.0
+   },
+   "nu": {
+    "differ": 0,
+    "of": 4285190,
+    "largest": 0.0,
+    "r": 1.0
+   },
+   "T1": {
+    "differ": 0,
+    "of": 4285190,
+    "largest": 0.0,
+    "r": 1.0
+   },
+   "brainmask": {
+    "differ": 0,
+    "of": 1625827,
+    "largest": 0.0,
+    "r": 1.0
+   },
+   "norm": {
+    "differ": 0,
+    "of": 1629326,
+    "largest": 0.0,
+    "r": 1.0
+   },
+   "brain": {
+    "differ": 0,
+    "of": 1625794,
+    "largest": 0.0,
+    "r": 1.0
+   },
+   "brain.finalsurfs": {
+    "differ": 0,
+    "of": 1625440,
+    "largest": 0.0,
+    "r": 1.0
+   },
+   "wm": {
+    "differ": 0,
+    "of": 841272,
+    "largest": 0.0,
+    "r": 1.0
+   },
+   "filled": {
+    "differ": 0,
+    "of": 820024,
+    "largest": 0.0,
+    "r": 1.0
+   }
+  },
+  "labels": {
+   "aseg.auto_noCCseg": {
+    "differ": 0,
+    "of": 1359523,
+    "dice_brain": 1.0,
+    "dice_mean": 1.0,
+    "dice_lowest": 1.0,
+    "lowest": 2,
+    "volume_median": 0.0,
+    "volume_largest": 0.0,
+    "structures": 35
+   },
+   "aseg.presurf": {
+    "differ": 0,
+    "of": 1359626,
+    "dice_brain": 1.0,
+    "dice_mean": 1.0,
+    "dice_lowest": 1.0,
+    "lowest": 2,
+    "volume_median": 0.0,
+    "volume_largest": 0.0,
+    "structures": 40
+   },
+   "aseg": {
+    "differ": 0,
+    "of": 1350814,
+    "dice_brain": 1.0,
+    "dice_mean": 1.0,
+    "dice_lowest": 1.0,
+    "lowest": 2,
+    "volume_median": 0.0,
+    "volume_largest": 0.0,
+    "structures": 40
+   },
+   "aparc+aseg": {
+    "differ": 0,
+    "of": 1350814,
+    "dice_brain": 1.0,
+    "dice_mean": 1.0,
+    "dice_lowest": 1.0,
+    "lowest": 2,
+    "volume_median": 0.0,
+    "volume_largest": 0.0,
+    "structures": 106
+   },
+   "aparc.a2009s+aseg": {
+    "differ": 0,
+    "of": 1350814,
+    "dice_brain": 1.0,
+    "dice_mean": 1.0,
+    "dice_lowest": 1.0,
+    "lowest": 2,
+    "volume_median": 0.0,
+    "volume_largest": 0.0,
+    "structures": 184
+   },
+   "wmparc": {
+    "differ": 0,
+    "of": 1350814,
+    "dice_brain": 1.0,
+    "dice_mean": 1.0,
+    "dice_lowest": 1.0,
+    "lowest": 4,
+    "volume_median": 0.0,
+    "volume_largest": 0.0,
+    "structures": 173
+   },
+   "ribbon": {
+    "differ": 0,
+    "of": 1148183,
+    "dice_brain": 1.0,
+    "dice_mean": 1.0,
+    "dice_lowest": 1.0,
+    "lowest": 2,
+    "volume_median": 0.0,
+    "volume_largest": 0.0,
+    "structures": 4
+   }
+  },
+  "surfaces": {
+   "lh.orig.nofix": {
+    "vertices": [
+     148718,
+     148718
+    ],
+    "same_mesh": true,
+    "vertex_largest": 0.0,
+    "vertex_mean": 0.0,
+    "mean": 0.0,
+    "p95": 0.0,
+    "largest": 0.0
+   },
+   "lh.orig": {
+    "vertices": [
+     150016,
+     150016
+    ],
+    "same_mesh": true,
+    "vertex_largest": 0.0,
+    "vertex_mean": 0.0,
+    "mean": 0.0,
+    "p95": 0.0,
+    "largest": 0.0
+   },
+   "lh.white.preaparc": {
+    "vertices": [
+     150016,
+     150016
+    ],
+    "same_mesh": true,
+    "vertex_largest": 0.0,
+    "vertex_mean": 0.0,
+    "mean": 0.0,
+    "p95": 0.0,
+    "largest": 0.0
+   },
+   "lh.white": {
+    "vertices": [
+     150016,
+     150016
+    ],
+    "same_mesh": true,
+    "vertex_largest": 0.0,
+    "vertex_mean": 0.0,
+    "mean": 0.0,
+    "p95": 0.0,
+    "largest": 0.0
+   },
+   "lh.pial": {
+    "vertices": [
+     150016,
+     150016
+    ],
+    "same_mesh": true,
+    "vertex_largest": 0.0,
+    "vertex_mean": 0.0,
+    "mean": 0.0,
+    "p95": 0.0,
+    "largest": 0.0
+   },
+   "lh.inflated": {
+    "vertices": [
+     150016,
+     150016
+    ],
+    "same_mesh": true,
+    "vertex_largest": 0.0,
+    "vertex_mean": 0.0,
+    "mean": 0.0,
+    "p95": 0.0,
+    "largest": 0.0
+   },
+   "lh.sphere": {
+    "vertices": [
+     150016,
+     150016
+    ],
+    "same_mesh": true,
+    "vertex_largest": 0.0,
+    "vertex_mean": 0.0,
+    "mean": 0.0,
+    "p95": 0.0,
+    "largest": 0.0
+   },
+   "rh.orig.nofix": {
+    "vertices": [
+     143508,
+     143508
+    ],
+    "same_mesh": true,
+    "vertex_largest": 0.0,
+    "vertex_mean": 0.0,
+    "mean": 0.0,
+    "p95": 0.0,
+    "largest": 0.0
+   },
+   "rh.orig": {
+    "vertices": [
+     146541,
+     146541
+    ],
+    "same_mesh": true,
+    "vertex_largest": 0.0,
+    "vertex_mean": 0.0,
+    "mean": 0.0,
+    "p95": 0.0,
+    "largest": 0.0
+   },
+   "rh.white.preaparc": {
+    "vertices": [
+     146541,
+     146541
+    ],
+    "same_mesh": true,
+    "vertex_largest": 0.0,
+    "vertex_mean": 0.0,
+    "mean": 0.0,
+    "p95": 0.0,
+    "largest": 0.0
+   },
+   "rh.white": {
+    "vertices": [
+     146541,
+     146541
+    ],
+    "same_mesh": true,
+    "vertex_largest": 0.0,
+    "vertex_mean": 0.0,
+    "mean": 0.0,
+    "p95": 0.0,
+    "largest": 0.0
+   },
+   "rh.pial": {
+    "vertices": [
+     146541,
+     146541
+    ],
+    "same_mesh": true,
+    "vertex_largest": 0.0,
+    "vertex_mean": 0.0,
+    "mean": 0.0,
+    "p95": 0.0,
+    "largest": 0.0
+   },
+   "rh.inflated": {
+    "vertices": [
+     146541,
+     146541
+    ],
+    "same_mesh": true,
+    "vertex_largest": 0.0,
+    "vertex_mean": 0.0,
+    "mean": 0.0,
+    "p95": 0.0,
+    "largest": 0.0
+   },
+   "rh.sphere": {
+    "vertices": [
+     146541,
+     146541
+    ],
+    "same_mesh": true,
+    "vertex_largest": 0.0,
+    "vertex_mean": 0.0,
+    "mean": 0.0,
+    "p95": 0.0,
+    "largest": 0.0
+   }
+  },
+  "maps": {
+   "lh.thickness": {
+    "r": 1.0,
+    "mean": 0.0,
+    "shift": 0.0
+   },
+   "lh.sulc": {
+    "r": 0.9999999999999998,
+    "mean": 0.0,
+    "shift": 0.0
+   },
+   "lh.curv": {
+    "r": 0.9999999999999998,
+    "mean": 0.0,
+    "shift": 0.0
+   },
+   "lh.area": {
+    "r": 0.9999999999999999,
+    "mean": 0.0,
+    "shift": 0.0
+   },
+   "lh.volume": {
+    "r": 1.0,
+    "mean": 0.0,
+    "shift": 0.0
+   },
+   "rh.thickness": {
+    "r": 1.0,
+    "mean": 0.0,
+    "shift": 0.0
+   },
+   "rh.sulc": {
+    "r": 1.0,
+    "mean": 0.0,
+    "shift": 0.0
+   },
+   "rh.curv": {
+    "r": 1.0,
+    "mean": 0.0,
+    "shift": 0.0
+   },
+   "rh.area": {
+    "r": 1.0,
+    "mean": 0.0,
+    "shift": 0.0
+   },
+   "rh.volume": {
+    "r": 0.9999999999999999,
+    "mean": 0.0,
+    "shift": 0.0
+   }
+  },
+  "parcels": {
+   "lh.aparc": {
+    "same": 1.0
+   },
+   "lh.aparc.a2009s": {
+    "same": 1.0
+   },
+   "lh.aparc.DKTatlas": {
+    "same": 1.0
+   },
+   "rh.aparc": {
+    "same": 1.0
+   },
+   "rh.aparc.a2009s": {
+    "same": 1.0
+   },
+   "rh.aparc.DKTatlas": {
+    "same": 1.0
+   }
+  },
+  "tables": {
+   "aseg volumes": {
+    "median": 0.0,
+    "largest": 0.0
+   },
+   "lh aparc thickness": {
+    "median": 0.0,
+    "largest": 0.0
+   },
+   "lh aparc area": {
+    "median": 0.0,
+    "largest": 0.0
+   },
+   "lh aparc volume": {
+    "median": 0.017991835867326587,
+    "largest": 0.07489451476793249
+   },
+   "rh aparc thickness": {
+    "median": 0.0,
+    "largest": 0.0
+   },
+   "rh aparc area": {
+    "median": 0.0,
+    "largest": 0.0
+   },
+   "rh aparc volume": {
+    "median": 0.018059934824483773,
+    "largest": 0.08365019011406843
+   }
+  }
+ },
+ "ds000005: whole command, fMRIPrep": {
+  "volumes": {
+   "orig": {
+    "differ": 1076403,
+    "of": 9611715,
+    "largest": 141.0,
+    "r": 0.9998942174686951
+   },
+   "orig_nu": {
+    "differ": 1593365,
+    "of": 9611715,
+    "largest": 123.0,
+    "r": 0.9998633086700572
+   },
+   "nu": {
+    "differ": 2514973,
+    "of": 9557285,
+    "largest": 95.0,
+    "r": 0.9998377502968807
+   },
+   "T1": {
+    "differ": 2363354,
+    "of": 9557285,
+    "largest": 119.0,
+    "r": 0.9995871905297221
+   },
+   "brainmask": {
+    "differ": 681888,
+    "of": 1354116,
+    "largest": 174.0,
+    "r": 0.995143287626288
+   },
+   "norm": {
+    "differ": 692791,
+    "of": 1355042,
+    "largest": 138.0,
+    "r": 0.9964981845582327
+   },
+   "brain": {
+    "differ": 718538,
+    "of": 1354101,
+    "largest": 172.0,
+    "r": 0.9949749022075937
+   },
+   "brain.finalsurfs": {
+    "differ": 717791,
+    "of": 1353220,
+    "largest": 172.0,
+    "r": 0.9949448601097857
+   },
+   "wm": {
+    "differ": 161715,
+    "of": 567363,
+    "largest": 250.0,
+    "r": 0.865844868405489
+   },
+   "filled": {
+    "differ": 9435,
+    "of": 545847,
+    "largest": 255.0,
+    "r": 0.9237010384353865
+   }
+  },
+  "labels": {
+   "aseg.auto_noCCseg": {
+    "differ": 39997,
+    "of": 1125584,
+    "dice_brain": 0.9916480106355055,
+    "dice_mean": 0.949656527190724,
+    "dice_lowest": 0.7961904761904762,
+    "lowest": 31,
+    "volume_median": 0.0099191229407084,
+    "volume_largest": 0.08459869848156182,
+    "structures": 33
+   },
+   "aseg.presurf": {
+    "differ": 40009,
+    "of": 1125592,
+    "dice_brain": 0.9916507804549429,
+    "dice_mean": 0.9527110888903055,
+    "dice_lowest": 0.7961904761904762,
+    "lowest": 31,
+    "volume_median": 0.009967429200199636,
+    "volume_largest": 0.08459869848156182,
+    "structures": 38
+   },
+   "aseg": {
+    "differ": 39628,
+    "of": 1107632,
+    "dice_brain": 0.9910269028946106,
+    "dice_mean": 0.9525104357866133,
+    "dice_lowest": 0.7961904761904762,
+    "lowest": 31,
+    "volume_median": 0.010511048410998303,
+    "volume_largest": 0.08459869848156182,
+    "structures": 38
+   },
+   "aparc+aseg": {
+    "differ": 48305,
+    "of": 1107632,
+    "dice_brain": 0.9910269028946106,
+    "dice_mean": 0.9389981930296768,
+    "dice_lowest": 0.7961904761904762,
+    "lowest": 31,
+    "volume_median": 0.01222158868968094,
+    "volume_largest": 0.1046070460704607,
+    "structures": 104
+   },
+   "aparc.a2009s+aseg": {
+    "differ": 60923,
+    "of": 1107632,
+    "dice_brain": 0.9910269028946106,
+    "dice_mean": 0.9056924886891539,
+    "dice_lowest": 0.7441860465116279,
+    "lowest": 11173,
+    "volume_median": 0.021344967760022426,
+    "volume_largest": 0.23109843081312412,
+    "structures": 184
+   },
+   "wmparc": {
+    "differ": 62473,
+    "of": 1107632,
+    "dice_brain": 0.9910269028946106,
+    "dice_mean": 0.9401690486560753,
+    "dice_lowest": 0.7961904761904762,
+    "lowest": 31,
+    "volume_median": 0.013471731448763251,
+    "volume_largest": 0.1046070460704607,
+    "structures": 171
+   },
+   "ribbon": {
+    "differ": 31527,
+    "of": 942898,
+    "dice_brain": 0.9901261568483387,
+    "dice_mean": 0.9740681292711622,
+    "dice_lowest": 0.9579267888382815,
+    "lowest": 3,
+    "volume_median": 0.005244694613721382,
+    "volume_largest": 0.019155481690653117,
+    "structures": 4
+   }
+  },
+  "surfaces": {
+   "lh.orig.nofix": {
+    "vertices": [
+     121062,
+     121206
+    ],
+    "same_mesh": false,
+    "mean": 0.03736165731567315,
+    "p95": 0.0,
+    "largest": 3.0
+   },
+   "lh.orig": {
+    "vertices": [
+     125673,
+     125762
+    ],
+    "same_mesh": false,
+    "mean": 0.08103248809478972,
+    "p95": 0.27713975683698683,
+    "largest": 2.210113960667619
+   },
+   "lh.white.preaparc": {
+    "vertices": [
+     125673,
+     125762
+    ],
+    "same_mesh": false,
+    "mean": 0.09166583142452225,
+    "p95": 0.2813068787440921,
+    "largest": 2.106563099980065
+   },
+   "lh.white": {
+    "vertices": [
+     125673,
+     125762
+    ],
+    "same_mesh": false,
+    "mean": 0.09243613415908566,
+    "p95": 0.28586847274432764,
+    "largest": 2.4348247773184535
+   },
+   "lh.pial": {
+    "vertices": [
+     125673,
+     125762
+    ],
+    "same_mesh": false,
+    "mean": 0.10758077195816838,
+    "p95": 0.3376153957862493,
+    "largest": 3.04271213865277
+   },
+   "lh.inflated": {
+    "vertices": [
+     125673,
+     125762
+    ],
+    "same_mesh": false,
+    "mean": 0.1924523427644168,
+    "p95": 0.4566029616621942,
+    "largest": 0.8903104804483326
+   },
+   "lh.sphere": {
+    "vertices": [
+     125673,
+     125762
+    ],
+    "same_mesh": false,
+    "mean": 0.0018248955822392434,
+    "p95": 0.0035383280383228964,
+    "largest": 0.2779730470745468
+   },
+   "rh.orig.nofix": {
+    "vertices": [
+     119746,
+     121130
+    ],
+    "same_mesh": false,
+    "mean": 0.059784077448304364,
+    "p95": 0.0,
+    "largest": 7.0710678118654755
+   },
+   "rh.orig": {
+    "vertices": [
+     124244,
+     124085
+    ],
+    "same_mesh": false,
+    "mean": 0.07646697469019711,
+    "p95": 0.27393575486059124,
+    "largest": 4.942640731344186
+   },
+   "rh.white.preaparc": {
+    "vertices": [
+     124244,
+     124085
+    ],
+    "same_mesh": false,
+    "mean": 0.08398614989846127,
+    "p95": 0.2573501286530819,
+    "largest": 4.697789865974687
+   },
+   "rh.white": {
+    "vertices": [
+     124244,
+     124085
+    ],
+    "same_mesh": false,
+    "mean": 0.08552335906521935,
+    "p95": 0.262452982791956,
+    "largest": 4.697789865974687
+   },
+   "rh.pial": {
+    "vertices": [
+     124244,
+     124085
+    ],
+    "same_mesh": false,
+    "mean": 0.09217147184952817,
+    "p95": 0.28996563609073334,
+    "largest": 4.697789865974687
+   },
+   "rh.inflated": {
+    "vertices": [
+     124244,
+     124085
+    ],
+    "same_mesh": false,
+    "mean": 0.2123386442763918,
+    "p95": 0.4861949495049133,
+    "largest": 1.9484235464914759
+   },
+   "rh.sphere": {
+    "vertices": [
+     124244,
+     124085
+    ],
+    "same_mesh": false,
+    "mean": 0.0018369212013790402,
+    "p95": 0.0035292348256046363,
+    "largest": 0.30110846558879184
+   }
+  },
+  "maps": {
+   "lh.thickness": {
+    "r": 0.9429350524037354,
+    "mean": 0.17361061185978963,
+    "shift": -0.03506417337774352
+   },
+   "lh.sulc": {
+    "r": 0.996225254589395,
+    "mean": 0.35189780684745303,
+    "shift": 0.02158132513011178
+   },
+   "lh.curv": {
+    "r": 0.977160470352101,
+    "mean": 0.022238974347765447,
+    "shift": -0.0005658491028986046
+   },
+   "lh.area": {
+    "r": 0.5008301004125614,
+    "mean": 0.17046167860781755,
+    "shift": -0.003995305342761662
+   },
+   "lh.volume": {
+    "r": 0.800657442099662,
+    "mean": 0.4524626807817752,
+    "shift": -0.03450271042849421
+   },
+   "rh.thickness": {
+    "r": 0.9488507204840054,
+    "mean": 0.15870426609413876,
+    "shift": -0.0003611160724973093
+   },
+   "rh.sulc": {
+    "r": 0.9964339845617282,
+    "mean": 0.3483384607808638,
+    "shift": 0.0030862795073149487
+   },
+   "rh.curv": {
+    "r": 0.9782568438569237,
+    "mean": 0.02169238813754116,
+    "shift": -0.0006473607623452196
+   },
+   "rh.area": {
+    "r": 0.5306102226037539,
+    "mean": 0.16567194911624863,
+    "shift": -0.002801155951111384
+   },
+   "rh.volume": {
+    "r": 0.8099185006153913,
+    "mean": 0.4426656738274718,
+    "shift": -0.00686814209084208
+   }
+  },
+  "parcels": {
+   "lh.aparc": {
+    "same": 0.9780867593611416
+   },
+   "lh.aparc.a2009s": {
+    "same": 0.9473308659264446
+   },
+   "lh.aparc.DKTatlas": {
+    "same": 0.9835483978526891
+   },
+   "rh.aparc": {
+    "same": 0.9794031722316343
+   },
+   "rh.aparc.a2009s": {
+    "same": 0.9465469631684965
+   },
+   "rh.aparc.DKTatlas": {
+    "same": 0.9828582100502915
+   }
+  },
+  "tables": {
+   "aseg volumes": {
+    "median": 0.01024258760107819,
+    "largest": 0.11085450346420324
+   },
+   "lh aparc thickness": {
+    "median": 0.01601537998782849,
+    "largest": 0.04851973684210521
+   },
+   "lh aparc area": {
+    "median": 0.01569273591651583,
+    "largest": 0.055248618784530384
+   },
+   "lh aparc volume": {
+    "median": 0.021045539835218945,
+    "largest": 0.09878844361602983
+   },
+   "rh aparc thickness": {
+    "median": 0.0054684521540220715,
+    "largest": 0.05845674201091207
+   },
+   "rh aparc area": {
+    "median": 0.007606862159506322,
+    "largest": 0.07058823529411765
+   },
+   "rh aparc volume": {
+    "median": 0.01880484924649957,
+    "largest": 0.09608091024020228
+   }
+  }
  }
 }

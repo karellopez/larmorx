@@ -7597,6 +7597,10 @@ FS_CORTEX_CLEAN_ROOMS = [
     ("mris_preproc", "--s sub-01 --s sub-02 --s sub-16 --s sub-01 --s sub-02 --s sub-16 --s sub-01 --s sub-02 --hemi lh --meas thickness --target fsaverage --fwhm 5 --mean --out out.mgh", 8),
     ("mri_surfcluster", "--in thickness curv --subject fsaverage --hemi lh --thmin 2.5 --fwhm 8 --sum out.sum --cwsig out.mgh --annot aparc", 1),
     ("mri_surfcluster", "--in thickness curv --subject fsaverage --hemi lh --thmin 2.5 --fwhm 8 --sum out.sum --cwsig out.mgh --annot aparc", 4),
+    ("mri_fwhm", "--i {series} --auto-mask 0.2 --detrend 2 --fwhm 4 --sum out.sum --ar1 out.mgh", 1),
+    ("mri_fwhm", "--i {series} --auto-mask 0.2 --detrend 2 --fwhm 4 --sum out.sum --ar1 out.mgh", 4),
+    ("mri_fwhm", "--i {head}/mri/brainmask.mgz --so --median 5 --o out.mgh", 1),
+    ("mri_fwhm", "--i {head}/mri/orig.mgz --so --fwhm 6 --o out.mgh", 1),
 ]  # fmt: skip
 
 

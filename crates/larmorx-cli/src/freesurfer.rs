@@ -153,6 +153,7 @@ const CLEAN_ROOMS: &[CleanRoom] = &[
     },
     volumes("mri_fill"),
     volumes("mri_fuse_segmentations"),
+    cortex("mri_fwhm"),
     volumes("mri_info"),
     cortex("mri_label2vol"),
     measures("mri_label2label"),

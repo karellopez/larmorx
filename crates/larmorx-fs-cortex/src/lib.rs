@@ -9,6 +9,7 @@
 //! | Program | Spec | Module |
 //! |---|---|---|
 //! | `bbregister` | `specs/bbregister.md` | [`bbregister`] |
+//! | `mri_fwhm` | `specs/mri_fwhm.md` | [`mri_fwhm`] |
 //! | `mri_label2vol` | `specs/mri_label2vol.md` | [`mri_label2vol`] |
 //! | `mri_segreg` | `specs/mri_segreg.md` | [`mri_segreg`] |
 //! | `mri_surf2surf` | `specs/mri_surf2surf.md` | [`mri_surf2surf`] |
@@ -29,6 +30,7 @@ pub mod clusters;
 mod files;
 mod gifti;
 pub mod mapping;
+pub mod mri_fwhm;
 pub mod mri_label2vol;
 pub mod mri_segreg;
 pub mod mri_surf2surf;
@@ -37,7 +39,6 @@ pub mod mri_vol2surf;
 pub mod mris_preproc;
 pub mod nearest;
 pub mod paint;
-mod parts;
 mod patch;
 mod script;
 mod shared;
@@ -64,6 +65,7 @@ pub type Body = fn(&mut Process, &[Vec<u8>]) -> Result<i32, Stop>;
 /// The programs, by FreeSurfer's names.
 pub const PROGRAMS: &[(&str, Body)] = &[
     ("bbregister", bbregister::program),
+    ("mri_fwhm", mri_fwhm::program),
     ("mri_label2vol", mri_label2vol::program),
     ("mri_segreg", mri_segreg::program),
     ("mri_surf2surf", mri_surf2surf::program),

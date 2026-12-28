@@ -5206,7 +5206,7 @@ defects! {
     FS_2074 = "FS-2074", "FreeSurfer", true,
         "mri_fwhm --synth draws the same noise whatever --seed says: the seed is printed and never used; larmorx draws from the seed given by default (reproduce: FreeSurfer's one sequence, which larmorx also takes without --seed), noted";
     FS_2075 = "FS-2075", "FreeSurfer", true,
-        "mri_fwhm --mb-rad and --mb-tan blur nothing unless --smooth-only is given: the blur's centre and step are set only there; larmorx blurs by default (reproduce: FreeSurfer's, the volume as it was but for --mb-tan's first column of the first row, lost), noted";
+        "mri_fwhm --mb-rad and --mb-tan blur nothing unless --smooth-only is given: the blur's centre and step are set only there; larmorx blurs by default (reproduce: FreeSurfer's, the volume as it was, or with its voxels moved within a slice where they are not square; --mb-tan loses the first column of the first row), noted";
     FS_2076 = "FS-2076", "FreeSurfer", true,
         "a median filter of an even width (mri_fwhm --median) takes a window one voxel wider and writes past its list of values; larmorx asks for an odd width by default (reproduce: the median of the values its list holds), noted";
     FS_2077 = "FS-2077", "FreeSurfer", true,
@@ -5573,6 +5573,8 @@ defects! {
         "mri_surfcluster --fwhm (random fields): when the probabilities put the clusters in another order than their areas did, only the table is sorted again: the numbers of --ocn, the annotation and the labels are those of the first order, --cwsig gives a cluster another's significance, a label has another's vertices; corrected: one numbering, the table's, noted; reproduce: the two orders";
     FS_2378 = "FS-2378", "FreeSurfer", true,
         "mri_surfcluster --olab after FS-2377's two orders: a label of more vertices than the table's cluster of that number has is written past its memory: mostly a crash (status 134), by the C library's own messages, now and then a label cut short; larmorx's labels are whole by default (one order); reproduce: status 134 at such a label";
+    FS_2379 = "FS-2379", "FreeSurfer", true,
+        "mri_fwhm's motion blurs (--mb-rad, --mb-tan) take a voxel's angle in voxels and its distance in millimetres, so that where a slice's voxels are not square the samples lie beside the voxel, and --mb-tan's lie half a step beside where their weights say; larmorx takes both in millimetres, around the voxel, by default (reproduce: FreeSurfer's samples), noted";
     FS_2381 = "FS-2381", "FreeSurfer", true,
         "mri_surfcluster --csd: the lower limit of the probability of a cluster that every simulation passes (a probability of 1) is -1 over the number of simulations, a number below 0; corrected: 1, noted; reproduce: the number below 0";
     FS_2382 = "FS-2382", "FreeSurfer", true,
@@ -5649,6 +5651,12 @@ defects! {
         "mris_convert writes the normals (-n, an STL file) of the place where the surface was before -t, --left-right-rev, --to-surf or, for a patch, -o: not those of the surface it writes; corrected: the surface's own";
     FS_2462 = "FS-2462", "FreeSurfer", true,
         "mris_convert --combinesurfs to a FreeSurfer surface file writes the old quadrangle format, which loses faces when it is read again (7,669 of 10,240 of two surfaces come back); corrected: the triangle file, as every other output of this program";
+    FS_2490 = "FS-2490", "FreeSurfer", true,
+        "mri_fwhm --mask with a mask of several frames counts the voxels of all of them as the search region and works with the first frame, so that the region and the count of resels are several times too large; larmorx counts the first frame's by default (reproduce: FreeSurfer's count), noted";
+    FS_2491 = "FS-2491", "FreeSurfer", true,
+        "mri_fwhm's motion blurs make a voxel 0 where the blur's width (--mb-rad's or --mb-tan's first number and its growth with the distance) falls below 0; larmorx leaves the voxel as it is by default, as for a width of 0 (reproduce: 0), noted";
+    FS_2492 = "FS-2492", "FreeSurfer", true,
+        "mri_fwhm smooths within a mask by dividing by the smoothed mask, and smooths the mask by the voxel size that the mask's own file says: where it is another than the input's, every smoothed value is wrong; larmorx takes the input's by default (reproduce: the mask's own), noted";
     FS_2510 = "FS-2510", "FreeSurfer", true,
         "rca-surfreg --threads with anything but a number above 0: mris_register's thread library takes it for a count of billions and ends the program ('libgomp: Out of memory allocating ...', then ERROR:, status 1) after the log was begun; larmorx says so before anything is written, in both modes (rule B)";
     FS_2511 = "FS-2511", "FreeSurfer", true,

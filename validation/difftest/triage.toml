@@ -4989,3 +4989,13 @@ signature = ["the answer"]
 status = "fixed"
 explanation = "First trial 2026-12-27 (seed 20261230, half an hour, 117,154 cases of ten small programs, 5 differences: 419, 753, 886, 1227 and 1243 of this one's 1,349): a last digit of the thirteen that `mri_robust_register` prints of its matrices; every file was equal. The comparison was wrong: FreeSurfer's program ran with the C library's functions of a complex number, where that program's own suite gives it the ones the project has decided. With them all five are equal to the last character."
 link = "validation/src/larmorx_validation/parity/freesurfer_small.py (with_home)"
+
+# ------------------------------------------------- FreeSurfer's mri_fwhm, the clean room (2026-12-28)
+
+[[difference]]
+tool = "freesurfer-mri-fwhm-clean-room"
+implementation = "clean-room"
+signature = ["as FreeSurfer's, or a defect named"]
+status = "fixed"
+explanation = "First trial 2026-12-28 (1,047 of 16,598 cases, all larmorx's and all but one of one kind): the motion blurs with --smooth-only where a voxel's size is a number that no float holds: a voxel's place in mm is a float, a sample half a voxel before the first voxel is rounded away from 0 and lies outside, and the angle is that of the voxels' numbers, whose last digits decide between two voxels where a sample lies half-way. One case: --arN of a voxel whose values are no numbers of both signs, of which the sums over the frames keep the last."
+link = "validation/src/larmorx_validation/parity/freesurfer_fwhm.py (the groups alone and outputs)"

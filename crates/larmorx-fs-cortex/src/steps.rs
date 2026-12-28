@@ -21,13 +21,8 @@ pub(crate) type Notices = Vec<Notice>;
 /// The clean rooms a script can run.
 fn body(name: &str) -> Option<Body> {
     let find = |list: &[(&str, Body)]| list.iter().find(|(n, _)| *n == name).map(|(_, b)| *b);
-    find(crate::PROGRAMS)
-        .or_else(|| find(PARTS))
-        .or_else(|| find(larmorx_fs_volumes::PROGRAMS))
+    find(crate::PROGRAMS).or_else(|| find(larmorx_fs_volumes::PROGRAMS))
 }
-
-/// The programs of which this crate has what the scripts ask for.
-const PARTS: &[(&str, Body)] = &[("mri_fwhm", crate::parts::smooth_only)];
 
 pub(crate) fn known(name: &str) -> bool {
     body(name).is_some()

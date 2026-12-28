@@ -4,7 +4,7 @@
 use larmorx_core::defects::{FS_906, FS_2378, FS_2388};
 use larmorx_core::math::{log10f, log10f_glibc};
 use larmorx_fs_core::clib::printf::sprintf_f64;
-use larmorx_fs_core::files::path_of;
+use larmorx_fs_core::files::{has_folder, path_of};
 use larmorx_fs_core::labels::ctabops::rgb_to_annotation;
 use larmorx_fs_core::labels::label::LabelPoint;
 use larmorx_fs_core::mri::{Mri, types};
@@ -206,7 +206,13 @@ impl Run<'_> {
             let room = clusters[k].vertices as usize;
             if places.len() > room {
                 self.p.note(&FS_2378, "FreeSurfer's crash");
-                let name = [base, format!("-{:04}.label", k + 1).as_bytes()].concat();
+                let mut name = [base, format!("-{:04}.label", k + 1).as_bytes()].concat();
+                // (the file it dies in is where the library writes a label of the subject)
+                if let (Some(s), Some(d)) = (&self.o.subject, self.p.env.get("SUBJECTS_DIR"))
+                    && !has_folder(&name)
+                {
+                    name = [d, b"/", s, b"/label/", &name].concat();
+                }
                 let _ = std::fs::write(path_of(&name), b"");
                 self.p.put_err(b"malloc(): invalid size (unsorted)\n");
                 return Err(Stop::Exit(crate::ABORTED));

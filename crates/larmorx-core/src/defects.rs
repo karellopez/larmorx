@@ -507,6 +507,10 @@ defects! {
         "--medial-surface-nan does nothing: the step that should put NaN on the middle wall of the functional images on FreeSurfer's surfaces looks for the surface's name in the second word of the file's path, where the run's name stands";
     PIPE_112 = "PIPE-112", "fMRIPrep init_bold_wf", true,
         "the functional images on other templates' surfaces (--output-spaces onavg:den-10k, fsLR:den-32k) are written only when --cifti-output is given too, and left out in silence without it";
+    PIPE_113 = "PIPE-113", "sMRIPrep init_surface_recon_wf", true,
+        "a head with voxels under 0.95 mm is given recon-all's -hires in its first call alone, so its first surfaces are not remeshed to triangles of 0.5 mm2 as that option asks (sMRIPrep 0.19.2)";
+    PIPE_114 = "PIPE-114", "sMRIPrep init_anat_fit_wf", true,
+        "the T2w image's way to the T1w, made of bbregister's to FreeSurfer's space and the head's from there, is multiplied in the wrong order (as PIPE-108's)";
     PD_01 = "PD-01", "pandas read_csv", true,
         "the default float parser (precise_xstrtod) keeps at most 17 digit characters, the leading zeros of 0.00... included, accumulates them in a double and divides by one power of ten, so most values to_csv writes (their shortest repr, up to 17 significant digits) are read back as another double, one or more units in the last place off";
     PD_02 = "PD-02", "pandas to_json", true,

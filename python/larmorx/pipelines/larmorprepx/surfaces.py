@@ -10,6 +10,7 @@
 7. :func:`register_to_fslr`: the way to fsLR, the template surface both hemispheres share; :func:`refine_by_folds`: the same
    refined by the folds.
 8. :func:`surfaces_on_fslr`, :func:`maps_on_fslr`: the surfaces and the measures there.
+9. :func:`second_contrast`: the T2w image on the T1w, by the cortex' surface.
 
 A pair of files is the left hemisphere's and the right one's, in this order.
 
@@ -25,6 +26,7 @@ Corrected by default (``upstream_defects="reproduce"`` gives fMRIPrep's result):
 - PIPE-107: a voxel of the refined mask's rim is judged by the grey matter around it; within seven voxels of the image's
   first planes the neighbourhood comes out empty (a negative start of a slice counts from the other end), so such
   a voxel is never taken in. Here the neighbourhood ends at the border.
+- PIPE-114: the T2w's way to the T1w is made of two, as a functional run's, and multiplied in the wrong order, as there (PIPE-108).
 """
 
 from __future__ import annotations
@@ -58,6 +60,7 @@ __all__ = [
     "Pair",
     "Reconstruction",
     "ReconstructionError",
+    "SecondContrast",
     "Surfaces",
     "cortex_masks",
     "cortical_ribbon",
@@ -70,6 +73,7 @@ __all__ = [
     "refine_by_folds",
     "register_reconstruction",
     "register_to_fslr",
+    "second_contrast",
     "segmentation_on_t1w",
     "surfaces_on_fslr",
 ]
@@ -95,10 +99,11 @@ ON_SURFACE = ("white", "pial", "inflated", "sphere", "sphere.reg", "thickness", 
 @dataclass(frozen=True)
 class Reconstruction:
     """FreeSurfer's ``folder`` of a participant and the ``files`` the pipeline reads in it, by their names below it
-    (``"surf/lh.white"``)."""
+    (``"surf/lh.white"``); ``tools``: what made it, when larmorprepx did (:mod:`.reconall`)."""
 
     folder: Path = field(metadata={"not_in_key": True})
     files: Mapping[str, Path]
+    tools: tuple[Tool, ...] = field(default=(), metadata={"not_in_key": True})
 
     def __getitem__(self, name: str) -> Path:
         return self.files[name]
@@ -128,18 +133,26 @@ def reconstruction(folder: str | os.PathLike[str]) -> Reconstruction:
             if (root / name).is_file():
                 names.append(name)
                 break
+    if (
+        root / "mri/T2.mgz"
+    ).is_file():  # the T2w image that recon-all refined the outer surface with
+        names.append("mri/T2.mgz")
     return Reconstruction(root, {n: root / n for n in names})
 
 
-def programs() -> list[tuple[str, str, str]]:
+def programs(second: bool = False) -> list[tuple[str, str, str]]:
     """The programs with a clean room and a replica, or a replica alone, that these stages run, and what for
-    (:func:`.tools.check`)."""
+    (:func:`.tools.check`); ``second``: with a T2w image (:func:`second_contrast`)."""
+    t2w = [
+        ("freesurfer", p, "the T2w image on the T1w") for p in ("bbregister", "tkregister2_cmdl")
+    ]
     return [
         ("freesurfer", "mri_robust_register", "FreeSurfer's head on the T1w"),
         ("freesurfer", "mri_vol2vol", "FreeSurfer's segmentations on the T1w"),
         ("freesurfer", "mris_convert", "the surfaces as GIFTI files"),
         ("freesurfer", "mris_expand", "the surface in the middle of the cortex"),
         ("workbench", "wb_command", "the cortical ribbon and fsLR"),
+        *(t2w if second else ()),
     ]
 
 
@@ -795,6 +808,64 @@ def _described(template: FsLR) -> dict[str, Any]:
             "CIFTI_STRUCTURE_CORTEX_RIGHT": surface % "R",
         },
     }
+
+
+# ------------------------------------------------------------------------------------------------
+# 9. The T2w image
+
+
+@dataclass(frozen=True)
+class SecondContrast:
+    """The T2w ``image`` on the T1w's grid, and the raw images (``sources``) it was made from."""
+
+    image: Path
+    sources: tuple[Path, ...] = field(metadata={"not_in_key": True})
+    tools: tuple[Tool, ...] = ()
+
+
+@stage("t2w", version=1)
+def second_contrast(
+    reference: Path,
+    made: Reconstruction,
+    to_t1w: Path,
+    t1w: Path,
+    sources: tuple[Path, ...],
+    *,
+    out_dir: Path,
+    settings: Settings,
+) -> SecondContrast:
+    """sMRIPrep's stage 7: ``reference``, the participant's T2w image or the average of several, registered to the cortex' surface
+    (``bbregister --t2 --init-coreg``) and interpolated once on the grid of the ``t1w`` (Lanczos)."""
+    from larmorx import ants, freesurfer
+    from larmorx.transforms._linalg import matmul
+    from larmorx.transforms.chain import _itk_linear_text
+
+    out = Path(out_dir)
+    implementation, tool = port("freesurfer", "bbregister", settings)
+    found = out / "bbregister.lta"
+    with freesurfer_variables(settings, made.folder.parent):
+        freesurfer.bbregister(
+            reference, made.folder.name, found, t2=True, init_coreg=True, dof6=True, gm_proj_abs=2, wm_proj_abs=1, nolog=True,
+            subjects_dir=made.folder.parent, implementation=implementation, **settings.tool,
+        )  # fmt: skip
+    way, head = _lta.read_way(found), _way(to_t1w)
+    whole, theirs = matmul(way, head), matmul(head, way)
+    corners = np.array([[x, y, z, 1.0] for x in (-80, 80) for y in (-110, 80) for z in (-60, 90)])
+    apart = float(np.linalg.norm((corners @ (whole - theirs).T)[:, :3], axis=1).max())
+    if apart > 0:
+        detail = "the way from FreeSurfer's space to the T1w's is multiplied on the wrong side of the way to it: "
+        detail += f"{apart:.3g} mm on the head's outside" if settings.reproduce else f"on its own here ({apart:.3g} mm on the head's outside)"  # fmt: skip
+        _defects.warn([("PIPE-114", "sMRIPrep init_anat_fit_wf", settings.upstream_defects, detail)])  # fmt: skip
+    path = out / "to_t1w.txt"
+    path.write_text(_itk_linear_text(theirs if settings.reproduce else whole), encoding="utf-8", newline="\n")  # fmt: skip
+    laid = ants.apply_transforms(
+        reference, t1w, path, interpolation="LanczosWindowedSinc", precision="float32", **settings.tool
+    )  # fmt: skip
+    image = write_like(np.asarray(laid.data, dtype=np.float32), read(t1w), out / "t2w.nii.gz", n_threads=settings.n_threads)  # fmt: skip
+    for f in out.iterdir():
+        if f not in (path, image):
+            shutil.rmtree(f) if f.is_dir() else f.unlink()
+    return SecondContrast(image, tuple(sources), (tool, *own("antsApplyTransforms")))
 
 
 # ------------------------------------------------------------------------------------------------

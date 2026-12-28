@@ -107,8 +107,8 @@ Three participants were recorded with FreeSurfer 7.3.2 and `--cifti-output 91k` 
 
 - **On fMRIPrep's input every step measured is exact**, with the replicas and with the clean rooms: the way between FreeSurfer's head and the T1w (the same text), the refined brain mask, the segmentations on the T1w's grid, every surface and every measure on it, the ribbon, the
   cortex' vertices, the way to fsLR, surfaces and maps there, a run's registration by `bbregister` (the same text), and all 91,282 courses of a run in its CIFTI file.
-- **Two things these numbers do not show.** The surfaces are written by `mris_convert`, which has no clean room yet: its replica ran in both. And the surface in the middle of the cortex was read from the reconstruction, which has it; where one does not, larmorprepx makes it with `mris_expand` as fMRIPrep does,
-  which is tested on made-up spheres and has not been compared on a head.
+- **No package but larmorx is needed for them**, since 2026-12-28: `mris_convert`, which writes the surfaces, and `mris_expand`, which makes the surface in the middle of the cortex where the reconstruction has none, have clean rooms. With them every surface and every measure of the three heads is
+  the same to the last bit, the middle surface included, made anew from the outer and the inner one (85 to 176 s a head on one thread).
 - **The defaults differ where an error is corrected**: 637 voxels more in the mask of the child whose head reaches the image's border (PIPE-107), and a run's way to the T1w by 0.0004 to 0.08 mm, whose two halves fMRIPrep multiplies in the wrong order (PIPE-108;
   [the findings](../findings/fmriprep-surfaces.md)). The files' metadata name neither the computer nor its user (PIPE-106).
 - **A CIFTI file of larmorprepx is not, vertex by vertex, fMRIPrep's**: the way to fsLR is laid by another method than MSM ("The way to fsLR", below). For the steps above and the runs below, the steps after it were given fMRIPrep's own sphere.
@@ -118,6 +118,38 @@ Three participants were recorded with FreeSurfer 7.3.2 and `--cifti-output 91k` 
 - **`--project-goodvoxels`**, which no recorded run used, finds the same 42,475 voxels as fMRIPrep's own workflow run in its image on ds002422-sub-02's `task-rest` (`goodvoxels_check.py`).
 - **On FreeSurfer's surfaces** (`--output-spaces fsnative fsaverage5 fsaverage`), which no recorded run asked for either, every value is fMRIPrep's bit for bit, against its own workflow run in its image on ds002422-sub-02's `task-rest` (ten volumes, both hemispheres), with the replica and with the
   clean room, and without any file of FreeSurfer's fsaverage. `--medial-surface-nan`, which does nothing in fMRIPrep 25.2.6 (PIPE-111), empties the middle wall. The same for the surfaces of other templates (`onavg:den-10k`, `fsLR:den-32k`): bit for bit (`surface_series_check.py`).
+
+### The reconstruction itself
+
+`recon-all` as larmorprepx runs it (`--fs-reconall`: the replica, two halves with the pipeline's brain between them, 16 calls after it; [design.md](design.md)), given what fMRIPrep gave FreeSurfer 7.3.2 in the three recorded runs with surfaces: the T1w reference and the brain. FreeSurfer 8.2.0's own `recon-all -no-v8`, whose programs larmorx
+ports, was run on the same images in fMRIPrep's calls, to tell what FreeSurfer changed from what larmorprepx does (`validation/investigations/larmorprepx-recon-all`).
+
+| | larmorprepx against fMRIPrep's FreeSurfer 7.3.2 | against FreeSurfer 8.2.0 itself |
+|---|---|---|
+| Heads | ds000005-sub-01, ds002422-sub-02, ds000228-sub-pixar008 (3.5 years) | the same three |
+| The first half (`orig`, `nu`, `T1`), the brain, `norm`, `brain`, `wm`, `filled` | every voxel the same, 3 of 3 | every voxel the same, 3 of 3 |
+| `aseg`, `aparc+aseg`, `wmparc`, the ribbon | every voxel the same, 3 of 3 | every voxel the same, 3 of 3 |
+| Every surface, from `orig.nofix` to `pial` and `sphere.reg`, the middle one too | every vertex and triangle the same, 3 of 3 | the same, 3 of 3 |
+| Thickness, depth, curvature, area; the three sets of parcels | the same, 3 of 3 | the same |
+| The parcels' tables | the same but for `GrayVol`, 2 % apart (median of the parcels; 8 % at most): FreeSurfer 8.2.0's `recon-all` asks for another formula than 7.3.2's (`-no-th3`, `-th3`) | the same |
+| `talairach.xfm`, and with it `eTIV` | at most 0.03 mm on a head's outside, 0.003 to 0.006 %: `talairach_avi` is a clean room (Washington University's program has no replica) | the same distance |
+
+So with `--fs-reconall` the surfaces, and all that follows from them, are fMRIPrep's own when the pipeline's T1w reference and brain are. In the whole chain they are not quite: the brain comes from ANTs' registration, which moves with its threads ("The anatomy").
+
+- **Time**: 39 to 50 minutes a head on 2 threads, 25 to 32 of them `mri_ca_register`'s (a first estimate, beside other work; FreeSurfer 8.2.0 took 1 h 34 to 2 h 17 on 4 threads at the same time). **Memory**: 4.4 GB at the peak (FreeSurfer's largest program: 2.1; the replica of `recon-all` keeps its programs' memory until a call ends).
+- **The table is for `--upstream-defects reproduce`.** By default FreeSurfer's errors are corrected, and 14 entries of the register are met on the way (FS-1756, triangles that cut each other left in the mended surface, for one; `larmorprepx.log` names them all). On ds000005-sub-01, from the same T1w and brain, that moves the white surface by 0.06 mm and
+  the outer one by 0.08 mm on average (95 % within 0.21 and 0.26); the first voxels that differ are those of `norm`, 2.5 % of them; the structures' Dice is 0.964 on average, the thickness on fsaverage r = 0.955 (0.15 mm on average, the parcels' 0.6 % in the median), 97.8 % of the vertices keep their parcel. Which of the entries does most of it has not been looked at.
+- **With a T2w image** (no recorded run of fMRIPrep has one and surfaces; ds000256-sub-CTS203, a child, T1w and T2w of 0.8 mm): larmorprepx's call for the final surfaces with `-T2pial`, on FreeSurfer 8.2.0's own recorded stream of that head just before them, gives its `T2.mgz`, white and both outer surfaces and the thickness, every value the same.
+  The T2w laid on the T1w (`second_contrast`) lies at most 0.23 mm from where FreeSurfer's own registration of it (`T2raw.lta`) puts it, by the clean room and by the replica; and a functional run's registration ends within 0.006 mm of one place whether it starts from the T1w, the T2w or the scanner's positions (`--bold2anat-init`).
+- **After a stop**: a reconstruction of ds000005-sub-01 that was killed eight times at random moments, four of them in the first seconds of a step, and started again each time ends with the same 255 files as the one that was left alone (what the files say of time and place aside), but for the colours in `surface.defects.mgz`,
+  which FreeSurfer draws by chance (its own two runs of this head differ in them too; `interrupted.py`, `same_folder.py`).
+
+**The whole command, from the raw images to the CIFTI files, with its own reconstruction** (ds000005-sub-01, three runs, `--fs-reconall --cifti-output`, defaults, in one go: exit 0, 1 h 10 on 2 threads, 4.8 GB at the peak): of fMRIPrep's 149 files the two spheres of MSM are missing. Here everything differs a little from the first step on: the T1w reference
+(ANTs' denoising is not the same in two runs of fMRIPrep's either), the brain, and FreeSurfer's errors, which are corrected (most of the distance is theirs: see above). The two reconstructions lie 0.09 mm (white surface) and 0.10 mm (outer surface) apart on average, 95 % within 0.3; on fsaverage the thickness correlates at r = 0.946 (0.17 mm on average), the depth at 0.996, the curvature at 0.978;
+97.8 % of the vertices have the same Desikan parcel, the parcels' thickness differs by 1.1 % (median); the structures' Dice is 0.95 on average. The runs' time courses on fsLR's cortex correlate at 0.88 to 0.89 with fMRIPrep's (median), against 0.90 to 0.91 when larmorprepx starts from fMRIPrep's reconstruction; below the cortex 0.996 to 0.999, in the T1w's space and in MNI's
+as before. How far two reconstructions of fMRIPrep's own lie apart has not been measured: it is the number these need beside them.
+
+**Without any other package**: the same command on fMRIPrep's finished reconstruction, with no replica to be found, ends with exit 0 (27 min on 2 threads), and its 220 files have the same bytes as an earlier run's, whose CIFTI files and surfaces on fsLR were those made with the exact replica of `mris_convert`.
 
 ### The way to fsLR
 
@@ -213,7 +245,7 @@ python -m larmorx_validation prep --list                                      # 
 
 <!-- tables -->
 
-larmorx 08ea2002f7a4, 23676e910fc7, 330c76dc8bfe, 342d60eb1d1b, 38c84febbfc6, 397b9f4525b2, 4fb272464d30, 54c166bb69c0, 59b77e7535fd, 807a94af7ca9, 84a451c585f5, 84ef26ca8ec1, 927ac57fbff8, 9346c96772a4, ac858f98d891, beeab2e83308, bfa98f90fd48, c5721e3ca69f, c5fe5c6fe65b, d0d520191a08, d202f9f6c71d, e4e875353c07, f857ef3b60ee, ffce5e81925e; fMRIPrep 25.2.6's recorded runs.
+larmorx 08ea2002f7a4, 23676e910fc7, 330c76dc8bfe, 342d60eb1d1b, 38c84febbfc6, 397b9f4525b2, 4fb272464d30, 54c166bb69c0, 59b77e7535fd, 807a94af7ca9, 84a451c585f5, 84ef26ca8ec1, 8a5564403bd2, 927ac57fbff8, 9346c96772a4, ac858f98d891, beeab2e83308, bfa98f90fd48, c5721e3ca69f, c5fe5c6fe65b, d0d520191a08, d202f9f6c71d, e4e875353c07, f857ef3b60ee, ffce5e81925e; fMRIPrep 25.2.6's recorded runs.
 
 ### Every recorded run, each step of the anatomy on fMRIPrep's input
 
@@ -341,6 +373,7 @@ Each participant recorded four or five times with the same images and seed (one 
 | thickness | 6 | 6 |  |
 | sulc | 6 | 6 |  |
 | curvature | 6 | 6 |  |
+| midthickness, made here (`mris_expand`) | 6 | 6 |  |
 | ribbon mask | 3 | 3 |  |
 | cortex | 6 | 6 |  |
 | fsLR sphere | 6 | 6 |  |

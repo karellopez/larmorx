@@ -5,7 +5,7 @@
     larmorprepx BIDS_DIR OUTPUT_DIR participant [options]
 
 This version runs the anatomy and the functional images in the volume, and on the cortex when the participants'
-FreeSurfer reconstructions are there (``--fs-subjects-dir``). Options of
+FreeSurfer reconstructions are there (``--fs-subjects-dir``) or when it is to make them (``--fs-reconall``). Options of
 fMRIPrep's that change nothing here (:data:`NO_MEANING`) are accepted and said in one line, so an
 fMRIPrep command line runs as it is; what is not there yet is refused with a message. The
 parser's options are after fMRIPrep 25.2.6's ``cli/parser.py`` (Apache-2.0, the NiPreps developers).
@@ -31,8 +31,8 @@ ROADMAP = "https://github.com/karellopez/larmorx/blob/main/docs/next-steps.md"
 PREP_MODULES = ("templateflow", "matplotlib", "nilearn", "pandas", "jinja2")
 
 NO_SURFACES = (
-    f"larmorprepx {__version__} does not run recon-all yet: without --fs-subjects-dir the anatomy and the functional "
-    f"images are processed in the volume, without surfaces ({ROADMAP})"
+    "the cortex' surfaces come from FreeSurfer's recon-all: --fs-reconall makes them, --fs-subjects-dir gives finished ones; "
+    f"without either, the anatomy and the functional images are processed in the volume ({ROADMAP})"
 )
 
 
@@ -54,8 +54,6 @@ NO_MEANING: dict[tuple[str, ...], int | str] = {
     ("--bids-database-dir",): 1,
     ("--fmap-bspline",): 0,
     ("--fmap-no-demean",): 0,
-    ("--submm-recon",): 0,
-    ("--no-submm-recon",): 0,
     ("--fs-no-resume",): 0,
 }
 #: fMRIPrep's options larmorprepx does not have (yet).
@@ -178,7 +176,7 @@ def build_parser() -> argparse.ArgumentParser:
     g.add_argument(
         "--ignore", nargs="+", default=[], metavar="WHAT",
         choices=("fieldmaps", "slicetiming", "sbref", "t2w", "flair", "fmap-jacobian"),
-        help="leave out: fieldmaps, slicetiming, sbref, fmap-jacobian (t2w and flair are never used)",
+        help="leave out: fieldmaps, slicetiming, sbref, fmap-jacobian; t2w, flair (used with the cortex' surfaces alone)",
     )  # fmt: skip
 
     g = parser.add_argument_group("how")
@@ -188,7 +186,7 @@ def build_parser() -> argparse.ArgumentParser:
         "MNIPediatricAsym:cohort-3 (without res-: the T1w's own voxel size). "
         "Default: MNI152NLin2009cAsym. T1w (or anat): the functional images in the T1w's space; func: in their "
         "own; fsnative, fsaverage, fsaverage6, fsaverage5, fsaverage4: on FreeSurfer's surfaces, onavg:den-10k, fsLR:den-32k: on "
-        "these templates' (with --fs-subjects-dir). "
+        "these templates' (with --fs-reconall or --fs-subjects-dir). "
         "The anatomy is always written in the T1w's",
     )  # fmt: skip
     g.add_argument(
@@ -197,12 +195,25 @@ def build_parser() -> argparse.ArgumentParser:
         "better brain mask and the registration of the functional images on the cortex' boundary",
     )  # fmt: skip
     g.add_argument(
-        "--fs-no-reconall", action="store_true", help="the volume alone, whatever --fs-subjects-dir says"
+        "--fs-reconall", action="store_true",
+        help="make the reconstructions that are not there, with FreeSurfer's recon-all (the classic stream of 8.2.0, larmorx's own "
+        "programs) and the brain mask found here; kept in --fs-subjects-dir, or else in OUTPUT/sourcedata/freesurfer. An hour or two a "
+        "participant; it needs FREESURFER_HOME, for FreeSurfer's atlases. A run that is stopped goes on where it was",
+    )  # fmt: skip
+    g.add_argument(
+        "--fs-no-reconall", action="store_true",
+        help="the volume alone, whatever --fs-subjects-dir and --fs-reconall say",
+    )  # fmt: skip
+    g.add_argument(
+        "--submm-recon", action=argparse.BooleanOptionalAction, default=True,
+        help="with --fs-reconall: a head with voxels under 0.95 mm is reconstructed at that size (default), or, with "
+        "--no-submm-recon, at 1 mm",
     )  # fmt: skip
     g.add_argument(
         "--cifti-output", nargs="?", choices=("91k", "170k"), const="91k", metavar="KIND",
         help="write the functional images on fsLR's cortex and in the structures below it as CIFTI files too (91k: 2 mm, the "
-        "default; 170k: 1.6 mm), with the surfaces and their curvature, depth and thickness there; needs --fs-subjects-dir",
+        "default; 170k: 1.6 mm), with the surfaces and their curvature, depth and thickness there; needs --fs-reconall or "
+        "--fs-subjects-dir",
     )  # fmt: skip
     g.add_argument(
         "--msm", action=argparse.BooleanOptionalAction, default=None,
@@ -249,7 +260,8 @@ def build_parser() -> argparse.ArgumentParser:
     g.add_argument("--force-syn", action="store_true", help=argparse.SUPPRESS)
     g.add_argument(
         "--bold2anat-init", choices=("auto", "t1w", "t2w", "header"), default="auto",
-        help="what the functional images are first registered to: always the T1w",
+        help="with the cortex' surfaces, what the functional images are first registered to: the T2w image if the reconstruction was made with "
+        "one, else the T1w (auto); the T1w; the T2w; or nothing, the scanner's positions (header)",
     )  # fmt: skip
     g.add_argument(
         "--bold2anat-dof", type=int, choices=(6, 9, 12), default=6,
@@ -329,7 +341,8 @@ def build_parser() -> argparse.ArgumentParser:
     )  # fmt: skip
     g.add_argument(
         "--templates", type=Path, metavar="FOLDER",
-        help="a folder laid out as TemplateFlow's, for a computer without a network",
+        help="a folder laid out as TemplateFlow's, for a computer without a network: nothing is downloaded, and a file that is "
+        "not there is named, with its address",
     )  # fmt: skip
     g.add_argument(
         "--stop-on-first-crash", action="store_true", help="stop when one participant fails"
@@ -392,19 +405,28 @@ def _request(args: argparse.Namespace, words: Sequence[str]) -> Any:
     force |= {"syn-sdc"} if args.force_syn else set()
     if {"bbr", "no-bbr"} <= force:
         raise ValueError("--force takes bbr or no-bbr, not both")
+    volume = args.fs_no_reconall or not (args.fs_reconall or args.fs_subjects_dir)
     if args.bold2anat_init == "header" and not args.anat_only:
-        raise ValueError(
-            "--bold2anat-init header (bbregister from the scanner's positions alone) is not there yet"
-        )
-    if args.bold2anat_init == "t2w" and not args.anat_only:
+        if volume:
+            raise ValueError(
+                "--bold2anat-init header needs the cortex' surfaces (--fs-reconall or --fs-subjects-dir)"
+            )
+        if "no-bbr" in force:
+            raise ValueError(
+                "--bold2anat-init header needs the registration on the boundary, and --force no-bbr leaves it out"
+            )
+    if args.bold2anat_init == "t2w" and not args.anat_only and volume:
         log.warning(
-            "--bold2anat-init t2w: the T1w is used (fMRIPrep takes FreeSurfer's T2, when it has one)"
+            "--bold2anat-init t2w: without the cortex' surfaces the T1w is used, as in fMRIPrep"
         )
     reconstructions = None
     if args.fs_subjects_dir is not None and not args.fs_no_reconall:
         reconstructions = args.fs_subjects_dir.absolute()
-        if not reconstructions.is_dir():
+        if not reconstructions.is_dir() and not args.fs_reconall:
             raise ValueError(f"--fs-subjects-dir: there is no folder {args.fs_subjects_dir}")
+    reconstruct = args.fs_reconall and not args.fs_no_reconall
+    if reconstruct and reconstructions is None:
+        reconstructions = args.output_dir.absolute() / "sourcedata" / "freesurfer"
     if args.project_goodvoxels and args.cifti_output is None and not any(":" in n for n in on):
         raise ValueError(
             "--project-goodvoxels is for CIFTI files and the templates' surfaces: it needs --cifti-output, or "
@@ -434,6 +456,7 @@ def _request(args: argparse.Namespace, words: Sequence[str]) -> Any:
         slice_time_ref=args.slice_time_ref,
         dof=args.bold2anat_dof,
         boundary=True if "bbr" in force else False if "no-bbr" in force else None,
+        start=args.bold2anat_init,
         fieldmaps="fieldmaps" not in args.ignore,
         without_fieldmap=args.use_syn_sdc,
         also_without="syn-sdc" in force,
@@ -481,6 +504,9 @@ def _request(args: argparse.Namespace, words: Sequence[str]) -> Any:
         filters=args.bids_filter_file,
         memory=args.mem,
         reconstructions=reconstructions,
+        reconstruct=reconstruct,
+        submillimetre=args.submm_recon,
+        contrasts=tuple(k for k in ("t2w", "flair") if k not in args.ignore),
         cifti=args.cifti_output,
         folds=None if args.msm is False else args.fslr_distortion,
         stop_on_error=args.stop_on_first_crash,
@@ -532,10 +558,10 @@ def _main(args: argparse.Namespace, words: Sequence[str], log: logging.Logger) -
 
     if args.no_meaning:
         log.info("no effect in larmorprepx: %s", " ".join(dict.fromkeys(args.no_meaning)))
-    if args.fs_subjects_dir is None and not args.fs_no_reconall:
+    if args.fs_subjects_dir is None and not args.fs_reconall and not args.fs_no_reconall:
         log.info(
-            "no surfaces: the volume alone, as fMRIPrep's --fs-no-reconall (--fs-subjects-dir gives them)"
-        )
+            "no surfaces: the volume alone, as fMRIPrep's --fs-no-reconall (--fs-reconall makes them, --fs-subjects-dir gives them)"
+        )  # fmt: skip
     if args.cifti_output is not None and args.msm is not False:
         log.info(
             "fsLR: the way is refined by the folds with larmorx's own registration, in the place of fMRIPrep's MSM: a vertex of "

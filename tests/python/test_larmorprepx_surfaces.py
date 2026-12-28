@@ -8,6 +8,7 @@ import dataclasses
 import json
 import warnings
 from pathlib import Path
+from typing import Any
 
 import numpy as np
 import pytest
@@ -768,6 +769,97 @@ def test_the_ways_order(tmp_path, monkeypatch):
         made[name] = _way(found.transform)
     np.testing.assert_allclose(made["fix"], run @ head, atol=1e-5)
     np.testing.assert_allclose(made["reproduce"], head @ run, atol=1e-5)
+
+
+def _rigid(angle: float, shift: tuple[float, float, float]) -> np.ndarray:
+    c, s = np.cos(angle), np.sin(angle)
+    return np.array([[c, -s, 0, shift[0]], [s, c, 0, shift[1]], [0, 0, 1, shift[2]], [0, 0, 0, 1.0]])  # fmt: skip
+
+
+def test_what_a_run_is_laid_on_first(tmp_path, monkeypatch):
+    """The T2w image that the reconstruction was made with, the T1w, or nothing (``--bold2anat-init``)."""
+    from larmorx import freesurfer
+
+    folder = _reconstructed(tmp_path / "sub-1")
+    way = tmp_path / "head.txt"
+    way.write_text("#Insight Transform File V1.0\n#Transform 0\nTransform: AffineTransform_float_3_3\n"
+                   "Parameters: 1 0 0 0 1 0 0 0 1 0 0 0\nFixedParameters: 0 0 0\n", "utf-8")  # fmt: skip
+    volume = _volume(tmp_path / "ref.nii.gz", _head())
+    said: list[tuple[str, dict]] = []
+
+    def coreg(moving, *, output, **words):
+        said.append(("mri_coreg", words))
+        _lta.write_way(np.eye(4), output, moving=volume, target=volume)
+
+    def boundary(moving, *, output, initcost, **words):
+        said.append(("bbregister", words))
+        _lta.write_way(_rigid(0.0, (0, 0, 90)), output, moving=volume, target=volume)
+        Path(initcost).write_text("0.5 1 1 1\n")
+
+    monkeypatch.setattr(freesurfer, "mri_coreg", coreg)
+    monkeypatch.setattr(freesurfer, "bbregister", boundary)
+
+    def go(name: str, **words: Any) -> bold.Coregistration:
+        said.clear()
+        (tmp_path / name).mkdir()
+        made = surfaces.reconstruction(folder)
+        return bold.register_to_cortex(volume, made, way, out_dir=tmp_path / name, settings=FIX, **words)  # fmt: skip
+
+    assert go("t1w").method == "mri_coreg"  # 90 mm away: the boundary's went astray
+    assert said[0][1]["subject"] == "sub-1" and "init_reg" in said[1][1]
+    (folder / "mri/T2.mgz").write_bytes(b"")
+    for i, start in enumerate(("auto", "t2w")):
+        go(f"with{i}", start=start)
+        assert said[0][1]["reference"] == folder / "mri/T2.mgz" and said[0][1]["no_ref_mask"]
+        assert (
+            said[0][1]["subject"] == said[1][1]["subject"] == "sub-1"
+        )  # (its name goes from one to the other)
+    go("forced", start="t1w")
+    assert "reference" not in said[0][1]
+    # without a start there is nothing to fall back on
+    found = go("header", start="header")
+    assert [name for name, _ in said] == ["bbregister"] and said[0][1]["init_header"]
+    assert found.method == "bbregister" and found.distance is None
+    with pytest.raises(ValueError, match="needs the registration on the cortex' boundary"):
+        go("never", start="header", boundary=False)
+    with pytest.raises(ValueError, match="start must be"):
+        go("what", start="flair")
+
+
+@pytest.mark.parametrize("settings", [FIX, dataclasses.replace(REPRODUCE, implementation="clean-room")])  # fmt: skip
+def test_the_t2w_on_the_t1w(tmp_path, monkeypatch, settings):
+    """One interpolation, by the way of the two in the right order (PIPE-114)."""
+    from larmorx import freesurfer
+    from larmorx.pipelines.larmorprepx.surfaces import _way
+    from larmorx.transforms.chain import _itk_linear_text
+
+    folder = _reconstructed(tmp_path / "sub-1")
+    head, found = _rigid(0.0, (1, 0, 0)), _rigid(np.pi / 2, (0, 2, 0))
+    way = tmp_path / "head.txt"
+    way.write_text(_itk_linear_text(head), "utf-8")
+    t1w, t2w = _volume(tmp_path / "t1w.nii.gz", _head()), _volume(tmp_path / "t2w.nii.gz", _head() * 2)  # fmt: skip
+
+    def boundary(moving, subject, output, **words):
+        assert words["init_coreg"] and words["t2"] and words["dof6"]
+        assert (words["gm_proj_abs"], words["wm_proj_abs"]) == (2, 1)
+        _lta.write_way(found, output, moving=t2w, target=t1w)
+        (Path(output).parent / "bbregister.lta.log").write_text("log")
+
+    monkeypatch.setattr(freesurfer, "bbregister", boundary)
+    out = tmp_path / "out"
+    out.mkdir()
+    with pytest.warns(lx.UpstreamDefectWarning, match="PIPE-114"):
+        warnings.simplefilter("always")
+        made = surfaces.second_contrast(
+            t2w, surfaces.reconstruction(folder), way, t1w, (t2w,), out_dir=out, settings=settings
+        )  # fmt: skip
+    assert sorted(p.name for p in out.iterdir()) == ["t2w.nii.gz", "to_t1w.txt"]
+    expected = head @ found if settings.reproduce else found @ head
+    np.testing.assert_allclose(_way(out / "to_t1w.txt"), expected, atol=1e-5)
+    image, grid = read(made.image), read(t1w)
+    assert image.shape == grid.shape and np.array_equal(image.affine, grid.affine)
+    assert np.asarray(image.data).dtype == np.float32 and np.asarray(image.data).max() > 0
+    assert made.sources == (t2w,) and [t.name for t in made.tools] == ["bbregister", "antsApplyTransforms"]  # fmt: skip
 
 
 def test_the_surfaces_derivatives(tmp_path, cortex, template):

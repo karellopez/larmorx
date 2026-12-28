@@ -52,13 +52,16 @@ from larmorx.pipelines.larmorprepx.brain import (
     mask_stripped_brain,
 )
 from larmorx.pipelines.larmorprepx.conform import conform, template_dimensions
+from larmorx.pipelines.larmorprepx.reconall import ToMake, contrast, obtain
 from larmorx.pipelines.larmorprepx.settings import Settings
 from larmorx.pipelines.larmorprepx.surfaces import (
     Cortex,
     Reconstruction,
+    SecondContrast,
     fit_cortex,
     refine_brain_mask,
     register_reconstruction,
+    second_contrast,
 )
 from larmorx.pipelines.larmorprepx.templates import FsLR, Space, TemplateHead, Templates
 from larmorx.pipelines.larmorprepx.tools import Tool, check, own, port, whole_names
@@ -522,6 +525,8 @@ class Anatomy:
     normalizations: tuple[Normalization, ...]
     skull_stripped: bool
     cortex: Cortex | None = None
+    #: The T2w image on the T1w's grid (with FreeSurfer's reconstruction).
+    t2w: SecondContrast | None = None
 
     def normalization(self, space: Space) -> Normalization:
         """The registration to ``space``'s template."""
@@ -561,19 +566,23 @@ def fit_anatomy(
     skull_strip: str = "force",
     skull_strip_template: Space | None = None,
     longitudinal: bool = False,
-    reconstruction: Reconstruction | None = None,
+    reconstruction: Reconstruction | ToMake | None = None,
     fslr: FsLR | None = None,
     distortion: Literal["gentle", "moderate"] = "gentle",
     cifti: bool = False,
+    t2w: Sequence[Path] = (),
+    flair: Sequence[Path] = (),
 ) -> Anatomy:
     """sMRIPrep's ``init_anat_fit_wf``.
 
     ``images``: the participant's T1w images. ``spaces``: the templates to register to (each
     once, whatever its resolutions). ``lesion``: a lesion mask (``*_label-lesion_roi``).
     ``skull_strip``: ``"force"`` (the heads have their skulls: fMRIPrep's default), ``"skip"`` (they are
-    brains already) or ``"auto"`` (look at the images). ``reconstruction``: the participant's from FreeSurfer: its brain
-    refines the mask, which the tissues and the registrations then use, and its surfaces are the ``cortex``; ``fslr``: their
-    template's files; ``distortion``: how much the way there that is refined by the folds may stretch; ``cifti``: the surfaces and maps of CIFTI files too."""
+    brains already) or ``"auto"`` (look at the images). ``reconstruction``: the participant's from FreeSurfer, or where to make it
+    (:mod:`.reconall`): its brain refines the mask, which the tissues and the registrations then use, and its surfaces are the ``cortex``; ``fslr``: their
+    template's files; ``distortion``: how much the way there that is refined by the folds may stretch; ``cifti``: the surfaces and maps of CIFTI files too.
+    ``t2w``, ``flair``: the participant's images of these kinds: with a reconstruction the T2w is laid on the T1w, and one that is
+    made here has its outer surface refined by one of them (:func:`.reconall.contrast`)."""
     if skull_strip not in ("auto", "force", "skip"):
         raise ValueError(f"skull_strip must be 'auto', 'force' or 'skip', not {skull_strip!r}")
     paths = tuple(Path(i).absolute() for i in images)
@@ -594,6 +603,11 @@ def fit_anatomy(
     else:
         brain = work.run(extract_brain, reference.image, brain_template, settings=settings)
     way = None
+    if isinstance(reconstruction, ToMake):
+        by_t2w, by_flair = contrast(t2w, flair)
+        reconstruction = obtain(
+            reconstruction, reference.image, brain.brain, work, settings, t2w=by_t2w, flair=by_flair
+        )  # fmt: skip
     if reconstruction is not None:
         head = reconstruction["mri/T1.mgz"]
         way = work.run(register_reconstruction, head, reference.image, settings=settings)
@@ -624,4 +638,11 @@ def fit_anatomy(
             reconstruction, way, brain.t1w, fslr, work, settings,
             lesion=None if lesion is None else Path(lesion).absolute(), distortion=distortion, cifti=cifti,
         )  # fmt: skip
-    return Anatomy(reference, brain, tissues, tuple(ways), stripped, cortex)
+    second = None
+    if t2w and reconstruction is not None and way is not None:
+        average = work.run(anatomical_reference, tuple(t2w), longitudinal=longitudinal, settings=settings)  # fmt: skip
+        second = work.run(
+            second_contrast, average.image, reconstruction, way.to_t1w, brain.t1w, average.sources, settings=settings
+        )  # fmt: skip
+        second = replace(second, tools=(*average.tools, *second.tools))
+    return Anatomy(reference, brain, tissues, tuple(ways), stripped, cortex, second)

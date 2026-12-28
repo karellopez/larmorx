@@ -511,8 +511,12 @@ impl Script<'_> {
     }
 
     fn brain(&mut self, argv: &[Vec<u8>], says: &str) -> Result<(), Stop> {
-        // (FreeSurfer's `bet.fsl` does nothing without FSL and says that all is well; its `bet` is not there)
-        if self.p.env.get("FSLDIR").is_none() {
+        // (FreeSurfer's `bet.fsl` does nothing without FSL and says that all is well; the other two are not FreeSurfer's)
+        let missing = match &argv[0][..] {
+            b"bet.fsl" => self.p.env.get("FSLDIR").is_none(),
+            name => fsl::found(&self.env, name).is_none(),
+        };
+        if missing {
             let told = ["larmorx's own BET", "without BET"];
             let reproduce = self.p.mode().reproduce();
             self.p.note(&FS_2236, told[usize::from(reproduce)]);

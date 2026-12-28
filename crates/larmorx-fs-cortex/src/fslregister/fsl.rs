@@ -2,6 +2,7 @@
 //! FSL's programs as `fslregister`'s steps. With `reproduce` they are the ones that FreeSurfer's script starts, found on the `PATH` (FreeSurfer's
 //! own copy of FLIRT, the user's FSL); by default they are larmorx's own FLIRT and BET, functions of this process, whatever is installed.
 
+use std::path::PathBuf;
 use std::process::{Command, Stdio};
 
 use larmorx_core::defects;
@@ -15,17 +16,17 @@ pub(super) fn run(
     env: &Environment,
     mut text: impl FnMut(&mut Process, &[u8]),
 ) -> i32 {
-    let own = match &argv[0][..] {
-        _ if p.mode().reproduce() => None,
-        b"flirt.fsl" => Some("flirt"),
-        b"bet.fsl" | b"bet" => Some("bet"),
-        _ => None,
-    };
-    let Some(tool) = own else {
-        return started(p, argv, env, text);
+    let (tool, more): (_, &[&str]) = match &argv[0][..] {
+        _ if p.mode().reproduce() => return started(p, argv, env, text),
+        b"flirt.fsl" => ("flirt", &[]),
+        b"bet.fsl" | b"bet" => ("bet", &[]),
+        // (what FSL has in the place of its old `betfunc`)
+        b"betfunc" => ("bet", &["-F"]),
+        _ => return started(p, argv, env, text),
     };
     let string = |b: &[u8]| String::from_utf8_lossy(b).into_owned();
-    let args: Vec<String> = argv[1..].iter().map(|a| string(a)).collect();
+    let mut args: Vec<String> = argv[1..].iter().map(|a| string(a)).collect();
+    args.extend(more.iter().map(|o| (*o).to_owned()));
     let mut vars: Vec<(String, String)> = env.iter().map(|(k, v)| (string(k), string(v))).collect();
     vars.retain(|(k, _)| k != defects::ENV);
     let (mut out, mut err) = (Vec::new(), Vec::new());
@@ -35,19 +36,22 @@ pub(super) fn run(
     status.map_or(1, i32::from)
 }
 
-/// A program of the user's, by its name on the `PATH`.
+/// A program of the user's by its name on the `PATH`.
+pub(super) fn found(env: &Environment, name: &[u8]) -> Option<PathBuf> {
+    let path = env.get("PATH").map(path_of).unwrap_or_default();
+    std::env::split_paths(path.as_os_str())
+        .map(|d| d.join(path_of(name)))
+        .find(|f| f.is_file())
+}
+
+/// Starts it.
 fn started(
     p: &mut Process,
     argv: &[Vec<u8>],
     env: &Environment,
     mut text: impl FnMut(&mut Process, &[u8]),
 ) -> i32 {
-    let name = path_of(&argv[0]);
-    let path = env.get("PATH").map(path_of).unwrap_or_default();
-    let found = std::env::split_paths(path.as_os_str())
-        .map(|d| d.join(&name))
-        .find(|f| f.is_file());
-    let Some(program) = found else {
+    let Some(program) = found(env, &argv[0]) else {
         text(p, &[&argv[0][..], b": Command not found.\n"].concat());
         return 1;
     };

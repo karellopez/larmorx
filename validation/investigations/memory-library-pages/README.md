@@ -19,4 +19,9 @@ whose peak lies this close to its limit passes or fails by that chance.
 
 **What follows.** The limit stays. A call within about 1.5 MiB of it gets a smaller peak of its own, not another limit.
 
+**Afterwards (2026-12-28).** The smoothing kept 256 planes of eight rows as floats beside the volume (2 MiB a thread); it keeps the 25 that its weights
+reach now: the program's own memory is 16.9 MiB, the call 23.1 more than the entry point (the median of seven pairs), the same voxels, no slower. The other calls close to
+their limit hold next to nothing of their own (`getfullpath` 0.04 MiB, `lta_convert` 0.5): what they need are pages of the library alone, 64 KiB for every
+place in it that is touched, and only another order of its functions would make them fewer.
+
 Run it: `python -P peaks.py now=<checkout> before=<older checkout>`, inside `scripts/orchestration/boxed.sh`.

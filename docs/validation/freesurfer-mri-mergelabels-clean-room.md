@@ -5,7 +5,7 @@
 - **Validated:** larmorx freesurfer mri_mergelabels (the clean room, crates/larmorx-fs-scripts)
 - **Reference:** FreeSurfer 8.2.0's mri_mergelabels, run beside larmorx in a folder made for the case
 - **Test data:** larmorx-testdata `c9e326c56e38`, tier `standard`
-- **Generated:** 2026-12-27 on Linux x86_64, with `python -m larmorx_validation parity freesurfer-mri-mergelabels-clean-room --tier standard`
+- **Generated:** 2026-12-28 on Linux x86_64, with `python -m larmorx_validation parity freesurfer-mri-mergelabels-clean-room --tier standard`
 - **Original programs:** 383 runs: 0 from the oracle cache, 383 run (383 never cached: the original varies); cache `<workspace>/oracles/cache`, mode `use`
 
 **Compared:** 62 chosen lines (every option, message and failure of the specification, files that are no labels) and drawn ones: every byte of the merged label.
@@ -28,7 +28,7 @@
 
 | Component | Version |
 |---|---|
-| larmorx | 0.1.0rc1 (85c99a56149f) |
+| larmorx | 0.1.0rc1 (01a9f1a21d92) |
 | larmorx-testdata | c9e326c56e38 |
 | Python | 3.12.16 |
 | Platform | Linux x86_64 (Linux-6.8.0-138-generic-x86_64-with-glibc2.35) |

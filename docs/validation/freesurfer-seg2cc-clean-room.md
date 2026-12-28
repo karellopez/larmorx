@@ -5,10 +5,10 @@
 - **Validated:** larmorx freesurfer seg2cc (the clean room, crates/larmorx-fs-scripts)
 - **Reference:** FreeSurfer 8.2.0's seg2cc, run beside larmorx in a folder made for the case; recon-all's own files
 - **Test data:** larmorx-testdata `c9e326c56e38`, tier `standard`
-- **Generated:** 2026-12-27 on Linux x86_64, with `python -m larmorx_validation parity freesurfer-seg2cc-clean-room --tier standard`
-- **Original programs:** 297 runs: 0 from the oracle cache, 297 run (297 never cached: the original varies); cache `<workspace>/oracles/cache`, mode `use`
+- **Generated:** 2026-12-28 on Linux x86_64, with `python -m larmorx_validation parity freesurfer-seg2cc-clean-room --tier standard`
+- **Original programs:** 298 runs: 0 from the oracle cache, 298 run (298 never cached: the original varies); cache `<workspace>/oracles/cache`, mode `use`
 
-**Compared:** 83 chosen lines (every option, message and failure of the specification) and drawn ones on small made subjects, and recon-all's steps on the recorded heads: the segmentation with the callosum, every voxel, the transform, every line of the log. A segmentation that is not conformed waits for the clean room of `mri_label2vol`.
+**Compared:** 83 chosen lines (every option, message and failure of the specification) and drawn ones on small made subjects, and recon-all's steps on the recorded heads: the segmentation with the callosum, every voxel, the transform, every line of the log. A segmentation that is not conformed is not done yet.
 
 ## Thresholds
 
@@ -30,7 +30,7 @@
 
 | Component | Version |
 |---|---|
-| larmorx | 0.1.0rc1 (8150c6809713) |
+| larmorx | 0.1.0rc1 (01a9f1a21d92) |
 | larmorx-testdata | c9e326c56e38 |
 | Python | 3.12.16 |
 | Platform | Linux x86_64 (Linux-6.8.0-138-generic-x86_64-with-glibc2.35) |
@@ -39,7 +39,7 @@
 
 ## Notes
 
-The clean room was written from `specs/seg2cc.md` and runs of FreeSurfer's script, which was never opened. The path for a segmentation that is not a cube of voxels as small as its smallest size (recon-all's never is one) waits for the clean room of `mri_label2vol`: larmorx says so.
+The clean room was written from `specs/seg2cc.md` and runs of FreeSurfer's script, which was never opened. The path for a segmentation that is not a cube of voxels as small as its smallest size (recon-all's never is one) is not written yet: larmorx says so.
 
 ## All cases
 

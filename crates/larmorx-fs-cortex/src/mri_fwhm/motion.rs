@@ -30,6 +30,11 @@ pub(super) fn is_skewed(sizes: [f32; 3], way: Way) -> bool {
     way == Way::Tangential || sizes[0] != sizes[1]
 }
 
+/// The nearest whole number, a half away from 0 (a sample half a voxel before the first one lies outside).
+fn nearest(v: f64) -> f64 {
+    (v + 0.5f64.copysign(v)).trunc()
+}
+
 /// How the samples are laid out.
 #[derive(Clone, Copy)]
 pub(super) struct Layout {
@@ -72,10 +77,12 @@ impl Blur {
         for r in 0..h {
             for c in 0..w {
                 let (right, down) = (c as f64 - middle_x, r as f64 - middle_y);
-                let (x, y) = (right * x_size, down * y_size);
+                // (a voxel's place in mm is a `float`)
+                let [x, y] = [(right, 0), (down, 1)].map(|(at, k)| widen(at as f32 * sizes[k]));
                 let exact = (x * x + y * y).sqrt();
                 let far = widen(narrow(exact));
-                let angle = match skewed {
+                // (where the voxels are square both are one angle, and FreeSurfer's last digits are kept)
+                let angle = match skewed || sizes[0] == sizes[1] {
                     true => atan2(down, right),
                     false => atan2(y, x),
                 };
@@ -116,8 +123,8 @@ impl Blur {
                         Way::Tangential if skewed => (f64::NAN, f64::NAN),
                         Way::Tangential => (0.0, 0.0),
                     };
-                    let column = (px / x_size + middle_x + 0.5).floor();
-                    let row = (py / y_size + middle_y + 0.5).floor();
+                    let column = nearest(px / x_size + middle_x);
+                    let row = nearest(py / y_size + middle_y);
                     let inside = column >= 0.0 && column < w as f64 && row >= 0.0 && row < h as f64;
                     let voxel = inside.then(|| (row as usize * w + column as usize) as u32);
                     found.push((voxel, weight));

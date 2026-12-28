@@ -230,9 +230,10 @@ impl<'a> Finder<'a> {
                 break;
             }
         }
+        let mut last = 0;
         loop {
-            // has one nothing left?
-            for r in 0..2 {
+            // has one nothing left? (the one that went last is asked first: where neither can join by itself, the other one does)
+            for r in [last, 1 - last] {
                 if waiting[r] > 0 {
                     continue;
                 }
@@ -254,6 +255,7 @@ impl<'a> Finder<'a> {
             };
             let own = self.race[g as usize];
             let r = usize::from(own.of) - 1;
+            last = r;
             let mut met: Option<u32> = None;
             for h in self.beside[g as usize] {
                 if h != NONE && usize::from(self.race[h as usize].of) == 2 - r {

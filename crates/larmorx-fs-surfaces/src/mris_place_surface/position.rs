@@ -6,6 +6,7 @@ use std::time::Instant;
 
 use larmorx_core::defects::{FS_910, FS_1861, FS_1862};
 use larmorx_fs_core::{Process, Stop, sse};
+use larmorx_fs_surf::mesh::Order;
 use larmorx_fs_surf::patches::Patches;
 use larmorx_fs_surf::shape::{Four, Shape};
 use larmorx_fs_surf::threads::filled;
@@ -16,7 +17,7 @@ use super::grid::Voxel;
 use super::moves::{self, Layout, Tries};
 use super::packs::Packs;
 use super::points::Points;
-use super::pull::{Errors, Field, Other, Sources, Stand, Terms, errors, pull};
+use super::pull::{Errors, Field, Other, Rings, Sources, Stand, Terms, errors, pull};
 use super::targets::Target;
 use super::{refuse, text};
 
@@ -200,12 +201,13 @@ pub(crate) fn position<T: Voxel>(
     // T:p-measure
     let first_area = s.totals.area;
     let packs = Packs::new(s);
-    let rings = (held.skin.as_ref())
-        .filter(|_| scale.averages > 0)
-        .and_then(|skin| {
-            let order = skin.arrangement.order.clone();
-            Packs::first_rings(s, &order).map(|packs| (order, packs))
-        });
+    let rings = (scale.averages > 0).then(|| {
+        let order = match &held.skin {
+            Some(skin) => skin.arrangement.order.clone(),
+            None => Order::new((0..s.vertices() as u32).collect()),
+        };
+        Rings::new(s, order)
+    });
     // T:p-packs
     let mut stand = Stand::default();
     let measured =

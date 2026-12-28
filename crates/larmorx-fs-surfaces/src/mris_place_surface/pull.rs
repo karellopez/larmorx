@@ -11,7 +11,7 @@ use larmorx_fs_core::{Process, Stop, sse};
 use larmorx_fs_surf::lanes::{self, LANES, Many, Number};
 use larmorx_fs_surf::mesh::Order;
 use larmorx_fs_surf::shape::{Four, Shape};
-use larmorx_fs_surf::threads::{each, filled, pieces};
+use larmorx_fs_surf::threads::{each, filled, filled_by, pieces};
 
 use super::buckets::Buckets;
 use super::edges::{self, Edges};
@@ -97,8 +97,8 @@ struct Feel {
 pub(crate) struct Sources<'a, T> {
     pub field: &'a Field<'a, T>,
     pub packs: &'a Packs,
-    /// The first rings in an order that keeps neighbours together, for the averages.
-    pub rings: Option<&'a (Order, Packs)>,
+    /// The first rings, where pulls are averaged.
+    pub rings: Option<&'a Rings>,
     /// Where the surface is now, as [`errors`] left it.
     pub stand: &'a Stand,
     pub terms: &'a Terms,
@@ -212,22 +212,14 @@ pub(crate) fn pull<T: Voxel>(
         points.pull(s, false, &mut to);
     }
     // T:pull-image
-    match of.rings {
-        Some((order, packs)) if of.averages > 0 => {
-            let mut near = order.arranged(&to);
-            for (d, &v) in near.iter_mut().zip(order.old_of()) {
-                d[3] = f32::from(u8::from(!s.is_ripped(v as usize)));
-            }
-            average(s, packs, &mut near, of.averages);
-            to = order.restored(&near);
-        }
-        _ => {
-            for (v, d) in to.iter_mut().enumerate() {
-                d[3] = f32::from(u8::from(!s.is_ripped(v)));
-            }
-            average(s, of.packs, &mut to, of.averages);
-        }
+    if let Some(rings) = of.rings {
+        rings.average(&mut to, of.averages, s.threads);
     }
+    each(s.threads, pieces(&mut to, PIECE), |(first, to)| {
+        for (i, d) in to.iter_mut().enumerate() {
+            d[3] = f32::from(u8::from(!s.is_ripped(first + i)));
+        }
+    });
     if terms.spring != 0.0 {
         draw_together(
             s,
@@ -389,50 +381,77 @@ impl<T: Voxel> Kernel for ToImage<'_, T> {
     }
 }
 
-/// `passes` means of each vertex's pull and those of its free neighbours that do not point against it.
-fn average(s: &Shape, packs: &Packs, pulls: &mut Vec<Four>, passes: i32) {
-    if passes <= 0 {
-        return;
-    }
-    let mut next = pulls.clone();
-    for _ in 0..passes {
-        each(s.threads, pieces(&mut next, PIECE), |(first, to)| {
-            wide::run(Mean {
-                packs,
-                pulls,
-                first,
-                to,
-            });
+/// The free vertices' free neighbours, all numbered by an order that keeps neighbours together, for the averages of the pulls.
+pub(crate) struct Rings {
+    order: Order,
+    first: Vec<u32>,
+    near: Vec<u32>,
+}
+
+impl Rings {
+    pub fn new(s: &Shape, order: Order) -> Rings {
+        // (each piece's list by itself, then one after the other)
+        let (old_of, new_of) = (order.old_of(), order.new_of());
+        let mut lists = vec![(Vec::new(), Vec::new()); old_of.len().div_ceil(PIECE)];
+        each(s.threads, pieces(&mut lists, 1), |(k, to)| {
+            let (count, near) = &mut to[0];
+            for &v in old_of[k * PIECE..].iter().take(PIECE) {
+                let before = near.len();
+                if !s.is_ripped(v as usize) {
+                    let ring = s.rings.within(v as usize, 1).iter();
+                    let free = ring.filter(|&&w| !s.is_ripped(w as usize));
+                    near.extend(free.map(|&w| new_of[w as usize]));
+                }
+                count.push((near.len() - before) as u32);
+            }
         });
-        for &v in &packs.apart {
-            next[v as usize] = mean(s, pulls, v as usize);
+        let mut first = Vec::with_capacity(old_of.len() + 1);
+        first.push(0u32);
+        let mut near = Vec::with_capacity(lists.iter().map(|l| l.1.len()).sum());
+        for (count, list) in &lists {
+            for n in count {
+                first.push(first[first.len() - 1] + n);
+            }
+            near.extend_from_slice(list);
         }
-        std::mem::swap(pulls, &mut next);
+        Rings { order, first, near }
+    }
+
+    /// `passes` means of each free vertex's pull and those of its free neighbours that do not point against it.
+    fn average(&self, pulls: &mut [Four], passes: i32, threads: usize) {
+        if passes <= 0 {
+            return;
+        }
+        let (old_of, new_of) = (self.order.old_of(), self.order.new_of());
+        let n = pulls.len();
+        // (the fourth number counts what was added up)
+        let mut now = filled_by(threads, n, PIECE, |v| {
+            let d = pulls[old_of[v] as usize];
+            [d[0], d[1], d[2], 1.0]
+        });
+        let mut next = vec![[0f32; 4]; n];
+        for _ in 0..passes {
+            each(threads, pieces(&mut next, PIECE), |(first, to)| {
+                wide::run(Mean {
+                    rings: self,
+                    pulls: &now,
+                    first,
+                    to,
+                });
+            });
+            std::mem::swap(&mut now, &mut next);
+        }
+        each(threads, pieces(pulls, PIECE), |(first, to)| {
+            for (to, &v) in to.iter_mut().zip(&new_of[first..]) {
+                *to = now[v as usize];
+            }
+        });
     }
 }
 
-/// The mean of one vertex's pull with its neighbours'.
-fn mean(s: &Shape, pulls: &[Four], v: usize) -> Four {
-    let d = pulls[v];
-    let mut sum = [f64::from(d[0]), f64::from(d[1]), f64::from(d[2])];
-    let mut n = 1f32;
-    for &w in s.rings.within(v, 1) {
-        let e = pulls[w as usize];
-        if s.is_ripped(w as usize) || dot(three(&d), three(&e)) < 0.0 {
-            continue;
-        }
-        for k in 0..3 {
-            sum[k] += f64::from(e[k]);
-        }
-        n += 1.0;
-    }
-    let [x, y, z] = sum.map(|c| (c / f64::from(n)) as f32);
-    [x, y, z, d[3]]
-}
-
-/// The means of some vertices, which begin with a pack.
+/// The means of some vertices, one by one: a vertex's four numbers are one operation, and nothing has to be turned round.
 struct Mean<'a> {
-    packs: &'a Packs,
+    rings: &'a Rings,
     pulls: &'a [Four],
     first: usize,
     to: &'a mut [Four],
@@ -442,62 +461,43 @@ impl Kernel for Mean<'_> {
     type Out = ();
     #[inline(always)]
     fn run<const BYTES: usize>(self) {
-        type Doubles = [f64; LANES];
-        // (each loop one operation of sixteen, written out: in functions of their own the compiler made some of them one by one)
-        let packs = &self.packs.packs[self.first / LANES..];
-        for ((b, to), pack) in self.to.chunks_mut(LANES).enumerate().zip(packs) {
-            if pack.rows == 0 {
-                continue;
+        let starts = &self.rings.first[self.first..][..=self.to.len()];
+        for ((to, own), at) in self
+            .to
+            .iter_mut()
+            .zip(&self.pulls[self.first..])
+            .zip(starts.windows(2))
+        {
+            let mut sum = [0f64; 4];
+            for k in 0..4 {
+                sum[k] = f64::from(own[k]);
             }
-            let [x, y, z, _] = fetch_own(self.pulls, self.first + b * LANES);
-            let (x, y, z) = (x.0, y.0, z.0);
-            let (mut sx, mut sy, mut sz): (Doubles, Doubles, Doubles) =
-                ([0.0; LANES], [0.0; LANES], [0.0; LANES]);
-            for l in 0..LANES {
-                sx[l] = f64::from(x[l]);
-            }
-            for l in 0..LANES {
-                sy[l] = f64::from(y[l]);
-            }
-            for l in 0..LANES {
-                sz[l] = f64::from(z[l]);
-            }
-            let mut n = [1f32; LANES];
-            for (r, places) in (self.packs.places(pack, pack.near_rows).iter()).enumerate() {
-                let r = r as f32;
-                let [a, b, c, free] = fetch(self.pulls, places);
-                let (a, b, c, free) = (a.0, b.0, c.0, free.0);
-                let mut on = [0f32; LANES];
-                for l in 0..LANES {
-                    let along = (x[l] * a[l] + y[l] * b[l]) + z[l] * c[l];
-                    on[l] = if along < 0.0 { 0.0 } else { free[l] };
+            for &w in &self.rings.near[at[0] as usize..at[1] as usize] {
+                let e = &self.pulls[w as usize];
+                let mut along = [0f32; 4];
+                for k in 0..4 {
+                    along[k] = own[k] * e[k];
                 }
-                for l in 0..LANES {
-                    on[l] = if r < pack.near[l] { on[l] } else { 0.0 };
+                // (a number that is none does not point against it)
+                let on = if (along[0] + along[1]) + along[2] < 0.0 {
+                    0.0
+                } else {
+                    1.0
+                };
+                let mut part = [0f32; 4];
+                for k in 0..4 {
+                    part[k] = e[k] * on;
                 }
-                for l in 0..LANES {
-                    sx[l] += f64::from(a[l] * on[l]);
-                }
-                for l in 0..LANES {
-                    sy[l] += f64::from(b[l] * on[l]);
-                }
-                for l in 0..LANES {
-                    sz[l] += f64::from(c[l] * on[l]);
-                }
-                for l in 0..LANES {
-                    n[l] += on[l];
+                for k in 0..4 {
+                    sum[k] += f64::from(part[k]);
                 }
             }
-            for (l, to) in to.iter_mut().enumerate() {
-                if pack.near[l] > 0.0 {
-                    let n = f64::from(n[l]);
-                    *to = [
-                        (sx[l] / n) as f32,
-                        (sy[l] / n) as f32,
-                        (sz[l] / n) as f32,
-                        to[3],
-                    ];
-                }
+            let mut mean = [0f64; 4];
+            for k in 0..4 {
+                mean[k] = sum[k] / sum[3];
+            }
+            for k in 0..4 {
+                to[k] = mean[k] as f32;
             }
         }
     }
@@ -1180,4 +1180,76 @@ pub(crate) fn normals(s: &Shape, at: &[Four]) -> Vec<Four> {
         }
         [n[0], n[1], n[2], 0.0]
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::Arc;
+
+    use larmorx_fs_surf::Mesh;
+
+    use super::*;
+
+    /// The averages in another order, on one thread and on several, beside FreeSurfer's way: vertex by vertex, neighbour by neighbour.
+    #[test]
+    fn averages_beside_the_plain_ones() {
+        let mut state = 3u32;
+        let mut draw = || {
+            state = state.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+            (state >> 8) as f32 / (1 << 24) as f32
+        };
+        // a ring of rings
+        let (m, n) = (60u32, 60 * 60);
+        let at = |a: u32, b: u32| (a % m) * m + b % m;
+        let faces = (0..m).flat_map(|a| (0..m).map(move |b| (a, b)));
+        let faces: Vec<[u32; 3]> = faces
+            .flat_map(|(a, b)| {
+                let c = [at(a, b), at(a + 1, b), at(a + 1, b + 1), at(a, b + 1)];
+                [[c[0], c[1], c[2]], [c[0], c[2], c[3]]]
+            })
+            .collect();
+        let places = (0..n).map(|v| [(v / m) as f32, (v % m) as f32, draw(), 0.0]);
+        let mut s = Shape::new(Arc::new(Mesh::new(n as usize, faces)), places.collect(), 1);
+        for v in 0..n as usize {
+            if draw() < 0.1 {
+                s.rip(v);
+            }
+        }
+        let given: Vec<Four> = (0..n as usize)
+            .map(|v| {
+                let d = [0; 3].map(|_| if s.is_ripped(v) { 0.0 } else { draw() - 0.4 });
+                [d[0], d[1], d[2], 0.0]
+            })
+            .collect();
+        let mut want = given.clone();
+        for _ in 0..5 {
+            let was = want.clone();
+            for v in (0..n as usize).filter(|&v| !s.is_ripped(v)) {
+                let own = three(&was[v]);
+                let mut sum = own.map(f64::from);
+                let mut count = 1.0;
+                for &w in s.rings.within(v, 1) {
+                    let e = three(&was[w as usize]);
+                    if !s.is_ripped(w as usize) && dot(own, e) >= 0.0 {
+                        for k in 0..3 {
+                            sum[k] += f64::from(e[k]);
+                        }
+                        count += 1.0;
+                    }
+                }
+                want[v] = [sum[0] / count, sum[1] / count, sum[2] / count, 0.0].map(|c| c as f32);
+            }
+        }
+        // (some order: every seventh)
+        let order = (0..7).flat_map(|k| (k..n).step_by(7)).collect();
+        let rings = Rings::new(&s, Order::new(order));
+        for threads in [1, 3] {
+            let mut got = given.clone();
+            rings.average(&mut got, 5, threads);
+            assert!(
+                (0..n as usize).all(|v| got[v][..3] == want[v][..3]),
+                "{threads}"
+            );
+        }
+    }
 }

@@ -18,10 +18,6 @@ TABLE = "crates/larmorx-core/src/assets/"
 #: Addresses that no program asks: what file formats and reports carry in their text, and what messages tell a
 #: person to read. Each is matched from its start.
 NOT_FETCHED = (
-    # servers that do not exist, or are the test's own
-    "https://example.invalid/",
-    "https://nobody.invalid/",
-    "http://127.0.0.1",
     # names that file formats carry: GIFTI's, NRRD's, JNIfTI's, XML's
     "http://gifti.projects.nitrc.org/gifti.dtd",
     "http://brainvis.wustl.edu/caret6/xml_schemas/",
@@ -90,8 +86,9 @@ def addresses() -> dict[str, list[str]]:
     out = {}
     for path in sorted([*ROOT.glob("crates/*/src/**/*.rs"), *ROOT.glob("python/larmorx/**/*.py")]):
         name = path.relative_to(ROOT).as_posix()
-        text = path.read_text(encoding="utf-8")
-        if name.startswith(TABLE) or "://" not in text:
+        # (the unit tests at a Rust file's end, or in a file of their own, ask servers of their own)
+        text = path.read_text(encoding="utf-8").split("\n#[cfg(test)]\nmod tests {")[0]
+        if name.startswith(TABLE) or name.endswith("/tests.rs") or "://" not in text:
             continue
         strings = rust_strings(text) if path.suffix == ".rs" else python_strings(text)
         found = [a for s in strings for a in ADDRESS.findall(s) if len(a) > len("https://")]

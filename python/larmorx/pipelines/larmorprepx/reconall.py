@@ -60,6 +60,7 @@ __all__ = [
     "Call",
     "ToMake",
     "atlases",
+    "check_folder",
     "high_resolution",
     "is_ours",
     "obtain",
@@ -111,6 +112,8 @@ SECOND = (
 
 #: About how much memory :func:`reconstruct` takes at its peak (GB), two hemispheres side by side.
 MEMORY = 3.5
+#: The longest name of a participant's folder in which FreeSurfer's own programs still work (bytes).
+LONGEST = 165
 #: In a reconstruction of larmorprepx's: what it was made of, and by what.
 RECORD = "scripts/larmorprepx.json"
 #: What the classic stream reads of FreeSurfer's own folder, below ``FREESURFER_HOME``.
@@ -199,6 +202,18 @@ def atlases() -> Path:
             f"FREESURFER_HOME ({home}) lacks {missing[0]}{more} of FreeSurfer 8.2.0's, which recon-all reads"
         )
     return home
+
+
+def check_folder(work: Path, subject: str, settings: Settings) -> None:
+    """Before an hour's work in the working folder ``work``: with ``"reproduce"`` FreeSurfer's programs end, as FreeSurfer's do, where a
+    file's name has some 215 bytes or more (FS-1571), and the longest below a participant's folder has 45. ``ValueError`` then."""
+    folder = work / f"{reconstruct.stage_name}-{'0' * 12}" / subject  # type: ignore[attr-defined]
+    length = len(os.fsencode(folder))
+    if settings.reproduce and length > LONGEST:
+        raise ValueError(
+            f"with --upstream-defects reproduce FreeSurfer's programs end in folders with names this long ({folder}: {length} "
+            f"bytes, {LONGEST} at most): choose a shorter working folder (-w)"
+        )
 
 
 def high_resolution(image: Path) -> bool:

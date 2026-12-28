@@ -381,6 +381,15 @@ def test_small_voxels(tmp_path, program, settings):
     assert not any("-hires" in flags for flags, _ in program.calls)
 
 
+def test_long_names():
+    """FreeSurfer's own programs end in such folders, and so do their replicas with ``"reproduce"``."""
+    short, long = Path("w") / ("a" * 100), Path("w") / ("a" * 140)
+    reconall.check_folder(long, "sub-01", FIX)
+    reconall.check_folder(short, "sub-01", REPRODUCE)
+    with pytest.raises(ValueError, match="choose a shorter working folder"):
+        reconall.check_folder(long, "sub-01", REPRODUCE)
+
+
 def test_a_second_contrast(tmp_path, program):
     t1w, brain = _images(tmp_path / "in")
     fine, thick = _brain(tmp_path / "in/t2w.nii.gz", (1, 1, 1.15)), _brain(tmp_path / "in/f.nii.gz", (1, 1, 1.2))  # fmt: skip

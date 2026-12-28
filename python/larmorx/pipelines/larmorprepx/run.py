@@ -181,6 +181,11 @@ def run(request: Request) -> list[Outcome]:
         check(needed, r.settings)
         if to_make:
             reconall.atlases()
+            for g in todo:
+                if isinstance(head := heads.get(g.name), reconall.ToMake):
+                    reconall.check_folder(
+                        r.work / f"sub-{g.participant}", head.place.name, r.settings
+                    )
         spaces = _spaces(r)
     r.output.mkdir(parents=True, exist_ok=True)
     describe(r)

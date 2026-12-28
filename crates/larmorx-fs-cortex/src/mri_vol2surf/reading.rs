@@ -135,7 +135,7 @@ impl How<'_> {
         let extent = [0, 1, 2].map(|k| s.volume.geom.extent(k).max(0) as usize);
         let places = self.still(&m, s, extent);
         let wanted = self.wanted(&places, s.surface.position.len());
-        Ok(stream::table(name, s.volume, &wanted))
+        Ok(stream::table(name, s.volume, &wanted, self.threads))
     }
 
     /// The values, one row of vertices a frame, and the places of every point: all vertices' first ones, then their second ones, ...

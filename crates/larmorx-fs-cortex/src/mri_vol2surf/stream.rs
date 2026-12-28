@@ -8,8 +8,10 @@
 //! with the volume's header in the volume's place. Whatever is not plain (a file cut short, values with a scale, a map of shifts) is read
 //! whole.
 //!
-//! This is for one thread, on which it takes the time the whole series takes. The library unpacks a file on many threads four times as
-//! fast (each piece straight into its place in the volume), and has no way yet to hand the pieces on instead.
+//! On several threads the library unpacks the file's pieces side by side and hands each one on as soon as it is there, whatever its place
+//! in the file; a few voxels' rows of the table have a lock of their own.
+
+use std::sync::{Mutex, PoisonError};
 
 use larmorx_fs_core::io::gz::GzFile;
 use larmorx_fs_core::mri::{Mri, types};
@@ -97,8 +99,51 @@ fn filled(file: &mut GzFile, to: &mut [u8]) -> bool {
     true
 }
 
+/// The touched voxels' values of a series whose pieces come in any order from several threads; false: nothing was read, and the table holds
+/// whatever came.
+fn seen(
+    file: &mut GzFile,
+    kind: i32,
+    all: usize,
+    voxels: &[usize],
+    table: &mut Table,
+    threads: usize,
+) -> bool {
+    let (bytes, frames) = (size(kind), table.frames);
+    let blocks: Vec<Mutex<&mut [f32]>> = table.rows(TOGETHER * 16).map(Mutex::new).collect();
+    let show = |at: u64, piece: &[u8]| {
+        // (a piece may hold the end of a volume and the beginning of the next ones)
+        let mut first = at as usize / bytes;
+        let end = first + piece.len() / bytes;
+        let mut rest = piece;
+        while first < end {
+            let (frame, voxel) = (first / all, first % all);
+            let n = (all - voxel).min(end - first);
+            let (own, after) = rest.split_at(n * bytes);
+            let from = voxels.partition_point(|&k| k < voxel);
+            let to = voxels.partition_point(|&k| k < voxel + n);
+            let mut values = vec![0f32; to - from];
+            picked(kind, own, voxel, &voxels[from..to], &mut values);
+            let mut k = from;
+            while k < to {
+                let (block, last) = (
+                    k / (TOGETHER * 16),
+                    to.min((k / (TOGETHER * 16) + 1) * TOGETHER * 16),
+                );
+                let mut rows = blocks[block].lock().unwrap_or_else(PoisonError::into_inner);
+                for v in k..last {
+                    rows[v % (TOGETHER * 16) * frames + frame] = values[v - from];
+                }
+                k = last;
+            }
+            (first, rest) = (first + n, after);
+        }
+    };
+    file.visit((all * frames * bytes) as u64, bytes, &show, threads)
+}
+
 /// The table of a series' touched voxels, read from its file; none where the file is not plain or not whole.
-pub(super) fn table(name: &[u8], head: &Mri, wanted: &Wanted) -> Option<Table> {
+pub(super) fn table(name: &[u8], head: &Mri, wanted: &Wanted, threads: usize) -> Option<Table> {
     let mut file = GzFile::open(name, b"rb").ok()?;
     let mut header = [0; HEADER];
     if !filled(&mut file, &mut header) {
@@ -112,6 +157,10 @@ pub(super) fn table(name: &[u8], head: &Mri, wanted: &Wanted) -> Option<Table> {
     let (mut table, voxels) = Table::bare(extent, head.nframes as usize, wanted);
     let bytes = size(kind);
     let all = extent.iter().product::<usize>();
+    if threads > 1 && seen(&mut file, kind, all, &voxels, &mut table, threads) {
+        let _ = file.close();
+        return Some(table);
+    }
     let some = PIECE / bytes;
     // the pieces of one volume: where each begins, how many values it holds, and which of the touched voxels
     let parts: Vec<_> = (0..all)
@@ -210,15 +259,17 @@ mod tests {
                     trilinear,
                     gather: Gather::Mean,
                 };
-                let ask = |name: &str, b: &[u8]| {
+                let ask_on = |name: &str, b: &[u8], threads: usize| {
                     let name = dir.path().join(name);
                     std::fs::write(&name, b).expect("written");
                     table(
                         &larmorx_fs_core::env::os_bytes(name.as_os_str()),
                         &head,
                         &wanted,
+                        threads,
                     )
                 };
+                let ask = |name: &str, b: &[u8]| ask_on(name, b, 1);
                 let whole = file(code, 1.0, FRAMES as i16, &values);
                 let mut gz = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::fast());
                 gz.write_all(&whole).expect("packed");
@@ -231,9 +282,15 @@ mod tests {
                 };
                 let same = Table::new(&voxels, &wanted, 1);
                 for (name, b) in [("a.nii", &whole), ("a.nii.gz", &gz)] {
-                    let own = ask(name, b).expect("a table");
-                    for p in places.iter().filter(|p| p.inside()) {
-                        assert_eq!(own.of(p.voxel), same.of(p.voxel), "{name} {code}");
+                    for threads in [1, 2, 5] {
+                        let own = ask_on(name, b, threads).expect("a table");
+                        for p in places.iter().filter(|p| p.inside()) {
+                            assert_eq!(
+                                own.of(p.voxel),
+                                same.of(p.voxel),
+                                "{name} {code} {threads}"
+                            );
+                        }
                     }
                 }
                 // what is read whole instead: a file cut short, damaged, with a scale, of another size, of another kind

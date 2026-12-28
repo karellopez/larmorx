@@ -82,6 +82,11 @@ impl Queue {
     }
 }
 
+/// Whether a sorted list of faces holds one.
+fn inside(list: &[u32], f: u32) -> bool {
+    list.binary_search(&f).is_ok()
+}
+
 /// A loop: its faces one after the other.
 pub(crate) type Loop = Vec<u32>;
 
@@ -95,6 +100,8 @@ pub(crate) struct Finder<'a> {
     taker: Vec<u32>,
     race: Vec<Race>,
     queue: Queue,
+    /// The faces that joined the front with a closed region before it had reached them.
+    joined: Vec<bool>,
 }
 
 /// What the races found.
@@ -118,7 +125,13 @@ impl<'a> Finder<'a> {
             taker: vec![NONE; c.at.len()],
             race: vec![Race::default(); n],
             queue: Queue::default(),
+            joined: vec![false; n],
         }
+    }
+
+    /// Nothing kept of the searches before: a cut begins (each has records of its own).
+    pub fn forget(&mut self) {
+        self.front.fill(Front::default());
     }
 
     fn step(&self, f: u32, g: u32) -> f64 {
@@ -392,7 +405,21 @@ impl<'a> Finder<'a> {
 
     /// The loop two ways back from a clash close.
     fn first(&self, p: &mut Process, [f, g]: [u32; 2], seed: u32) -> Option<Loop> {
-        let (a, b) = (self.way_back(f, seed)?, self.way_back(g, seed)?);
+        let ways = [self.way_back(f, seed), self.way_back(g, seed)];
+        // (a way that ends nowhere began at one of them or ran into one)
+        let through = |w: &Option<Vec<u32>>| {
+            w.as_ref()
+                .is_none_or(|w| w.iter().any(|&f| self.joined[f as usize]))
+        };
+        if ways.iter().any(through) {
+            p.note(
+                &FS_1547,
+                "a loop through a face that joined the front with a closed region",
+            );
+        }
+        let [Some(a), Some(b)] = ways else {
+            return None;
+        };
         let t = self.c.faces[g as usize];
         let aside = *self.c.faces[f as usize].iter().find(|v| t.contains(v))?;
         // the way from the clash ends where it meets a corner of the other, and the other way at that corner
@@ -496,19 +523,38 @@ impl<'a> Finder<'a> {
         }
         self.taker.fill(NONE);
         self.race.fill(Race::default());
+        self.joined.fill(false);
         self.queue.0.clear();
         self.front[seed as usize].value = 0.0;
         self.take(seed);
         while let Some(clash) = self.grow() {
             self.take(clash[0]);
             match self.races(clash[0]) {
-                End::Closed(region) => {
-                    for &f in &region {
-                        if self.front[f as usize].state == State::Far && p.mode().fix() {
-                            let back = self.race[f as usize].back;
-                            self.front[f as usize].back =
-                                if back == NONE { clash[0] } else { back };
+                End::Closed(mut region) => {
+                    region.sort_unstable();
+                    // The region's faces keep the values the race gave them, those that wait in the queue too, whose places there no longer
+                    // fit: what waits below one of them may come late. (Observed: where a large region is closed, only so are the loops
+                    // found that FreeSurfer finds.)
+                    for (value, f) in &mut self.queue.0 {
+                        if inside(&region, *f) {
+                            *value = self.race[*f as usize].value;
                         }
+                    }
+                    for &f in &region {
+                        let race = self.race[f as usize];
+                        let front = &mut self.front[f as usize];
+                        front.value = race.value;
+                        if front.state == State::Far {
+                            self.joined[f as usize] = true;
+                            if p.mode().fix() {
+                                front.back = if race.back == NONE {
+                                    clash[0]
+                                } else {
+                                    race.back
+                                };
+                            }
+                        }
+                        front.state = State::Taken;
                     }
                     for &f in &region {
                         self.take(f);
@@ -536,7 +582,6 @@ impl<'a> Finder<'a> {
                 }
             }
         }
-        let _ = &FS_1547;
         Vec::new()
     }
 }

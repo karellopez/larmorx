@@ -4,7 +4,6 @@
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
-use larmorx_core::defects::FS_1547;
 use larmorx_fs_core::mri::Mri;
 use larmorx_fs_core::process::codes;
 use larmorx_fs_core::{Environment, Process, Stop};
@@ -350,6 +349,7 @@ impl Run<'_> {
                 let first = t == 0;
                 t += 1;
                 let mut cut = |p: &mut Process, small: bool, said: &mut Vec<u8>| {
+                    finder.forget();
                     let c = if first {
                         shortest(p, &mut finder, seeds, site.most)?
                     } else {
@@ -443,7 +443,6 @@ impl Run<'_> {
         }
         made.all += here.all;
         made.crossed += here.crossed;
-        let _ = &FS_1547;
         Ok(best)
     }
 

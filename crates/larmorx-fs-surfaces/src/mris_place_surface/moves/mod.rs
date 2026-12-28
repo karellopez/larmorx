@@ -134,7 +134,7 @@ impl Layout {
         }
     }
 
-    fn new(s: &Shape) -> Layout {
+    pub fn new(s: &Shape) -> Layout {
         let n = s.vertices();
         // both along a curve through space, so that what follows each other lies together ([`bundles`])
         let mut order: Vec<(u32, u32)> = (s.at.iter().zip(0..))

@@ -3,8 +3,8 @@
 
 use larmorx_core::math;
 use larmorx_core::x87::F80;
-use larmorx_fs_core::Process;
 use larmorx_fs_core::numbers::ListStats;
+use larmorx_fs_core::{Process, sse};
 use larmorx_fs_surf::shape::{Four, Shape};
 use larmorx_fs_surf::threads::{each, pieces};
 
@@ -41,11 +41,81 @@ pub(crate) fn tell_after(p: &mut Process, s: &Shape, before: Option<&[Four]>) {
     lines(p, s, before, &s.at);
 }
 
+/// The sides of the triangles, each once: from every vertex to its neighbours of higher numbers, in the lists' order.
+struct Sides {
+    /// Where each vertex's begin.
+    first: Vec<u32>,
+    /// Each side's direction, from its lower vertex to its higher one, and its length.
+    unit: Vec<([f64; 3], f64)>,
+}
+
+impl Sides {
+    fn new(s: &Shape, at: &[Four]) -> Sides {
+        let higher = |v: usize| {
+            s.rings
+                .within(v, 1)
+                .iter()
+                .filter(move |&&w| w as usize >= v)
+        };
+        let mut first = vec![0u32; s.vertices() + 1];
+        for v in 0..s.vertices() {
+            first[v + 1] = first[v] + higher(v).count() as u32;
+        }
+        let mut pieces = Vec::new();
+        let mut ways = vec![([0.0; 3], 0.0); first[s.vertices()] as usize];
+        let mut left = &mut ways[..];
+        for begin in (0..s.vertices()).step_by(PIECE) {
+            let end = (begin + PIECE).min(s.vertices());
+            let (own, rest) = left.split_at_mut((first[end] - first[begin]) as usize);
+            left = rest;
+            pieces.push((begin..end, own));
+        }
+        each(s.threads, pieces, |(some, to)| {
+            let sides = some.flat_map(|v| higher(v).map(move |&w| (v, w as usize)));
+            for ((v, w), to) in sides.zip(to) {
+                *to = unit(less(&at[w], &at[v]));
+            }
+        });
+        Sides { first, unit: ways }
+    }
+
+    /// The direction of the side between two vertices, from the lower one to the higher.
+    fn of(&self, s: &Shape, a: u32, b: u32) -> [f64; 3] {
+        let (low, high) = (a.min(b), a.max(b));
+        let ring = s.rings.within(low as usize, 1).iter();
+        let place = ring.filter(|&&w| w >= low).position(|&w| w == high);
+        place.map_or([0.0; 3], |k| {
+            self.unit[self.first[low as usize] as usize + k].0
+        })
+    }
+}
+
+/// How many numbers there are, their mean, their deviation, the least and the largest: `DListStats` (`Process::dlist_stats`), without a message.
+fn told(list: &[f64]) -> Option<[f64; 5]> {
+    let (&first, n) = (list.first()?, list.len());
+    let (mut sum, mut squares) = (F80::ZERO, F80::ZERO);
+    let (mut low, mut high) = (first, first);
+    for &x in list {
+        sum += F80::from_f64(x);
+        squares += F80::from_f64(sse::mul64(x, x));
+        if x < low {
+            low = x;
+        }
+        if x > high {
+            high = x;
+        }
+    }
+    let count = F80::from_i64(n as i64);
+    let mean = (sum / count).to_f64();
+    let spread = (squares / count - F80::from_f64(sse::mul64(mean, mean))).sqrt();
+    Some([n as f64, mean, spread.to_f64(), low, high])
+}
+
 fn lines(p: &mut Process, s: &Shape, before: Option<&[Four]>, folded: &[Four]) {
     let faces = s.mesh.faces();
-    let at = |v: u32| &s.at[v as usize];
     let areas: Vec<f64> = s.face.iter().map(|f| f64::from(f[3])).collect();
-    // (the x87's numbers are slow: on threads, each piece's list by itself and then put together)
+    // (the x87's numbers are slow: on threads, each piece's list by itself and then put together; and every side once, though two
+    // triangles have it)
     let mut normals = vec![[0f64; 3]; faces.len()];
     each(s.threads, pieces(&mut normals, PIECE), |(first, to)| {
         for (n, f) in to.iter_mut().zip(&faces[first..]) {
@@ -60,14 +130,18 @@ fn lines(p: &mut Process, s: &Shape, before: Option<&[Four]>, folded: &[Four]) {
             *n = c.map(|c| (c / long).to_f64());
         }
     });
+    let now = Sides::new(s, &s.at);
+    let then = before.map(|b| (b != &s.at[..]).then(|| Sides::new(s, b)));
     let mut corners = vec![[0f64; 3]; faces.len()];
     each(s.threads, pieces(&mut corners, PIECE), |(first, to)| {
         for (to, f) in to.iter_mut().zip(&faces[first..]) {
             // each side from its lower vertex to its higher one
             let sides: [([f64; 3], bool); 3] = std::array::from_fn(|k| {
                 let (a, b) = (f[k], f[(k + 1) % 3]);
-                let was = |v: u32| before.map_or(&[0.0; 4], |b| &b[v as usize]);
-                (unit(less(was(a.max(b)), was(a.min(b)))).0, a < b)
+                let way = then
+                    .as_ref()
+                    .map_or([0.0; 3], |t| t.as_ref().unwrap_or(&now).of(s, a, b));
+                (way, a < b)
             });
             for (k, to) in to.iter_mut().enumerate() {
                 let ((u1, up1), (u2, up2)) = (sides[k], sides[(k + 2) % 3]);
@@ -81,16 +155,14 @@ fn lines(p: &mut Process, s: &Shape, before: Option<&[Four]>, folded: &[Four]) {
             }
         }
     });
-    let corners: Vec<f64> = corners.into_iter().flatten().collect();
-    let mut edges = vec![Vec::new(); s.vertices().div_ceil(PIECE)];
-    each(s.threads, pieces(&mut edges, 1), |(piece, to)| {
+    let mut folds = vec![Vec::new(); s.vertices().div_ceil(PIECE)];
+    each(s.threads, pieces(&mut folds, 1), |(piece, to)| {
         let first = piece * PIECE;
         for v in first..(first + PIECE).min(s.vertices()) {
             for &w in s.rings.within(v, 1) {
                 if (w as usize) < v {
                     continue;
                 }
-                let long = unit(less(at(w), at(v as u32))).1;
                 let mut both = s.mesh.corners().of(v).iter().map(|c| c.face());
                 let mut next = || both.find(|&f| faces[f].contains(&w)).unwrap_or(0);
                 let (a, b) = (normals[next()], normals[next()]);
@@ -98,20 +170,29 @@ fn lines(p: &mut Process, s: &Shape, before: Option<&[Four]>, folded: &[Four]) {
                 let [x, y, z]: [F80; 3] =
                     std::array::from_fn(|k| F80::from_f64(a[k]) * F80::from_f64(b[k]));
                 let dot = (x + y + z).to_f64();
-                to[0].push((long, degrees(dot.clamp(-1.0, 1.0))));
+                to[0].push(degrees(dot.clamp(-1.0, 1.0)));
             }
         }
     });
-    let (lengths, folds): (Vec<f64>, Vec<f64>) = edges.into_iter().flatten().unzip();
-    for (name, list) in [
-        ("Area   ", &areas),
-        ("Corner ", &corners),
-        ("Edge   ", &lengths),
-        ("Hinge  ", &folds),
-    ] {
-        if let ListStats::Stats([n, mean, spread, low, high]) =
-            p.dlist_stats(Some(list), list.len() as i32)
-        {
+    let lengths: Vec<f64> = now.unit.iter().map(|u| u.1).collect();
+    let folds = folds.concat();
+    let lists = [&areas[..], corners.as_flattened(), &lengths, &folds];
+    let mut stats = [None; 4];
+    each(
+        s.threads,
+        stats.iter_mut().zip(lists).collect(),
+        |(to, list)| {
+            *to = told(list);
+        },
+    );
+    let names = ["Area   ", "Corner ", "Edge   ", "Hinge  "];
+    for ((name, list), stats) in names.into_iter().zip(lists).zip(stats) {
+        // (an empty list: the message about it)
+        let stats = stats.or_else(|| match p.dlist_stats(Some(list), list.len() as i32) {
+            ListStats::Stats(all) => Some(all),
+            ListStats::None => None,
+        });
+        if let Some([n, mean, spread, low, high]) = stats {
             p.put_out(
                 format!(
                     "{name}{:7} {} {} {} {}\n",

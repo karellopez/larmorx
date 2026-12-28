@@ -6,7 +6,7 @@ use larmorx_core::defects::{FS_1549, FS_1550};
 use larmorx_fs_core::process::codes;
 use larmorx_fs_core::{Process, Stop};
 use larmorx_fs_surf::shape::Shape;
-use larmorx_fs_surf::threads::filled;
+use larmorx_fs_surf::threads::{each, filled_by, pieces, team_size};
 
 use super::annotation::Annotation;
 use super::grid::{Grid, Voxel, Way};
@@ -103,23 +103,32 @@ impl Segmentation {
             size,
             voxels: vec![0u8; size.iter().product()],
         };
-        let (nx, ny) = (grid.size[0], grid.size[1]);
-        // (few labels, long runs of each: the last one's answer is kept)
-        let mut last = (f32::NAN, false);
-        for (i, row) in grid.voxels.chunks(nx.max(1)).enumerate() {
-            let (y, z) = (i % ny, i / ny);
-            for (x, row) in row.chunks(BLOCK).enumerate() {
-                let any = row.iter().any(|&l| {
-                    if l != last.0 {
-                        last = (l, tissue::is_other_side(l as i32, side));
+        let (nx, ny) = (grid.size[0].max(1), grid.size[1].max(1));
+        let slab = (size[0] * size[1]).max(1);
+        each(
+            team_size(),
+            pieces(&mut found.voxels, slab),
+            |(first, to)| {
+                // (few labels, long runs of each: the last one's answer is kept)
+                let mut last = (f32::NAN, false);
+                let from = first / slab * BLOCK * nx * ny;
+                let rows = grid.voxels[from..].chunks(nx).take(BLOCK * ny);
+                for (i, row) in rows.enumerate() {
+                    let y = i % ny;
+                    for (x, row) in row.chunks(BLOCK).enumerate() {
+                        let any = row.iter().any(|&l| {
+                            if l != last.0 {
+                                last = (l, tissue::is_other_side(l as i32, side));
+                            }
+                            last.1
+                        });
+                        if any {
+                            to[y / BLOCK * size[0] + x] = 1;
+                        }
                     }
-                    last.1
-                });
-                if any {
-                    found.voxels[(z / BLOCK * size[1] + y / BLOCK) * size[0] + x] = 1;
                 }
-            }
-        }
+            },
+        );
         // widened by as many blocks as the reach touches, one axis after the other
         let by = (reach / BLOCK as f64).ceil() as usize;
         let mut near = found;
@@ -204,7 +213,9 @@ fn free(s: &Shape) -> impl Iterator<Item = usize> + '_ {
 
 /// Those of them that `test` finds, each by itself.
 fn those(s: &Shape, test: impl Fn(usize) -> bool + Sync) -> Vec<usize> {
-    let found = filled(s.threads, s.vertices(), |v| !s.is_ripped(v) && test(v));
+    let found = filled_by(s.threads, s.vertices(), 1024, |v| {
+        !s.is_ripped(v) && test(v)
+    });
     (0..found.len()).filter(|&v| found[v]).collect()
 }
 
@@ -381,7 +392,7 @@ impl Midline {
         }
         let known = place.regions.map(|a| Known::new(p, a));
         let mut marked: Vec<bool> = (0..n).map(|v| s.is_ripped(v)).collect();
-        let met = filled(s.threads, n, |v| {
+        let met = filled_by(s.threads, n, 1024, |v| {
             let passed = s.is_ripped(v) || known.as_ref().is_some_and(|k| k.is_entorhinal(v));
             (!passed).then(|| beside(s, v, place))
         });
@@ -402,7 +413,7 @@ impl Midline {
         // small gaps closed: three times wider, three times narrower
         for grow in [true, true, true, false, false, false] {
             let was = std::mem::take(&mut marked);
-            marked = filled(s.threads, n, |v| {
+            marked = filled_by(s.threads, n, 1024, |v| {
                 let mut all = s.rings.within(v, 1).iter().map(|&w| was[w as usize]);
                 if s.is_ripped(v) {
                     was[v]

@@ -10,6 +10,7 @@ use larmorx_fs_core::mri::{Mri, types};
 use larmorx_fs_core::volume::Dst;
 use larmorx_fs_core::volume::binvol::DeMorphBinVol;
 use larmorx_fs_core::{Process, Stop};
+use larmorx_fs_surf::threads::{each, pieces, team_size};
 
 use super::grid::{Grid, Voxel};
 use super::options::{Kind, Options};
@@ -26,6 +27,8 @@ const BRIGHTEST: u8 = 110;
 /// Brighter than this is no brain; at least this bright what lies beside it is not either.
 const TOO_BRIGHT: u8 = 125;
 const STILL_BRIGHT: u8 = 100;
+/// So many voxels are given to a thread together.
+const PIECE: usize = 1 << 18;
 
 /// The volumes of a placement: the targets' and, when it is another, the movement's.
 pub(crate) struct Prepared<T> {
@@ -115,16 +118,22 @@ pub(crate) fn prepare(
         }
         tell_brightest(p, brightest.len());
     }
-    let mut clipped = 0u32;
-    for (v, w) in image.voxels.chunks_mut(4096).zip(white.chunks(4096)) {
-        let mut count = 0u32;
-        for (v, w) in v.iter_mut().zip(w) {
-            let bright = (*w >= WHITE) & (*v > BRIGHTEST);
-            count += u32::from(bright);
-            *v = if bright { BRIGHTEST } else { *v };
+    let mut counts = vec![0u32; n.div_ceil(PIECE)];
+    let jobs = pieces(&mut image.voxels, PIECE)
+        .into_iter()
+        .zip(&mut counts);
+    each(team_size(), jobs.collect(), |((first, v), clipped)| {
+        for (v, w) in v.chunks_mut(4096).zip(white[first..].chunks(4096)) {
+            let mut count = 0u32;
+            for (v, w) in v.iter_mut().zip(w) {
+                let bright = (*w >= WHITE) & (*v > BRIGHTEST);
+                count += u32::from(bright);
+                *v = if bright { BRIGHTEST } else { *v };
+            }
+            *clipped += count;
         }
-        clipped += count;
-    }
+    });
+    let clipped = counts.iter().sum::<u32>();
     p.put_out(format!("MRIclipBrightWM(): nthresh={clipped}, wmmin=5, clip=110 \n").as_bytes());
     let found = Bright::find(&image, &white);
     drop(white);
@@ -406,18 +415,23 @@ impl Bright {
     fn find(image: &Grid<u8>, white: &[u8]) -> Bright {
         let blocks = Blocks(image.size);
         let v = &image.voxels;
-        let mut seeds = Vec::new();
-        for (k, (v, w)) in v.chunks(64).zip(white.chunks(64)).enumerate() {
-            // (nearly every piece has none)
-            let any = v
-                .iter()
-                .zip(w)
-                .fold(false, |a, (v, w)| a | ((*v > TOO_BRIGHT) & (*w < WHITE)));
-            if any {
-                let bright = (0..v.len()).filter(|&i| v[i] > TOO_BRIGHT && w[i] < WHITE);
-                seeds.extend(bright.map(|i| (k * 64 + i) as u32));
+        let mut seeds = vec![Vec::new(); v.len().div_ceil(PIECE)];
+        each(team_size(), pieces(&mut seeds, 1), |(piece, to)| {
+            let first = piece * PIECE;
+            let some = v[first..].chunks(64).zip(white[first..].chunks(64));
+            for (k, (v, w)) in some.take(PIECE / 64).enumerate() {
+                // (nearly every one has none)
+                let any = v
+                    .iter()
+                    .zip(w)
+                    .fold(false, |a, (v, w)| a | ((*v > TOO_BRIGHT) & (*w < WHITE)));
+                if any {
+                    let bright = (0..v.len()).filter(|&i| v[i] > TOO_BRIGHT && w[i] < WHITE);
+                    to[0].extend(bright.map(|i| (first + k * 64 + i) as u32));
+                }
             }
-        }
+        });
+        let mut seeds = seeds.concat();
         seeds.retain(|&i| blocks.white(white, i) < 13);
         // closed: widened by one voxel, then narrowed
         let mut mark = vec![0u8; v.len()];

@@ -7,6 +7,7 @@
 //! The result depends on the last bit of every number, so the arithmetic is FreeSurfer's, operation by operation; how the work is laid out
 //! is larmorx's own.
 
+use std::sync::OnceLock;
 use std::time::Instant;
 
 use larmorx_core::defects::{
@@ -22,13 +23,14 @@ use larmorx_fs_core::process::codes;
 use larmorx_fs_core::{Process, Stop};
 use larmorx_fs_surf::patches::Patches;
 use larmorx_fs_surf::shape::{Four, Shape, columns, fours};
-use larmorx_fs_surf::threads::{each, pieces, team};
+use larmorx_fs_surf::threads::{beside, each, pieces, team};
 use larmorx_fs_surf::{Columns, Surface, positions, read, write};
 
 mod annotation;
 mod buckets;
 mod contrast;
 mod cover;
+mod early;
 mod edges;
 mod fit;
 mod freeze;
@@ -54,6 +56,7 @@ mod targets;
 use crate::mris_autodet_gwstats::detect::{Given, Sides, detect};
 use annotation::Annotation;
 use contrast::Second;
+use early::Early;
 use edges::Edges;
 use freeze::{Freeze, within};
 use grid::{Grid, Voxel, Way};
@@ -192,16 +195,31 @@ pub(crate) fn program(p: &mut Process, argv: &[Vec<u8>]) -> Result<i32, Stop> {
     let threads = o.threads(p);
     // (one team of threads for all of it: there are many short loops)
     team(threads, || {
-        placed(p, &o, kind, (input, output), cover, threads, started)
+        let volumes = [&o.volume, &o.segmentation, &o.white_matter];
+        let early = Early::new(p, volumes.into_iter().flatten());
+        beside(early.work(), || {
+            placed(
+                p,
+                &o,
+                kind,
+                (input, output),
+                &early,
+                cover,
+                threads,
+                started,
+            )
+        })
     })
 }
 
 /// The placement of a surface, its options checked.
+#[allow(clippy::too_many_arguments)]
 fn placed(
     p: &mut Process,
     o: &Options,
     kind: Kind,
     (input, output): (&[u8], &[u8]),
+    early: &Early,
     cover: Option<Mri>,
     threads: usize,
     started: Instant,
@@ -266,7 +284,22 @@ fn placed(
     let before = s.at.clone();
     measure_whole(p, &mut s, &mut stood)?;
     // T:surface
-    quality::tell(p, &s, &before);
+    // (what the steps need of the surface as it lies in space is made beside the lines about it)
+    let (skin, layout) = (OnceLock::new(), OnceLock::new());
+    let make_skin = || Patches::new(&s.mesh, &s.at, threads);
+    let make_layout = || moves::Layout::new(&s);
+    let aside: Vec<Box<dyn FnOnce() + Send + '_>> = vec![
+        Box::new(|| {
+            skin.get_or_init(make_skin);
+        }),
+        Box::new(|| {
+            layout.get_or_init(make_layout);
+        }),
+    ];
+    beside(aside, || quality::tell(p, &s, &before));
+    skin.get_or_init(make_skin);
+    layout.get_or_init(make_layout);
+    let (skin, layout) = (skin.into_inner().flatten(), layout.into_inner());
     if s.at != before {
         // (each of the four lines measures the surface anew: a neighbour of a vertex that was pushed away has its new normal then)
         for _ in 0..3 {
@@ -302,14 +335,14 @@ fn placed(
     }
     say(p, &[b"Reading in input volume ", volume]);
     // T:v-before
-    let mut brain = needed(p.mri_read_whole(volume)?)?;
+    let mut brain = needed(early.volume(p, volume)?)?;
     // T:v-read
     let mut labels = None;
     let segmentation = match &o.segmentation {
         None => None,
         Some(name) => {
             say(p, &[b"Reading in seg volume ", name]);
-            let m = needed(p.mri_read_whole(name)?)?;
+            let m = needed(early.volume(p, name)?)?;
             // T:v-read
             let way = Way::new(p, &surface.geometry, &m)?;
             // (a target is looked for so far, and 1 mm further)
@@ -332,7 +365,7 @@ fn placed(
     let mut wm = None;
     if let Some(name) = &o.white_matter {
         say(p, &[b"Reading in wm volume ", name]);
-        wm = Some(needed(p.mri_read_whole(name)?)?);
+        wm = Some(needed(early.volume(p, name)?)?);
     }
     let beside = o.second.is_some() || o.refine.is_some();
     // (without a volume of the white matter nothing is prepared, and nothing written: observed)
@@ -392,6 +425,8 @@ fn placed(
         low: None,
         left: Vec::new(),
         stood,
+        skin,
+        layout,
         geometry: surface.geometry.clone(),
         segmentation,
         white: white.unwrap_or_else(|| s.at.clone()),
@@ -785,6 +820,9 @@ struct Placement<'a> {
     left: Vec<f32>,
     /// Where the vertices stood when the surface was last measured.
     stood: Stood,
+    /// What the steps are made with, from before the first.
+    skin: Option<Patches>,
+    layout: Option<moves::Layout>,
     /// The geometry of the volume the surface was made from.
     geometry: VolGeom,
     segmentation: Option<Segmentation>,
@@ -1008,8 +1046,8 @@ impl Placement<'_> {
         };
         // T:p-before
         let mut held = position::Held {
-            skin: Patches::new(&s.mesh, &s.at, s.threads),
-            layout: moves::Layout::default(),
+            skin: self.skin.take(),
+            layout: self.layout.take().unwrap_or_default(),
             stood: self.stood.take(),
         };
         // T:p-skin

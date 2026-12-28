@@ -250,7 +250,8 @@ fn placed(
     say(p, &[b"Reading in input surface ", input]);
     let mut surface = needed(read::mris_read(p, input, true)?)?;
     let mut stood = None;
-    let mut s = if surface.ripped.is_some() {
+    let mut s = if surface.ripped.is_some() || surface.mesh.faces().is_empty() {
+        // (FreeSurfer's own way: it ends here for a surface nobody has a neighbour in)
         let mut s = Shape::measured(p, &surface, threads)?;
         s.set_hops(p, 2)?;
         s

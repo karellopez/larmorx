@@ -3,7 +3,8 @@
 
     python -P table.py <out.csv> --freesurfer f1.jsonl f4.jsonl f8.jsonl --clean-room c1.jsonl c4.jsonl c8.jsonl
 
-The three files of a side are its runs on 1, 4 and 8 threads."""
+The files of a side are its runs on 1, 4 and 8 threads, or on those of `--freesurfer-threads` and
+`--clean-room-threads`. A speed is given only where both sides ran on the same number of threads."""
 
 from __future__ import annotations
 
@@ -12,7 +13,6 @@ import csv
 import json
 from pathlib import Path
 
-THREADS = (1, 4, 8)
 SAME = ("REPRODUCED", "REPRODUCED; A LOG DIFFERS")
 
 
@@ -25,23 +25,26 @@ def read(path: Path) -> dict[int, dict]:
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("out", type=Path)
-    ap.add_argument("--freesurfer", nargs=3, type=Path, required=True)
-    ap.add_argument("--clean-room", nargs=3, type=Path, required=True)
+    ap.add_argument("--freesurfer", nargs="+", type=Path, required=True)
+    ap.add_argument("--clean-room", nargs="+", type=Path, required=True)
+    ap.add_argument("--freesurfer-threads", nargs="+", type=int, default=[1, 4, 8])
+    ap.add_argument("--clean-room-threads", nargs="+", type=int, default=[1, 4, 8])
     args = ap.parse_args()
-    theirs = dict(zip(THREADS, map(read, args.freesurfer), strict=True))
-    ours = dict(zip(THREADS, map(read, args.clean_room), strict=True))
-    steps = sorted(theirs[1])
-    assert all(sorted(side[t]) == steps for side in (theirs, ours) for t in THREADS)
+    theirs = dict(zip(args.freesurfer_threads, map(read, args.freesurfer), strict=True))
+    ours = dict(zip(args.clean_room_threads, map(read, args.clean_room), strict=True))
+    first = next(iter(theirs.values()))
+    steps = sorted(first)
+    assert all(sorted(run) == steps for side in (theirs, ours) for run in side.values())
     words = {
-        s: {ours[t][s]["result"] for t in THREADS} for s in steps
+        s: {run[s]["result"] for run in ours.values()} for s in steps
     }  # (one verdict a step, whatever the thread count)
     assert all(len(w) == 1 for w in words.values()), words
     with args.out.open("w", encoding="utf-8", newline="") as f:
         w = csv.writer(f, lineterminator="\n")
         w.writerow(
             ["step", "program"]
-            + [f"freesurfer_{t}_s" for t in THREADS]
-            + [f"clean_room_{t}_s" for t in THREADS]
+            + [f"freesurfer_{t}_s" for t in theirs]
+            + [f"clean_room_{t}_s" for t in ours]
             + ["files"]
         )
         for s in steps:
@@ -50,17 +53,25 @@ def main() -> None:
             if "DETERMINISTIC" in word:
                 files = "the same where FreeSurfer is deterministic"
             w.writerow(
-                [s, theirs[1][s]["program"]]
-                + [theirs[t][s]["now_s"] for t in THREADS]
-                + [ours[t][s]["now_s"] for t in THREADS]
+                [s, first[s]["program"]]
+                + [run[s]["now_s"] for run in theirs.values()]
+                + [run[s]["now_s"] for run in ours.values()]
                 + [files]
             )
-    for t in THREADS:
-        a, b = (sum(r["now_s"] for r in side[t].values()) for side in (theirs, ours))
-        recorded = sum(r["recorded_s"] for r in theirs[t].values())
-        print(
-            f"{t} threads, {len(steps)} steps: FreeSurfer {a:.0f} s (recorded {recorded:.0f} s), clean rooms {b:.0f} s, {a / b:.1f} times"
+    for t in sorted({*theirs, *ours}):
+        a, b = (
+            sum(r["now_s"] for r in side[t].values()) if t in side else None
+            for side in (theirs, ours)
         )
+        line = [f"{t} threads, {len(steps)} steps:"]
+        if a is not None:
+            recorded = sum(r["recorded_s"] for r in theirs[t].values())
+            line.append(f"FreeSurfer {a:.0f} s (recorded {recorded:.0f} s)")
+        if b is not None:
+            line.append(f"clean rooms {b:.0f} s")
+        if a is not None and b is not None:
+            line.append(f"{a / b:.1f} times")
+        print(line[0], ", ".join(line[1:]))
 
 
 if __name__ == "__main__":

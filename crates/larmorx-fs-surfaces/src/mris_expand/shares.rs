@@ -18,7 +18,7 @@ pub(super) fn shares(
 ) -> Result<Option<Vec<f32>>, Stop> {
     let n = s.vertices();
     if let Some(name) = &o.map {
-        let Some(m) = p.mri_read_whole(name)? else {
+        let Some(m) = crate::volumes::read_whole(p, name)? else {
             return Err(failed(
                 p,
                 codes::NO_FILE,
@@ -63,7 +63,7 @@ pub(super) fn shares(
         p.put_out(&[b"writing random tmap to ", &name[..], b"\n"].concat());
         let mut m = p.mri_alloc_sequence(n as i32, 1, 1, types::FLOAT, 1)?;
         m.voxels = Some(v.iter().flat_map(|v| v.to_le_bytes()).collect());
-        p.mri_write(&mut m, name, -1)?;
+        crate::volumes::write(p, &mut m, name, -1)?;
     }
     Ok(Some(v))
 }

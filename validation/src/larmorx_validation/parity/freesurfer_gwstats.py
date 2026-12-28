@@ -22,7 +22,7 @@ from larmorx_validation.parity.freesurfer_file_names import available, larmorx
 from larmorx_validation.parity.freesurfer_lines import Lines, folder
 from larmorx_validation.parity.freesurfer_mri_info import recorded
 from larmorx_validation.parity.freesurfer_place import OBLIQUE, spelled
-from larmorx_validation.parity.freesurfer_place_heads import make
+from larmorx_validation.parity.freesurfer_place_heads import converted, make
 from larmorx_validation.parity.harness import SKIPPED, Case, CheckList, Outcome, Suite
 
 SUITE = "freesurfer-gwstats"
@@ -52,6 +52,10 @@ HEADS: dict[str, dict] = {
 }
 
 
+#: The formats a volume comes in beside FreeSurfer's own.
+FORMATS = ("mnc", "img", "nrrd", "nii.gz")
+
+
 def fill(where: Path) -> None:
     for name, how in HEADS.items():
         make(where / name, seed=sum(name.encode()), **how)
@@ -72,6 +76,7 @@ def fill(where: Path) -> None:
     ):
         nib.save(nib.MGHImage(data, brain.affine), where / "bad" / f"{name}.mgz")
     (where / "bad" / "text").write_text("hello\n")
+    converted(where / "a" / "mri", ("brain.finalsurfs", "wm"), FORMATS)
 
 
 CALL = "--o out.dat --i {h}/mri/brain.finalsurfs.mgz --wm {h}/mri/wm.mgz --surf {h}/surf/lh.orig"
@@ -94,6 +99,7 @@ LINES: dict[str, tuple[str, list[str]]] = {
     "calls": ("recon-all's call on every kind of head, one surface or two", [
         *(on(h) for h in HEADS), f"{VOLUMES} --surf a/surf/orig", f"{VOLUMES} --surf a/surf/rh.orig", f"{VOLUMES} --surfs a/surf/lh.orig a/surf/rh.orig", f"{VOLUMES} --lh-surf a/surf/lh.orig", f"{VOLUMES} --rh-surf a/surf/rh.orig", on("a", "--threads 3"), on("a", "--NTHREADS abc"),
         "--o out.dat --sd . --s a", "SUBJECTS_DIR=. --o out.dat --s a --i float/mri/brain.finalsurfs.mgz --rh-surf crushed/surf/lh.orig", "--o out.dat --s a", "SUBJECTS_DIR=. --o out.dat --s nobody"]),
+    "formats": ("volumes in other formats", [*(on("a").replace("brain.finalsurfs.mgz", f"brain.finalsurfs.{e}") for e in FORMATS), *(on("a").replace("wm.mgz", f"wm.{e}") for e in FORMATS)]),
     "limits": ("limits given, sensible or not", [
         on("a", m) for m in ("-wlo 75 --max_csf 50 -ghi 88.5", "--min_border_white 80.5 --max_border_white 1e1", "--min_gray_at_white_border 90x --max_gray abc", "--max_gray_at_csf_border -3 --min_gray_at_csf_border 30", "-wlo -3 -ghi 2 --max_csf 1", "--max_gray inf", "--max_gray 90 --max_gray 80")]),
     "endless": ("limits without end, or that are no numbers", [

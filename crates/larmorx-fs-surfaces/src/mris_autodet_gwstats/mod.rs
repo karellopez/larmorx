@@ -222,9 +222,9 @@ pub(crate) fn program(p: &mut Process, argv: &[Vec<u8>]) -> Result<i32, Stop> {
         p.put_out(&[what.as_bytes(), name, b"\n"].concat());
     };
     say(p, "Reading in intensity volume ", image);
-    let mut t1 = p.mri_read_whole(image)?.ok_or(Stop::Exit(1))?;
+    let mut t1 = crate::volumes::read_whole(p, image)?.ok_or(Stop::Exit(1))?;
     say(p, "Reading in wm volume ", white_matter);
-    let mut wm = p.mri_read_whole(white_matter)?.ok_or(Stop::Exit(1))?;
+    let mut wm = crate::volumes::read_whole(p, white_matter)?.ok_or(Stop::Exit(1))?;
     let surface = |p: &mut Process, name: &Option<Vec<u8>>, what: &str| {
         let Some(name) = name else {
             return Ok(None);

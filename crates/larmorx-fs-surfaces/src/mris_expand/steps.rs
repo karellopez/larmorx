@@ -296,10 +296,7 @@ pub(super) fn expand(
         tries: Tries::default(),
         refused: vec![false; s.vertices()],
         start,
-        holds: match &o.intensity {
-            Some(i) => Holds::new(p, i, surface)?,
-            None => None,
-        },
+        holds: None,
         wide: 1.0,
         spacer: None,
     };
@@ -343,6 +340,9 @@ pub(super) fn expand(
             for _ in 0..plan.steps {
                 done += 1;
                 p.put_out(format!("\rstep {done} of {all}     ").as_bytes());
+                if let (0, Some(i)) = (made, &o.intensity) {
+                    way.holds = Holds::new(p, i, surface)?;
+                }
                 way.step(p, s, averages)?;
                 made += 1;
                 if o.snapshots

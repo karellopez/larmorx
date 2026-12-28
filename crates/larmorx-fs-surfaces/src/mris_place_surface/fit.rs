@@ -68,7 +68,7 @@ pub(crate) fn program(p: &mut Process, args: &[Vec<u8>], threads: usize) -> Resu
         p.note(&FS_1868, "the surface does not read");
         return Err(crash(p, "--fit needs the surface to move"));
     };
-    let brain = p.mri_read_whole(volume)?;
+    let brain = crate::volumes::read_whole(p, volume)?;
     let mut s = Shape::measured(p, &surface, threads)?;
     s.set_hops(p, 1)?;
     s.measure(p)?;

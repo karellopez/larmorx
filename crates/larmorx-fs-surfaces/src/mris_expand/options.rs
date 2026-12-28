@@ -373,7 +373,7 @@ fn option(p: &mut Process, o: &mut Options, word: &str, v: &mut Values) -> Resul
         "intensity" => {
             let of = v.take(p, 2, "a value and a volume")?;
             let (value, name) = (atof(&of[0]), &of[1][..]);
-            let Some(volume) = p.mri_read_whole(name)? else {
+            let Some(volume) = crate::volumes::read_whole(p, name)? else {
                 // (FreeSurfer's own message is made of one argument too few)
                 p.note(&FS_2065, "the program and the volume named");
                 let t = b"could not load target intensity volume ";

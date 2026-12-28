@@ -434,7 +434,12 @@ fn write_targets(
     m.voxels = Some(far);
     let name = [base(output), format!(".target_dist.{k}.mgz").as_bytes()].concat();
     p.put_out(&[b"writing target surface distances to ", &name[..], b"\n"].concat());
-    p.mri_write(&mut m, &[surface.hemisphere.prefix(), &name].concat(), -1)?;
+    crate::volumes::write(
+        p,
+        &mut m,
+        &[surface.hemisphere.prefix(), &name].concat(),
+        -1,
+    )?;
     let mut there = surface.clone();
     there.position = columns(target);
     let name = [base(output), format!(".targets.{k}").as_bytes()].concat();

@@ -8,7 +8,7 @@
 set -euo pipefail
 R=$(cd "$(dirname "$0")" && git rev-parse --show-toplevel); T=$(realpath -m "$1"); N=$2; F=$R; PY=${PYO3_PYTHON:-python3}
 mkdir -p $T/crates $T/validation/investigations/freesurfer-cleanroom-surfaces
-for c in core fs-atlas fs-core hdf5 interp io transform; do [ -d $T/crates/larmorx-$c ] || cp -r $F/crates/larmorx-$c $T/crates/; done
+for c in core fs-atlas fs-core fs-volumes hdf5 image interp io transform; do [ -d $T/crates/larmorx-$c ] || cp -r $F/crates/larmorx-$c $T/crates/; done
 mkdir -p $T/new; rsync -a --delete $F/crates/larmorx-fs-surf $F/crates/larmorx-fs-surfaces $T/new/
 rsync -a --delete $F/validation/investigations/freesurfer-cleanroom-surfaces/candidate $T/validation/investigations/freesurfer-cleanroom-surfaces/
 $PY - $F $T <<'P'

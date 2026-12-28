@@ -31,6 +31,7 @@ pub mod mris_register;
 pub mod mris_remesh;
 pub mod mris_smooth;
 pub mod mris_sphere;
+mod volumes;
 
 use std::io::Write;
 

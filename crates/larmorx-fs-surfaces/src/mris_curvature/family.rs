@@ -82,7 +82,7 @@ fn volumes(p: &mut Process, f: &Family, threads: usize) -> Result<i32, Stop> {
         }
         let mut m = p.mri_alloc_sequence(of.len() as i32, 1, 1, types::FLOAT, 1)?;
         m.voxels = Some(of.iter().flat_map(|v| v.to_le_bytes()).collect());
-        let status = p.mri_write(&mut m, &file, -1)?;
+        let status = crate::volumes::write(p, &mut m, &file, -1)?;
         if status != 0 {
             return Err(Stop::Exit(status & 255));
         }

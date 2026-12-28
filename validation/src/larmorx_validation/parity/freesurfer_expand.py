@@ -24,7 +24,7 @@ from larmorx_validation.freesurfer_unit import freesurfer_env
 from larmorx_validation.parity.freesurfer_file_names import available, larmorx
 from larmorx_validation.parity.freesurfer_lines import Lines, folder
 from larmorx_validation.parity.freesurfer_mri_info import recorded
-from larmorx_validation.parity.freesurfer_place_heads import ball
+from larmorx_validation.parity.freesurfer_place_heads import ball, converted
 from larmorx_validation.parity.harness import SKIPPED, Case, CheckList, Outcome, Suite
 
 SUITE = "freesurfer-expand"
@@ -107,6 +107,7 @@ def fill(where: Path) -> None:
         at, faces = nf.read_geometry(where / f"lh.{name}")
         write(where / f"lh.bare{name}", at, faces, info=False)
     volume(where / "t1.mgz", 3)
+    converted(where, ("t1",), ("mnc", "img", "nrrd"))
 
 
 def volume(path: Path, seed: int) -> None:
@@ -145,7 +146,7 @@ LINES: dict[str, tuple[str, list[str]]] = {
     "several": ("several surfaces on the way", ["-n 3 lh.white 1.5 lh.layer", f"{Q} -n 2 lh.white 0.5 lh.layer", f"{Q} -n 4 lh.white 1 lh.layer", "-n 2 rh.white 1 rh.layer.x", "-n 2 lh.white 1 layer", f"{Q} -n 2 -a 2 lh.white 0.5 lh.layer", f"{Q} -n 2 -a 1 -label most.label lh.white 0.5 lh.layer", "-n 0 lh.white 1 lh.out", "-n -2 lh.white 1 lh.out"]),
     "intensity": ("vertices that stop where a volume falls to a value", [
         "-intensity 110 t1.mgz lh.white 3 lh.out", f"{Q} -intensity 110 t1.mgz lh.white 1 lh.out", "-thickness -navgs 1 1 -s 0 -intensity 110 t1.mgz lh.white 0.95 lh.out", "-thickness -navgs 2 1 -location 1.3 -intensity 105 t1.mgz lh.white 1.2 lh.out", "-intensity 40 t1.mgz lh.white 2 lh.out", "-intensity -5 t1.mgz lh.white 1 lh.out",
-        "-intensity 110 none.mgz lh.white 0.5 lh.out", "-intensity 110 t1.mgz -max_spring 0.1 lh.white 2 lh.out", "-intensity 110 t1.mgz lh.barewhite 2 lh.out"]),
+        "-intensity 110 none.mgz lh.white 0.5 lh.out", "-intensity 110 t1.mgz -max_spring 0.1 lh.white 2 lh.out", "-intensity 110 t1.mgz lh.barewhite 2 lh.out", *(f"-intensity 110 t1.{e} lh.white 3 lh.out" for e in ("mnc", "img", "nrrd")), "-tmap random 0 .25 .75 3 -navgs 1 0 -wd s.mnc lh.white 0.5 lh.out"]),
     "files": ("what is read and written", ["lh.none 0.5 lh.out", "map.mgz 0.5 lh.out", "lh.white 0.5 none/lh.out", "lh.white 0.5 lh.out.gii", "lh.white 0.5 lh.out.asc", "lh.white 0.5 lh.white"]),
     "messages": ("the command line: the usage, versions, unknown options, missing values", [
         "", "lh.white 0.5", "lh.white 0.5 lh.out more", "lh.white 0.5 lh.out -thickness", "-u", "-?", "--help", "--version", "-version", "--all-info", "-zz lh.white 0.5 lh.out", "- lh.white 0.5 lh.out", "-THICKNESS -NAVGS 1 0 lh.white 0.5 lh.out", "-Ssomething 0.1 -Rx 0.1 -Tt 0.5 -Aa 1 -Nn 1 lh.white 0.5 lh.out",

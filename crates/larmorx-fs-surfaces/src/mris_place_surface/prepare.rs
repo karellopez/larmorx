@@ -241,7 +241,7 @@ pub(crate) fn by_steps(
             }
             fill_ventricles(p, brain, asked)?;
             if let Some(name) = out {
-                p.mri_write(brain, name, 0)?;
+                write_or_end(p, brain, name)?;
             }
             Ok(Made::default())
         }
@@ -256,13 +256,21 @@ pub(crate) fn by_steps(
             // (the volume written has them filled, the two the surface is placed in do not: observed)
             fill_ventricles(p, &mut whole, asked)?;
             if let Some(name) = out {
-                p.mri_write(&mut whole, name, 0)?;
+                write_or_end(p, &mut whole, name)?;
             }
             Ok(Made {
                 targets: Some(targets),
                 whole: asked.whole.then_some(whole),
             })
         }
+    }
+}
+
+/// Writes the volume made ready; the program ends with the writer's status when it cannot be written (observed).
+fn write_or_end(p: &mut Process, m: &mut Mri, name: &[u8]) -> Result<(), Stop> {
+    match crate::volumes::write(p, m, name, 0)? {
+        0 => Ok(()),
+        code => Err(Stop::Exit(code & 255)),
     }
 }
 
@@ -306,7 +314,7 @@ fn fill_ventricles(p: &mut Process, brain: &mut Mri, asked: &Asked) -> Result<()
     }
     let scratch = p.mode().reproduce();
     if scratch {
-        p.mri_write(&mut inside, b"bin0.mgz", 0)?;
+        crate::volumes::write(p, &mut inside, b"bin0.mgz", 0)?;
     }
     if steps > 0 {
         // (FreeSurfer grows over the faces whatever was asked for)
@@ -331,7 +339,7 @@ fn fill_ventricles(p: &mut Process, brain: &mut Mri, asked: &Asked) -> Result<()
             inside = m;
         }
         if scratch {
-            p.mri_write(&mut inside, b"bin.mgz", 0)?;
+            crate::volumes::write(p, &mut inside, b"bin.mgz", 0)?;
         }
     }
     p.note(

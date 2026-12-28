@@ -20,10 +20,10 @@ from pathlib import Path
 
 import numpy as np
 
-from larmorx_validation.parity.freesurfer_file_names import available, larmorx
+from larmorx_validation.parity.freesurfer_file_names import available, larmorx, official
 from larmorx_validation.parity.freesurfer_lines import Lines, folder, undated
 from larmorx_validation.parity.freesurfer_mri_info import recorded
-from larmorx_validation.parity.freesurfer_place_heads import make
+from larmorx_validation.parity.freesurfer_place_heads import converted, make
 from larmorx_validation.parity.harness import SKIPPED, Case, CheckList, Outcome, Suite
 
 SUITE = "freesurfer-place"
@@ -151,6 +151,10 @@ SEVERAL = (
 )
 
 
+#: The kinds of file a parcellation comes in beside its own.
+ANNOTATIONS = ("mgz", "gii", "nii.gz")
+
+
 def fill(where: Path) -> None:
     for name, how in HEADS.items():
         make(where / name, **{"seed": sum(name.encode()), **how})
@@ -181,6 +185,12 @@ def fill(where: Path) -> None:
         shutil.copyfile(where / "a/surf/lh.white0", where / "a/surf" / f"lh.{name}")
     (where / "bad" / "lh.cut").write_bytes((where / "a/surf/lh.orig").read_bytes()[:900])
     (where / "bad" / "text").write_text("hello\n")
+    converted(where / "a" / "mri", ("brain.finalsurfs", "wm"), ("mnc", "img", "gii", "nrrd"))
+    converted(where / "a" / "mri", ("aseg.presurf",), ("img", "gii"))
+    # a parcellation in the other kinds of file, by FreeSurfer's own converter
+    for ending in ANNOTATIONS:
+        words = ["--annot", "named/label/lh.aparc.annot", "named/surf/lh.orig", f"named/label/lh.new.{ending}"]  # fmt: skip
+        official("mris_convert", words, where, {})
 
 
 def on(head: str, way: str, more: str = "") -> str:
@@ -229,12 +239,19 @@ LINES: dict[str, tuple[str, list[str]]] = {
         *(on("named", w, m) for w in ("first", "second") for m in (f"--rip-midline {OUTS}", f"--aparc named/label/lh.aparc.annot --rip-midline --rip-bg --rip-bg-lof {OUTS}", "--rip-bg --rip-bg-no-annot", "--rip-wmsa --rip-lesion", "--rip-projection -1 3 0.25", "--rip-overlay named/surf/lh.overlay.mgz", "--rip-overlay named/surf/lh.overlay.mgz --rip-midline --rip-label named/label/lh.cortex.label")),
         on("named", "pial", f"--rip-midline {OUTS}"), on("named", "pial", "--rip-bg --rip-bg-lof --rip-lesion --rip-projection -3 0 0.7"), less(on("named", "pial", OUTS), "--rip-label"), less(on("named", "pial", OUTS), "--rip-label", "--aparc"), on("named", "first", "--rip-bg"), on("a", "first", "--rip-overlay a/label/lh.cortex.label"),
         on("a", "second", "--no-rip-midline --no-rip-freeze --no-rip-bg"), on("a", "second", "--no-rip"), on("a", "second", "--no-rip --rip-wmsa"), less(on("a", "second"), "--seg"), less(on("a", "second", "--no-rip"), "--seg"), less(on("a", "first", "--no-rip-midline --no-rip-freeze --rip-wmsa"), "--seg")]),
+    "annotation": ("the regions in a volume or a GIFTI file, found by a short name, not there, of another surface, none at all", [
+        *(on("named", w, f"--aparc named/label/lh.new.{e} --rip-midline --rip-bg {OUTS}") for w in ("first", "second") for e in ANNOTATIONS),
+        *(on(h, "first", f"--aparc {f} --rip-midline") for h, f in (("a", "named/label/lh.new.mgz"), ("a", "named/label/lh.new.gii"), *(("named", x) for x in ("named/mri/wm.mgz", "named/surf/lh.overlay.mgz", "none.mgz", "none.gii", "new.mgz", "new.gii", "lh.new.gii", "new", "named/label/lh.new", "named/surf/lh.orig"))))]),
     "still": ("which vertices stay", [
         on("a", "first", m) for m in ("--no-rip", "--no-rip-midline", "--no-rip-freeze", "--no-rip-freeze --no-rip-midline", "--rip-bg --aparc a/label/lh.aparc.annot", "--rip-label a/label/lh.cortex.label --rip-midline")] + [
         less(on("a", "first"), "--seg"), less(on("a", "first", "--no-rip"), "--seg"), on("a", "second", "--no-rip-bg")]),
     "outputs": ("the volume, the flags, the local maxima, the targets", [
         on("a", "first", "--outvol out.mgz --local-max max.mgz --target lh.target"), on("a", "pial", "--outvol out.mgh --local-max max.mgh --target lh.target"), on("a", "first", "--outvol-only out.mgz"), on("a", "pial", "--outvol-only out.mgz"),
         less(on("a", "first", "--outvol out.mgz"), "--wm"), less(on("a", "first", "--outvol-only out.mgz"), "--wm"), less(on("float", "first"), "--wm")]),
+    "formats": ("volumes in other formats, read and written, and one that cannot be written", [
+        *(on("a", w).replace(f"{n}.mgz", f"{n}.{e}") for w in ("first", "pial") for n, some in (("brain.finalsurfs", ("mnc", "img", "gii")), ("wm", ("mnc", "img", "nrrd")), ("aseg.presurf", ("img", "gii"))) for e in some),
+        *(on("a", w, f"--outvol out.{e} --ripflag-out rip.{e} --local-max max.{e}") for w in ("first", "pial") for e in ("mnc", "nii.gz", "img", "gii")),
+        *(on("a", w, f"--{o} {f}") for w in ("first", "pial") for o in ("outvol", "outvol-only") for f in ("no/out.mgz", "out.nrrd", "out.gdf", "out.BRIK", "out.cor")), on("a", "first", "--ripflag-out rip.nrrd --local-max no/max.mgz")]),
     "folder": ("the subjects' folder, which some steps ask for", [bare(on("a", w, m)) for w, m in (("first", ""), ("first", "--no-rip-midline"), ("first", "--aparc a/label/lh.aparc.annot"), ("second", ""), ("pial", ""))]
         + [less(bare(on("a", "pial")), "--pin-medial-wall"), less(bare(on("a", "pial")), "--pin-medial-wall", "--rip-label")]),
     "targets": ("the targets looked for otherwise", [

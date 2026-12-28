@@ -6,9 +6,9 @@
 - **Reference:** FreeSurfer 8.2.0's mris_register, run beside larmorx in a folder made for the case; recon-all's own files
 - **Test data:** larmorx-testdata `c9e326c56e38`, tier `standard`
 - **Generated:** 2026-12-27 on Linux x86_64, with `python -m larmorx_validation parity freesurfer-register --tier standard`
-- **Original programs:** 395 runs: 0 from the oracle cache, 395 run (395 never cached: the original varies); cache `<workspace>/oracles/cache`, mode `use`
+- **Original programs:** 416 runs: 0 from the oracle cache, 416 run (416 never cached: the original varies); cache `<workspace>/oracles/cache`, mode `use`
 
-**Compared:** 238 chosen lines (every option the clean room has, kinds of sphere and failures), seeded subjects, maps and options, every energy the program computes among them, and recon-all's call on the recorded heads.
+**Compared:** 259 chosen lines (every option the clean room has, kinds of sphere and failures), seeded subjects, maps and options, every energy the program computes among them, and recon-all's call on the recorded heads.
 
 ## Thresholds
 
@@ -31,7 +31,7 @@
 
 | Component | Version |
 |---|---|
-| larmorx | 0.1.0rc1 (22f718c2e6ae) |
+| larmorx | 0.1.0rc1 (199920644943) |
 | larmorx-testdata | c9e326c56e38 |
 | Python | 3.12.16 |
 | Platform | Linux x86_64 (Linux-6.8.0-138-generic-x86_64-with-glibc2.35) |

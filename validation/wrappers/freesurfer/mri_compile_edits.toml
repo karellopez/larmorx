@@ -1,0 +1,34 @@
+# SPDX-License-Identifier: Apache-2.0
+# The Python function lx.freesurfer.mri_compile_edits and its page, written by
+# `python -m larmorx_validation wrappers` (validation/wrappers/README.md says what each field is).
+program = "mri_compile_edits"
+title = "one volume of every edit made by hand"
+does = "Puts every edit made by hand to a subject's volumes into one volume, a number for each kind of edit."
+about = """
+It looks at `brain.mgz`, `wm.mgz` and `brain.finalsurfs.mgz` for voxels switched off (1) and on (255), and at `brainmask.mgz` and `aseg.mgz` for those that differ from
+the automatic ones. The colour table it writes beside them says what each number means. `recon-all -show-edits` runs it."""
+spec = "specs/freesurfer-longitudinal.md"
+records = ["freesurfer-longitudinal"]
+returns = "The volume of the edits (`output`), or `None` for a subject without any."
+subjects = true
+example = """
+r = lx.freesurfer.mri_compile_edits("sub-01", "edits.mgz", subjects_dir="derivatives/freesurfer")
+print(r.log)                                                            # how many edits each volume has
+"""
+
+[arguments]
+subject = "str: The subject."
+output = { is = "volume: Each voxel's kind of edit: 1 and 2 in the white matter (off, on), 3 and 4 in the brain, 5 in its mask, 6 and 7 for the final surfaces, 8 in the segmentation.", out = true, main = true, absent = true }
+
+[also]
+table = { is = "text: The colour table of the kinds.", path = "{subjects_dir}/{subject}/mri/mri_compile_edits_LUT" }
+
+[left_out]
+"-sdir" = "`subjects_dir`"
+"-u" = "the usage"
+
+[clean_room]
+crate = "larmorx-fs-volumes"
+record = "freesurfer-small-volumes"
+about = """
+Its volume and its table are FreeSurfer's, byte for byte."""

@@ -6,9 +6,10 @@
 #
 # Usage: golden_elsewhere.sh <checkout> <output folder> [workers, 4]
 #   <checkout>   built: its python/larmorx holds the wheel's _core.abi3.so
-#   The emulation is validation/probes/fsl-mcflirt-affine-trace/nan_trap.c, built here (x86-64 Linux with gcc).
+#   The emulation is validation/probes/fsl-mcflirt-affine-trace/nan_trap.c, built here (x86-64 Linux with gcc), or NAN_TRAP_LIB
+#   names it built already (a clean room's agent: the probe's folder is closed to it).
 set -u
-[ $# -ge 2 ] || { sed -n '3,12p' "$0"; exit 2; }
+[ $# -ge 2 ] || { sed -n '3,13p' "$0"; exit 2; }
 C=$(cd "$1" && pwd); mkdir -p "$2"; O=$(cd "$2" && pwd); N=${3:-4}
 cd "$C" || exit 2
 source scripts/orchestration/env.sh > /dev/null 2>&1
@@ -24,7 +25,8 @@ run() { # <name> <words before python ...>
 bad=0
 run elsewhere env HOME="$H" USERPROFILE="$H" USER=somebody LOGNAME=somebody || bad=1
 mkdir -p "$O/trap"
-if gcc -O2 -shared -fPIC -o "$O/libnan_trap.so" validation/probes/fsl-mcflirt-affine-trace/nan_trap.c -ldl -lm; then
+if [ -n "${NAN_TRAP_LIB:-}" ]; then cp "$NAN_TRAP_LIB" "$O/libnan_trap.so"; else gcc -O2 -shared -fPIC -o "$O/libnan_trap.so" validation/probes/fsl-mcflirt-affine-trace/nan_trap.c -ldl -lm; fi
+if [ $? -eq 0 ]; then
   run arm-nan env LD_PRELOAD="$O/libnan_trap.so" NAN_TRAP_ARM=1 NAN_TRAP_DIR="$O/trap" || bad=1
 else
   echo "golden, arm-nan: NOT RUN (the emulation was not built)"; bad=1

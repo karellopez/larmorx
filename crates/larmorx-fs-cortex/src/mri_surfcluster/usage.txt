@@ -1,0 +1,54 @@
+
+
+   --in infile : source of surface values 
+
+   --thmin  threshold : minimum intensity threshold
+   --sign   sign      : <abs> or pos/neg for one-sided tests
+   --no-adjust  : do not adjust thresh for one-tailed tests
+   --fdr FDR  : set thmin with False Discovery Rate
+   --fdr-log10 FDR  : set thmin with False Discovery Rate, FDR = pow(10,-FDR)
+
+   --subject  subjid    : source surface subject (can be ico)
+   --hemi hemi          : lh or rh 
+   --surf     surface   : get coorindates from surface (white)
+   --surfpath path/to/surface  : specify full path
+   --annot    annotname : report annotation for max vertex (eg, aparc)
+   --frame frameno      : 0-based source frame number
+
+   --csd csdfile <--csd csdfile ...>
+   --vwsig vwsig : map of corrected voxel-wise significances
+   --cwsig cwsig : map of cluster-wise significances
+   --maxcwpval maxcwpvalfile.txt : save p-value of the largest (max) cluster (1.0 if no cluster)
+   --bonferroni N : addition correction across N (eg, spaces)
+   --sig2p-max : convert max from sig to p
+   --bonferroni-max N : apply bonf cor to maximum (only applies with --sig2p-max)
+   --csdpdf csdpdffile
+   --csdpdf-only : write csd pdf file and exit.
+   --csd-out out.csd : write out merged csd files as one.
+   --cwpvalthresh cwpvalthresh : clusterwise threshold
+
+   --fwhm    fwhm     :  fwhm in mm2 for GRF
+   --fwhmdat fwhm.dat :  text file with fwhm in mm2 for GRF
+
+   --clabel labelfile : constrain to be within clabel
+   --cortex : set clabel to be subject/label/hemi.cortex.label
+   --mask maskfile : constrain to be within mask
+   --mask-inv : constrain to be OUTSIDE mask or clabel
+   --centroid : report centroid instead of location of maximum stat
+   --sum sumfile     : text summary file
+   --pointset pointsetfile : file that can be read into freeview with -c
+   --maxareafile file : write area of largest cluster to file
+   --o outid        : input with non-clusters set to 0
+   --ocn ocnid      : value is cluster number 
+   --olab labelbase : output clusters as labels 
+   --oannot annotname : output clusters as an annotation 
+
+   --minarea  area      : area threshold for a cluster (mm^2)
+   --nclusters-max nmax : only report on upto nmax clusters
+   --xfm xfmfile     : talairach transform (def is talairach.xfm) 
+   --<no>fixmni      : <do not> fix MNI talairach coordinates
+   --sd subjects_dir : (default is env SUBJECTS_DIR)
+   --thmax  threshold : maximum intensity threshold (only use if you know what you are doing)
+   --no-fix-vertex-area : turn off fixing of vertex area (for back comapt only)
+   --help : answers to ALL your questions
+

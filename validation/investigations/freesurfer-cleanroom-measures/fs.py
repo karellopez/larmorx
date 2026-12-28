@@ -17,7 +17,7 @@ RUNS = "oracles/freesurfer-8.2.0/runs"
 
 
 #: An official program with a setting of debugging, or told to watch a vertex or a voxel, prints the licence file.
-DEBUGGING = re.compile(r"--?(debug|diag|gdiag|verbose|v$|w$|W$).*", re.IGNORECASE)
+DEBUGGING = re.compile(r"--?(debug|diag|gdiag|verbose|v$|w$|W$).*|-v[0-9].*", re.IGNORECASE)
 
 
 def refuse(words: list[str], env: dict) -> None:

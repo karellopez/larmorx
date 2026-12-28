@@ -36,7 +36,9 @@ fn main(sh: &mut Sh, args: &[String]) -> Flow {
         return Err(1);
     };
     sh.check_name("the argument", name);
-    if dirname(name) == "/" {
+    let stem = stem(name);
+    // (the shell takes the folder's `/`, or the name's own, for a division)
+    if basename(name) == "/" || (stem.is_some() && dirname(name) == "/") {
         if sh.reproduce() {
             sh.notice(
                 &FS_2084,
@@ -49,16 +51,12 @@ fn main(sh: &mut Sh, args: &[String]) -> Flow {
             "fname2stem: a name in the root folder taken (FreeSurfer's script stops)",
         );
     }
-    match stem(name) {
-        Some(s) => {
-            sh.echo(&[s]);
-            Ok(())
-        }
-        None => {
-            sh.say("ERROR: cannot determine stem");
-            Err(1)
-        }
-    }
+    let Some(stem) = stem else {
+        sh.say("ERROR: cannot determine stem");
+        return Err(1);
+    };
+    sh.echo(&[stem]);
+    Ok(())
 }
 
 /// A run whose name's extension [`stem`] does not know (`001.MGZ`), in `longmc`: the shell's message.

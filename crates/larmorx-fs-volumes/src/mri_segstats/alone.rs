@@ -352,9 +352,9 @@ fn contrast(
     file: &[u8],
 ) -> Result<Statistics, Stop> {
     let values = reader.read_named(p, file)?.ok_or(Stop::Exit(1))?;
-    let white = subject_file(p, subject, &format!("surf/{hemi}.white"));
+    let white = subject_file(p, subject, format!("surf/{hemi}.white"));
     let surface = Surface::read(p, &white)?.ok_or(Stop::Exit(1))?;
-    let label = subject_file(p, subject, &format!("label/{hemi}.cortex.label"));
+    let label = subject_file(p, subject, format!("label/{hemi}.cortex.label"));
     let label = p.label_read(None, &label)?.ok_or(Stop::Exit(1))?;
     let mut mask = p.mri_alloc_sequence(surface.vertices as i32, 1, 1, types::INT, 1)?;
     for point in label.points() {

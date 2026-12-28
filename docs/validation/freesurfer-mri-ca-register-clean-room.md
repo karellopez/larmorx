@@ -1,12 +1,12 @@
 # Parity: FreeSurfer mri_ca_register: the clean room
 
-**All cases agree.** 153 cases on the `standard` tier: 120 pass, 0 rejected by both, 33 expected divergences, 0 failures.
+**All cases agree.** 163 cases on the `standard` tier: 125 pass, 0 rejected by both, 38 expected divergences, 0 failures.
 
 - **Validated:** larmorx freesurfer mri_ca_register (the clean room, crates/larmorx-fs-atlas)
 - **Reference:** FreeSurfer 8.2.0's mri_ca_register, on the same input (oracle cache)
 - **Test data:** larmorx-testdata `c9e326c56e38`, tier `standard`
 - **Generated:** 2026-12-27 on Linux x86_64, with `python -m larmorx_validation parity freesurfer-mri-ca-register-clean-room --tier standard`
-- **Original programs:** 137 runs: 130 from the oracle cache, 7 run; cache `<workspace>/oracles/cache`, mode `use`
+- **Original programs:** 147 runs: 140 from the oracle cache, 7 run; cache `<workspace>/oracles/cache`, mode `use`
 
 **The trial** (tag r45, the program at commit 506ad8317): each head's seven runs against FreeSurfer's runs on the same inputs, the means over the seven; in brackets the limit from FreeSurfer's own spread (how far its morphs move when the input's voxels change by one unit, at 95 %). The last column counts the structures whose overlap or volume is outside that spread on this head: the rule allows eleven on a head, because so many checks at 95 % miss now and then by chance, and none on four heads or more:
 
@@ -43,7 +43,7 @@
 | inverse | 3 | 3 | 0 | 0 | 0 |
 | path | 11 | 11 | 0 | 0 | 0 |
 | program | 1 | 1 | 0 | 0 | 0 |
-| small | 101 | 80 | 0 | 21 | 0 |
+| small | 111 | 85 | 0 | 26 | 0 |
 | steps | 6 | 6 | 0 | 0 | 0 |
 | threads | 1 | 1 | 0 | 0 | 0 |
 | trial | 8 | 8 | 0 | 0 | 0 |
@@ -72,6 +72,11 @@
 | `small-sequence-new-given` | FS-2321: the voxels are sorted by the earlier morph; FreeSurfer finds none and scales by 1 |
 | `small-map-means` | FS-1352: every label of the atlas is looked at; FreeSurfer crashes without a label above 100 |
 | `small-no-bright` | FS-2324: the option ends the program with a message; FreeSurfer always crashes in it |
+| `small-aligned-start` | FS-2460: the nodes are drawn to where their structures were found; FreeSurfer loses those places after one step |
+| `small-aligned-start-float` | FS-2460: the nodes are drawn to where their structures were found; FreeSurfer loses those places after one step |
+| `small-aligned-start-loose` | FS-2460: the nodes are drawn to where their structures were found; FreeSurfer loses those places after one step |
+| `small-ventricles` | FS-20: the voxels of whole numbers count, so that the ventricles grow; FreeSurfer's histograms stay empty |
+| `small-ventricles-none` | FS-20: the voxels of whole numbers count, so that the ventricles grow; FreeSurfer's histograms stay empty |
 | `small-terms-together` | FS-2327: near the image's faces the slope at the node itself; FreeSurfer takes another place's, or none |
 | `small-likelihood` | FS-2327: near the image's faces the slope at the node itself; FreeSurfer takes another place's, or none |
 | `small-likelihood-alone` | FS-2327: near the image's faces the slope at the node itself; FreeSurfer takes another place's, or none |
@@ -90,7 +95,7 @@
 
 | Component | Version |
 |---|---|
-| larmorx | 0.1.0rc1 (5cc6ac7f296c) |
+| larmorx | 0.1.0rc1 (9418fb5c9c08) |
 | larmorx-testdata | c9e326c56e38 |
 | Python | 3.12.16 |
 | Platform | Linux x86_64 (Linux-6.8.0-138-generic-x86_64-with-glibc2.35) |
@@ -140,9 +145,9 @@ A program-level clean room: it is judged on the whole program's outputs, not bit
 | `unknown` | pass | 2/2 | specs/freesurfer-mri-ca-register.md §6.6: unknown |
 | `version` | pass | 2/2 | specs/freesurfer-mri-ca-register.md §6.6: version |
 | `letter-of-unknown` | pass | 2/2 | specs/freesurfer-mri-ca-register.md §6.6: letter-of-unknown |
-| `dt-missing` | expected-divergence | 2/2 | specs/freesurfer-mri-ca-register.md §6.6: dt-missing |
+| `dt-missing` | expected-divergence | 1/2 | specs/freesurfer-mri-ca-register.md §6.6: dt-missing |
 | `mask-missing` | expected-divergence | 2/2 | specs/freesurfer-mri-ca-register.md §6.6: mask-missing |
-| `t-missing` | expected-divergence | 2/2 | specs/freesurfer-mri-ca-register.md §6.6: t-missing |
+| `t-missing` | expected-divergence | 1/2 | specs/freesurfer-mri-ca-register.md §6.6: t-missing |
 | `l-one-argument` | expected-divergence | 2/2 | specs/freesurfer-mri-ca-register.md §6.6: l-one-argument |
 | `t-unreadable` | expected-divergence | 2/2 | specs/freesurfer-mri-ca-register.md §6.6: t-unreadable |
 | `t-ras2ras` | expected-divergence | 2/2 | specs/freesurfer-mri-ca-register.md §6.6: t-ras2ras |
@@ -203,6 +208,16 @@ A program-level clean room: it is judged on the whole program's outputs, not bit
 | `small-aligned-missing-array` | pass | 2/2 | -levels 1 -N 2 -FIXED -VF v.txt -align -no-re-init -read_lta -T h.lta h.mgh a.gca o.m3z |
 | `small-aligned-ends` | pass | 2/2 | -levels 1 -N 2 -FIXED -align -secondpassrenorm -no-re-init -T h.lta h.mgh a.gca o.m3z |
 | `small-aligned-after-ends` | pass | 2/2 | -levels 1 -N 2 -FIXED -align-after -T h.lta h.mgh a.gca o.m3z |
+| `small-aligned-start` | expected-divergence | 3/3 | -levels 1 -N 2 -FIXED -VF v.txt -align -T h.lta g.mgh a.gca o.m3z |
+| `small-aligned-start-float` | expected-divergence | 3/3 | -levels 2 -N 1 -FIXED -A 16 -VF v.txt -align -T h.lta f.mgh a.gca o.m3z |
+| `small-aligned-start-loose` | expected-divergence | 3/3 | -levels 2 -N 1 -FIXED -tol 1 -align -write_gca q.gca -T h.lta g.mgh a.gca o.m3z |
+| `small-uncompress` | pass | 2/2 | -levels 1 -N 2 -FIXED -VF v.txt -uncompress -X q.m3z h.mgh a.gca o.m3z |
+| `small-uncompress-searched` | pass | 2/2 | -levels 2 -N 40 -uncompress -VF v.txt -X q.m3z h.mgh a.gca o.m3z |
+| `small-uncompress-nothing` | pass | 2/2 | -levels 1 -N 2 -FIXED -VF v.txt -uncompress -rthresh .7 -T h.lta h.mgh a.gca o.m3z |
+| `small-ventricles` | expected-divergence | 3/3 | -levels 1 -N 0 -VF v.txt -bigventricles w.mgh w.gca o.m3z |
+| `small-ventricles-first-level` | pass | 2/2 | -levels 1 -N 0 -VF v.txt -bigventricles -MIN_AVGS 16384 wf.mgh w.gca o.m3z |
+| `small-ventricles-then-all` | pass | 2/2 | -levels 1 -N 2 -FIXED -VF v.txt -bigventricles -MIN_AVGS 16384 wf.mgh w.gca o.m3z |
+| `small-ventricles-none` | expected-divergence | 3/3 | -levels 1 -N 0 -VF v.txt -bigventricles -T h.lta h.mgh a.gca o.m3z |
 | `small-map` | pass | 2/2 | -levels 1 -N 2 -FIXED -VF v.txt -MAP .5 -T h.lta h.mgh a.gca o.m3z |
 | `small-distance` | pass | 2/2 | -levels 1 -N 2 -FIXED -VF v.txt -DIST 1 -T h.lta h.mgh a.gca o.m3z |
 | `small-area` | pass | 2/2 | -levels 1 -N 2 -FIXED -VF v.txt -area 1 -T h.lta h.mgh a.gca o.m3z |

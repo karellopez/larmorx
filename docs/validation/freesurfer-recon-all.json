@@ -1,20 +1,21 @@
 {
  "tool": "recon-all (part), its helpers, mri_seg_diff",
  "status": "experimental",
- "date": "2026-12-24",
- "commit": "2f825ded950f",
+ "date": "2026-12-27",
+ "commit": "72b2a342734d",
  "system": "Linux x86_64",
  "reference": "FreeSurfer 8.2.0 (freesurfer-linux-ubuntu22_x86_64-8.2.0-20260314-d932c45), tcsh 6.21.00",
  "sets": {
   "helpers": {
-   "cases": 258,
+   "cases": 264,
    "counts": {
-    "fs_time's lines: the same": 258,
-    "the files' modes: the same": 258,
-    "reproduce: identical": 257,
-    "default: identical": 238,
+    "fs_time's lines: the same": 264,
+    "the files' modes: the same": 264,
+    "reproduce: identical": 263,
+    "default: identical": 241,
     "default: different with a notice": 20,
-    "reproduce: not reproduced": 1
+    "reproduce: not reproduced": 1,
+    "default: DIFFERENT WITHOUT A NOTICE": 3
    },
    "defects": {
     "FS-1830": 6,
@@ -26,10 +27,10 @@
     "FS-1808": 2,
     "FS-1807": 1
    },
-   "official_sha256": "8fdd6fe23653c198eddd4969b67b00c462351a88b04350d6193aadab878065cf",
-   "official_sha256_quick": "c6308d3f5f33c45c23cdd668b26f4cf51f42f43d2a338a29f16d5e967f830fdd",
-   "fix_sha256": "851d4a263454ecf05d037b236d2621b4172cdf6bc11874361047251a37df5997",
-   "fix_sha256_quick": "4786bbfc53a3d980a1fa20c21bd60b20767c5f887380eaca50dc6ece98ba0710"
+   "official_sha256": "e939752c0754ae5e7fe02fe94657fd8561015e8f5ad478ce8f86b5f1fcb2363a",
+   "official_sha256_quick": "586a76884c93bf6e75207ea28f3bbca6936cbbcde35ab877f23f664548897feb",
+   "fix_sha256": "0f9b118fe11255e1adcdc040327918025550b721f30c0dd2af056fe22140029a",
+   "fix_sha256_quick": "64bba5b38c80610a93b1c7e7104f7627918906b1c1645cea35e00b77f73a1ccc"
   },
   "records": {
    "cases": 57,
@@ -258,13 +259,14 @@
    "runs_of_other_seeds": 1
   },
   "long": {
-   "cases": 176,
+   "cases": 192,
    "counts": {
-    "fs_time's lines: the same": 176,
-    "the files' modes: the same": 176,
-    "reproduce: identical": 176,
-    "default: identical": 147,
-    "default: different with a notice": 29
+    "fs_time's lines: the same": 192,
+    "the files' modes: the same": 192,
+    "reproduce: identical": 192,
+    "default: identical": 153,
+    "default: different with a notice": 37,
+    "default: DIFFERENT WITHOUT A NOTICE": 2
    },
    "defects": {
     "FS-1274": 1,
@@ -274,13 +276,16 @@
     "FS-2082": 5,
     "FS-2081": 9,
     "FS-2083": 1,
-    "FS-2084": 2,
+    "FS-2202": 2,
+    "FS-2084": 3,
     "FS-1280": 3,
-    "FS-1835": 1
+    "FS-1835": 1,
+    "FS-2201": 5,
+    "FS-2200": 1
    },
-   "official_sha256": "8dc882509137b61dcecd8d44f1a17dcc529180a7783870429eb24f0b84e6b95d",
+   "official_sha256": "42ee7fce418716ab127c890e064eb4cdf74f85a69a0c0c5b3f17e5cc6285259b",
    "official_sha256_quick": "6f84f96c6070872d968bf8dab043c02243e6eb5cad28c869100ccf33a272cbb2",
-   "fix_sha256": "a6e22e623ac33c50a1fa727ce25a3b5a8b9c55d242647a3b070ae9f417d41df7",
+   "fix_sha256": "47498cef523e0875248f8dd16e1160fa2dd8ef322f3865d505750997dacff0c0",
    "fix_sha256_quick": "bcb968ea65b3bef0b47f2db5e1b1b26fa880de3ca73b2946b6a4fad35df0f0ce"
   },
   "long-runs": {
@@ -455,6 +460,42 @@
    "commands": 754
   },
   {
+   "run": "ds000114-sub-01-classic-base",
+   "status": 0,
+   "steps": 192,
+   "next": "--larmorx-final",
+   "rows": [],
+   "unseen": 3,
+   "commands": 749
+  },
+  {
+   "run": "ds000114-sub-01-classic-long",
+   "status": 0,
+   "steps": 181,
+   "next": "--larmorx-final",
+   "rows": [],
+   "unseen": 1,
+   "commands": 662
+  },
+  {
+   "run": "ds000114-sub-01-classic-tp1",
+   "status": 0,
+   "steps": 192,
+   "next": "--larmorx-final",
+   "rows": [],
+   "unseen": 3,
+   "commands": 755
+  },
+  {
+   "run": "ds000114-sub-01-classic-tp2",
+   "status": 0,
+   "steps": 192,
+   "next": "--larmorx-final",
+   "rows": [],
+   "unseen": 3,
+   "commands": 755
+  },
+  {
    "run": "ds000228-sub-pixar008-classic",
    "status": 0,
    "steps": 192,
@@ -480,6 +521,15 @@
    "rows": [],
    "unseen": 6,
    "commands": 754
+  },
+  {
+   "run": "ds000256-sub-CTS203-classic-t2pial",
+   "status": 0,
+   "steps": 200,
+   "next": "--larmorx-final",
+   "rows": [],
+   "unseen": 3,
+   "commands": 782
   },
   {
    "run": "ds002422-sub-02-classic",
@@ -608,6 +658,38 @@
    }
   },
   {
+   "run": "ds000114-sub-01-classic-base",
+   "rows": [],
+   "counts": {
+    "commands": 2496,
+    "identical": 12
+   }
+  },
+  {
+   "run": "ds000114-sub-01-classic-long",
+   "rows": [],
+   "counts": {
+    "commands": 2088,
+    "identical": 12
+   }
+  },
+  {
+   "run": "ds000114-sub-01-classic-tp1",
+   "rows": [],
+   "counts": {
+    "commands": 2558,
+    "identical": 12
+   }
+  },
+  {
+   "run": "ds000114-sub-01-classic-tp2",
+   "rows": [],
+   "counts": {
+    "commands": 2558,
+    "identical": 12
+   }
+  },
+  {
    "run": "ds000228-sub-pixar008-classic",
    "rows": [],
    "counts": {
@@ -620,6 +702,14 @@
    "rows": [],
    "counts": {
     "commands": 2526,
+    "identical": 12
+   }
+  },
+  {
+   "run": "ds000256-sub-CTS203-classic-t2pial",
+   "rows": [],
+   "counts": {
+    "commands": 2608,
     "identical": 12
    }
   },
@@ -1590,11 +1680,11 @@
   {
    "head": "ds000005-sub-01",
    "call": "equal",
-   "official_s": 5.86,
+   "official_s": 6.59,
    "official_status": 0,
-   "reproduce_s": 1.22,
+   "reproduce_s": 1.24,
    "reproduce_status": 0,
-   "fix_s": 1.04,
+   "fix_s": 1.83,
    "fix_status": 0,
    "reproduce": true,
    "fix": true
@@ -1602,11 +1692,11 @@
   {
    "head": "ds000005-sub-01",
    "call": "diff",
-   "official_s": 7.27,
+   "official_s": 8.27,
    "official_status": 0,
-   "reproduce_s": 1.54,
+   "reproduce_s": 2.34,
    "reproduce_status": 0,
-   "fix_s": 1.64,
+   "fix_s": 1.45,
    "fix_status": 0,
    "reproduce": true,
    "fix": true
@@ -1614,11 +1704,11 @@
   {
    "head": "ds000005-sub-01",
    "call": "merge",
-   "official_s": 7.92,
+   "official_s": 5.59,
    "official_status": 0,
-   "reproduce_s": 1.81,
+   "reproduce_s": 0.97,
    "reproduce_status": 0,
-   "fix_s": 1.65,
+   "fix_s": 1.0,
    "fix_status": 0,
    "reproduce": true,
    "fix": true
@@ -1626,11 +1716,11 @@
   {
    "head": "ds000228-sub-pixar008",
    "call": "equal",
-   "official_s": 6.38,
+   "official_s": 3.9,
    "official_status": 0,
-   "reproduce_s": 1.41,
+   "reproduce_s": 0.75,
    "reproduce_status": 0,
-   "fix_s": 1.34,
+   "fix_s": 0.8,
    "fix_status": 0,
    "reproduce": true,
    "fix": true
@@ -1638,11 +1728,11 @@
   {
    "head": "ds000228-sub-pixar008",
    "call": "diff",
-   "official_s": 7.89,
+   "official_s": 4.16,
    "official_status": 0,
-   "reproduce_s": 1.65,
+   "reproduce_s": 1.0,
    "reproduce_status": 0,
-   "fix_s": 1.44,
+   "fix_s": 0.93,
    "fix_status": 0,
    "reproduce": true,
    "fix": true
@@ -1650,23 +1740,23 @@
   {
    "head": "ds000228-sub-pixar008",
    "call": "merge",
-   "official_s": 7.36,
-   "official_status": 0,
-   "reproduce_s": 1.38,
-   "reproduce_status": 0,
-   "fix_s": 1.57,
-   "fix_status": 0,
-   "reproduce": true,
-   "fix": true
-  },
-  {
-   "head": "ds002422-sub-02",
-   "call": "equal",
-   "official_s": 6.92,
+   "official_s": 4.29,
    "official_status": 0,
    "reproduce_s": 1.18,
    "reproduce_status": 0,
-   "fix_s": 1.42,
+   "fix_s": 1.01,
+   "fix_status": 0,
+   "reproduce": true,
+   "fix": true
+  },
+  {
+   "head": "ds002422-sub-02",
+   "call": "equal",
+   "official_s": 3.41,
+   "official_status": 0,
+   "reproduce_s": 0.8,
+   "reproduce_status": 0,
+   "fix_s": 0.65,
    "fix_status": 0,
    "reproduce": true,
    "fix": true
@@ -1674,11 +1764,11 @@
   {
    "head": "ds002422-sub-02",
    "call": "diff",
-   "official_s": 9.02,
+   "official_s": 3.51,
    "official_status": 0,
-   "reproduce_s": 1.62,
+   "reproduce_s": 0.9,
    "reproduce_status": 0,
-   "fix_s": 1.63,
+   "fix_s": 0.85,
    "fix_status": 0,
    "reproduce": true,
    "fix": true
@@ -1686,11 +1776,11 @@
   {
    "head": "ds002422-sub-02",
    "call": "merge",
-   "official_s": 7.17,
+   "official_s": 3.22,
    "official_status": 0,
-   "reproduce_s": 1.61,
+   "reproduce_s": 1.05,
    "reproduce_status": 0,
-   "fix_s": 1.54,
+   "fix_s": 1.16,
    "fix_status": 0,
    "reproduce": true,
    "fix": true
@@ -1698,11 +1788,11 @@
   {
    "head": "ds004173-sub-603309",
    "call": "equal",
-   "official_s": 7.09,
+   "official_s": 3.89,
    "official_status": 0,
-   "reproduce_s": 1.17,
+   "reproduce_s": 0.69,
    "reproduce_status": 0,
-   "fix_s": 1.25,
+   "fix_s": 0.98,
    "fix_status": 0,
    "reproduce": true,
    "fix": true
@@ -1710,11 +1800,11 @@
   {
    "head": "ds004173-sub-603309",
    "call": "diff",
-   "official_s": 6.82,
+   "official_s": 3.33,
    "official_status": 0,
-   "reproduce_s": 1.52,
+   "reproduce_s": 0.94,
    "reproduce_status": 0,
-   "fix_s": 1.77,
+   "fix_s": 0.9,
    "fix_status": 0,
    "reproduce": true,
    "fix": true
@@ -1722,11 +1812,11 @@
   {
    "head": "ds004173-sub-603309",
    "call": "merge",
-   "official_s": 6.97,
+   "official_s": 3.94,
    "official_status": 0,
-   "reproduce_s": 1.58,
+   "reproduce_s": 1.19,
    "reproduce_status": 0,
-   "fix_s": 1.5,
+   "fix_s": 1.02,
    "fix_status": 0,
    "reproduce": true,
    "fix": true
@@ -1734,11 +1824,11 @@
   {
    "head": "ds005003-sub-RS001",
    "call": "equal",
-   "official_s": 6.08,
+   "official_s": 4.02,
    "official_status": 0,
-   "reproduce_s": 1.09,
+   "reproduce_s": 0.86,
    "reproduce_status": 0,
-   "fix_s": 1.2,
+   "fix_s": 0.81,
    "fix_status": 0,
    "reproduce": true,
    "fix": true
@@ -1746,35 +1836,35 @@
   {
    "head": "ds005003-sub-RS001",
    "call": "diff",
-   "official_s": 6.47,
-   "official_status": 0,
-   "reproduce_s": 1.68,
-   "reproduce_status": 0,
-   "fix_s": 1.49,
-   "fix_status": 0,
-   "reproduce": true,
-   "fix": true
-  },
-  {
-   "head": "ds005003-sub-RS001",
-   "call": "merge",
-   "official_s": 6.92,
-   "official_status": 0,
-   "reproduce_s": 1.48,
-   "reproduce_status": 0,
-   "fix_s": 1.69,
-   "fix_status": 0,
-   "reproduce": true,
-   "fix": true
-  },
-  {
-   "head": "ds005454-sub-16",
-   "call": "equal",
-   "official_s": 5.42,
+   "official_s": 4.51,
    "official_status": 0,
    "reproduce_s": 1.28,
    "reproduce_status": 0,
-   "fix_s": 1.26,
+   "fix_s": 1.02,
+   "fix_status": 0,
+   "reproduce": true,
+   "fix": true
+  },
+  {
+   "head": "ds005003-sub-RS001",
+   "call": "merge",
+   "official_s": 4.09,
+   "official_status": 0,
+   "reproduce_s": 1.13,
+   "reproduce_status": 0,
+   "fix_s": 1.03,
+   "fix_status": 0,
+   "reproduce": true,
+   "fix": true
+  },
+  {
+   "head": "ds005454-sub-16",
+   "call": "equal",
+   "official_s": 3.66,
+   "official_status": 0,
+   "reproduce_s": 0.73,
+   "reproduce_status": 0,
+   "fix_s": 0.71,
    "fix_status": 0,
    "reproduce": true,
    "fix": true
@@ -1782,11 +1872,11 @@
   {
    "head": "ds005454-sub-16",
    "call": "diff",
-   "official_s": 5.86,
+   "official_s": 3.51,
    "official_status": 0,
-   "reproduce_s": 1.31,
+   "reproduce_s": 1.0,
    "reproduce_status": 0,
-   "fix_s": 1.27,
+   "fix_s": 0.99,
    "fix_status": 0,
    "reproduce": true,
    "fix": true
@@ -1794,20 +1884,20 @@
   {
    "head": "ds005454-sub-16",
    "call": "merge",
-   "official_s": 6.14,
+   "official_s": 3.69,
    "official_status": 0,
-   "reproduce_s": 1.37,
+   "reproduce_s": 0.96,
    "reproduce_status": 0,
-   "fix_s": 1.44,
+   "fix_s": 0.96,
    "fix_status": 0,
    "reproduce": true,
    "fix": true
   }
  ],
  "memory": [
-  "mri_seg_diff diff (reproduce): larmorx 200.5 MiB, FreeSurfer 205.8",
-  "mri_seg_diff diff (fix): larmorx 200.0 MiB, FreeSurfer 205.8",
-  "mri_seg_diff merge (reproduce): larmorx 199.5 MiB, FreeSurfer 205.8",
-  "mri_seg_diff merge (fix): larmorx 200.5 MiB, FreeSurfer 205.8"
+  "mri_seg_diff diff (reproduce): larmorx 201.5 MiB, FreeSurfer 205.8",
+  "mri_seg_diff diff (fix): larmorx 201.8 MiB, FreeSurfer 205.8",
+  "mri_seg_diff merge (reproduce): larmorx 201.5 MiB, FreeSurfer 205.8",
+  "mri_seg_diff merge (fix): larmorx 201.0 MiB, FreeSurfer 205.8"
  ]
 }

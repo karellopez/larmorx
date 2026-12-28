@@ -7,6 +7,7 @@
 //! [`partial`]: one pass over the volume for all labels, where FreeSurfer makes one or more for each.
 
 mod alone;
+mod on_surface;
 mod options;
 pub mod partial;
 pub mod statistics;
@@ -181,11 +182,11 @@ fn report(p: &mut Process, o: &Options, about: &About) {
 }
 
 /// A name of a subject's folder, `(null)` for each part that is not set.
-fn subject_file(p: &Process, subject: Option<&[u8]>, file: &str) -> Vec<u8> {
+fn subject_file(p: &Process, subject: Option<&[u8]>, file: impl AsRef<[u8]>) -> Vec<u8> {
     // (the folder is looked up only for a subject)
     let folder = subject.and_then(|_| p.env.get("SUBJECTS_DIR"));
     let (folder, subject) = [folder, subject].map(|s| s.unwrap_or(b"(null)")).into();
-    [folder, b"/", subject, b"/", file.as_bytes()].concat()
+    [folder, b"/", subject, b"/", file.as_ref()].concat()
 }
 
 /// The intracranial volume (§3.1), said.
@@ -284,6 +285,8 @@ struct Head {
     brain: Option<Vec<f64>>,
     holes: Option<[i64; 2]>,
     unit: f32,
+    /// The regions of a surface, not of a volume.
+    of_surface: bool,
 }
 
 /// §3: the program after its report.
@@ -310,7 +313,18 @@ fn run(p: &mut Process, o: &mut Options, about: &About) -> Result<i32, Stop> {
         head.holes = holes(p, o)?;
     }
     let mut reader = Reader::default();
-    let mut seg = segmentation(p, o, &mut reader)?;
+    let mut areas = None;
+    let regions = match o.seg {
+        None => on_surface::regions(p, o, threads)?,
+        Some(_) => None,
+    };
+    let mut seg = match regions {
+        Some(on) => {
+            areas = Some((on.areas, on.unit));
+            on.seg
+        }
+        None => segmentation(p, o, &mut reader)?,
+    };
     let mut colours = None;
     if let Some(name) = &o.colours {
         let Some(table) = p.ctab_read_ascii(name) else {
@@ -334,8 +348,14 @@ fn run(p: &mut Process, o: &mut Options, about: &About) -> Result<i32, Stop> {
         mask(p, o, &mut reader, &name, &mut seg, threads)?;
     }
     let g = &seg.geom;
-    head.unit = mul32(mul32(g.xsize, g.ysize), g.zsize);
-    p.put_out(&doubles("Voxel Volume is %g mm^3\n", &[widen(head.unit)]));
+    let voxel = mul32(mul32(g.xsize, g.ysize), g.zsize);
+    let (what, unit) = match &areas {
+        Some((_, unit)) => ("Vertex Area is %g mm^3\n", *unit),
+        None => ("Voxel Volume is %g mm^3\n", voxel),
+    };
+    head.unit = unit;
+    head.of_surface = areas.is_some();
+    p.put_out(&doubles(what, &[widen(unit)]));
     p.put_out(b"Generating list of segmentation ids\n");
     let seg = Segmentation::of(p, seg, threads)?;
     let mut rows = rows(p, o, &seg, colours.as_ref())?;
@@ -353,6 +373,7 @@ fn run(p: &mut Process, o: &mut Options, about: &About) -> Result<i32, Stop> {
         input: input.as_deref(),
         partial: partial.as_deref(),
         unit: head.unit,
+        areas: areas.as_ref().map(|(areas, _)| &areas[..]),
         threads,
     };
     let averages = work.fill(p, o, &mut rows)?;
@@ -411,11 +432,6 @@ fn holes(p: &mut Process, o: &Options) -> Result<Option<[i64; 2]>, Stop> {
 fn segmentation(p: &mut Process, o: &Options, reader: &mut Reader) -> Result<Mri, Stop> {
     let name = match o.source() {
         Some(Source::Volume(name)) => name,
-        _ if o.of_surface => {
-            let what =
-                "compute the areas of FreeSurfer's surfaces (mri_segstats --annot, --slabel)";
-            return Err(not_yet(p, what));
-        }
         _ => return ones(p, o),
     };
     let mut seg = load(p, reader, &name)?;
@@ -874,6 +890,8 @@ struct Work<'a> {
     input: Option<&'a Mri>,
     partial: Option<&'a Mri>,
     unit: f32,
+    /// The vertices' areas, of a surface's regions.
+    areas: Option<&'a [f32]>,
     threads: usize,
 }
 
@@ -958,10 +976,11 @@ impl Work<'_> {
         o: &Options,
         wanted: &[bool],
     ) -> Result<Option<Vec<f32>>, Stop> {
-        let Some(intensity) = self.partial else {
-            return Ok(None);
-        };
         let seg = self.seg;
+        let of_surface = || self.areas.map(|areas| seg.with(on_surface::Areas(areas)));
+        let Some(intensity) = self.partial else {
+            return Ok(of_surface());
+        };
         let mut largest = 0;
         let mut border = None;
         if !o.no_border {
@@ -975,6 +994,9 @@ impl Work<'_> {
         }
         if o.do_not_count {
             return Ok(None);
+        }
+        if let Some(areas) = of_surface() {
+            return Ok(Some(areas));
         }
         let limit = largest.wrapping_add(1);
         let mut volumes = vec![0.0; wanted.len()];

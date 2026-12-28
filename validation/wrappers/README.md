@@ -35,6 +35,7 @@ When the program gets its clean room, its entry in `CLEAN_ROOMS` is all the func
 | `spec`, `records` | its specification, and the records of its replica |
 | `returns` | the result, in words |
 | `subjects = true` | it reads the folder of the subjects: the function gets `subjects_dir` |
+| `answers`, `status` | the exit statuses besides 0 that are an answer and no failure (that two volumes differ), and what the result's `status` then says |
 | `example` | Python lines of the page |
 | `[arguments]` | the arguments a program knows by their place, in its order |
 | `[options]` | its options: the spellings, separated by `, ` (the first one is used and names the argument) |
@@ -54,6 +55,7 @@ An argument is `"<kind>: <text>."`, or a table with that as its `is` and
 | `optional = true` | an argument by its place that may be left out |
 | `many = true` | the option may be given several times: a list |
 | `instead = true` | the program then does this alone and makes no main output (`--thickness`) |
+| `absent = true` | with `main`: a run may have nothing to write into it (no edits found), and the result is then `None` |
 | `choices` | the values it takes |
 
 A file of `[also]` has its `path`: `{folder}` is the folder of the main output, `{hemi}` the hemisphere, `{subjects_dir}` the

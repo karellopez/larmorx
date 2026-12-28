@@ -2,7 +2,8 @@
 # SPDX-License-Identifier: Apache-2.0
 # cross_build.sh <dir> <workspace folder> <cargo arguments...>: cargo for x86_64-pc-windows-gnu
 # with rust-lld, Rust's MinGW libraries and llvm-dlltool from <dir> (setup.sh); the target folder
-# is <dir>/target. Run from the repository's root.
+# is <dir>/target. Run from the repository's root. The processor's own fused multiply-add (+fma): without it
+# Rust calls the C library's `fma`, which MinGW's rounds wrongly.
 set -eu
 [ $# -ge 3 ] || { echo "usage: cross_build.sh <dir> <workspace folder> <cargo args...>" >&2; exit 2; }
 DIR=$(cd "$1" && pwd); WS=$2; shift 2

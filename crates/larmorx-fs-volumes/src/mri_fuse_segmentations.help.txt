@@ -1,0 +1,61 @@
+				Help
+
+NAME
+	mri_fuse_segmentations -- fuse a set of segmentations (asegs)
+
+SYNOPSIS
+	mri_fuse_segmentations -a <aseg.mgz> ... -c <aseg.auto_noCCseg.mgz> 
+	... -n <norm.mgz> ... [options] <input> <output>
+
+DESCRIPTION
+	This program fuses a group of cross-sectional segmentations (asegs) 
+	into an initial estimate of a longitudinal one. See Sabuncu et al., 
+	MICCA 2009 (SNIP paper).
+
+POSITIONAL ARGUMENTS
+	input
+		Input norm.mgz file
+
+	output
+		Fused output aseg.fused.mgz file
+
+REQUIRED FLAGGED ARGUMENTS
+	-a, --aseg <asegs>
+		Path to aseg.mgz files, one per TP
+
+	-c, --nocc <no-CC asegs>
+		Path to aseg.auto_noCCseg.mgz files without CC labels, one per
+		TP
+
+	-n, --norm <norm volumes>
+		Path to norm.mgz files, one per TP
+
+OPTIONAL FLAGGED ARGUMENTS
+	-t, --trx  <transforms>
+		Transform files from each TP to the input norm.mgz, can be 
+		LTA, M3Z or identity.nofile
+
+	-s, --sigma <sigma>
+		Cross-time sigma (default 3.0)
+
+OUTPUTS
+	aseg.fused.mgz
+		Resulting fused segmentation
+
+EXAMPLE 1
+	mri_fuse_segmentations \
+	   --aseg $SUBJECTS_DIR/tp{1,2,3}/mri/aseg.mgz \
+	   --nocc $SUBJECTS_DIR/tp{1,2,3}/mri/aseg.auto_noCCseg.mgz \
+	   --norm $SUBJECTS_DIR/tp{1,2,3}/mri/norm.mgz \
+	   norm.mgz aseg.fused.mgz
+
+BUGS
+	None
+
+REPORTING
+	Report bugs to <freesurfer@nmr.mgh.harvard.edu>
+
+SEE ALSO
+	mri_concatenate_lta, mri_concatenate_gcam
+
+

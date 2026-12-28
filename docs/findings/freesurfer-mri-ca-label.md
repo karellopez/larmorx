@@ -89,6 +89,16 @@ Found by the spec writer, corrected in relay 87 (rule A, noted; `reproduce` as F
 - **FS-2192**: `GCAbuildMostLikelyVolume` is given the input itself and passes over a voxel without labels, or whose likeliest label has no class
   at its node: the input's value stays in the atlas's image. The default writes 0 (1,024 of 8,640 voxels of the small case).
 
+Found by the spec writer, corrected in relay 88 (cases `bigventricles-two`, `fcd-two`, `fcd-three`: atlases of two and three inputs whose
+covariances are below 0; `reproduce` as FreeSurfer's program):
+
+- **FS-2198**: `GCAlabelVar` adds up `gc->covars[v]` for `r` and every `c` from `r` on into `vars[r]`: the variance and the row's covariances. Its callers
+  take the root of `vars[0]`: `MRIexpandVentricles` (`-bigventricles`; with one input there is one entry and nothing is wrong) and, in
+  `mri_ca_register -bigventricles`, the ventricles' and the caudates' deviations of the first estimate. With covariances of -15 and variances of 20 to 24
+  FreeSurfer grows 27 voxels, the variance alone 1. With a sum below 0 the deviation is no number and no voxel is ever nearer.
+- **FS-2199**: `gcaCheckForFCDs` gives `GCAlabelMean` tables of two numbers, which writes one for each input. The first input's means are right all the
+  same; the third's goes into memory of the function's own: status 0 and the port's labels on the made head.
+
 Kept as they are (rule C): `MRIaqueductSeg`'s mean of the brain stem is 0 (the line that adds it up is commented out: `t1bmn = 0`),
 so its last step takes voxels below a tenth of the aqueduct's mean only, and its `nnotbs=` prints the ventricle's count; `-expand`'s,
 `-bigventricles`' and `ventfix`'s messages (`adding <n> ventricular labels` is the last growth's count; `#@#` lines about

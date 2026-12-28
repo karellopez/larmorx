@@ -131,8 +131,11 @@ pub(super) fn begin(p: &mut Process, o: &Options, hops: i32, side: Hemisphere, a
         first_settings(p, &steps(o), &o.weights, hops, extra(o, 0.0))
     } else {
         settings(p, &steps(o), hops, side, extra(o, 0.0))
-    } + "--------------------\n";
+    };
     p.put_out(t.as_bytes());
+    // (each stream in FreeSurfer's order when both go into one log)
+    p.flush();
+    p.put_out(b"--------------------\n");
 }
 
 /// The first lines of a registration over the first ring, on both streams.
@@ -358,10 +361,10 @@ impl<'a> Registration<'a> {
         self.open_log(p, &mut u, &settings)?;
         let mut blur = Blur::default();
         'surfaces: for k in first..=last {
-            self.tell_feature(p, &mut u, k as usize);
             let Some(mut feature) = self.feature(p, &mut u, k)? else {
                 return Ok(false);
             };
+            self.tell_feature(p, &mut u, k as usize);
             let kept = (u.run.weights, u.run.averages, u.run.tolerance);
             if k == 0 {
                 u.run.averages = u.run.averages.max(256);
@@ -436,6 +439,7 @@ impl<'a> Registration<'a> {
             u.sweep(p, 64, false)?;
         }
         p.put_out(format!("MRISregister() return, current seed {}\n", p.random_seed()).as_bytes());
+        p.flush();
         self.after(p, &mut u, began);
         self.records = u.run.records.take();
         (self.done, self.energies) = (u.run.done, u.run.told);

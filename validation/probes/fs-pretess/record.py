@@ -12,7 +12,7 @@ record with the commit it was made from (a clean one: a record stamped ``-dirty`
 
     python -P validation/probes/fs-pretess/record.py --replay-reproduce <out> --replay-fix <out> \\
         --probe <seed1.json> <seed2.json> <heads.json> --memory <memory.log> \\
-        --golden <sha> --golden-fix <sha>
+        --golden <sha> --golden-fix <sha> [--speed <times.json> ... --speed-note <text>]
 """
 
 from __future__ import annotations
@@ -23,17 +23,35 @@ import json
 import platform
 import re
 import subprocess
+import sys
 from collections import Counter
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 REPO = HERE.parents[2]
+sys.path.insert(0, str(REPO / "validation" / "src"))
+
+from larmorx_validation.freesurfer import record_cases  # noqa: E402
+
 NAME = "freesurfer-mri-pretess"
-STEP = re.compile(
-    r"^(\S+) (\S+) \((\w+), (\d+) thread\): (\w+); exit (\d+) recorded, (\d+) replayed; "
-    r"([\d.]+) s recorded, ([\d.]+) s now$",
-    re.M,
-)
+STEP = record_cases.STEP
+#: recon-all's three calls, in both streams: what each is and its command.
+CALLS = {
+    "1": (
+        "the white matter, joined where voxels touch only at an edge or a corner",
+        "mri_pretess wm.asegedit.mgz wm norm.mgz wm.mgz",
+    ),
+    "2": (
+        "the left half, joined the same way before it is made a surface",
+        "mri_pretess filled.mgz 255 norm.mgz filled-pretess255.mgz",
+    ),
+    "3": (
+        "the right half, joined the same way",
+        "mri_pretess filled.mgz 127 norm.mgz filled-pretess127.mgz",
+    ),
+}
+#: The defect by which FreeSurfer writes memory it does not own (the probe counts those cases).
+MEMORY = ("FS-53",)
 
 
 def commit() -> str:
@@ -90,10 +108,21 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--memory", type=Path)
     ap.add_argument("--golden", required=True)
     ap.add_argument("--golden-fix", required=True)
+    ap.add_argument("--commit", help="the clean commit the runs were made from (default: HEAD's)")
+    ap.add_argument(
+        "--speed",
+        type=Path,
+        nargs="*",
+        default=[],
+        help="time_steps.py's JSON files (its --base the clean room)",
+    )
+    ap.add_argument("--speed-note", default="", help="where and beside what the times were taken")
     ap.add_argument("--out", type=Path, default=REPO / "docs" / "validation")
     a = ap.parse_args(argv)
-    stamp = commit()
-    probes = [probe(json.loads(p.read_text(encoding="utf-8"))) for p in a.probe]
+    stamp = a.commit or commit()
+    raw = [json.loads(p.read_text(encoding="utf-8")) for p in a.probe]
+    probes = [probe(p) for p in raw]
+    steps = record_cases.recorded_steps({"reproduce": a.replay_reproduce, "fix": a.replay_fix})
     rep = {"reproduce": replays(a.replay_reproduce), "fix": replays(a.replay_fix)}
     memory = []
     if a.memory and a.memory.is_file():
@@ -123,6 +152,13 @@ def main(argv: list[str] | None = None) -> int:
         "program": probes,
         "golden_sha256": {"reproduce": a.golden, "fix": a.golden_fix},
         "memory": memory,
+        "steps": steps,
+        "cases": record_cases.recorded(steps, CALLS)
+        + record_cases.probe_cases("mri_pretess", raw, MEMORY),
+        "speed": record_cases.speed_from(
+            a.speed, {"1": "the white matter's call", "2": "the left half's call"}, steps
+        ),
+        "speed_note": a.speed_note,
     }
     a.out.mkdir(parents=True, exist_ok=True)
     (a.out / f"{NAME}.json").write_text(json.dumps(payload, indent=1) + "\n", encoding="utf-8")
@@ -149,7 +185,7 @@ def main(argv: list[str] | None = None) -> int:
         v = r["verdicts"]
         lines.append(
             f"- `{mode}`: {r['steps']} steps of {len(r['runs'])} runs, **{v.get('REPRODUCED', 0)} "
-            f"reproduced**, {r['steps'] - v.get('REPRODUCED', 0)} not; at one thread "
+            f"reproduced**, {r['steps'] - v.get('REPRODUCED', 0)} not; "
             f"{r['seconds']['replayed']:.0f} s in all (recorded {r['seconds']['recorded']:.0f} s)."
         )
     lines += [
@@ -211,6 +247,15 @@ def main(argv: list[str] | None = None) -> int:
             f"- {m['case']} ({m['mode']}): {m['larmorx_mib']:.0f} MiB, FreeSurfer "
             f"{m['freesurfer_mib']:.0f} MiB."
         )
+    if payload["speed"]:
+        lines += [
+            "",
+            "## Speed",
+            "",
+            f"`validation/probes/fs-speed/time_steps.py`: FreeSurfer, the replica and the clean room. {a.speed_note}",
+            "",
+        ]
+        lines += record_cases.speed_lines(payload["speed"])
     (a.out / f"{NAME}.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
     print(f"wrote {a.out / NAME}.json and .md from {stamp}")
     return 1 if stamp.endswith("-dirty") else 0

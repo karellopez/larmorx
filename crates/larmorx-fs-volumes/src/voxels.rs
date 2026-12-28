@@ -102,6 +102,16 @@ impl<'a> Reading<'a> {
         })
     }
 
+    /// A frame of these values (a complex volume's real or imaginary parts).
+    pub fn of_floats(floats: Vec<f32>) -> Self {
+        Self {
+            values: None,
+            start: 0,
+            count: floats.len(),
+            floats,
+        }
+    }
+
     /// The values from the `k`th voxel of the frame on.
     pub fn read(&self, k: usize, to: &mut [f32]) {
         match &self.values {

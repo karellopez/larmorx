@@ -6,7 +6,7 @@
 //! where FreeSurfer crashes.
 
 use larmorx_core::cfmt::Streams;
-use larmorx_core::defects::{FS_221, FS_227, FS_228};
+use larmorx_core::defects::{FS_221, FS_227, FS_228, Notices};
 use larmorx_io::dicom::cond::{
     DCM_ELEMENTLENGTHERROR, DCM_ELEMENTOUTOFORDER, DCM_FILEACCESSERROR, DCM_FILEOPENFAILED,
     DCM_ILLEGALOPTION, DCM_NORMAL, DCM_OBJECTCREATEFAILED,
@@ -141,7 +141,7 @@ impl Process {
     /// Runs a call of the DICOM reader with the process's stack, streams, notices and `errno`.
     fn with_ctn<R>(
         &mut self,
-        f: impl FnOnce(&mut CondStack, &mut Captured, &mut larmorx_core::defects::Notices) -> R,
+        f: impl FnOnce(&mut CondStack, &mut Captured, &mut Notices) -> R,
     ) -> R {
         let mut cap = Captured::default();
         let mut stack = std::mem::take(&mut self.io.ctn);
@@ -222,7 +222,14 @@ impl Process {
         l.extend_from_slice(name);
         l.extend_from_slice(b" as part10");
         self.debug_line(debug, &l);
+        // (what the reader corrects on its way through a file that is no DICOM file changes nothing: no notice)
+        let mode = self.mode();
+        let before = std::mem::replace(&mut self.notices, Notices::new(mode));
         let ok = self.dicom_attempts(name, debug, true).is_some();
+        let found = std::mem::replace(&mut self.notices, before);
+        if ok {
+            self.notices.extend(found.into_vec());
+        }
         let mut leaving = b"Leaving IsDICOM (".to_vec();
         leaving.extend_from_slice(name);
         leaving.push(b')');

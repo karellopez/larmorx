@@ -29,14 +29,17 @@ python -m larmorx_validation evidence all --site ../larmorx_documentation   # ev
 |---|---|
 | `<tool>`, `summary`, `panel` or `all` | a tool of `larmorx_validation.evidence.TOOLS`; `summary` writes the Validation page's matrix of every tool; `panel` the Data panel page's data (`static/evidence/panel.json`, from larmorx-testdata's `panel.toml` and catalog); `all` does every tool, then the summary and the panel |
 | `sizes` | prints the published site's size, page by page, against the budgets (below), and fails when one is exceeded; writes nothing |
+| `commits` | looks for commits of this repository that the site's pages or the records name and nobody else can look up (not in the published `main`, not behind `HEAD`), and fails when there are any; writes nothing. Run it before a site part is handed over |
 | `--site DIR` | the site's checkout: writes `static/evidence/<tool>.json`, `static/evidence/summary.json`, the images in `static/evidence/blobs/` and their manifest `static/evidence/blobs.sha256`, and removes the blobs no JSON refers to any more |
 | `--cache DIR` | the figures cache (default: `LARMORX_FIGURES_CACHE`, else the workspace's `oracles/figures-cache`) |
 | `--no-compute` | never compute a missing cache entry: skip the tools that need one |
 
 Every export ends with the **size guard**: it prints the table of `evidence sizes` and fails
 (exit status 1, naming the largest pages and examples) when the published site would exceed
-**500 MB** (GitHub Pages publishes at most 1 GB) or one page its budget: **40 MB** by default
-(its JSON and the images it names; about 25 tool pages fit the site at 20 MB on average), or a
+**900 MB** (GitHub Pages publishes at most 1 GB; 500 MB until 2026-12-27) or one page its budget: **40 MB**
+for the pages there were on 2026-12-27 (its JSON and the images it names), **8 MB** for a newer one (aim
+at 6: some 50 programs are still to come; fewer, better chosen examples, slices, and for a surface the
+compact form, `surface.Surface(compact=True)`, a third of the room), or a
 raised one, with its reason, in `sizes.PAGE_BUDGETS` (N4's page: 60 MB, its ANTS-40 example being
 a 40 MB whole volume). **The guard never removes content** (the user, 2026-10-24: the site never
 shows less, or lower quality, than it did): a page over its budget gets its budget raised, with
@@ -170,14 +173,24 @@ a page asks for it with `surface: true` in its front matter).
   many coordinates differ in the files.
 - A port judged by the original's own variability shows that variability in the same example: the original's
   runs with another seed, or with the input's last bits changed, as panels and maps of their own.
-- About 11 MB an example of 120,000 vertices. Stills of the default view (`Surface.poster`) serve readers without
+- About 11 MB an example of 120,000 vertices; **a new page uses the compact form** (`Surface(..., compact=True)`,
+  `evidence/surface_store.py`): the faces run by run, coordinates to 1/256 mm less their neighbours' mean, paints in
+  bytes, distances computed by the viewer; about 1.5 MB with two surfaces. The numbers and the verdicts still come from
+  the files' own values.
+- **The image a surface was placed in** (`evidence/surface_cut.py`, the site's `static/js/surface-cut.js`, `cut: true` in the
+  page's front matter; the model is `freesurfer_mris_place_surface.py`): the volume cut in three directions through the
+  chosen vertex, with the surfaces' lines on it, the original's wide and light, a port's as dashes inside it.
+- Stills of the default view (`Surface.poster`) serve readers without
   JavaScript; `EV.checkViewers()` compares each map's largest value with the JSON.
 
 **FreeSurfer's programs** take their worked examples from recon-all's recordings (`evidence/freesurfer_step.py`):
 FreeSurfer's output is the one its own run wrote, never computed again; the ports run the same step in its folder rebuilt.
 `LARMORX_EVIDENCE_REPLICA` and `LARMORX_EVIDENCE_CLEAN_ROOM` name the programs (default: this checkout's release builds),
 `LARMORX_EVIDENCE_WORK` a short folder for the rebuilt steps. Their records list their cases (`cases`), which the
-page's case explorer reads (`larmorx_validation.freesurfer.record_cases`).
+page's case explorer reads (`larmorx_validation.freesurfer.record_cases`). A segmentation is drawn in FreeSurfer's own
+colours, each label named under the crosshair (an overlay's `colours` and `names`: `freesurfer_mri_ca_label.py`). Every
+page has a table of the clean room's times on a quiet machine (`freesurfer_page.quiet_table`, from
+`validation/probes/fs-speed/quiet-clean-rooms-*.json`).
 
 ## The verdicts
 

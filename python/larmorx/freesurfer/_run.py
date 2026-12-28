@@ -28,14 +28,19 @@ __all__ = [
     "volume",
 ]
 
-#: The variables of this process that say where data are and which time zone the log's dates are in;
-#: no other reaches a run (CLAUDE.md rule 6).
+#: The variables of this process that say where data are, where a temporary file goes (a Windows drive has no ``/tmp``, the
+#: programs' last choice) and which time zone the log's dates are in; no other reaches a run (CLAUDE.md rule 6).
 _ENVIRONMENT = (
     "FREESURFER_HOME",
     "LARMORX_DATA_DIR",
     "XDG_CACHE_HOME",
     "HOME",
     "LOCALAPPDATA",
+    "FS_TMPDIR",
+    "TMPDIR",
+    "TMP",
+    "TEMP",
+    "TEMPDIR",
     "TZ",
 )
 
@@ -85,6 +90,15 @@ def environment(upstream_defects: str, variables: Sequence[str] = ()) -> list[tu
     return [*env, (_defects.ENV, upstream_defects)]
 
 
+class ProgramError(RuntimeError):
+    """A clean room that exited with another status than 0: its ``returncode``, ``stdout`` and ``stderr`` (without the
+    defects' notices), as :class:`larmorx._replica.ReplicaError` has them of a replica."""
+
+    def __init__(self, message: str, *, returncode: int, stdout: str, stderr: str) -> None:
+        super().__init__(message)
+        self.returncode, self.stdout, self.stderr = returncode, stdout, stderr
+
+
 def messages(tool: str, code: int, out: str, err: str, *, above: int = 0) -> str:
     """A run's defect notices as warnings of the wrapper's caller (``above``: the functions between
     the wrapper and this one); the other lines of its standard error. :class:`RuntimeError` with its
@@ -98,7 +112,12 @@ def messages(tool: str, code: int, out: str, err: str, *, above: int = 0) -> str
             said.append(line)
     if code != 0:
         text = "\n".join([*out.splitlines(), *said]).strip()
-        raise RuntimeError(f"larmorx freesurfer {tool} failed with exit code {code}:\n{text}")
+        raise ProgramError(
+            f"larmorx freesurfer {tool} failed with exit code {code}:\n{text}",
+            returncode=code,
+            stdout=out,
+            stderr="".join(f"{line}\n" for line in said),
+        )
     return "".join(f"{line}\n" for line in said)
 
 

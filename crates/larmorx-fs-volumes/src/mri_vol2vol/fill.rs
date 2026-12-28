@@ -19,7 +19,7 @@ use crate::transform::inverse;
 use crate::voxels::Values;
 
 /// The columns of the input read at once.
-const COLUMNS: usize = 16;
+const COLUMNS: usize = 8;
 
 /// The fill of `template`'s grid with `input` by the registration `r`.
 pub fn fill(

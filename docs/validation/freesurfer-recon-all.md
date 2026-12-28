@@ -1,6 +1,6 @@
 # Validation: FreeSurfer's `recon-all`, its helpers and `mri_seg_diff` (replica)
 
-Status `experimental`. Generated 2026-12-24 on Linux x86_64 from commit `2f825ded950f` with
+Status `experimental`. Generated 2026-12-27 on Linux x86_64 from commit `72b2a342734d` with
 `validation/probes/fs-recon-all/record.py` (queue items 3.7-01 to 3.7-13).
 
 - **Replica:** `crates-freesurfer/larmorx-freesurfer-recon`, the larmorx-freesurfer program (`larmorx-freesurfer
@@ -17,7 +17,7 @@ reproduced": tcsh's trace of its own lines (`-debug`, `-verbose`, `-echo`), a na
 
 | Set | What is compared | Cases | `reproduce` identical | not reproduced | different | default identical | different, with a notice | without |
 |---|---|---|---|---|---|---|---|---|
-| `helpers` | UpdateNeeded, fsr-checkxopts, fs-check-os, fs-check-version, rca-config, rca-config2csh, csvprint and mri_seg_diff: every option, message and failure; the status, both streams and every file | 258 | 257 | 1 | 0 | 238 | 20 | 0 |
+| `helpers` | UpdateNeeded, fsr-checkxopts, fs-check-os, fs-check-version, rca-config, rca-config2csh, csvprint and mri_seg_diff: every option, message and failure; the status, both streams and every file | 264 | 263 | 1 | 0 | 241 | 20 | 3 |
 | `records` | recon-all from its first line to its last without a step: the subject's folders and records, -clean and -superclean, the points, the guards, -onlyversions; the status, both streams and every file | 57 | 57 | 0 | 0 | 48 | 9 | 0 |
 | `steps` | recon-all's first steps (-i, -T2, -FLAIR, -xmask, -motioncor), with -dontrun and run on small volumes; the status, both streams and every file | 23 | 23 | 0 | 0 | 8 | 15 | 0 |
 | `volumes` | every step on the volumes (from -synthstrip to -fill), printed with -dontrun: on a new subject, on one an earlier run made and on one with newer files, with every flag of theirs, both streams, sMRIPrep's calls; and real runs that end at their first program; the same | 281 | 281 | 0 | 0 | 215 | 66 | 0 |
@@ -29,7 +29,7 @@ reproduced": tcsh's trace of its own lines (`-debug`, `-verbose`, `-echo`), a na
 | `random-runs` | random real runs with stand-ins: a subject in one of five states, one to six flags, a program that fails in a third of them, a quarter with -dontrun; the same | 1200 | 1200 | 0 | 0 | 1137 | 63 | 0 |
 | `random-surfaces` | the same for the steps on the surfaces | 900 | 900 | 0 | 0 | 875 | 25 | 0 |
 | `random-last` | the same for the groups of steps and the last ones | 400 | 400 | 0 | 0 | 387 | 13 | 0 |
-| `long` | the scripts of the longitudinal stream's start (rca-long-tp-init, rca-base-init, longmc, mri_add_new_tp, make_upright, fname2stem) with stand-ins for their programs: every option, message and failure; the status, both streams, every file and its mode | 176 | 176 | 0 | 0 | 147 | 29 | 0 |
+| `long` | the scripts of the longitudinal stream's start (rca-long-tp-init, rca-base-init, longmc, mri_add_new_tp, make_upright, fname2stem) with stand-ins for their programs: every option, message and failure; the status, both streams, every file and its mode | 192 | 192 | 0 | 0 | 153 | 37 | 2 |
 | `long-runs` | recon-all -base, -long, -long-samseg, -addtp and -restart with stand-ins: a base made, a time point from it, both again after edits, a failure at their programs; the same | 49 | 48 | 1 | 0 | 14 | 35 | 0 |
 | `random-long` | random calls of -base and -long with the steps' flags, a program that fails in a third of them; the same | 800 | 800 | 0 | 0 | 640 | 160 | 0 |
 | `edits` | recon-all -show-edits on a subject edited by hand, with FreeSurfer's and larmorx's own mri_compile_edits, and SET_FS_CMD_TIMING's two files; the same | 14 | 14 | 0 | 0 | 10 | 4 | 0 |
@@ -44,14 +44,15 @@ Recorded: `tests/recon_official.rs` (the digests of the official runs; the defau
 
 ## The recorded runs
 
-Six heads, each recorded three times (the classic stream with 4 threads and with 1, FreeSurfer 8's stream). larmorx's recon-all ran from the
-T1-weighted image with every program played from the recording (`recorded.py steps`): 18 of 18 runs without a difference in 3474
+Six heads, each recorded three times (the classic stream with 4 threads and with 1, FreeSurfer 8's stream), a seventh with its
+T2-weighted image, and an eighth longitudinally (two time points, their base, one of them again from the base). larmorx's recon-all ran from the
+T1-weighted image with every program played from the recording (`recorded.py steps`): 23 of 23 runs without a difference in 4431
 recorded calls: the program, its arguments, folder and environment, every file of the subject's folder before the call, the list of commands and the
-state at the end. (Not compared: the environment's dump, `touch/nu.touch`'s date, and `talairach_avi_QA.log`, which the
+state at the end. (Not compared: the environment's dump, `touch/nu.touch`'s date, the logs that hold a run's times (`rca-base-init.log`, `rca-long-tp-init.log`, `orig_nu.log`), and `talairach_avi_QA.log`, which the
 recorded session's language made `0,00000`: FS-1679.)
 
 `-dontrun` on the finished recorded subjects (`recorded.py dontrun`: every name, link and time), twelve calls each, sMRIPrep's among them, against
-the official script: 144 of 144 identical, output and folder.
+the official script: 204 of 204 identical, output and folder.
 
 ## sMRIPrep's calls one after the other
 
@@ -65,12 +66,12 @@ voxels under 1 mm, a wide field of view, both streams, everything again on the f
 recon-all runs it only on a second run after a person's edit, which no recording has: here with recon-all's own relabelling
 of the hypointensities in the place of the edit, on the six classic recordings (the difference of two equal segmentations,
 of two different ones, and the difference merged back): 18 of 18 calls give FreeSurfer's volumes, voxels and header, in
-both modes. Wall times, medians of the six heads, one run each beside other jobs (a first estimate): equal: FreeSurfer 6.23 s, larmorx 1.25 s; diff: FreeSurfer 7.04 s, larmorx 1.56 s; merge: FreeSurfer 7.07 s, larmorx 1.56 s. (Measured by
+both modes. Wall times, medians of the six heads, one run each beside other jobs (a first estimate): equal: FreeSurfer 3.90 s, larmorx 0.81 s; diff: FreeSurfer 3.83 s, larmorx 0.96 s; merge: FreeSurfer 4.01 s, larmorx 1.02 s. (Measured by
 relay 81 on `b0be2a30e`, the program unchanged since.)
 
 ## Memory
 
-- mri_seg_diff diff (reproduce): larmorx 200.5 MiB, FreeSurfer 205.8
-- mri_seg_diff diff (fix): larmorx 200.0 MiB, FreeSurfer 205.8
-- mri_seg_diff merge (reproduce): larmorx 199.5 MiB, FreeSurfer 205.8
-- mri_seg_diff merge (fix): larmorx 200.5 MiB, FreeSurfer 205.8
+- mri_seg_diff diff (reproduce): larmorx 201.5 MiB, FreeSurfer 205.8
+- mri_seg_diff diff (fix): larmorx 201.8 MiB, FreeSurfer 205.8
+- mri_seg_diff merge (reproduce): larmorx 201.5 MiB, FreeSurfer 205.8
+- mri_seg_diff merge (fix): larmorx 201.0 MiB, FreeSurfer 205.8

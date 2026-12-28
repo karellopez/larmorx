@@ -38,6 +38,8 @@ mod plain;
 pub(crate) struct Rule {
     pub longest: f64,
     pub voxel: f32,
+    /// Steps get shorter and shorter: the pairs of faces near each other are worth keeping from one to the next.
+    pub short: bool,
 }
 
 impl Default for Rule {
@@ -47,6 +49,7 @@ impl Default for Rule {
             // (a number of single precision)
             longest: 0.3f32.into(),
             voxel: 1.0,
+            short: false,
         }
     }
 }
@@ -65,6 +68,9 @@ pub(crate) struct Layout {
     first: Vec<u32>,
     ring: Vec<u32>,
     still: Vec<bool>,
+    /// The faces that were taken out of the surface. No table lists them, so they are in nobody's way; but the faces of a vertex that moves are
+    /// tested all, these too.
+    out: Vec<bool>,
 }
 
 impl Layout {
@@ -87,10 +93,11 @@ impl Layout {
         let n = s.vertices();
         let order = &s.mesh.arrangement(&s.at).order;
         let (old_of, new_of) = (order.old_of().to_vec(), order.new_of().to_vec());
-        let mut faces: Vec<[u32; 3]> = (s.mesh.faces().iter())
-            .map(|f| f.map(|v| new_of[v as usize]))
+        let mut faces: Vec<([u32; 3], bool)> = (s.mesh.faces().iter().enumerate())
+            .map(|(k, f)| (f.map(|v| new_of[v as usize]), s.is_face_ripped(k)))
             .collect();
-        faces.sort_unstable_by_key(|f| (f[0].min(f[1]).min(f[2]), *f));
+        faces.sort_unstable_by_key(|(f, _)| (f[0].min(f[1]).min(f[2]), *f));
+        let (faces, out): (Vec<_>, Vec<_>) = faces.into_iter().unzip();
         let mut first = vec![0u32];
         let mut ring = Vec::with_capacity(6 * n);
         for &v in &old_of {
@@ -105,6 +112,7 @@ impl Layout {
         Layout {
             still: old_of.iter().map(|&v| s.is_ripped(v as usize)).collect(),
             mesh: Some(Mesh::new(n, faces)),
+            out,
             old_of,
             new_of,
             first,
@@ -160,6 +168,119 @@ pub(crate) struct Tries {
     away: bool,
     /// A face was not seen in the way, since the table had it where a try taken back had put it.
     unseen: AtomicBool,
+    /// The pairs of faces near each other, for as long as no vertex has gone far.
+    nearby: Option<Nearby>,
+}
+
+/// The pairs of faces that may meet while no vertex goes further than some way from where it was: found once for several steps, since finding
+/// them costs half a step and most steps are a small part of the faces' distances.
+struct Nearby {
+    /// Where the vertices were, by the layout's numbers, and how far each may go from there, mm.
+    at: Vec<Four>,
+    room: f32,
+    /// The pairs that nothing kept apart then, wherever within their room their corners go.
+    pairs: Vec<Vec<Pair>>,
+    /// The boxes the faces cannot leave.
+    close: Closeby,
+}
+
+/// The pairs are found for this many of the present steps, and only while the steps are so short that no vertex goes further than the second
+/// number, mm: else the pairs of one step are fewer, and found sooner.
+const AHEAD: (f32, f32) = (6.0, 0.2);
+/// The vertices that may have gone further all the same: their faces are asked about one by one.
+const STRAYS: usize = 100;
+
+impl Nearby {
+    fn new(at: &[Four], faces: &[[u32; 3]], room: f32, threads: usize) -> Nearby {
+        let boxes = filled(threads, faces.len(), |f| {
+            around(&corners(at, &faces[f])).grown(room + VERGE)
+        });
+        let close = Closeby::new(&boxes, faces, threads);
+        let anywhere: Vec<Way> = filled(threads, at.len(), |v| [at[v], [0.0, 0.0, 0.0, room]]);
+        let tiny = vec![false; faces.len()];
+        let pairs = close.pairs(faces, threads, |pairs, to| {
+            wide::run(NotApart {
+                pairs,
+                faces,
+                ways: &anywhere,
+                tiny: &tiny,
+                to,
+            });
+        });
+        Nearby {
+            at: at.to_vec(),
+            room,
+            pairs,
+            close,
+        }
+    }
+
+    /// The vertices that go further in this step than their room; none of it when they are many.
+    fn strays(&self, paths: &[Way], threads: usize) -> Option<Vec<u32>> {
+        // (with room for the rounding)
+        let most = f64::from(self.room - 1e-4).powi(2) as f32;
+        let mut found = vec![Vec::new(); paths.len().div_ceil(8192)];
+        each(threads, pieces(&mut found, 1), |(k, to)| {
+            let first = k * 8192;
+            for (i, [p, o]) in paths[first..].iter().take(8192).enumerate() {
+                let q = &self.at[first + i];
+                let d = [p[0] - q[0], p[1] - q[1], p[2] - q[2]];
+                let e = [d[0] + o[0], d[1] + o[1], d[2] + o[2]];
+                let square = |d: [f32; 3]| d[0] * d[0] + d[1] * d[1] + d[2] * d[2];
+                let far = square(d).max(square(e));
+                // (one that may be turned aside: anywhere so far from where it is)
+                let far = if o[3] > 0.0 {
+                    (far.sqrt() + o[3]).powi(2)
+                } else {
+                    far
+                };
+                if far > most || far.is_nan() {
+                    to[0].push((first + i) as u32);
+                }
+            }
+        });
+        let count = found.iter().map(Vec::len).sum::<usize>();
+        (count <= STRAYS).then(|| found.concat())
+    }
+
+    /// The pairs that may meet in this step: `special` faces are those of a stray vertex and those of nearly no area, which every face in
+    /// one of their voxels has to do with.
+    fn pairs(
+        &self,
+        special: &[u32],
+        boxes: &[Bounds],
+        faces: &[[u32; 3]],
+        voxel: f32,
+        threads: usize,
+        keep: &(impl Fn(&[Pair], &mut Vec<Pair>) + Sync),
+    ) -> Vec<Vec<Pair>> {
+        let mut found: Vec<Vec<Pair>> = vec![Vec::new(); self.pairs.len() + 1];
+        let (own, rest) = found.split_at_mut(self.pairs.len());
+        each(
+            threads,
+            self.pairs.iter().zip(own).collect(),
+            |(pairs, to): (&Vec<Pair>, &mut Vec<Pair>)| keep(pairs, to),
+        );
+        let mut more = Vec::new();
+        for (i, &f) in special.iter().enumerate() {
+            let (b, own) = (&boxes[f as usize], &faces[f as usize]);
+            let mut add = |g: u32| {
+                let other = &faces[g as usize];
+                if g != f && boxes[g as usize].meets(b) && !own.iter().any(|v| other.contains(v)) {
+                    more.push([f, g]);
+                }
+            };
+            // (a box here is that of a whole step; a tiny face's reaches to the ends of its voxels)
+            self.close.around(&b.grown(voxel), |g| {
+                if special.binary_search(&g).is_err() {
+                    add(g);
+                }
+            });
+            special[i + 1..].iter().for_each(|&g| add(g));
+        }
+        keep(&more, &mut rest[0]);
+        found
+    }
 }
 
 struct Try {
@@ -433,22 +554,25 @@ struct Ahead {
 }
 
 impl Ahead {
-    fn new(faces: usize, pairs: &[Vec<Pair>]) -> Ahead {
-        let mut start = vec![0u32; faces + 2];
-        for [f, g] in pairs.iter().flatten() {
-            start[*f as usize + 2] += 1;
-            start[*g as usize + 2] += 1;
+    /// `out`: the faces that are in nobody's way.
+    fn new(out: &[bool], pairs: &[Vec<Pair>]) -> Ahead {
+        let both = |&[f, g]: &Pair| {
+            [(f, g), (g, f)]
+                .into_iter()
+                .filter(|&(_, g)| !out[g as usize])
+        };
+        let mut start = vec![0u32; out.len() + 2];
+        for (f, _) in pairs.iter().flatten().flat_map(both) {
+            start[f as usize + 2] += 1;
         }
         for i in 2..start.len() {
             start[i] += start[i - 1];
         }
         let mut items = vec![0u32; start[start.len() - 1] as usize];
-        for &[f, g] in pairs.iter().flatten() {
-            for (f, g) in [(f, g), (g, f)] {
-                let to = &mut start[f as usize + 1];
-                items[*to as usize] = g;
-                *to += 1;
-            }
+        for (f, g) in pairs.iter().flatten().flat_map(both) {
+            let to = &mut start[f as usize + 1];
+            items[*to as usize] = g;
+            *to += 1;
         }
         start.pop();
         Ahead { start, items }
@@ -647,6 +771,8 @@ struct Turn<'a> {
     step: &'a [Four],
     ahead: &'a Ahead,
     close: &'a Closeby,
+    /// The faces that may leave their boxes there.
+    strays: &'a [u32],
     tries: &'a Tries,
     /// The faces of nearly no area at the step's start: all that share a voxel with them are ahead of them.
     tiny: &'a [bool],
@@ -737,7 +863,7 @@ impl Frail {
         let mut near: Vec<Vec<u32>> = vec![Vec::new(); list.len()];
         each(threads, pieces(&mut near, 32), |(first, near)| {
             for (i, near) in near.iter_mut().enumerate() {
-                turn.close.around(&list[first + i].1, |g| near.push(g));
+                turn.around(&list[first + i].1, |g| near.push(g));
             }
         });
         let mut first = vec![0u32; faces.len() + 2];
@@ -1100,7 +1226,11 @@ impl Turn<'_> {
             triangle_meets(t, &plane, &u) && self.tries.share_a_voxel(t, other, &u, v, unseen)
         };
         let ahead = self.ahead.of(f);
-        let new = |g: u32| !ahead.contains(&g) && !share_a_corner(&faces[f], &faces[g as usize]);
+        let new = |g: u32| {
+            !ahead.contains(&g)
+                && !self.near.out[g as usize]
+                && !share_a_corner(&faces[f], &faces[g as usize])
+        };
         if let Some(shrunk) = shrunk
             && shrunk.any(f, &around(t), |g| new(g) && test(g))
         {
@@ -1111,10 +1241,20 @@ impl Turn<'_> {
         }
         let mut found = false;
         let all = whole_voxels_as_wide(around(t), self.tries.rule.voxel);
-        self.close.around(&all, |g| {
+        self.around(&all, |g| {
             found = found || (new(g) && test(g));
         });
         found
+    }
+
+    /// The faces that may come into a box in this step.
+    fn around(&self, b: &Bounds, mut each: impl FnMut(u32)) {
+        self.close.around(b, &mut each);
+        for &f in self.strays {
+            if self.boxes[f as usize].meets(b) {
+                each(f);
+            }
+        }
     }
 
     /// Whether a vertex that moves lies in no part.
@@ -1377,9 +1517,7 @@ pub(crate) fn step(
         }
     });
     // T:mv-boxes
-    let close = Closeby::new(&boxes, faces, threads);
-    // T:mv-close
-    let pairs = close.pairs(faces, threads, |pairs, to| {
+    let keep = |pairs: &[Pair], to: &mut Vec<Pair>| {
         wide::run(NotApart {
             pairs,
             faces,
@@ -1387,9 +1525,43 @@ pub(crate) fn step(
             tiny: &tiny,
             to,
         });
-    });
+    };
+    // the pairs near each other, those of a step before while they serve
+    let mut nearby = tries.nearby.take();
+    let mut strays = nearby.as_ref().and_then(|n| n.strays(&paths, threads));
+    if strays.is_none() && tries.rule.short {
+        // (how far the vertices go in a step, but for the few that go furthest)
+        let mut far = filled(threads, paths.len(), |v| paths[v][1][3].max(step[v][3]));
+        let most = far.len().saturating_sub(1 + STRAYS / 2);
+        let longest = *far.select_nth_unstable_by(most, f32::total_cmp).1;
+        let room = (AHEAD.0 * longest).max(0.01);
+        nearby = (room <= AHEAD.1).then(|| Nearby::new(&at, faces, room, threads));
+        strays = nearby.as_ref().and_then(|n| n.strays(&paths, threads));
+    }
+    let nearby = nearby.filter(|_| strays.is_some());
+    let fresh = nearby
+        .is_none()
+        .then(|| Closeby::new(&boxes, faces, threads));
+    let close = match (&nearby, &fresh) {
+        (Some(n), _) => &n.close,
+        (_, Some(c)) => c,
+        _ => unreachable!("one of the two is made"),
+    };
+    // T:mv-close
+    let of_strays = strays.iter().flatten().flat_map(|&v| near.star(v));
+    let mut strays: Vec<u32> = of_strays.map(|c| c.face() as u32).collect();
+    let pairs = if let Some(n) = &nearby {
+        let mut special = strays.clone();
+        special.extend((0..faces.len() as u32).filter(|&f| tiny[f as usize]));
+        special.sort_unstable();
+        special.dedup();
+        n.pairs(&special, &boxes, faces, tries.rule.voxel, threads, &keep)
+    } else {
+        strays.clear();
+        close.pairs(faces, threads, keep)
+    };
     // T:mv-pairs
-    let ahead = Ahead::new(faces.len(), &pairs);
+    let ahead = Ahead::new(&near.out, &pairs);
     let open = filled(threads, tight.len(), |v| {
         let free = |c: &Corner| kept[c.face()] && ahead.of(c.face()).is_empty();
         !tight[v] && near.star(v as u32).iter().all(free)
@@ -1414,7 +1586,8 @@ pub(crate) fn step(
         places: &places,
         step: &step,
         ahead: &ahead,
-        close: &close,
+        close,
+        strays: &strays,
         tries,
         tiny: &tiny,
         kept: &kept,
@@ -1477,6 +1650,7 @@ pub(crate) fn step(
             list: sure,
         });
     }
+    tries.nearby = nearby;
     // T:mv-turns
     if is_away.into_inner() {
         tries.away = true;
@@ -1583,6 +1757,7 @@ mod tests {
                 Rule {
                     longest: 0.1,
                     voxel: 0.7371,
+                    short: true,
                 },
             ][case / 4 % 2];
             let mut start = ball(n, noise, &mut draw);
@@ -1640,5 +1815,89 @@ mod tests {
             }
         }
         assert!(blocked > 1000 && moved > 10_000, "{blocked} {moved}");
+    }
+
+    /// Steps one after the other, short ones and a few long ones among them, on crumpled balls some of whose faces were taken out: beside the
+    /// plain way, whose table is filled anew for each. The pairs near each other are kept over them.
+    #[test]
+    fn many_steps_beside_the_plain_ones() {
+        let mut state = 23u32;
+        let mut draw = || {
+            state = state.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+            (state >> 8) as f32 / (1 << 24) as f32
+        };
+        let (mut blocked, mut kept, mut strays) = (0, 0, 0);
+        for case in 0..8 {
+            let mut start = ball([14, 40][case % 2], [0.5, 1.0][case / 2 % 2], &mut draw);
+            for f in 0..start.mesh.faces().len() {
+                if case >= 4 && draw() < 0.03 {
+                    start.rip_face(f);
+                }
+            }
+            let rule = Rule {
+                longest: 0.1,
+                voxel: 0.7371,
+                short: true,
+            };
+            let n = start.vertices();
+            let pulls: Vec<Vec<Four>> = (0..14)
+                .map(|_| {
+                    let size = 0.02 + 0.03 * draw();
+                    let pull = (0..n).map(|v| {
+                        // (some go far)
+                        let size = if v % 97 == 3 { 1.0 } else { size };
+                        let d = [0; 3].map(|_| 2.0 * size * (draw() - 0.5));
+                        [d[0], d[1], d[2], 0.0]
+                    });
+                    pull.collect()
+                })
+                .collect();
+            let mut want = start.clone();
+            let mut steps = Vec::new();
+            for pull in &pulls {
+                let (mut pulled, mut refused) = (pull.clone(), vec![false; n]);
+                let mut listing = plain::Listing::new(rule.voxel.into());
+                listing.fill(&want);
+                plain::step(
+                    &mut want,
+                    &mut listing,
+                    &mut pulled,
+                    &mut refused,
+                    rule.longest,
+                    (0.5, 0.01, false),
+                );
+                blocked += refused.iter().filter(|r| **r).count();
+                steps.push((want.at.clone(), refused));
+            }
+            for threads in [1, 3] {
+                let mut s = start.clone();
+                s.threads = threads;
+                let mut tries = Tries::new(3.0, false, Layout::default(), &s);
+                for (k, pull) in pulls.iter().enumerate() {
+                    tries.rule = rule;
+                    tries.begin(&s);
+                    let (mut pulled, mut refused) = (pull.clone(), vec![false; n]);
+                    let before = tries.nearby.as_ref().map(|n| n.at.clone());
+                    step(&mut s, &mut tries, &mut pulled, &mut refused, 0.5);
+                    let same = s.at == steps[k].0 && refused == steps[k].1;
+                    assert!(same, "case {case}, step {k}, {threads} threads");
+                    if let Some(n) = tries
+                        .nearby
+                        .as_ref()
+                        .filter(|n| before.as_ref() == Some(&n.at))
+                    {
+                        kept += 1;
+                        let far =
+                            |(p, q): (&Four, &Four)| (0..3).any(|k| (p[k] - q[k]).abs() > n.room);
+                        let at = tries.layout.arranged(&s.at, 1);
+                        strays += at.iter().zip(&n.at).filter(|&pair| far(pair)).count();
+                    }
+                }
+            }
+        }
+        assert!(
+            blocked > 100 && kept > 60 && strays > 60,
+            "{blocked} {kept} {strays}"
+        );
     }
 }

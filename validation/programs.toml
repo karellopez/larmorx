@@ -16,7 +16,8 @@
 # data/ecosystems.yml of the same name), `name`, `original` (what its ports are compared with),
 # `summary` (what it holds, for the home page), `planned` (a text, for software with no port yet).
 # Fields of a program: `group`, `name` (the command's own spelling; a module's name), `command`
-# (absent for a module), `also` (another command that runs the same port), `python`, `does` (one
+# (absent for a module), `also` (another command that runs the same port), `python` (absent for a
+# script that is a command alone), `does` (one
 # sentence, in the words of its API page; absent where the API page holds the program's reference
 # block, whose first sentence of what it does is taken instead), `api`, `evidence` (its evidence page on the site),
 # `records` (per port: the records whose status it has; a module with no record takes the status
@@ -675,6 +676,7 @@ command = "larmorx freesurfer mri_ca_label"
 python = "lx.freesurfer.mri_ca_label"
 does = "Labels every voxel of a registered head with its brain structure: recon-all's subcortical labels."
 api = "docs/api/freesurfer-mri-ca-label.md"
+evidence = "/evidence/freesurfer-mri-ca-label/"
 records = { replica = ["freesurfer-mri-ca-label"], clean-room = ["freesurfer-mri-ca-label-clean-room"] }
 next_release = ["replica", "clean-room"]
 
@@ -699,6 +701,150 @@ records = { clean-room = ["freesurfer-talairach"] }
 ports = ["clean-room"]
 next_release = ["clean-room"]
 
+
+[[program]]
+group = "freesurfer"
+name = "UpdateNeeded"
+command = "larmorx freesurfer UpdateNeeded"
+does = "Says whether a file is missing or older than one of those it is made from."
+api = "docs/api/freesurfer-scripts.md"
+records = { replica = ["freesurfer-recon-all"], clean-room = ["freesurfer-checks-clean-room"] }
+next_release = ["replica", "clean-room"]
+
+[[program]]
+group = "freesurfer"
+name = "csvprint"
+command = "larmorx freesurfer csvprint"
+does = "Prints columns of a table, of the rows wanted."
+api = "docs/api/freesurfer-scripts.md"
+records = { replica = ["freesurfer-recon-all"], clean-room = ["freesurfer-small-scripts-clean-room"] }
+next_release = ["replica", "clean-room"]
+
+[[program]]
+group = "freesurfer"
+name = "fname2stem"
+command = "larmorx freesurfer fname2stem"
+does = "Takes the extension off a file's name."
+api = "docs/api/freesurfer-scripts.md"
+records = { replica = ["freesurfer-recon-all"], clean-room = ["freesurfer-small-scripts-clean-room"] }
+next_release = ["replica", "clean-room"]
+
+[[program]]
+group = "freesurfer"
+name = "fs-check-os"
+command = "larmorx freesurfer fs-check-os"
+does = "Says whether this system is one of those a study allows."
+api = "docs/api/freesurfer-scripts.md"
+records = { replica = ["freesurfer-recon-all"], clean-room = ["freesurfer-checks-clean-room"] }
+next_release = ["replica", "clean-room"]
+
+[[program]]
+group = "freesurfer"
+name = "fs-check-version"
+command = "larmorx freesurfer fs-check-version"
+does = "Says whether this version of FreeSurfer may work on a subject."
+api = "docs/api/freesurfer-scripts.md"
+records = { replica = ["freesurfer-recon-all"], clean-room = ["freesurfer-checks-clean-room"] }
+next_release = ["replica", "clean-room"]
+
+[[program]]
+group = "freesurfer"
+name = "fscalc"
+command = "larmorx freesurfer fscalc"
+does = "Does operations on a volume, one after another, with numbers and volumes."
+api = "docs/api/freesurfer-scripts.md"
+records = { replica = ["freesurfer-fscalc"], clean-room = ["freesurfer-fscalc-clean-room"] }
+next_release = ["replica", "clean-room"]
+
+[[program]]
+group = "freesurfer"
+name = "fsr-checkxopts"
+command = "larmorx freesurfer fsr-checkxopts"
+does = "Says whether a file of expert options names a program twice."
+api = "docs/api/freesurfer-scripts.md"
+records = { replica = ["freesurfer-recon-all"], clean-room = ["freesurfer-checks-clean-room"] }
+next_release = ["replica", "clean-room"]
+
+[[program]]
+group = "freesurfer"
+name = "fsr-getxopts"
+command = "larmorx freesurfer fsr-getxopts"
+does = "Gives the expert options that files hold for a program."
+api = "docs/api/freesurfer-scripts.md"
+records = { replica = ["freesurfer-recon-all"], clean-room = ["freesurfer-small-scripts-clean-room"] }
+next_release = ["replica", "clean-room"]
+
+[[program]]
+group = "freesurfer"
+name = "longmc"
+command = "larmorx freesurfer longmc"
+does = "Puts a time point's images into the space of its base."
+api = "docs/api/freesurfer-scripts.md"
+records = { replica = ["freesurfer-recon-all"], clean-room = ["freesurfer-longitudinal-clean-room"] }
+next_release = ["replica", "clean-room"]
+
+[[program]]
+group = "freesurfer"
+name = "make_upright"
+command = "larmorx freesurfer make_upright"
+does = "Turns a head upright, by its own left-right mirror."
+api = "docs/api/freesurfer-scripts.md"
+records = { replica = ["freesurfer-recon-all"], clean-room = ["freesurfer-longitudinal-clean-room"] }
+next_release = ["replica", "clean-room"]
+
+[[program]]
+group = "freesurfer"
+name = "mergeseg"
+command = "larmorx freesurfer mergeseg"
+does = "Puts one segmentation into another."
+api = "docs/api/freesurfer-scripts.md"
+records = { replica = ["freesurfer-mergeseg"], clean-room = ["freesurfer-mergeseg-clean-room"] }
+next_release = ["replica", "clean-room"]
+
+[[program]]
+group = "freesurfer"
+name = "rca-base-init"
+command = "larmorx freesurfer rca-base-init"
+does = "Begins a base: the average head of a person's time points."
+api = "docs/api/freesurfer-scripts.md"
+records = { replica = ["freesurfer-recon-all"], clean-room = ["freesurfer-longitudinal-clean-room"] }
+next_release = ["replica", "clean-room"]
+
+[[program]]
+group = "freesurfer"
+name = "rca-config"
+command = "larmorx freesurfer rca-config"
+does = "Reads recon-all's parameters, changes those that arguments name, writes them."
+api = "docs/api/freesurfer-scripts.md"
+records = { replica = ["freesurfer-recon-all"], clean-room = ["freesurfer-small-scripts-clean-room"] }
+next_release = ["replica", "clean-room"]
+
+[[program]]
+group = "freesurfer"
+name = "rca-config2csh"
+command = "larmorx freesurfer rca-config2csh"
+does = "Gives recon-all's parameters as lines of the shell."
+api = "docs/api/freesurfer-scripts.md"
+records = { replica = ["freesurfer-recon-all"], clean-room = ["freesurfer-small-scripts-clean-room"] }
+next_release = ["replica", "clean-room"]
+
+[[program]]
+group = "freesurfer"
+name = "rca-long-tp-init"
+command = "larmorx freesurfer rca-long-tp-init"
+does = "Begins a time point anew from its base."
+api = "docs/api/freesurfer-scripts.md"
+records = { replica = ["freesurfer-recon-all"], clean-room = ["freesurfer-longitudinal-clean-room"] }
+next_release = ["replica", "clean-room"]
+
+[[program]]
+group = "freesurfer"
+name = "seg2cc"
+command = "larmorx freesurfer seg2cc"
+does = "Puts the corpus callosum's labels into a subject's segmentation."
+api = "docs/api/freesurfer-scripts.md"
+records = { replica = ["freesurfer-seg2cc"], clean-room = ["freesurfer-seg2cc-clean-room"] }
+next_release = ["replica", "clean-room"]
 
 [[program]]
 group = "freesurfer"
@@ -810,6 +956,7 @@ command = "larmorx freesurfer mri_pretess"
 python = "lx.freesurfer.mri_pretess"
 does = "Joins a label's voxels by faces."
 api = "docs/api/freesurfer-mri-pretess.md"
+evidence = "/evidence/freesurfer-mri-pretess/"
 records = { replica = ["freesurfer-mri-pretess"], clean-room = ["freesurfer-pretess"] }
 next_release = ["replica", "clean-room"]
 
@@ -821,6 +968,7 @@ command = "larmorx freesurfer mri_edit_wm_with_aseg"
 python = "lx.freesurfer.mri_edit_wm_with_aseg"
 does = "Edits the white matter's segmentation by the subcortical labels."
 api = "docs/api/freesurfer-mri-edit-wm-with-aseg.md"
+evidence = "/evidence/freesurfer-mri-edit-wm-with-aseg/"
 records = { replica = ["freesurfer-mri-edit-wm-with-aseg"], clean-room = ["freesurfer-edit-wm"] }
 next_release = ["replica", "clean-room"]
 
@@ -875,6 +1023,7 @@ command = "larmorx freesurfer mri_normalize"
 python = "lx.freesurfer.mri_normalize"
 does = "Makes the white matter of a head 110 everywhere."
 api = "docs/api/freesurfer-mri-normalize.md"
+evidence = "/evidence/freesurfer-mri-normalize/"
 records = { replica = ["freesurfer-mri-normalize"], clean-room = ["freesurfer-normalize"] }
 next_release = ["replica", "clean-room"]
 
@@ -885,6 +1034,7 @@ command = "larmorx freesurfer mri_segment"
 python = "lx.freesurfer.mri_segment"
 does = "Finds the white matter of a normalised head."
 api = "docs/api/freesurfer-mri-segment.md"
+evidence = "/evidence/freesurfer-mri-segment/"
 records = { replica = ["freesurfer-mri-segment"], clean-room = ["freesurfer-segment"] }
 next_release = ["replica", "clean-room"]
 
@@ -906,5 +1056,6 @@ command = "larmorx freesurfer mri_fill"
 python = "lx.freesurfer.mri_fill"
 does = "Fills the white matter's two hemispheres, each with a value of its own."
 api = "docs/api/freesurfer-mri-fill.md"
+evidence = "/evidence/freesurfer-mri-fill/"
 records = { replica = ["freesurfer-mri-fill"], clean-room = ["freesurfer-fill"] }
 next_release = ["replica", "clean-room"]

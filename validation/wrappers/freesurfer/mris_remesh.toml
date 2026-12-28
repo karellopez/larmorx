@@ -29,3 +29,15 @@ len(r.output.vertices)
 
 [left_out]
 "-h, --help" = "FreeSurfer's text"
+
+[clean_room]
+crate = "larmorx-fs-surfaces"
+record = "freesurfer-remesh"
+about = """
+It gives FreeSurfer's surface, every coordinate and every triangle, by default and with `upstream_defects="reproduce"`: recon-all's call on 54
+recorded hemispheres, and made surfaces with every option. The two differ only where a defect below is corrected: an open surface, a count of
+vertices that is not reached, an area that asks for no count, an output that cannot be written, a point whose triangles' normals cancel out.
+
+**Speed**, first estimates on a busy machine, recon-all's call on a hemisphere of 79,909 vertices, whole program: 2.3 s on one thread
+(FreeSurfer 23.0 s), 1.6 s on eight. Memory: 102 MiB on one thread, 115 on eight.
+"""

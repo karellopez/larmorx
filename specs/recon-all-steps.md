@@ -4,7 +4,7 @@ Status: whole (relay 60 of the specifications' author, 2026-12-29), for the one 
 corrected by default). Behaviour only: what a caller sees on standard output, in the log and in the subject's folder. Where the two texts differ, this one counts. Each program has its own text.
 
 **Signs.** `<S>` the subjects folder, `<s>` the subject, `<d>` = `<S>/<s>`, `<F>` `FREESURFER_HOME`, `<h>` a hemisphere, `<n>` the threads (`OMP_NUM_THREADS`), `<date>` what `date` prints. **[L]** goes to standard output and the log, **[LC]** to the list of
-commands too, **[SLC]** to the status file too; `(log)` to the log alone. `<x:name>`: the expert options under `name` (§4). A word in `[ ]` stands only when its condition holds.
+commands too, **[SLC]** to the status file too, **[SL]** to the status file and the log; `(log)` to the log alone. `<x:name>`: the expert options under `name` (§4). A word in `[ ]` stands only when its condition holds.
 
 ## 1. How a step looks
 
@@ -15,7 +15,7 @@ commands too, **[SLC]** to the status file too; `(log)` to the log alone. `<x:na
 - With `-dontrun` it is shown and not run. Else it runs with both its streams into standard output and the log. Commands run through `fs_time` (its two lines, `@#@FSTIME ...` and `@#@FSLOADPOST ...`, follow the program's) unless the table says `bare`; `-notime` takes `fs_time` from all.
 - A status other than 0 leads to the error exit (§7).
 - **`new from A, B`**: the step runs when its result is missing, when one of A, B is missing, or when one of them has a later time of change than the result; `-force-update` runs it always. Not run: `   Update not needed` [LC] where the table says `plain`, else the words given, or nothing.
-- **The touch file** `<d>/touch/<name>.touch` gets the last command as one line, after the step, whether it ran or not (`-dontrun` too).
+- **The touch file** `<d>/touch/<name>.touch` gets the last command as one line, after the step, whether it ran or not (`-dontrun` too); in the steps that ask what is new (17, the `plain` ones, 28, 50, 52, 53's first) and for `motion_correct` and `conform` only when the command ran.
 - **`(||)`** with `-parallel`: each hemisphere's command is shown and written into a file of the step's folder (`<program>_<h>.cmd`); when all hemispheres are shown they start side by side; for each, `Waiting for PID <p> of (<all>) to complete...`, at the end `PIDs (<all>) completed and logs appended.`; then each program's output is added to the
   log in the hemispheres' order, before it an empty line, a blank and the command, an empty line. The files are removed. One that failed: the error exit, after all have ended. These lines come without `fs_time`'s.
 

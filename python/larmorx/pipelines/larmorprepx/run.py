@@ -56,7 +56,7 @@ from larmorx.pipelines.larmorprepx.templates import (
     Templates,
 )
 from larmorx.pipelines.larmorprepx.tools import check
-from larmorx.pipelines.larmorprepx.work import Done, Work
+from larmorx.pipelines.larmorprepx.work import Done, Work, file_digest
 
 __all__ = ["Outcome", "Request", "RequestError", "run"]
 
@@ -563,6 +563,7 @@ class _Case:
             "Settings": r.settings.key(),
             "OutputSpaces": [*(f"{s.name}:res-{s.resolution}" for s in r.spaces), *r.surfaces],
             "Surfaces": self.head is not None,
+            "Templates": {k: file_digest(p) for k, p in sorted(r.templates.used.items())},
             "Inputs": {
                 kind: [p.relative_to(r.dataset).as_posix() for p in images]
                 for kind, images in self.group.images.items()

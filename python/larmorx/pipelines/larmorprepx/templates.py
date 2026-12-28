@@ -276,9 +276,12 @@ def _is_there(path: Path) -> bool:
 
 @dataclass(frozen=True)
 class Templates:
-    """Where templates come from: ``folder``, or TemplateFlow's client when it is ``None``."""
+    """Where templates come from: ``folder``, or TemplateFlow's client when it is ``None``. ``used``: the files given out so
+    far, by their names below the folder they lie in (a run's record names them with their checksums: TemplateFlow has
+    changed files under the same names)."""
 
     folder: Path | None = None
+    used: dict[str, Path] = field(default_factory=dict, repr=False, compare=False)
     _descriptions: dict[str, dict[str, Any]] = field(default_factory=dict, repr=False)
 
     def __getstate__(self) -> dict[str, Any]:
@@ -350,6 +353,7 @@ class Templates:
             self._client.get(template, **{**entities, "extension": path.name.partition(".")[2]})
             if not _is_there(path):
                 raise TemplateError(f"TemplateFlow could not fetch {path.name}")
+        self.used[path.relative_to(self.root).as_posix()] = path
         return path
 
     def description(self, template: str) -> dict[str, Any]:
@@ -534,6 +538,7 @@ class Templates:
             _fetch.fetch(what, place, missing)
         except _fetch.FetchError as exc:
             raise TemplateError(str(exc)) from exc
+        self.used.update({f"atlases/{f[0]}": place / f[0] for f in files})
         return tuple(place / f[0] for f in files)
 
     def head(self, space: Space, resolution: int) -> TemplateHead:

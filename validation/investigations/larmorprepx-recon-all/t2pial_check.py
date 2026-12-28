@@ -11,7 +11,9 @@ import sys
 import time
 import warnings
 from pathlib import Path
+
 import numpy as np
+
 from larmorx.freesurfer.formats import read_overlay, read_surface
 from larmorx.io.mgh import read_mgh
 from larmorx.pipelines.larmorprepx import reconall

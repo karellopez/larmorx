@@ -1,6 +1,6 @@
 {
  "about": "SHA-256 of larmorx's outputs on Linux x86_64 for the golden cases in registry.py; every platform must reproduce them (docs/validation/golden.md). Written by scripts/record_golden.py; do not edit by hand.",
- "recorded": {"commit": "df86203304428966a3f0a109b48b5d38266dbf93", "date": "2026-12-28", "numpy": "2.3.5", "parity": "skipped", "platform": "Linux x86_64", "python": "3.12.16"},
+ "recorded": {"commit": "178f6605b2e318d17d740b0f50d57db15cb7be6a", "date": "2026-12-28", "numpy": "2.3.5", "parity": "skipped", "platform": "Linux x86_64", "python": "3.12.16"},
  "cases": {
   "cli.afni.3dAutomask": {
    "depth:data": {"dtype": "<i2", "sample": "00000000020000000000020000000000", "sha256": "5eb371e03027e458585e506ca5feeb8a4a1673ee77a63e6a8442b5b23c1c3c85", "shape": [24, 20, 16], "sum": "2792.0"},
@@ -8226,8 +8226,8 @@
   "py.freesurfer.mris_remove_intersection": {
    "again": {"dtype": "<f4", "sample": "26b4173f00008040000020413a664b400000803f10588f3dc8da1dbe00000040", "sha256": "4ccdc0e4d080799726506f230fdaa1669862e24587417f961bd0d3bb517f07ca", "shape": [226, 3], "sum": "1902.912323877681"},
    "faces": {"dtype": "<i4", "sample": "0000000057000000b4000000320000009f0000002000000089000000d2000000", "sha256": "dd21372ea1824bb6990de77c97ad2d9dc147d5bc9cba3c5e2731bbd8e917324d", "shape": [448, 3], "sum": "150105.0"},
-   "log": {"dtype": "|u1", "sample": "6d38754d32460a0a", "sha256": "e46518cc5ec83ca86a1a60530b942bcd659357bd2580f5a997e59903703816d1", "shape": [2390], "sum": "205404.0"},
-   "log_again": {"dtype": "|u1", "sample": "466d0a726e636f0a", "sha256": "6490fdd5fbe71a104cc76e30c683407cd91e4839b17f99eeb3d936084c5b87eb", "shape": [177], "sum": "16625.0"},
+   "log": {"dtype": "|u1", "sample": "6d75687420736e0a", "sha256": "141c5b2d0a366cd44fd06f8367c1976df6a6412a01847a325b081ba37fa2d515", "shape": [2355], "sum": "201973.0"},
+   "log_again": {"dtype": "|u1", "sample": "466e7469746e630a", "sha256": "86db5499827ba687ebedcce8940d5b1b243d64d6df715fa7cc99f6df70d89da6", "shape": [142], "sum": "13159.0"},
    "vertices": {"dtype": "<f4", "sample": "0000000000008040000020410000a0400000803f0000a0bf3418803f00000040", "sha256": "14e13a5335207683cdfdde805b8ec5298d305b308a31bd189a73db837f394414", "shape": [226, 3], "sum": "2036.4944847214792"}
   },
   "py.freesurfer.mris_smooth": {

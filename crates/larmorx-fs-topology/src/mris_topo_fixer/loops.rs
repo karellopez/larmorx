@@ -110,8 +110,9 @@ enum End {
     Met([u32; 2]),
     /// Both touch the surface's border.
     Open,
-    /// The faces of one are a region the front has closed off.
-    Closed(Vec<u32>),
+    /// The faces of one are a region the front has closed off; whether they keep the race's values (one that touched the border and ended last
+    /// has the front's again).
+    Closed(Vec<u32>, bool),
 }
 
 impl<'a> Finder<'a> {
@@ -247,12 +248,10 @@ impl<'a> Finder<'a> {
                     }
                 }
                 if self.euler(&of[r]) >= 0 {
-                    let closed = std::mem::take(&mut of[r]);
-                    return End::Closed(closed);
+                    return End::Closed(std::mem::take(&mut of[r]), !touches[r]);
                 }
                 if waiting[1 - r] == 0 {
-                    let closed = std::mem::take(&mut of[1 - r]);
-                    return End::Closed(closed);
+                    return End::Closed(std::mem::take(&mut of[1 - r]), true);
                 }
             }
             let Some(g) = queue.pop() else {
@@ -533,13 +532,13 @@ impl<'a> Finder<'a> {
         while let Some(clash) = self.grow() {
             self.take(clash[0]);
             match self.races(clash[0]) {
-                End::Closed(mut region) => {
+                End::Closed(mut region, keeps) => {
                     region.sort_unstable();
                     // The region's faces keep the values the race gave them, those that wait in the queue too, whose places there no longer
                     // fit: what waits below one of them may come late. (Observed: where a large region is closed, only so are the loops
                     // found that FreeSurfer finds.)
                     for (value, f) in &mut self.queue.0 {
-                        if inside(&region, *f) {
+                        if keeps && inside(&region, *f) {
                             *value = self.race[*f as usize].value;
                         }
                     }

@@ -54,9 +54,7 @@ def test_a_file_for_a_program(cache: Path, tmp_path: Path, monkeypatch) -> None:
     said: list[str] = []
     path = Path(_fetch.need("freesurfer", "build-stamp.txt", say=said.append))
     assert path == cache / "freesurfer-8.2.0" / "build-stamp.txt" and path.read_bytes() == STAMP
-    assert len(said) == 1 and "FreeSurfer Software License" in said[0]
-    _fetch.need("freesurfer", "build-stamp.txt", say=said.append)
-    assert len(said) == 1
+    assert said == []
     listed = (cache / "freesurfer-8.2.0" / "MANIFEST.tsv").read_text(encoding="utf-8")
     assert listed.splitlines()[1].startswith("build-stamp.txt\t56\t")
     # one that is nowhere: the places and the way out are named
@@ -72,15 +70,6 @@ def test_a_file_for_a_program(cache: Path, tmp_path: Path, monkeypatch) -> None:
     assert Path(_fetch.need("freesurfer", atlas)) == tmp_path / atlas
     with pytest.raises(lx.FetchError, match="knows no file nosuch"):
         _fetch.need("freesurfer", "nosuch")
-
-    # what the listener raises ends the call
-    def say(line: str) -> None:
-        raise KeyError(line)
-
-    monkeypatch.delenv("FREESURFER_HOME")
-    path.unlink()
-    with pytest.raises(KeyError):
-        _fetch.need("freesurfer", "build-stamp.txt", say=say)
 
 
 def test_fetch_and_check(cache: Path, tmp_path: Path, capsys) -> None:

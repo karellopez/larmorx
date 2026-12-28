@@ -285,6 +285,13 @@ def test_a_file_is_kept_only_when_it_is_whole_and_right(
     (folder / "a.img").unlink()
     _fetch.fetch("a file", folder, [("a.img", f"{url}/good", len(body), sha)])
     assert sorted(os.listdir(folder)) == ["a.img", "new.part"]
+
+    # what the listener raises ends the call
+    def say(line: str) -> None:
+        raise KeyError(line)
+
+    with pytest.raises(KeyError, match="fetching a file"):
+        _fetch.fetch("a file", folder, [("c.img", f"{url}/good", len(body), sha)], say=say)
     # with LARMORX_OFFLINE nobody is asked
     monkeypatch.setenv("LARMORX_OFFLINE", "1")
     with pytest.raises(_fetch.FetchError, match="LARMORX_OFFLINE is set"):

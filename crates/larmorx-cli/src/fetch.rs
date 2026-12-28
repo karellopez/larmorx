@@ -244,9 +244,10 @@ fn check_sets(
         let damaged = states.len() - right - absent;
         text += &format!("{}: ", s.name);
         text += &match (right, absent, damaged) {
+            (1, 0, 0) => "right (1 file)\n".to_owned(),
             (_, 0, 0) => format!("right ({right} files)\n"),
             (0, _, 0) => "not there\n".to_owned(),
-            _ => format!("{right} files right, {absent} not there, {damaged} damaged\n"),
+            _ => format!("{right} right, {absent} not there, {damaged} damaged\n"),
         };
         for (f, s) in &states {
             if let State::Damaged(why) = s {
@@ -351,7 +352,7 @@ mod tests {
                 path: "x",
                 bytes: 1_500_000,
                 sha256: A,
-                source: Source::Url("http://127.0.0.1:9/x"),
+                source: Source::Url("https://nobody.invalid/x"),
                 licence: None,
             }],
         },
@@ -417,14 +418,14 @@ mod tests {
         assert_eq!(go(&["one"]).2, "");
         assert_eq!(
             go(&["--check", "one"]).1,
-            "one-things: right (2 files)\none-more: right (1 files)\n"
+            "one-things: right (2 files)\none-more: right (1 file)\n"
         );
         // what is damaged, though of the right size; and fetched again
         std::fs::write(cache.join("one-1.0").join("a"), "z\n").unwrap();
         let (code, out, _) = go(&["--check"]);
         assert_eq!(code, 1);
         for text in [
-            "one-things: 1 files right, 0 not there, 1 damaged\n  damaged: a: its SHA-256 is ",
+            "one-things: 1 right, 0 not there, 1 damaged\n  damaged: a: its SHA-256 is ",
             "  `lx fetch one-things` fetches what is damaged again\n",
             "two-away: not there\n",
         ] {
@@ -502,12 +503,24 @@ mod tests {
 
     #[test]
     fn a_stop_from_the_keyboard() {
+        // (a server that hangs up on everybody)
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let url = format!("http://{}/x", listener.local_addr().unwrap());
+        std::thread::spawn(move || listener.incoming().for_each(drop));
+        let file = File {
+            source: Source::Url(Box::leak(url.into_boxed_str())),
+            ..FILES[2].files[0]
+        };
+        let table = [Set {
+            files: Box::leak(Box::new([file])),
+            ..FILES[2]
+        }];
         let tmp = tempfile::tempdir().unwrap();
-        let vars = tmp.path().as_os_str().to_owned();
+        let cache = tmp.path().as_os_str().to_owned();
         let given = Run {
             prog: "lx",
-            env: &|n| (n == assets::CACHE_ENV).then(|| vars.clone()),
-            table: FILES,
+            env: &|n| (n == assets::CACHE_ENV).then(|| cache.clone()),
+            table: &table,
             stop: Some(&|| true),
         };
         let (mut out, mut err) = (Vec::new(), Vec::new());

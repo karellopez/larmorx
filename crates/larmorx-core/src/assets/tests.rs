@@ -957,7 +957,7 @@ fn an_archive_from_a_copy() {
         std::fs::read(r.unwrap().join("subjects").join("one")).unwrap(),
         ONE
     );
-    assert!(said[0].contains("a copy into"), "{said:?}");
+    assert_eq!(said, [""; 0]);
     // the call's own word wins; a file:// address is a file
     let other = format!("file://{}", tmp.path().join("nosuch").display());
     std::fs::remove_dir_all(&cache).unwrap();

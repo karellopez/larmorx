@@ -20,6 +20,7 @@ TABLE = "crates/larmorx-core/src/assets/"
 NOT_FETCHED = (
     # servers that do not exist, or are the test's own
     "https://example.invalid/",
+    "https://nobody.invalid/",
     "http://127.0.0.1",
     # names that file formats carry: GIFTI's, NRRD's, JNIfTI's, XML's
     "http://gifti.projects.nitrc.org/gifti.dtd",

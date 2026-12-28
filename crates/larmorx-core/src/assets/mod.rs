@@ -503,19 +503,17 @@ impl<'a> Service<'a> {
         let single: Vec<&&File> = files.iter().filter(|f| f.archive().is_none()).collect();
         let mut servers: Vec<String> = Vec::new();
         let from = archives.iter().map(|(_, source)| source.clone());
+        let from = from.filter(|source| local(source).is_none());
         for source in from.chain(single.iter().filter_map(|f| Some(f.url()?.into_owned()))) {
-            let server = match local(&source) {
-                Some(file) => file.display().to_string(),
-                None => host(&source).to_owned(),
-            };
+            let server = host(&source).to_owned();
             if !servers.contains(&server) {
                 servers.push(server);
             }
         }
-        // (a file that the table holds itself needs no network)
-        if single.iter().any(|f| f.url().is_some())
-            || archives.iter().any(|(_, s)| local(s).is_none())
-        {
+        // (a file that the table holds itself, or a copy of an archive, needs no network)
+        let travels = single.iter().any(|f| f.url().is_some())
+            || archives.iter().any(|(_, s)| local(s).is_none());
+        if travels {
             self.may_fetch(folder)?;
         }
         let bytes = archives.iter().map(|(a, _)| a.bytes).sum::<u64>()
@@ -531,15 +529,17 @@ impl<'a> Service<'a> {
             .collect();
         licences.sort_by_key(|l| *l != set.licence);
         licences.dedup();
-        self.talk.say(&format!(
-            "fetching {} ({name}, {}) from {} into {}; owner: {}; licence: {}",
-            set.what,
-            size(bytes),
-            servers.join(" and "),
-            folder.display(),
-            set.owner,
-            licences.join("; ")
-        ));
+        if travels {
+            self.talk.say(&format!(
+                "fetching {} ({name}, {}) from {} into {}; owner: {}; licence: {}",
+                set.what,
+                size(bytes),
+                servers.join(" and "),
+                folder.display(),
+                set.owner,
+                licences.join("; ")
+            ));
+        }
         for (a, source) in archives {
             // (every member that the table knows of, so that it is fetched once)
             let wanted: Vec<Wanted<'_>> = set
@@ -557,7 +557,7 @@ impl<'a> Service<'a> {
                 .collect();
             self.archive(a, &source, folder, &wanted)?;
         }
-        let many = single.len() > 1;
+        let many = travels && single.len() > 1;
         for (k, f) in single.iter().enumerate() {
             let to = join(folder, f.path);
             if many {

@@ -137,7 +137,8 @@ ports, was run on the same images in fMRIPrep's calls, to tell what FreeSurfer c
 So with `--fs-reconall` the surfaces, and all that follows from them, are fMRIPrep's own when the pipeline's T1w reference and brain are. In the whole chain they are not quite: the brain comes from ANTs' registration, which moves with its threads ("The anatomy").
 
 - **Time**: 39 to 50 minutes a head on 2 threads, 25 to 32 of them `mri_ca_register`'s (a first estimate, beside other work; FreeSurfer 8.2.0 took 1 h 41 on 4 threads at the same time, fMRIPrep's image about 1 h 30 on 8). **Memory**: 4.4 GB at the peak (FreeSurfer's largest program: 2.1; the replica of `recon-all` keeps its programs' memory until a call ends).
-- **After a stop** (@@STOP@@).
+- **After a stop**: a reconstruction of ds000005-sub-01 that was killed eight times at random moments, four of them in the first seconds of a step, and started again each time ends with the same 255 files as the one that was left alone (what the files say of time and place aside), but for the colours in `surface.defects.mgz`,
+  which FreeSurfer draws by chance (its own two runs of this head differ in them too; `interrupted.py`, `same_folder.py`).
 
 ### The way to fsLR
 

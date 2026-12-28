@@ -134,6 +134,9 @@ pub(crate) fn correct(p: &mut Process, w: &Work, mut s: Shape) -> Result<(Mesh, 
     Ok((b.mesh, b.at))
 }
 
+/// A weight below this is none.
+const NOTHING: f32 = f32::EPSILON;
+
 /// How well a patch fits: the whole, the volume's part and the curvatures'.
 #[derive(Clone, Copy, Debug, Default)]
 struct Fitness {
@@ -202,7 +205,7 @@ impl Run<'_> {
             volume: None,
             around: &around,
         };
-        if o.volume != 0.0 {
+        if o.volume.abs() >= f64::from(NOTHING) {
             let v = Volume::new(
                 &b.mesh,
                 &b.at,
@@ -247,6 +250,9 @@ impl Run<'_> {
                 return Ok(());
             };
             (q, best) = (s, f);
+            if euler(q.faces.iter().copied()) == 1 {
+                self.saved = 0;
+            }
         }
         b.put_back(&q, &places);
         if o.verbose != 0 {
@@ -415,7 +421,7 @@ impl Run<'_> {
         if self.o.verbose >= 3 {
             let (v, c) = (-f.volume as f32, -f.bent as f32);
             let q = (-2.0 * f.bent) as f32;
-            let [curv, unmri] = [((q + c) / 3.0).into(), v.into()].map(|x: f64| text("%3.3f", x));
+            let [curv, unmri] = [f64::from(q + c) / 3.0, v.into()].map(|x: f64| text("%3.3f", x));
             let [c, q] = [c, q].map(|x| text("%2.2f", x.into()));
             let whole = text("%3.5f", f.whole);
             let t = format!(

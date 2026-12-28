@@ -20,7 +20,8 @@ enum Side {
 }
 
 fn refuse(p: &mut Process, why: &str) -> Stop {
-    let _ = p.error_exit(codes::BAD_PARM, why.as_bytes());
+    // (each message ends its line itself: observed of two of them)
+    let _ = p.error_exit(codes::BAD_PARM, format!("{why}\n").as_bytes());
     Stop::Exit(codes::BAD_PARM & 255)
 }
 

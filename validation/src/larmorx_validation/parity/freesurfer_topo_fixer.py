@@ -3,7 +3,8 @@
 program, which is run, never opened.
 
 Each line runs in a folder of small made subjects (:func:`made`); recon-all's call is made on
-the recorded heads. The vertex to be told of (``-V``) and ``-verbose`` are options of debugging: FreeSurfer's program is never asked for them.
+the recorded heads. Options of
+debugging (``-V``, ``-verbose``, ``-verbose_low``) stand in no line: FreeSurfer's program is never asked for them, so they are compared with nothing.
 """
 
 from __future__ import annotations
@@ -101,6 +102,26 @@ def fill(where: Path) -> None:
     (where / "less/surf/lh.qsphere").unlink()
     make(where / "holes", 10, holes=1)
     (where / "holes/surf/lh.qsphere.nofix").rename(where / "holes/surf/lh.qsphere")
+    # a brain darker inside than out, and one of one value
+    for name, of in {"dark": lambda b: 130 - b, "even": lambda b: np.full_like(b, 90)}.items():
+        shutil.copytree(where / "two", where / name)
+        z, y, x = np.meshgrid(*[np.arange(32.0)] * 3, indexing="ij")
+        r = np.sqrt((16 - x) ** 2 + (z - 16) ** 2 + (16 - y) ** 2)
+        brain = of(np.where(r < 10, 110, np.maximum(110 - 14 * (r - 10), 0))) + np.random.default_rng(3).integers(0, 9, r.shape)  # fmt: skip
+        write_volume(where / name / "mri/brain.mgh", brain.astype("u1"))
+        (where / name / "mri/brain.mgz").write_bytes(gzip.compress((where / name / "mri/brain.mgh").read_bytes(), 1, mtime=0))  # fmt: skip
+        (where / name / "mri/brain.mgh").unlink()
+    # a sphere of two halves on each other; one whose vertices near one place are in each other's, some faces across it
+    for name, how in {"half": {"side": 10, "seed": 12}, "wild": {"side": 9, "tubes": 2, "folds": 6, "seed": 59}, "across": {"side": 12, "tubes": 3, "seed": 95, "wide": 80, "deep": 0.4}}.items():  # fmt: skip
+        made(where / name, **how)
+        at, faces = read_surface(where / name / "surf/lh.qsphere")
+        at = at.copy()
+        if name == "half":
+            at[:, 0] = np.abs(at[:, 0])
+        elif name == "wild":
+            some = np.flatnonzero(((at - at[7]) ** 2).sum(1) < 60**2)
+            at[some] = at[np.random.default_rng(5).permutation(some)]
+        write_surface(where / name / "surf/lh.qsphere", at, faces)
     # two pieces, the larger one the last or the first, the smaller one a ball of its own or a pyramid
     for name, first in {"parts": True, "last": False}.items():
         shutil.copytree(where / "two", where / name)
@@ -135,7 +156,17 @@ LINES: dict[str, tuple[str, list[str]]] = {
         "SUBJECTS_DIR=. -mgz -fast -warnings -errors -mri 1 -curv 2.5 -qcurv .5 -unmri 3 -pct .3 -nmin 4 -loop_pct .2 -smooth 2 -match 0 -seed 5x -inverted_contrast -detect_contrast -usual_contrast -asc -int -no_intersection -minimal -write -orig_name a -out_name b nine lh",
         "SUBJECTS_DIR=. -MGZ -Fast -nmin 0 -nmin -3 -match 7 nine lh"]),
     "checks": ("surfaces that cannot be corrected: holes, pieces, faces that cut each other; those that are whole", [
-        on("holes", SEED), on("holes", f"-int {SEED}"), *(on(s, f"{o} {SEED}") for s in ("parts", "last") for o in ("", "-int", "-int -match 0")), *(on(s, SEED) for s in ("nine", "two", "fine", "flat", "fold"))]),
+        on("holes", SEED), on("holes", f"-int {SEED}"), *(on(s, f"{o} {SEED}") for s in ("parts", "last") for o in ("", "-int", "-int -match 0")), *(on(s, SEED) for s in ("nine", "two", "fine", "flat", "fold", "half", "wild", "across"))]),
+    "search": ("how loops are looked for and patches judged: the options one after the other", [
+        on("two", f"{o} {SEED}") for o in (
+            "-errors", "-warnings", "-minimal", "-minimal -errors", "-match 0 -errors", "-int -errors", "-pct .02 -errors", "-pct 0", "-pct 3 -warnings", "-nmin 1 -errors", "-nmin 40 -loop_pct 0 -errors", "-loop_pct 1 -errors",
+            "-smooth 1 -errors", "-smooth 2 -match 0 -errors", "-smooth 3 -match 0 -errors", "-curv 0 -errors", "-unmri 0 -errors", "-curv 0 -unmri 0 -errors", "-curv -1 -unmri 0 -errors", "-curv 100 -errors", "-unmri 1e-9 -errors", "-unmri -2 -errors",
+            "-mri 1 -qcurv 1 -errors", "-usual_contrast -errors", "-inverted_contrast -errors", "-detect_contrast", "-fast -errors")]),
+    "one": ("one defect alone, by its number, or none", [
+        on("fine", SEED) + f" {n}" for n in ("1", "2", "3", "4", "0", "-1", "x", "2x")]),
+    "written": ("what is written, under which name", [
+        on("nine", f"-asc {SEED}"), on("nine", f"-write -errors {SEED}"), on("two", f"-write -minimal {SEED}"), on("nine", f"-out_name new.asc {SEED}"), on("nine", f"-out_name new.gii {SEED}"), on("nine", f"-out_name none/new {SEED}"), f"SUBJECTS_DIR=. -orig_name orig.nofix {SEED} nine lh",
+        on("dark", f"-errors {SEED}"), on("dark", f"-usual_contrast -errors {SEED}"), on("dark", f"-inverted_contrast -errors {SEED}"), on("even", f"-errors {SEED}"), *(on("fine", f"-errors {SEED}", f"OMP_NUM_THREADS={n}") for n in (1, 3))]),
 }  # fmt: skip
 
 
@@ -144,7 +175,28 @@ def mask(text: str) -> str:
 
 
 def draw(rng: np.random.Generator, where: Path) -> str:
-    raise NotImplementedError
+    """A subject drawn, and a call for it."""
+    one = lambda *of: of[int(rng.integers(len(of)))]  # noqa: E731
+    while True:
+        shutil.rmtree(where / "drawn", ignore_errors=True)
+        try:
+            made(where / "drawn", side=int(rng.integers(8, 18)), tubes=int(rng.integers(1, 5)), folds=one(0, 0, 1, 3), radius=one(8.0, 10.0, 11.0), dent=one(0.0, 0.1, 0.3), seed=int(rng.integers(1 << 30)), wide=one(30.0, 40.0, 60.0, 90.0), deep=one(-0.3, 0.0, 0.4))  # fmt: skip
+        except (StopIteration, ValueError):
+            continue
+        break
+    words = [f"-seed {rng.integers(1, 10**6)}", one("-errors", "-errors", "-warnings", "")]
+    some = lambda often, *of: words.append(one(*of)) if rng.random() < often else None  # noqa: E731
+    some(0.3, "-int")
+    some(0.2, "-minimal")
+    some(0.4, "-match 0", "-match 0 -smooth 2", "-smooth 1")
+    some(0.7, "-pct .02", "-pct .05", "-pct .3")
+    some(0.5, "-nmin 1", "-nmin 3", "-nmin 20")
+    some(0.4, "-loop_pct 0", "-loop_pct .1", "-loop_pct .8")
+    some(0.3, "-curv 0", "-curv 1", "-curv 20", "-curv -1")
+    some(0.3, "-unmri 0", "-unmri .2", "-unmri 5")
+    some(0.2, "-usual_contrast", "-inverted_contrast")
+    some(0.1, "-asc", "-write", "-fast", "-mgz")
+    return on("drawn", " ".join(w for w in words if w), one("", "", "OMP_NUM_THREADS=3"))
 
 
 #: Seeded lines of each tier: their count and seed.

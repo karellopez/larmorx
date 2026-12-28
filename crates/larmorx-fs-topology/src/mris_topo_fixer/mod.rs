@@ -337,17 +337,12 @@ impl Job<'_> {
             name.extend(b".asc");
         }
         let out = Surface {
-            mesh,
-            position: columns(&at),
             kind: kind::TRIANGLE,
-            commands: Vec::new(),
-            talairach: None,
-            group_area: 0.0,
-            group_vertex_area: None,
-            face_normal: None,
-            ripped: None,
-            values: None,
-            ..given
+            real_ras: given.real_ras,
+            file_real_ras: given.file_real_ras,
+            geometry: given.geometry,
+            centre: given.centre,
+            ..Surface::new(mesh, columns(&at))
         };
         write::mris_write(p, &out, &name)?;
         let minutes = self.started.elapsed().as_secs_f64() / 60.0;

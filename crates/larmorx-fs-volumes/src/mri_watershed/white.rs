@@ -221,6 +221,10 @@ pub fn white(p: &mut Process, table: &Table, scaled: Option<f32>) -> Result<Whit
         t[end.min(256.0) as usize..].fill(0.0);
     }
     let value = (0..256).fold(0, |best, k| if t[k] > t[best] { k } else { best });
+    if t[value] == 0.0 {
+        // (no value comes often enough: darker than any fluid)
+        return Ok(White::default());
+    }
     if value > 240 {
         let text = "\nw=White Matter =Intensity too high (>240)...valid input ?";
         return Err(error(p, text));

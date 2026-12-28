@@ -146,14 +146,15 @@ pub fn values(
         (0..own.len())
             .map(|v| {
                 let near = b.shape.rings.within(v, 1);
-                let w = d(own[v][N - 1]);
-                let mut sum = own[v].map(|q| d(q) * w);
-                sum[N - 1] = w;
+                // (a float product, the sums in double precision)
+                let w = own[v][N - 1];
+                let mut sum = own[v].map(|q| d(q * w));
+                sum[N - 1] = d(w);
                 for &j in near {
                     let q = &own[j as usize];
-                    let w = d(q[N - 1]);
-                    (0..N - 1).for_each(|a| sum[a] += d(q[a]) * w);
-                    sum[N - 1] += w;
+                    let w = q[N - 1];
+                    (0..N - 1).for_each(|a| sum[a] += d(q[a] * w));
+                    sum[N - 1] += d(w);
                 }
                 let k = (near.len() + 1) as f64;
                 std::array::from_fn(|a| {
@@ -270,10 +271,8 @@ fn pull(
     }
     let mut before = v;
     for h in 1..=9 {
-        let now = f32::from(
-            b.grid
-                .value(source, [0, 1, 2].map(|k| x[k] - h as f32 * n[k])),
-        );
+        let at = [0, 1, 2].map(|a| x[a] - h as f32 * n[a]);
+        let now = f32::from(b.grid.value(source, at));
         if now > bright && before > bright {
             return -0.2;
         }

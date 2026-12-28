@@ -140,9 +140,9 @@ pub fn find(
             white::white(p, &table, scaled)?
         };
         if white.value < csf {
-            let stars = "*".repeat(60);
+            let [first, stars] = [43, 47].map(|n| "*".repeat(n));
             let text = format!(
-                "\n{stars}\nWhite matter intensity {} is lower than CSF intensity {csf}.\nPlease examine input images.  Will terminate ...\n{stars}\n",
+                "\n\n\n{first}\n{stars}\n{stars}\nWhite matter intensity {} is lower than CSF intensity {csf}.\nPlease examine input images.  Will terminate ...\n{stars}\n{stars}\n{stars}\n",
                 white.value
             );
             p.put_out(text.as_bytes());
@@ -184,7 +184,7 @@ pub fn find(
     let mut seeds: Vec<(usize, u8)> = Vec::new();
     let mut at: Vec<[usize; 3]> = o.seeds.iter().map(|s| s.map(|v| v as usize)).collect();
     if let (Some(guide), true) = (guide, o.atlas_seeds) {
-        at.extend(from_atlas(p, v, size, guide, &white, &at));
+        at.extend(from_atlas(p, v, size, guide, &white));
     }
     for &s in &at {
         let k = place_of(s);
@@ -460,14 +460,14 @@ fn place(p: &mut Process, o: &Options, v: &mut [u8], size: Size) -> Result<(i32,
     ))
 }
 
-/// §3.4: seeds of the brain's basin where the atlas is sure: two in the cerebellum, the others in the white matter.
+/// §3.4: seeds of the brain's basin where the atlas is sure: two in the cerebellum, the others in the white matter,
+/// wherever the user's own are.
 fn from_atlas(
     p: &mut Process,
     v: &[u8],
     size: Size,
     guide: &Guide,
     white: &White,
-    given: &[[usize; 3]],
 ) -> Vec<[usize; 3]> {
     p.put_out(b"\n      Looking for seedpoints ");
     let [w, h, d] = size;
@@ -501,7 +501,7 @@ fn from_atlas(
         }
         let v = f32::from(v[place(at)]);
         let near = (v - mean).abs() < deviation / 2.0;
-        if near && given.iter().chain(&found).all(|&s| apart(at, s) > 10.0) {
+        if near && found.iter().all(|&s| apart(at, s) > 10.0) {
             found.push(at);
         }
     }
@@ -515,9 +515,7 @@ fn from_atlas(
         if value < white.min || value > white.max {
             continue;
         }
-        if given.iter().chain(&found).all(|&s| apart(at, s) > 40.0)
-            && guide.at(&guide.brain, at) > 0.995
-        {
+        if found.iter().all(|&s| apart(at, s) > 40.0) && guide.at(&guide.brain, at) > 0.995 {
             found.push(at);
         }
     }
@@ -637,20 +635,6 @@ impl Watershed {
             let mut merged = 0;
             for k in MAIN + 1..self.basins.len() as u32 {
                 let b = self.basins[k as usize];
-                    && b.up == k
-                    && priors[k as usize] / f64::from(b.size) > f64::from(prior) - 0.01
-                {
-                    let o = b.own as usize;
-                    eprintln!(
-                        "  basin {} {} {} size {} prior {} mean {}",
-                        o % size[0],
-                        o / size[0] % size[1],
-                        o / size[0] / size[1],
-                        b.size,
-                        priors[k as usize],
-                        priors[k as usize] / f64::from(b.size)
-                    );
-                }
                 if b.up == k && priors[k as usize] / f64::from(b.size) > f64::from(prior) {
                     self.join(k, MAIN);
                     merged += 1;

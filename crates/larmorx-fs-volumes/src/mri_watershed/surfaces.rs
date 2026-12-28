@@ -70,6 +70,7 @@ fn moved(p: &mut Process, b: &mut Balloon, times: usize, by: f32) {
         for (at, n) in b.shape.at.iter_mut().zip(&b.shape.normal) {
             (0..3).for_each(|a| at[a] += by * n[a]);
         }
+        b.normals(p);
     }
 }
 
@@ -84,19 +85,24 @@ fn copy(b: &Balloon) -> Balloon {
 /// The surfaces that the options ask for.
 pub fn save(p: &mut Process, o: &Options, brain: &Balloon, head: &Head) -> Result<(), Stop> {
     let g = head.geometry;
-    if let Some(name) = &o.brain_surface {
-        write(p, o, brain, g, name, "_brain_surface")?;
-    }
-    if let Some((by, name)) = &o.shrunk {
-        let mut b = copy(brain);
-        moved(p, &mut b, 5, -by);
-        write(p, o, &b, g, name, "_brain_surface")?;
-    }
-    let Some(name) = &o.surfaces else {
+    // (one name for all of them: the last that was given)
+    let Some(name) = &o.name else {
         return Ok(());
     };
+    if o.brain_surface {
+        write(p, o, brain, g, name, "_brain_surface")?;
+    }
     let mut b = copy(brain);
-    moved(p, &mut b, 5, 0.0);
+    if o.shrunk.is_some() || o.surfaces {
+        moved(p, &mut b, 5, 0.0);
+    }
+    if let Some(by) = o.shrunk {
+        moved(p, &mut b, 0, -by);
+        write(p, o, &b, g, name, "_brain_surface")?;
+    }
+    if !o.surfaces {
+        return Ok(());
+    }
     write(p, o, &b, g, name, "_brain_surface")?;
     moved(p, &mut b, 0, 3.0);
     moved(p, &mut b, 5, 0.0);

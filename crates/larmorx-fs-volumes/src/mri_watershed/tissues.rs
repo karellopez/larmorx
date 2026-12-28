@@ -141,7 +141,7 @@ pub fn regions(p: &mut Process, b: &Balloon, guide: Option<&Guide>) -> Vec<u8> {
             }
             region::OTHER
         })
-        .collect();
+        .collect::<Vec<u8>>();
     if lost {
         p.note(
             &FS_1661,
@@ -225,15 +225,19 @@ pub fn measure(
         let mut darkest = (brightest, 0f32);
         for h in -2..=1 {
             let h = h as f32;
-            let value = b.grid.value(source, [0, 1, 2].map(|k| x[k] - h * n[k]));
-            if value < darkest.0 {
+            let at = b.grid.voxel([0, 1, 2].map(|k| x[k] - h * n[k]));
+            if let Some(value) = at.map(|at| source[b.grid.place(at)])
+                && value < darkest.0
+            {
                 darkest = (value, h);
             }
         }
         if i32::from(darkest.0) < c3 {
             for ab in NINE {
-                let at = across(x, n, planes[v], darkest.1, ab);
-                add(regions[v], b.grid.value(source, at));
+                let at = b.grid.voxel(across(x, n, planes[v], darkest.1, ab));
+                if let Some(at) = at {
+                    add(regions[v], source[b.grid.place(at)]);
+                }
             }
         }
     }
@@ -353,7 +357,7 @@ fn the_fluid(p: &mut Process, counts: &mut Counts, c3: i32) -> Result<Tissue, St
     }
     let whole = |v: f64, by: f64| (v / by).floor();
     let half = end(&h, peak, 1, whole(h[peak as usize], 2.0), limit) - 1;
-    let mut max = end(&h, half, 1, whole(h[half as usize], 2.0), 256) - 1 + 2;
+    let mut max = end(&h, half, 1, whole(h[half as usize], 2.0), limit) - 1 + 2;
     if max > 255 {
         p.put_out(b"\n Problem with CSF_MAX\n");
         max -= 2;
@@ -460,7 +464,8 @@ fn the_grey(
         }
     }
     let g = t.grey;
-    let low = end(&both, g, -1, (both[g as usize] / 4.0).floor(), -1);
+    // (a quarter of the float that the search left)
+    let low = end(&both, g, -1, f64::from(best / 4.0), -1);
     let low = (3 * low / 2 - g / 2).max(0);
     match zero((low..=g).map(|k| (k, both[k as usize]))) {
         Some(z) => t.grey_least = z.max(0.0) as i32,

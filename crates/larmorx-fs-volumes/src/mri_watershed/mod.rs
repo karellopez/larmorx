@@ -123,6 +123,7 @@ pub(crate) fn program(p: &mut Process, argv: &[Vec<u8>]) -> Result<i32, Stop> {
             p.put_out(b"updating LTA to account for conformation\n");
             space.matrix = product(p, &to_input, &space.matrix)?;
         }
+        o.conformed = true;
         again = true;
     } else if m.kind != types::UCHAR {
         p.put_out(b"changing type of input volume to 8 bits/voxel...\n");
@@ -247,8 +248,6 @@ fn strip(
     if let (Some(guide), Some(weight)) = (guide, o.weight.filter(|&w| w != 0.0)) {
         p.put_out(b"Weighting the input with atlas information before watershed\n");
         guide.weigh(&mut v, size, weight, threads);
-    }
-        std::fs::write(f, &v).unwrap();
     }
     let Some(found) = basins::find(p, o, &mut v, size, guide, m, threads)? else {
         return Ok(None);

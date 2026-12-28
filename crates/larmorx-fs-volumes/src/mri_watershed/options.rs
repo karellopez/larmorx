@@ -45,6 +45,8 @@ pub struct Options {
     pub t1: bool,
     pub no_t1: bool,
     pub surface_ras: bool,
+    /// Whether the input had to be conformed first (no option).
+    pub conformed: bool,
     pub hold: Hold,
     pub copy: bool,
     pub template: Template,
@@ -53,9 +55,11 @@ pub struct Options {
     pub usage: Option<Vec<u8>>,
     pub labels: bool,
     pub drawn: bool,
-    pub brain_surface: Option<Vec<u8>>,
-    pub surfaces: Option<Vec<u8>>,
-    pub shrunk: Option<(f32, Vec<u8>)>,
+    /// The surfaces to write, and their files' name.
+    pub brain_surface: bool,
+    pub surfaces: bool,
+    pub shrunk: Option<f32>,
+    pub name: Option<Vec<u8>>,
     pub dark: i32,
     /// `-atlas`: the shape turned onto the template and pulled to it.
     pub shape: bool,
@@ -83,6 +87,7 @@ impl Default for Options {
             t1: false,
             no_t1: false,
             surface_ras: false,
+            conformed: false,
             hold: Hold::Usual,
             copy: false,
             template: Template::Whole,
@@ -91,9 +96,10 @@ impl Default for Options {
             usage: None,
             labels: false,
             drawn: false,
-            brain_surface: None,
-            surfaces: None,
+            brain_surface: false,
+            surfaces: false,
             shrunk: None,
+            name: None,
             dark: 10,
             shape: false,
             manual: None,
@@ -296,7 +302,8 @@ fn option(p: &mut Process, o: &mut Options, args: &[Vec<u8>]) -> Result<usize, S
         }
         b"LABEL" => {
             o.labels = true;
-            o.surfaces.get_or_insert(b"./".to_vec());
+            o.surfaces = true;
+            o.name.get_or_insert(b"./".to_vec());
             mode(p, "Writing out tissue label into output volume");
             let blanks = " ".repeat(23);
             for what in [
@@ -318,18 +325,18 @@ fn option(p: &mut Process, o: &mut Options, args: &[Vec<u8>]) -> Result<usize, S
         }
         b"brainsurf" => {
             mode(p, "Saving brain surface");
-            o.brain_surface = Some(shown(1));
+            (o.brain_surface, o.name) = (true, Some(shown(1)));
             return Ok(1);
         }
         b"surf" => {
             mode(p, "Saving out BEM surfaces");
-            o.surfaces = Some(shown(1));
+            (o.surfaces, o.name) = (true, Some(shown(1)));
             return Ok(1);
         }
         b"shk_br_surf" => {
             let [by] = values(p, args)?;
             mode(p, "Saving shrank brain surface");
-            o.shrunk = Some((atof(by) as f32, shown(2)));
+            (o.shrunk, o.name) = (Some(atof(by) as f32), Some(shown(2)));
             return Ok(2);
         }
         b"dark" => {

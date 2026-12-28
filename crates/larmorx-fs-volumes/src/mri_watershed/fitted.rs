@@ -2,6 +2,7 @@
 //! The template deformation (`specs/mri_watershed.md` §5): the brain as what a sphere holds that was fitted to the basins,
 //! then to the tissues.
 
+use larmorx_core::defects::FS_1851;
 use larmorx_core::math::tanh_glibc;
 use larmorx_fs_core::mri::{Mri, VolGeom};
 use larmorx_fs_core::{Process, Stop};
@@ -38,7 +39,17 @@ pub fn fitted(
         guide.weigh(&mut source, size, weight, threads);
     }
     p.put_out(b"\n****************TEMPLATE DEFORMATION****************\n");
-    let grid = Grid::of(p, geometry, o.surface_ras)?;
+    let mut tkregister = o.surface_ras;
+    if o.conformed && !tkregister && geometry.c != [0.0; 3] {
+        tkregister = p.mode().reproduce();
+        let what = if tkregister {
+            "in tkregister's space"
+        } else {
+            "in the volume's own space"
+        };
+        p.note(&FS_1851, what);
+    }
+    let grid = Grid::of(p, geometry, tkregister)?;
     let mut coarse = Balloon::read(p, "ic4.tri", grid.clone())?;
     let brain = found.brain();
     let (mut centre, mut radius) = reach(p, &brain, size)?;
@@ -209,11 +220,8 @@ fn second(
         return Ok(0);
     }
     p.put_out(b"\n      matching...");
-    let lx = std::env::var("LX_R").unwrap_or_default();
-    if lx == "1" {
-        fine.normals(p);
-    }
-    let mut regions = tissues::regions(p, fine, guide);
+    // (by the normals of the sphere as it was read: FreeSurfer makes them anew only for the first pass)
+    let regions = tissues::regions(p, fine, guide);
     let mut planes = Vec::new();
     let until = Until {
         measure: 1.0,

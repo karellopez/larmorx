@@ -1,0 +1,54 @@
+{
+ "defect": null,
+ "description": "random testing: fix, without a notice: file o.x.mgz",
+ "expect": "pass",
+ "found": {
+  "detail": "fix, without a notice: file o.x.mgz: o.x.mgz: differs: before the records: the header or the voxels differ; voxels: 120 of 120 differ, by at most 1683.31",
+  "n": 4692,
+  "seed": "87003",
+  "shrink_moves": [
+   "tool move 2",
+   "tool move 2"
+  ],
+  "signature": [
+   "fix, without a notice: file o.x.mgz"
+  ]
+ },
+ "id": "last-file-of-the-disk",
+ "implementations": [
+  "replica"
+ ],
+ "reason": "",
+ "recipe": {
+  "extra": {
+   "seed": 1617429970
+  },
+  "features": {
+   "extreme": false
+  },
+  "groups": [
+   {
+    "args": [
+     "in/this.dcm",
+     "o.x.mgz"
+    ],
+    "name": "words",
+    "optional": false
+   }
+  ],
+  "inputs": {},
+  "n": 4692,
+  "options": [
+   "--dcm2niix-dicom-flist",
+   "--out_orientation",
+   "environment NII_RESCALE_OFF"
+  ],
+  "seed": "87003",
+  "tool": "freesurfer-mri-convert-dicom"
+ },
+ "rule": null,
+ "status": "fixed",
+ "suite": "freesurfer-probes",
+ "tier": "smoke",
+ "tool": "freesurfer-mri-convert-dicom"
+}

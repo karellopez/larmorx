@@ -201,7 +201,7 @@ Whether two volumes, or two morphs, differ.
    (<a> and <b>) do not match. First <n> entries will be compared.`; an entry in one only, another name, or else another colour or opacity
    counts, with `--verbose` a line: `[INFO] differ at entry <%5d>, colortable #<1|2, the one without it> has no entry`; `..., label name (<n1>) vs (<n2>)`; `..., RGBi (<r>, <g>, <b>, <a>)` and,
    35 blanks in, `(<the second's>)` (a the opacity, 255 less the file's number). `****** Found <n> differences between color tables` or `****** No difference found!`.
-8. Morphs: `Diff MGH_MORPH <1> and <2> using threshold = <%.10f>` (FS-2101: one that does not read). Said, without a status: `Dimensions differ: (<w> x <h> x <d>) vs (..)`,
+8. Morphs: `Diff MGH_MORPH <1> and <2> using threshold = <%.10f>` (FS-2101: one that does not read, status 139 after the reader's message, or without one where the file is not there), then the reader's own lines for each (`specs/freesurfer-io.md` §142: `setting orig areas to linear transform determinant scaled <%2.2f>`, the spacing's cube over the affine's determinant). `--log` writes nothing for morphs, and the volumes' names in the geometries are not compared. (A morph as volume 2 of a volume is read as one: three frames, 101.) Said, without a status: `Dimensions differ: (<w> x <h> x <d>) vs (..)`,
    `Spacing differ: <a> vs <b>`, `exp_k differ: <%.2f> vs <%.2f>`. Over the grid they share (x, then y, then z), five things of each node are compared, with `--verbose` a line each: its original place, `(origx, origy, origz) differ at (<%03d>,<%03d>,<%03d>): (<%.6f x3>) vs (<%.6f x3>)`;
    its place, any axis more than the threshold, `(x, y, z) differ at ...` the same way; its atlas node, `(xn, yn, zn) differ at ...: (<%d x3>) vs (..)`; its validity, `Invalid differ at ...: <%c> vs <%c>` (the flag as a character: a byte 0 or 1); its label, `Labels differ at ...: <a> vs <b>`. Then for each kind that was met
    `(origx, origy, origz) diff counts = <n>`; `(x, y, z)             diff counts = <n>` and, 22 blanks in, `max diffx = <%.6f>, max diffy = .., max diffz = ..`; `(xn, yn, zn)          diff counts = <n>`; `invalid flag          diff counts = <n>`; `label flag            diff counts = <n>`; without `--verbose`
@@ -215,7 +215,7 @@ Whether two volumes, or two morphs, differ.
 
 ## 6. Validation plan
 
-- `validation/investigations/freesurfer-small-scripts-probe/` (open): 134 calls of the five programs on made volumes, transforms and points, with FreeSurfer's answers as tables, and the tool that asks a candidate the same. `validation/probes/fs-longitudinal/`'s cases are the replica's (closed).
-  A clean room adds morphs (`.m3z`: none is made there) and random command lines, against the official programs.
+- `validation/investigations/freesurfer-small-scripts-probe/` (open): 158 calls of the five programs on made volumes, transforms, points and small morphs (24 of `mri_diff`, relay 58), with FreeSurfer's answers as tables, and the tool that asks a candidate the same. `validation/probes/fs-longitudinal/`'s cases are the replica's (closed).
+  A clean room adds random command lines, against the official programs. (The morph's file that `cases_longitudinal.py` makes is `specs/freesurfer-mri-ca-register.md` §3.5's.)
 - Real data: section 3 and 5 on a recorded head's `norm.mgz`, `nu.mgz`, `aseg.mgz`, its morphs; section 4 on a subject with edits.
 - The volumes and texts are identical with `reproduce`; times and memory are the machine's.

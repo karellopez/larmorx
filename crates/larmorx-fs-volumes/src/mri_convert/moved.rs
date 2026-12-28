@@ -326,7 +326,7 @@ fn linear(
     if p.gdiag_no > 0 {
         dump(p, lta);
     }
-    match regrid::by_array(p, m, None, lta, code, threads)? {
+    match regrid::by_array_in_place(p, m, lta, code, threads)? {
         VolOut::New(new) => *m = new,
         _ => return Err(failed(p, &[b"ERROR: applying transform to volume"])),
     }

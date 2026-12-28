@@ -93,6 +93,11 @@ impl Judge<'_> {
         gone: &[bool],
     ) -> Result<Fitness, Stop> {
         room.patch.make(b, order, gone);
+        self.score_made(room, b)
+    }
+
+    /// Judges the patch that was made in a room.
+    pub fn score_made(&self, room: &mut Room, b: &Bench) -> Result<Fitness, Stop> {
         if room.patch.trouble.failed {
             return Ok(Fitness::default());
         }

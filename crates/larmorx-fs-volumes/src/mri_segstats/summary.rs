@@ -118,7 +118,12 @@ fn header(p: &mut Process, o: &Options, about: &About, head: &Head) -> Vec<u8> {
     line(&[b"# hostname ", &about.host]);
     line(&[b"# machine  ", &about.machine]);
     line(&[b"# user     ", &about.user]);
-    line(&[b"# anatomy_type volume"]);
+    let what: &[u8] = if head.of_surface {
+        b"surface"
+    } else {
+        b"volume"
+    };
+    line(&[b"# anatomy_type ", what]);
     line(&[b"# "]);
     if let Some(subject) = &o.subject {
         let folder = p.env.get("SUBJECTS_DIR").unwrap_or(b"(null)");
@@ -141,6 +146,25 @@ fn header(p: &mut Process, o: &Options, about: &About, head: &Head) -> Vec<u8> {
         named(&mut to, "SegVolFile ", name);
         let time = p.file_time_stamp(name).unwrap_or(b"(null)".to_vec());
         named(&mut to, "SegVolFileTimeStamp  ", &time);
+    }
+    let subject = o.subject.as_deref().unwrap_or(b"(null)");
+    for (what, of) in [("Annot ", &o.annotation), ("Label ", &o.label)] {
+        if let Some(name) = of {
+            let side = &o.hemisphere[..];
+            to.extend_from_slice(
+                &[
+                    b"# ",
+                    what.as_bytes(),
+                    subject,
+                    b" ",
+                    side,
+                    b" ",
+                    name,
+                    b"\n",
+                ]
+                .concat(),
+            );
+        }
     }
     if let Some(name) = &o.colours {
         file(p, &mut to, "ColorTable", " ", name);
@@ -191,7 +215,9 @@ fn header(p: &mut Process, o: &Options, about: &About, head: &Head) -> Vec<u8> {
         to.extend_from_slice(b"# Excluding Cortical Gray and White Matter\n");
     }
     let excluded = o.excluded.get();
-    if !excluded.is_empty() {
+    let none = o.label.is_some() && p.mode().reproduce();
+    if !excluded.is_empty() || none {
+        // (FS-1110: a line that names nothing)
         let ids: String = excluded.iter().map(|id| format!("{id} ")).collect();
         to.extend_from_slice(format!("# ExcludeSegId {ids}\n").as_bytes());
     }
@@ -200,7 +226,11 @@ fn header(p: &mut Process, o: &Options, about: &About, head: &Head) -> Vec<u8> {
     }
     named(
         &mut to,
-        "VoxelVolume_mm3 ",
+        if head.of_surface {
+            "VertexArea_mm2 "
+        } else {
+            "VoxelVolume_mm3 "
+        },
         &doubles("%g", &[widen(head.unit)]),
     );
     to
@@ -210,7 +240,7 @@ fn header(p: &mut Process, o: &Options, about: &About, head: &Head) -> Vec<u8> {
 struct Column(String, String, String);
 
 /// §4.2: the table.
-fn table(p: &mut Process, o: &Options, coloured: bool, rows: &[Row]) -> Vec<u8> {
+fn table(p: &mut Process, o: &Options, head: &Head, coloured: bool, rows: &[Row]) -> Vec<u8> {
     let column = |h: &str, f: &str, u: &str| Column(h.into(), f.into(), u.into());
     let mut columns = vec![
         column("Index ", "Index ", "NA "),
@@ -218,6 +248,10 @@ fn table(p: &mut Process, o: &Options, coloured: bool, rows: &[Row]) -> Vec<u8> 
         column("NVoxels ", "Number of Voxels", "unitless"),
         column("Volume_mm3", "Volume", "mm^3"),
     ];
+    if head.of_surface {
+        columns[2] = column("NVertices ", "Number of Vertices", "unitless");
+        columns[3] = column("Area_mm2", "Area", "mm^2");
+    }
     if coloured || !o.old_table {
         columns.push(column("StructName", "Structure Name", "NA"));
     }
@@ -249,7 +283,11 @@ fn table(p: &mut Process, o: &Options, coloured: bool, rows: &[Row]) -> Vec<u8> 
         columns.len()
     );
     if o.old_table {
-        to += "Index SegId NVoxels Volume_mm3 StructName ";
+        to += if head.of_surface {
+            "Index SegId NVertices Area_mm2 StructName "
+        } else {
+            "Index SegId NVoxels Volume_mm3 StructName "
+        };
         if o.input.is_some() {
             for what in ["Mean", "StdDev", "Min", "Max", "Range"] {
                 to += &format!("{name}{what} ");
@@ -315,7 +353,7 @@ pub(super) fn write(
     name: &[u8],
 ) -> Result<(), Stop> {
     let header = header(p, o, about, head);
-    let table = table(p, o, coloured, rows);
+    let table = table(p, o, head, coloured, rows);
     write_file(p, name, &[header, table].concat())
 }
 

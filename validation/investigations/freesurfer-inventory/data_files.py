@@ -32,6 +32,7 @@ import json
 import os
 import re
 import sys
+import tomllib
 from pathlib import Path
 
 GITHUB_RAW = "https://raw.githubusercontent.com/freesurfer/freesurfer/v8.2.0/"
@@ -184,6 +185,7 @@ RULES: list[tuple[str, str, str, str]] = [
         "MNI: mritotal's models (Collins et al. 1994)",
     ),
     (r"^fsafd/", "statistics table", SLA, "MGH: Talairach failure detection (talairach_afd)"),
+    (r"^lib/bem/ic\d\.tri$", "mesh (icosahedron)", SLA, "MGH (FreeSurfer)"),
     (
         r"^(etc/|build-stamp\.txt|sources\.(c)?sh|FreeSurferEnv\.(c)?sh|SetUpFreeSurfer)",
         "configuration",
@@ -191,6 +193,45 @@ RULES: list[tuple[str, str, str, str]] = [
         "FreeSurfer's run-time configuration (not data: the recon-all port reproduces it)",
     ),
 ]
+
+
+# Data that lies in the package's lib/, which the trace leaves out as code: the icosahedral meshes. Path -> (programs, streams), from
+# FreeSurfer's own programs on one recorded step each of a classic recon-all
+# (validation/investigations/freesurfer-data-download/opened.sh, 2026-12-27); no program: only with options (a mesh's order).
+LIB_DATA: dict[str, tuple[list[str], list[str]]] = {
+    f"lib/bem/ic{n}.tri": {
+        4: (["mri_watershed", "mris_ca_label"], ["classic", "v8"]),
+        5: (["mri_watershed"], ["classic"]),
+        7: (["mris_ca_label"], ["classic", "v8"]),
+    }.get(n, ([], []))
+    for n in range(8)
+}
+LIB_EVIDENCE = "freesurfer-data-download/opened.sh (2026-12-27)"
+
+
+def read_back(toml: Path, fs_home: Path) -> tuple[dict, dict, dict]:
+    """The reads, the package's files and the served addresses of a data-files.toml made before, and `LIB_DATA`'s."""
+    reads, package, urls = {}, {}, {}
+    for e in tomllib.loads(toml.read_text(encoding="utf-8"))["file"]:
+        reads[e["path"]] = {
+            "programs": set(e["programs"]),
+            "streams": set(e["streams"]),
+            "jobs": set(e["evidence"]),
+            "cond": set(e["conditional_streams"]),
+        }
+        package[e["path"]] = {k: str(e[k]) for k in ("path", "bytes", "sha256")}
+        if e["url_status"]:
+            urls[e["tag_path"]] = {"url": e["url"], "http_status": e["url_status"]}
+    for rel, (programs, streams) in LIB_DATA.items():
+        p = fs_home / rel
+        reads[rel] = {
+            "programs": set(programs),
+            "streams": set(streams),
+            "jobs": {LIB_EVIDENCE},
+            "cond": set(),
+        }
+        package[rel] = {"path": rel, "bytes": str(p.stat().st_size), "sha256": sha256(p)}
+    return reads, package, urls
 
 
 def rule_for(path: str) -> tuple[str, str, str]:
@@ -294,28 +335,41 @@ def splice(md: Path, text: str) -> None:
 
 def main(argv: list[str]) -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    ap.add_argument("--trace", required=True, type=Path)
-    ap.add_argument("--package-tsv", required=True, type=Path)
-    ap.add_argument("--annex-tsv", required=True, type=Path)
-    ap.add_argument("--annex-urls", required=True, type=Path)
+    ap.add_argument("--trace", type=Path)
+    ap.add_argument("--package-tsv", type=Path)
+    ap.add_argument("--annex-tsv", type=Path)
+    ap.add_argument("--annex-urls", type=Path)
+    ap.add_argument(
+        "--again",
+        type=Path,
+        help="a data-files.toml made before, in place of --trace, --package-tsv, --annex-tsv and --runs: the same list with LIB_DATA",
+    )
     ap.add_argument("--tag", required=True, type=Path)
-    ap.add_argument("--runs", required=True, type=Path)
+    ap.add_argument("--runs", type=Path)
     ap.add_argument("--fs-home", required=True)
     ap.add_argument("--toml", required=True, type=Path)
     ap.add_argument(
         "--markdown", type=Path, help="data-files.md: its generated regions are replaced"
     )
     args = ap.parse_args(argv)
+    needed = ("trace", "package_tsv", "annex_tsv", "annex_urls", "runs")
+    if not args.again and any(getattr(args, k) is None for k in needed):
+        ap.error("--trace, --package-tsv, --annex-tsv, --annex-urls and --runs, or --again")
 
-    package = {r["path"]: r for r in load_tsv(args.package_tsv)}
+    again = read_back(args.again, Path(args.fs_home)) if args.again else ({}, {}, {})
+    package = {r["path"]: r for r in load_tsv(args.package_tsv)} if args.package_tsv else again[1]
     annex_by_sha = annex_links(args.tag)
-    for r in load_tsv(args.annex_tsv):  # relay 3's table: the same links, kept as a cross-check
+    for r in (
+        load_tsv(args.annex_tsv) if args.annex_tsv else []
+    ):  # relay 3's table: the same links, kept as a cross-check
         annex_by_sha.setdefault(r["sha256"], r)
-    urls = {r["path"]: r for r in load_tsv(args.annex_urls)}
+    urls = again[2]
+    if args.annex_urls:
+        urls |= {r["path"]: r for r in load_tsv(args.annex_urls)}
 
     # file -> {programs, streams, jobs, conditional}
-    reads: dict[str, dict] = {}
-    for f in sorted(args.trace.glob("*.json")):
+    reads: dict[str, dict] = again[0]
+    for f in sorted(args.trace.glob("*.json")) if args.trace else []:
         if f.name == "summary.json":
             continue
         rec = json.loads(f.read_text(encoding="utf-8"))
@@ -331,7 +385,9 @@ def main(argv: list[str]) -> int:
                 e["programs"].add(prog)
                 e["jobs"].add(rec["name"])
                 (e["cond"] if cond else e["streams"]).add(stream)
-    for rel, (progs, streams) in recorded_reads(args.runs, args.fs_home).items():
+    for rel, (progs, streams) in (
+        recorded_reads(args.runs, args.fs_home).items() if args.runs else []
+    ):
         e = reads.setdefault(
             rel, {"programs": set(), "streams": set(), "jobs": set(), "cond": set()}
         )

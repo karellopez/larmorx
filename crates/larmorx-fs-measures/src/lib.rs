@@ -12,6 +12,7 @@
 //! | `mri_brainvol_stats` | `specs/mri_brainvol_stats.md` | [`mri_brainvol_stats`] |
 //! | `mri_label2label` | `specs/mri_label2label.md` | [`mri_label2label`] |
 //! | `mri_surf2volseg` | `specs/mri_surf2volseg.md` | [`mri_surf2volseg`] |
+//! | `mris_convert` | `specs/mris_convert.md` | [`mris_convert`] |
 //! | `mris_curvature_stats` | `specs/mris_curvature_stats.md` | [`mris_curvature_stats`] |
 //! | `mris_jacobian` | `specs/mris_jacobian.md` | [`mris_jacobian`] |
 //! | `mris_label2annot` | `specs/mris_label2annot.md` | [`mris_label2annot`] |
@@ -51,7 +52,6 @@ pub const PROGRAMS: &[(&str, Body)] = &[
     ("mri_brainvol_stats", mri_brainvol_stats::program),
     ("mri_label2label", mri_label2label::program),
     ("mri_surf2volseg", mri_surf2volseg::program),
-    // (not finished: no command of larmorx runs it yet)
     ("mris_convert", mris_convert::program),
     ("mris_curvature_stats", mris_curvature_stats::program),
     ("mris_jacobian", mris_jacobian::program),

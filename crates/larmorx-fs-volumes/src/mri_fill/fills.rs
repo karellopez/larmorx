@@ -9,10 +9,8 @@ use larmorx_fs_core::process::codes;
 use larmorx_fs_core::volume::{Dst, VolOut};
 use larmorx_fs_core::{Process, Stop};
 
-use super::options::Options;
 use super::planes::{byte, smallest_size};
 use super::{CRASHED, ON, extents, failed};
-use crate::input::Reader;
 
 /// The six neighbours by a face.
 const FACES: [[i32; 3]; 6] = [
@@ -261,16 +259,4 @@ pub(super) fn brainstem(
     let middle = z + 1 + (front - z) / 2;
     p.voxel_to_world(&mut m.geom, f64::from(x), f64::from(y), f64::from(middle))
         .map(Some)
-}
-
-/// `-topofix`: each side's surface without the places where it touches itself.
-pub(super) fn fix_topology(
-    p: &mut Process,
-    _o: &Options,
-    _reader: &mut Reader,
-    _filled: &mut Mri,
-    _norm: Option<&[u8]>,
-) -> Result<(), Stop> {
-    p.put_err(b"larmorx does not fix the fill's topology (mri_fill -topofix) yet\n");
-    Err(Stop::Exit(1))
 }

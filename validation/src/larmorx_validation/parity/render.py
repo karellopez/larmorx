@@ -15,6 +15,7 @@ from larmorx_validation.parity.harness import (
     SKIPPED,
     CaseResult,
     Suite,
+    nothing_compared,
 )
 from larmorx_validation.report import environment_section, table
 
@@ -50,6 +51,8 @@ def render(
     counts = Counter(r.status for r in results)
     n = len(results)
     verdict = "**All cases agree.**" if counts[FAIL] == 0 else f"**{counts[FAIL]} case(s) fail.**"
+    if why := nothing_compared(results):
+        verdict = f"**Nothing was compared: {why}.**"
     lines = [
         f"# Parity: {suite.title}",
         "",

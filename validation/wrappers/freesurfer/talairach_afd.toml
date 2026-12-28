@@ -1,0 +1,32 @@
+# SPDX-License-Identifier: Apache-2.0
+# The Python function lx.freesurfer.talairach_afd and its page, written by
+# `python -m larmorx_validation wrappers` (validation/wrappers/README.md says what each field is).
+program = "talairach_afd"
+title = "whether a Talairach transform is an outlier"
+does = "Checks a Talairach transform against FreeSurfer's training set of 591 good ones, and fails for an outlier."
+about = """
+It says how likely the transform's scales, shears and turns are among those of the set (its translation does not count). A transform below `threshold` is a failure, as every other:
+`RuntimeError`, whose message holds the two numbers. recon-all's step "Talairach Failure Detection" runs it with 0.005. The training set stands in FreeSurfer's own
+folder (`$FREESURFER_HOME/fsafd`): `afd` names another."""
+spec = "specs/freesurfer-classic-small.md"
+records = ["freesurfer-classic-small"]
+returns = "What it says of a good transform (`log`)."
+example = """
+print(lx.freesurfer.talairach_afd(xfm="transforms/talairach.xfm", threshold=0.005).log)
+"""
+
+[options]
+"-xfm" = "transform: The transform."
+"-subj" = "folder: A subject's folder instead, whose `mri/transforms/talairach.xfm` it is."
+"-T, -threshold" = { is = "float: The probability below which it fails (0.01).", name = "threshold" }
+"-afd" = "folder: A training set's folder: its mean, its covariances and its probabilities."
+
+[left_out]
+"-V" = "lists the training set and the transform"
+"-version, --help, --usage" = "FreeSurfer's texts"
+
+[clean_room]
+crate = "larmorx-fs-volumes"
+record = "freesurfer-small-transforms"
+about = """
+Its numbers are FreeSurfer's to the four decimals it prints."""

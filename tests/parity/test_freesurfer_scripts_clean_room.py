@@ -16,7 +16,20 @@ if why := available():
 TIER = os.environ.get("LARMORX_PARITY_TIER", "smoke")
 SUITES = [
     importlib.import_module(f"larmorx_validation.parity.{name}").suite()
-    for name in ("freesurfer_rca_surfreg", "freesurfer_label_cortex", "freesurfer_mergelabels")
+    for name in (
+        "freesurfer_rca_surfreg",
+        "freesurfer_label_cortex",
+        "freesurfer_mergelabels",
+        "freesurfer_fscalc",
+        "freesurfer_mergeseg",
+        "freesurfer_seg2cc",
+        "freesurfer_cor2label",
+        "freesurfer_relabel_hypos",
+        "freesurfer_volsynth",
+        "freesurfer_checks",
+        "freesurfer_small_scripts",
+        "freesurfer_longitudinal",
+    )
 ]
 CASES = [(suite, case) for suite in SUITES for case in suite.cases(TIER)]
 

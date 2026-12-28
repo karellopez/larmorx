@@ -12,7 +12,10 @@ alternately (with ``--base <larmorx-freesurfer>``, a second port binary, the bui
 in the same rounds: relay 61 of track D), each timed on the wall clock; the exit statuses must be
 the recorded one. The rebuilt
 folder is removed after its step. The outputs' identity is the replays' (the program's validation
-record); this measures time only. Keep ``--work`` short: several of FreeSurfer's programs end with
+record); this measures time only. With ``--recorded`` FreeSurfer's program is not run again: its
+seconds are those of its own recon-all run at that thread count (``<run>`` at 4 threads, ``<run>-1thread``
+at 1), for a program of 20 minutes and more a call; the row then says ``recorded``. The ports' times taken beside
+other work are longer than on that run's quieter machine, so such a comparison is on FreeSurfer's side. Keep ``--work`` short: several of FreeSurfer's programs end with
 "buffer overflow detected" (status -6) when a file's whole name passes 255 bytes. Run it inside a memory box on a quiet machine (the user's rule
 of 2026-11-30: the same thread count on both sides):
 
@@ -92,6 +95,11 @@ def main() -> int:
     ap.add_argument("--mode", default="reproduce")
     ap.add_argument("--drop-at-1", nargs="*", default=[], help="words left out of both command lines at one thread "
                     "(a program's own --parallel, which starts threads whatever OMP_NUM_THREADS says)")  # fmt: skip
+    ap.add_argument(
+        "--recorded",
+        action="store_true",
+        help="FreeSurfer's seconds from its own run of recon-all, not timed again",
+    )
     ap.add_argument("--work", type=Path, required=True)
     ap.add_argument("--json", type=Path, required=True)
     a = ap.parse_args()
@@ -117,19 +125,29 @@ def main() -> int:
                         a.mode, "freesurfer", *argv]  # fmt: skip
                 base = [str(a.base.resolve()), *port[1:]] if a.base else None
                 t_fs, t_port, t_base, codes = [], [], [], set()
+                if a.recorded:
+                    own = run + ("-1thread" if n == 1 else "")
+                    if n not in (1, 4) or not (rec.root.parent / own).is_dir():
+                        shutil.rmtree(dest)
+                        continue
+                    own = Recording(rec.root.parent / own).select(text)
+                    t_fs.append(own.seconds)
+                    codes.add(own.exit)
                 for _ in range(a.rounds):
-                    c1, s1 = timed(official, rb)
+                    if not a.recorded:
+                        c1, s1 = timed(official, rb)
+                        t_fs.append(s1)
+                        codes.add(c1)
                     c2, s2 = timed(port, rb)
-                    t_fs.append(s1)
                     t_port.append(s2)
-                    codes.update((c1, c2))
+                    codes.add(c2)
                     if base:
                         c3, s3 = timed(base, rb)
                         t_base.append(s3)
                         codes.add(c3)
                 ok = codes == {step.exit}
                 row = {"run": run, "step": step.label, "threads": n, "freesurfer": t_fs,
-                       "port": t_port, "exit_ok": ok}  # fmt: skip
+                       "port": t_port, "exit_ok": ok, **({"recorded": True} if a.recorded else {})}  # fmt: skip
                 if base:
                     row["base"] = t_base
                 rows.append(row)

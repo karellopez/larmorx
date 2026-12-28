@@ -5,7 +5,7 @@
 - **Validated:** larmorx freesurfer mri_robust_register (the clean room, crates/larmorx-fs-volumes)
 - **Reference:** FreeSurfer 8.2.0's mri_robust_register, run beside larmorx in a folder made for the case
 - **Test data:** larmorx-testdata `c9e326c56e38`, tier `standard`
-- **Generated:** 2026-12-25 on Linux x86_64, with `python -m larmorx_validation parity freesurfer-robust-register --tier standard`
+- **Generated:** 2026-12-27 on Linux x86_64, with `python -m larmorx_validation parity freesurfer-robust-register --tier standard`
 - **Original programs:** 720 runs: 6 from the oracle cache, 714 run (714 never cached: the original varies); cache `<workspace>/oracles/cache`, mode `use`
 
 **Compared:** 556 chosen lines (every option, model, measure, type, orientation, plane, level of the pyramids, known transform, mask and output, with values that are no numbers and names of nothing), seeded pairs of images of a made-up head with options drawn in twos and threes, and fMRIPrep's call on six recorded heads: exit status, both streams (every iteration's change among them) and every file written.
@@ -49,7 +49,7 @@
 
 | Component | Version |
 |---|---|
-| larmorx | 0.1.0rc1 (174198ff14d6) |
+| larmorx | 0.1.0rc1 (cc1f31165f29) |
 | larmorx-testdata | c9e326c56e38 |
 | Python | 3.12.16 |
 | Platform | Linux x86_64 (Linux-6.8.0-138-generic-x86_64-with-glibc2.35) |

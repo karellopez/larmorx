@@ -390,10 +390,19 @@ pub(super) fn straighten(
             log.out(text![
                 "Gantry tilt along the images' rows: slices cannot be set straight by moving their rows.\n"
             ]);
+            notices.add(
+                &defects::DCM_47,
+                "an image of a gantry tilted along its rows, left as it is",
+            );
             return None;
         }
         if (along(1) * highest).abs() < 1e-3 {
-            return None; // no row moves
+            // no row moves
+            notices.add(
+                &defects::DCM_47,
+                "an image of a tilted gantry whose slices lie above one another, left as it is",
+            );
+            return None;
         }
         along(1)
     } else {

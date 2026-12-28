@@ -220,7 +220,7 @@ def draw(rng: np.random.Generator, where: Path) -> str:
 
 RANDOM = {"smoke": (8, 1), "standard": (150, 2)}
 #: Kept by default, and named.
-KEPT = ("FS-1062",)
+KEPT = ()
 LINES_OF = Lines(
     PROGRAM,
     fill,

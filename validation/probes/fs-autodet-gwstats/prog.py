@@ -182,7 +182,7 @@ def golden(ws: Path, env: dict[str, str], port: Path | None) -> int:
             pd = [f"{name} {example('digest', p / name).strip()}" for name in outs]
             same = (rc, ptext, pd) == (status(done.returncode), text, digests)
             bad += not same
-            line += " SAME" if same else f" DIFF (port exit {rc})"
+            line += (" SAME" if same else f" DIFF (port exit {rc})") + f": {' '.join(args)}"
             if not same:
                 (root / f"diff-{k}.official").write_text(text + "\n" + "\n".join(digests) + "\n")
                 (root / f"diff-{k}.port").write_text(ptext + "\n" + "\n".join(pd) + "\n")

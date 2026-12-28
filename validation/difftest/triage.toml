@@ -4754,6 +4754,51 @@ signature = ["reproduce: exit status"]
 status = "explained"
 explanation = "The third trial: a damaged Siemens image header (0029,1010) crashes the original while it reads the file; larmorx reads it and names DCM-19 since 2026-12-25, so the case is undefined (seed 17751940 of the probe)."
 
+[[difference]]
+tool = "freesurfer-mri-info-dicom"
+implementation = "replica"
+signature = ["fix, without a notice: stdout"]
+status = "fixed"
+explanation = "The orchestrator's trial of 2026-12-25 (seed 87003, 36,845 calls, four of them): an image whose file tells a tilted gantry while its slices lie above one another: FreeSurfer shears it and adds a row, larmorx leaves it as it is by default and said nothing; DCM-47 is told since 2026-12-27, along the rows too."
+link = "validation/difftest/cases/freesurfer-mri-info-dicom/tilt-that-the-places-do-not-show.json"
+
+[[difference]]
+tool = "freesurfer-mri-info-dicom"
+implementation = "replica"
+signature = ["fix, without a notice: stderr"]
+status = "fixed"
+explanation = "The same trial: a tilted slice of a thickness beyond single precision lost its place by default (the upright plane's directions are no numbers); it keeps what its file tells."
+link = "validation/difftest/cases/freesurfer-mri-info-dicom/tilt-of-an-endless-slice.json"
+
+[[difference]]
+tool = "freesurfer-mri-convert-dicom"
+implementation = "replica"
+signature = ["fix, without a notice: file o.x.mgz"]
+status = "fixed"
+explanation = "The same trial: a series scaled by another file's scales (DCM-45) in FreeSurfer, by its own by default, without a word: larmorx looked at the last file by name, the original reads the disk's last. The notice looks at that one."
+link = "validation/difftest/cases/freesurfer-mri-convert-dicom/last-file-of-the-disk.json"
+
+[[difference]]
+tool = "freesurfer-mri-convert-dicom"
+implementation = "replica"
+signature = ["reproduce: stdout"]
+status = "explained"
+explanation = "The same trial: a diffusion series of which no file lies at the first one's place: FreeSurfer looks at b-values it never set, 8 of 40 runs of one call warn of a missing B=0 volume, the others do not (DCM-130, named since)."
+
+[[difference]]
+tool = "freesurfer-mri-convert-dicom"
+implementation = "replica"
+signature = ["reproduce: file o.mgh"]
+status = "explained"
+explanation = "The same trial: FreeSurfer's older loader on a file with fewer pixels than its size says: memory in the rest (FS-2019; three runs, two results), 0 in larmorx: undefined since."
+
+[[difference]]
+tool = "freesurfer-mri-convert-dicom"
+implementation = "replica"
+signature = ["reproduce: exit status"]
+status = "explained"
+explanation = "The same trial, three calls: a damaged Siemens image header (0029,1010) read past its end crashes FreeSurfer (each ten times of ten); larmorx names DCM-19 since 2026-12-25."
+
 # ---------------------------------------------------------------- mri_ca_normalize, clean room (relay 44, 2026-12-24)
 
 [[difference]]
@@ -4921,6 +4966,29 @@ signature = ["as FreeSurfer's, or a defect named"]
 status = "fixed"
 explanation = "First trial 2026-12-27 (some 390 of 7,400 cases, five kinds, all larmorx's): vertices farther than 16 mm from every other, of which FreeSurfer takes the first of the smallest distance in single precision, its root rounded too; the printed averages of the counts, quotients in single precision; the signs of what is no number in --norm-var's lines; the distances of --conv's line, kept in single precision; the target's counts that --trghits leaves with the target's values, which a paint file of a frame that is not there then holds. Second and third trial (3 of some 21,000 cases): --conv without a width (FS-1923), where every value is no number: which of several FreeSurfer's sums keep."
 link = "validation/src/larmorx_validation/parity/freesurfer_surf2surf.py (the groups mapping and smoothing)"
+
+[[difference]]
+tool = "freesurfer-mris-convert-clean-room"
+implementation = "clean-room"
+signature = ["the answer"]
+status = "fixed"
+explanation = "First trial 2026-12-27 (seed 20261229, half an hour, two kinds, both larmorx's): after a scale or a move to another space FreeSurfer measures the surface anew and moves a vertex whose faces' normals cancel (`mris-convert-scale-moves-a-vertex.json` beside this one); and the total volume that `--volume2` prints is the sum of the vertices' volumes before they are cut to single precision; larmorx added the cut ones, and the sixth digit told them apart in one call of some thousands. (2,100 lines drawn before the trial had shown what else there was: the tables of the earlier places of a surface that FreeSurfer keeps, FS-2447 and FS-2448.)"
+link = "validation/difftest/cases/freesurfer-mris-convert-clean-room/mris-convert-volume2-total.json"
+[[difference]]
+tool = "freesurfer-remesh"
+implementation = "clean-room"
+signature = ["the answer"]
+status = "fixed"
+explanation = "First trial 2026-12-27 (1 of 1,450 cases, larmorx's): on a cube's flat side FreeSurfer takes two faces 0.09 mm apart to cut each other (their corners lie within 6e-6 mm of one plane) and moves them; larmorx asked only faces whose boxes nearly touch. A face flat with a neighbour is looked at with every face of its voxels now. A second trial with another seed: 884 of 884."
+link = "validation/src/larmorx_validation/parity/freesurfer_remesh.py (the group count, lh.flat); crates/larmorx-fs-surf/src/crossing.rs (faces_apart_in_one_plane)"
+
+[[difference]]
+tool = "freesurfer-mri-add-new-tp-clean-room"
+implementation = "clean-room"
+signature = ["the answer"]
+status = "fixed"
+explanation = "First trial 2026-12-27 (seed 20261230, half an hour, 117,154 cases of ten small programs, 5 differences: 419, 753, 886, 1227 and 1243 of this one's 1,349): a last digit of the thirteen that `mri_robust_register` prints of its matrices; every file was equal. The comparison was wrong: FreeSurfer's program ran with the C library's functions of a complex number, where that program's own suite gives it the ones the project has decided. With them all five are equal to the last character."
+link = "validation/src/larmorx_validation/parity/freesurfer_small.py (with_home)"
 
 # ---------------------------------------------------------------- mri_ca_register, clean room (relay 49, 2026-12-28)
 

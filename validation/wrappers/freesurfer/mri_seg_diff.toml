@@ -1,0 +1,35 @@
+# SPDX-License-Identifier: Apache-2.0
+# The Python function lx.freesurfer.mri_seg_diff and its page, written by
+# `python -m larmorx_validation wrappers` (validation/wrappers/README.md says what each field is).
+program = "mri_seg_diff"
+title = "what was changed in a segmentation, and the changes put into another"
+does = "Finds what was changed by hand from one segmentation to another, or puts such changes into a segmentation."
+about = """
+With `seg2` and `diff` it writes where the two differ; with `diff_in` and `merged` it applies such a volume to a segmentation made anew. A voxel of 256 is one that was not
+changed. recon-all keeps the edits of `aseg.mgz` in this way when it makes the segmentation again (`aseg.manedit.mgz`)."""
+spec = "specs/freesurfer-small-scripts.md"
+records = ["freesurfer-recon-all"]
+returns = "The changes (`diff`), or the segmentation with them (`merged`)."
+subjects = true
+example = """
+r = lx.freesurfer.mri_seg_diff("aseg.auto.mgz", seg2="aseg.mgz", diff="aseg.manedit.mgz")
+r.diff                                                                  # None where nothing was changed
+r = lx.freesurfer.mri_seg_diff("aseg.auto.new.mgz", diff_in="aseg.manedit.mgz", merged="aseg.mgz")
+"""
+
+[options]
+"--seg1, --seg" = { is = "volume: The segmentation without the changes.", name = "segmentation", main = true }
+"--seg2" = "volume: The one with them."
+"--diff" = { is = "volume: Its value where the two differ, 256 elsewhere; not written where they are the same.", out = true }
+"--diff-force" = "flag: Written all the same."
+"--diff-in" = "volume: Such changes."
+"--merged" = { is = "volume: The segmentation with the changes of `diff_in`.", out = true }
+
+[left_out]
+"--checkopts, --nocheckopts, --debug, --help, --version" = "for the command line"
+
+[clean_room]
+crate = "larmorx-fs-volumes"
+record = "freesurfer-small-volumes"
+about = """
+Its volumes are FreeSurfer's, byte for byte."""

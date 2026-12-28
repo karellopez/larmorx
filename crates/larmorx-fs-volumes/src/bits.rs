@@ -331,6 +331,20 @@ impl Bits {
         found
     }
 
+    /// The first and last column, row and slice with a voxel of the set.
+    pub fn bounds(&self) -> Option<[[i32; 2]; 3]> {
+        let [rows, slices] = self.rows()?;
+        let mut columns = [i32::MAX, 0];
+        for z in slices[0]..=slices[1] {
+            for y in rows[0]..=rows[1] {
+                if let Some([first, last]) = self.columns(y, z) {
+                    columns = [columns[0].min(first), columns[1].max(last)];
+                }
+            }
+        }
+        Some([columns, rows, slices])
+    }
+
     /// Words of a row.
     pub fn words_of_row(&self) -> usize {
         self.row

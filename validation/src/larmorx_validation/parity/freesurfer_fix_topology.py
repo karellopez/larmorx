@@ -218,6 +218,7 @@ def mask(text: str) -> str:
     """A stream without its times, the memory's peak and the lines about the faces' areas, which hold numbers by default alone (FS-2208)."""
     text = re.sub(r"(topology fixing took|FSRUNTIME@ mris_fix_topology \S+) +[\d.]+", r"\1 *", text)
     text = re.sub(r"\d+( threads\n)", r"*\1", text)
+    text = re.sub(r"TimeStamp: \S+", "TimeStamp: *", text)
     text = re.sub(r"(?m)^face area .*$", "face area *", text)
     return re.sub(r"(VmPeak +)\d+", r"\1*", text)
 
@@ -266,10 +267,21 @@ def run_head(head: Path, side: str, checks: CheckList) -> None:
                 off = [x for x in off if "OMP_NUM_THREADS" not in x]
                 checks(f"{side}, {mode}: the log's lines", not off, metric="lines", value=len(off), detail="; ".join(off[:4])[:600])  # fmt: skip
             else:
+                # (an obtuse corner weighed by its own angle, FS-2207, leads the search to other patches: what must hold of them all)
                 a, b = (points(q / "surf" / f"{side}.orig.premesh") for q in (sub, head))
-                moved = int((a[0] != b[0]).any(axis=1).sum()) if len(a[0]) == len(b[0]) else -1
-                checks(f"{side}, {mode}: FreeSurfer's vertices and faces, those that crossed drawn apart", moved >= 0 and (a[1] == b[1]).all(),
-                       metric="vertices moved", value=moved, threshold="reported")  # fmt: skip
+                whole = "after topology correction, eno=2 " in err
+                checks(f"{side}, {mode}: a sphere without a hole", whole, detail=err[-300:])
+                inside = np.frombuffer((head / "surf" / f"{side}.defect_labels").read_bytes()[15:], ">f4") > 0  # fmt: skip
+                outside = int((~inside).sum())
+                moved = int((a[0][:outside] != b[0][:outside]).any(axis=1).sum())
+                near = outside / 200
+                checks(f"{side}, {mode}: the vertices outside the defects as FreeSurfer has them, but for those of faces that crossed",
+                       moved <= near, metric="vertices moved", value=moved, threshold=f"<= {near:.0f}")  # fmt: skip
+                # (a hemisphere's few hundred: FreeSurfer's own runs with other seeds differ by up to a quarter of them)
+                kept = [len(x) - outside for x, _ in (a, b)]
+                ratio = kept[0] / kept[1]
+                checks(f"{side}, {mode}: as many of the defects' vertices kept as FreeSurfer keeps", 0.6 <= ratio <= 1.6,
+                       metric="kept, over FreeSurfer's", value=round(ratio, 3), threshold="0.6 to 1.6")  # fmt: skip
             shutil.rmtree(sub)
 
 
@@ -328,16 +340,16 @@ def suite() -> Suite:
         reference="FreeSurfer 8.2.0's mris_fix_topology, run beside larmorx in a folder made for the case; recon-all's own files and log",
         thresholds=[
             ("exit status, standard output, standard error, every file", "identical with `reproduce`"),
-            ("the default", "identical, or the spec's answer with the defect named"),
+            ("the default", "identical, or the spec's answer with the defect named; on the recorded heads a sphere, the defects' files FreeSurfer's, the surface outside the defects FreeSurfer's but where faces crossed"),
             ("recon-all's calls", "every vertex and face of the corrected surface, every byte of the defects' files, every line of the log"),
         ],
         cases=cases,
         run_case=run_case,
         notes="The clean room was written from `specs/mris_fix_topology.md`, `specs/freesurfer-mris-fix-topology.md` and runs of FreeSurfer's program. Not compared: `-diag`, `-diagonly` and `-v`, "
         "with which FreeSurfer's licence check may print the licence file, and `-mappings`, which always ends FreeSurfer's program with a crash. Not there: the counters of FreeSurfer's own data structure "
-        "(`FREESURFER_intersectDefectEdges_stats`). **Open:** one patch in about a thousand has another fitness than FreeSurfer's, in its last digits or by up to a few tenths (5 of 6,012 first patches of three large defects): FreeSurfer turns the corners of one thin "
-        "triangle of it round, by a rule not found yet; no patch that is kept on the recorded hemispheres is touched, one line of the search's report is on three of them, and the seeded lines have at most 8 generations for it. With `-sphere_smooth 0` such triangles are common on the made balls, "
-        "and patches differ: not compared. A surface with triangles of no area (the greedy search on a surface of whole half millimetres) may have other counts in the lines about crossing faces (644 for 681 at the first step on one recorded hemisphere): the corrected surface is FreeSurfer's.",
+        "(`FREESURFER_intersectDefectEdges_stats`). **Open:** with `-sphere_smooth 0` the made balls have many triangles whose corners lie on a great circle of the sphere, and about one call in ten has other patches than FreeSurfer's: left out of the seeded lines. "
+        "One line about a triangle in a plane through the sphere's centre after the greedy search (`face <n> seems to have inverted normal!`), said for all "
+        "three of its corners by FreeSurfer and for one by larmorx, on one small made ball of some 3,500: the surface is the same.",
         highlights=lambda results: [
             f"**Compared:** {sum(len(v) for _, v in LINES.values())} chosen lines on {len(SUBJECTS)} made subjects, seeded subjects with seeded options, and recon-all's calls on the recorded heads: exit status, both streams and every file written.",
         ],

@@ -13,9 +13,16 @@ It is in `main` and comes with the next release: 0.1.0rc1 does not have it.
 ## Ports
 
 It has **a replica**, FreeSurfer's program translated to Rust, in the package `larmorx-freesurfer` (FreeSurfer's licence: research
-use only; [licensing](../licensing.md)), which larmorx runs as a program of its own. Without that package the function raises
-`larmorx.ReplicaNotFoundError` and the command ends with status 127; both say how to install it. A clean room is to be written from
-[`specs/mris_convert.md`](../../specs/mris_convert.md). How the replica was compared with FreeSurfer's program: [the record](../validation/freesurfer-mris-convert.md).
+use only; [licensing](../licensing.md)), which larmorx runs as a program of its own.
+How it was compared with FreeSurfer's program: [the record](../validation/freesurfer-mris-convert.md).
+
+It has **a clean room** too (`crates/larmorx-fs-measures`, Apache-2.0), in `pip install larmorx`, written from
+[`specs/mris_convert.md`](../../specs/mris_convert.md) and runs of FreeSurfer's program only
+([PROVENANCE](../../crates/larmorx-fs-measures/PROVENANCE.md); [the record](../validation/freesurfer-surface-convert.md)).
+`implementation="auto"` (the default) takes the replica where its package is installed, and the clean room everywhere else.
+
+Its files are FreeSurfer's, every number and every word of them (a GIFTI file's packed data apart, whose packing is free): those of sMRIPrep's and recon-all's calls on the recorded heads, and of every option;
+by default they differ only where a defect below is corrected, and `--angle` in some last bits (correctly rounded; `upstream_defects="reproduce"`: FreeSurfer's).
 
 ## Python
 
@@ -88,7 +95,7 @@ The command takes every option of FreeSurfer's program, spelled as its own. An a
 | `--label2mask`, `--area`, `--max-edge-stat`, `--angle`, `--volume`, `--volume2`, `--to-curv` | | Programs of their own, which read other files: use the command line. |
 | `--help`, `-?`, `-u`, `-h`, `--version` | | FreeSurfer's texts. |
 | `--n-threads`, `OMP_NUM_THREADS` | `n_threads` | The threads, 0 every processor; the result does not depend on it. |
-| `--implementation`, `LARMORX_IMPLEMENTATION` | `implementation` | `auto` or `replica`. |
+| `--implementation`, `LARMORX_IMPLEMENTATION` | `implementation` | `auto`, `replica` or `clean-room`. |
 | `--rounding`, `LARMORX_ROUNDING` | `rounding` | `auto`, `exact` or `original`: whose last bits the exponentials, sines and the like have ([architecture](../architecture.md)). |
 | `--upstream-defects`, `LARMORX_UPSTREAM_DEFECTS` | `upstream_defects` | `fix` (default) or `reproduce`. |
 
@@ -109,5 +116,18 @@ What larmorx does about each, and FreeSurfer's behaviour with `upstream_defects=
 - **FS-1971**: mris_convert --upsample gives the finer surface the name of a temporary file, another in every run, and no hemisphere: a GIFTI or text output names it so; larmorx keeps the input's name and hemisphere by default (reproduce: the temporary name).
 - **FS-1976**: vertexvol with a relative SUBJECTS_DIR runs mris_convert inside the subject's surf folder, where the relative name does not lead to the subject: it fails (status 1); corrected: the subjects folder's absolute name.
 - **FS-2145**: mris_convert --splitgifti writes each statistics overlay of a GIFTI file to <folder>/<the whole name of that file>.gii, one over the other, and without its values (the kind of statistics is not passed on); corrected: <folder>/<the file's name>.<kind>.gii (.<kind>-2.gii and on where a kind comes again), with every value and its kind.
+- **FS-2437**: mris_convert --upsample and --max-edge-stat on a surface with a border: FreeSurfer's table of edges ends at the first edge that has one face only, so the few edges before it are cut or looked at and the others taken for edges of no length (status 0, after 'ERROR: MRISedges(): not enough faces'); corrected: every edge, one of the border with its one face.
+- **FS-2438**: mris_convert --annot --ctab with a colour table that cannot be read goes on with the annotation's own after the reader's message, status 0; corrected: status 1 and nothing written.
+- **FS-2439**: an annotation read from a GIFTI file that holds a surface too (mris_convert --annot and every program that reads an annotation by its name): the labels go to the file's own surface, so every vertex gets region 0 and no table, with status 0 (a crash when they are written to a GIFTI file); corrected: the file's labels.
+- **FS-2440**: mris_convert -p --upsample: the finer surface of a patch is made of the faces that were taken out as well, and FreeSurfer stops at a face that no vertex has (status 252, with numbers from memory in its message) or crashes; corrected: an error before anything is made, status 1.
+- **FS-2441**: mris_convert --volume2 with two surfaces of different numbers of vertices: a second one with more gives numbers of its first vertices, status 0, one with fewer crashes; corrected: an error, status 1.
+- **FS-2442**: mris_convert --upsample gives a surface that no longer says that its coordinates are scanner coordinates, nor its group's area and the command lines that made it; corrected: they are kept.
+- **FS-2443**: mris_convert --parcstats with an annotation without a colour table crashes (signal 11); corrected: an error, status 1.
+- **FS-2444**: mris_convert --max-edge-stat with a measure's number other than 0, 1 and 2 crashes (signal 11) after its message; corrected: the message and status 1.
+- **FS-2445**: mris_convert -p to a GIFTI or STL file writes every face that is not of the patch as a triangle of vertex 0 three times; corrected: the patch's faces alone (every vertex of the surface stays in the file, as in FreeSurfer).
+- **FS-2446**: a patch that is read (mris_convert -p) and holds vertex 0 has it marked as a vertex on the cut, whatever its file says; corrected: as the file says.
+- **FS-2447**: mris_convert never measures the surface of --splitgifti's file, nor two surfaces as one (--combinesurfs): the normals it writes (-n, an STL file) are zeros, and with the first a change that needs its measures (--to-scanner, --to-tkr, -s, --upsample) crashes; corrected: as for any surface.
+- **FS-2448**: mris_convert writes the normals (-n, an STL file) of the place where the surface was before -t, --left-right-rev, --to-surf or, for a patch, -o: not those of the surface it writes; corrected: the surface's own.
+- **FS-2462**: mris_convert --combinesurfs to a FreeSurfer surface file writes the old quadrangle format, which loses faces when it is read again (7,669 of 10,240 of two surfaces come back); corrected: the triangle file, as every other output of this program.
 
 Those of FreeSurfer's library that every program shares are in [the register](../findings/upstream-defects.md).

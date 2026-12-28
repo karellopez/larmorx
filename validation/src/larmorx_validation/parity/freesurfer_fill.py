@@ -11,13 +11,17 @@ the oracle-output cache: the key does not hold the folder's files.
 from __future__ import annotations
 
 import re
+import shutil
+import struct
 from collections import Counter
 from pathlib import Path
 
+import nibabel as nib
 import numpy as np
+from scipy import ndimage
 
 from larmorx_validation.parity import freesurfer_mgh as mgh
-from larmorx_validation.parity.freesurfer_file_names import available
+from larmorx_validation.parity.freesurfer_file_names import available, larmorx
 from larmorx_validation.parity.freesurfer_lines import (
     Lines,
     compare_lines,
@@ -45,6 +49,7 @@ MEMORY = (
     "FS-1293",
     "FS-1300",
     "FS-1302",
+    "FS-1850",
 )
 
 
@@ -116,6 +121,10 @@ def fill(where: Path) -> None:
         "wm16.mgz": mgh.mgh(small, **BYTE, voxel=(1.6, 1.6, 1.6)), "aseg16.mgz": mgh.mgh(small_labels, **WHOLE, voxel=(1.6, 1.6, 1.6)), "centre.mgz": mgh.mgh(v, **BYTE, **two, centre=(2, -7, 5)), "axial.mgz": mgh.mgh(v, **BYTE, **turned), "asegaxial.mgz": mgh.mgh(labels, **WHOLE, **turned),
         "frames.mgz": mgh.mgh(np.stack([v, again], -1), **BYTE, **two), "zero.mgz": mgh.mgh(v * 0, **BYTE, **two), "manual.mgz": mgh.mgh(np.where(rng.random(shape) < 0.002, 9, v), **BYTE, **two), "cut.mgz": mgh.mgh(v)[:900], "text.mgz": b"hello\n",
     }  # fmt: skip
+    # intensities for `-topofix`
+    bright = np.where(v > 0, 110, 60) + rng.normal(size=shape) * 12
+    odd = np.where(rng.random(shape) < 0.03, np.nan, bright)
+    files |= {"again.mgz": mgh.mgh(again, **BYTE, **two), "norm.mgz": mgh.mgh(bright, **two), "norm8.mgz": mgh.mgh(np.rint(bright / 8), **BYTE, **two), "normodd.mgz": mgh.mgh(odd, **two), "norm16.mgz": mgh.mgh(rng.normal(size=(40, 40, 40)), voxel=(1.6, 1.6, 1.6))}  # fmt: skip
     # (a segmentation that names a transform, as recon-all's; t.xfm is written below)
     files["named.mgz"] = mgh.mgh(labels, **WHOLE, **two, tags=[mgh.tag(31, b"t.xfm\0")])
     files["wmnamed.mgz"] = mgh.mgh(v, **BYTE, **two, tags=[mgh.tag(31, b"t.xfm\0")])
@@ -137,6 +146,9 @@ ONE = "OMP_NUM_THREADS=1"
 A = "-segmentation aseg.mgz"
 V = "wm.mgz out.mgz"
 LINES: dict[str, tuple[str, list[str]]] = {
+    "topology": ("`-topofix`, and fill values that are equal or do not fit in a byte", [
+        f"{A} -topofix norm.mgz {V}", f"{A} -topofix norm8.mgz {V}", f"{A} -topofix wm.mgz {V}", f"{A} -topofix normodd.mgz {V}", f"FS_LEAVE_NANS=1 {A} -topofix normodd.mgz {V}", "-segmentation aseg16.mgz -topofix norm16.mgz wm16.mgz out.mgz", f"-topofix norm.mgz {V}", f"{A} -topofix norm.mgz -rval 127 -lval 127 {V}", f"{A} -topofix norm.mgz -rval 200 -lval 100 {V}", f"{A} -topofix norm.mgz -lval 300 {V}", f"{A} -topofix norm.mgz -rval 383 {V}", f"{A} -topofix missing.mgz {V}", f"{A} -topofix part.mgz {V}", f"{A} -topofix norm.mgz -auto-man wm.mgz manual.mgz nofile {V}", f"{A} -topofix norm.mgz -lhonly {V}", f"{A} -topofix norm.mgz -rhonly {V}", f"{A} -topofix text.mgz {V}", f"{A} -rval 383 {V}", f"{A} -lval 383 {V}", f"{A} -rval 127 -lval 127 {V}", f"{A} -lval 383 -rval 383 {V}", f"{A} -lval 300 {V}", f"{A} -rval 300 {V}", "-segmentation aseg16.mgz -rval 383 wm16.mgz out.mgz", "-segmentation aseg16.mgz -lval 383 wm16.mgz out.mgz", "-segmentation aseg16.mgz -lval 127 wm16.mgz out.mgz", f"{A} -rval 511 {V}", f"{A} -rval -1 {V}", f"{A} -lval 0 -rval 0 {V}",
+        *(f"-segmentation {s} -topofix {n} {o} {v} out.mgz" for s, n, v in (("aseg16.mgz", "norm16.mgz", "wm16.mgz"), ("aseg8.mgz", "norm8.mgz", "wm.mgz"), ("aseg.mgz", "norm.mgz", "again.mgz")) for o in ("-rval 90 -lval 90", "-rval 255 -lval 127", "-T 5"))]),
     "messages": ("the command line: the help, versions, unknown options and missing names", [
         "", "wm.mgz", "--help", "-help", "--usage", "-usage", "-?", "-h", "-U", "-Hello", "-usual", "-", "-zzz", "--x", "-xy", "--version", "-version", "--all-info", f"--version {A} {V}", f"{A} {V} more", f"{A} {V} --version", "-lhonly", "-RVAL 3 -lval 4", "-fillven 0 -fillven 2", "-ccmask -ccmask",
         "-debug_voxel 1 2 3", "-lh 1 2 3.55 -rh -1 -2 -3", "-LHV 1 2 3 -rhv 4 5 6", "-pv 1 2.5 3 -cv 4 5 6.4", "-p 1 2 3 -c 4 5 6", "-pons 1 2 3 -callosum 4 5 6", "-t 3 -t x", "-t 4x", "-l no/a.log", "-a no/a.log", "-a dir", "-atlas a b", "-topofix q -fillonly", "-findrhv -findlhv", "-no-auto-man", "-d", "-f 3"]),
@@ -228,6 +240,61 @@ def run_planes(count: int, seed: int, checks: CheckList) -> None:
            detail=detail)  # fmt: skip
 
 
+ATLAS = "FREESURFER_HOME=. SUBJECTS_DIR=. -xform t.lta -segmentation aseg.mgz -atlas"
+#: The ventricles from an atlas on a head of 256 voxels a side (FreeSurfer needs a minute each).
+ATLAS_LINES = [
+    f"{ATLAS} a s {V}", f"FREESURFER_HOME=. SUBJECTS_DIR=. -rval 90 -lval 200 -atlas a s {V}", f"{ATLAS} a s -rval 77 -lval 77 {V}", f"{ATLAS} a s -lhonly {V}", f"{ATLAS} a s -rhonly {V}", f"{ATLAS} a nobody {V}", f"{ATLAS} none s {V}", f"{ATLAS} short s {V}", f"{ATLAS} empty s {V}", f"{ATLAS} text s {V}",
+    f"{ATLAS} left s {V}", f"{ATLAS} three s {V}", f"{ATLAS} floats s {V}", f"{ATLAS} a bare {V}", f"{ATLAS} small s {V}",
+]  # fmt: skip
+
+
+def fill_atlas(where: Path) -> None:
+    """A recorded head, an atlas made of its own ventricles, and a morph near the identity; damaged ones."""
+    rng = np.random.default_rng(4)
+    mri = next(h for h in recorded() if "1thread" not in str(h)) / "mri"
+    for name, to in (("wm.mgz", "wm.mgz"), ("aseg.presurf.mgz", "aseg.mgz"), ("T1.mgz", "T1.mgz")):
+        (where / to).write_bytes((mri / name).read_bytes())
+    (where / "t.lta").write_bytes((mri / "transforms/talairach.lta").read_bytes())
+    transforms = where / "s/mri/transforms"
+    transforms.mkdir(parents=True)
+    (where / "average").mkdir()
+    (where / "s/mri/T1").mkdir()
+    larmorx("mri_convert", ["T1.mgz", "s/mri/T1", "-ot", "cor"], where, {}, "fix")
+    shutil.copytree(transforms, where / "bare/mri/transforms")
+    seg = np.asarray(nib.load(where / "aseg.mgz").dataobj)
+    image = np.asarray(nib.load(where / "T1.mgz").dataobj).astype(float)
+    for side, labels in (("left", (4, 5)), ("right", (43, 44))):
+        inside = np.isin(seg, labels)
+        own = image[inside]
+        frames = [ndimage.gaussian_filter(inside.astype(float), 1.2) * 100, *(np.full(seg.shape, v) for v in (own.mean(), own.std(), 90, 25))]  # fmt: skip
+        frames[2][10:120] = 0
+        whole = np.rint(np.stack(frames, -1)).astype(int)
+        files = {"a": mgh.mgh(whole, **BYTE), "three": mgh.mgh(whole[..., :3], **BYTE), "floats": mgh.mgh(whole[:8, :8, :8]), "small": mgh.mgh(whole[:200], **BYTE)}  # fmt: skip
+        for name, b in files.items():
+            mgh.write(where / f"average/{name}_{side}_ventricle.mgz", b)
+        if side == "left":
+            mgh.write(where / "average/left_left_ventricle.mgz", files["a"])
+    spacing, count = 8.0, 33
+    nodes = np.stack(np.meshgrid(*[np.arange(count) * spacing] * 3, indexing="ij"), -1)
+    nodes = (nodes + rng.normal(0, 0.8, nodes.shape)).astype(">f4").tobytes()
+    morph = b"\xab\xcd\xef\x42" + struct.pack(">4if", 1, count, count, count, spacing) + bytes(256) + nodes  # fmt: skip
+    empty = morph[:8] + struct.pack(">3i", 0, count, count) + morph[20:280]
+    for name in ("a", "left", "three", "floats", "small"):
+        (transforms / f"{name}.m3d").write_bytes(morph)
+    (where / "bare/mri/transforms/a.m3d").write_bytes(morph)
+    for name, b in (("short", morph[:-7]), ("empty", empty), ("text", b"hello\n")):
+        (transforms / f"{name}.m3d").write_bytes(b)
+
+
+def run_atlas(checks: CheckList) -> None:
+    how: Counter[str] = Counter()
+    with folder(fill_atlas) as at:
+        wrong = compare_lines(PROGRAM, ATLAS_LINES, at, how, mask=mask, memory=(*MEMORY, "FS-2070", "FS-2071"))  # fmt: skip
+    checks("lines whose answers differ", not wrong, metric="count", value=len(wrong), threshold=0, detail="; ".join(wrong[:5])[:2000])  # fmt: skip
+    detail = ", ".join(f"{k} {v}" for k, v in sorted(how.items()) if k)
+    checks("how they compare", True, metric="lines", value=how["the same"], threshold="reported", detail=detail)  # fmt: skip
+
+
 LINES_OF = Lines(PROGRAM, fill, LINES, RANDOM, draw, {"mask": mask, "memory": MEMORY})
 
 
@@ -236,6 +303,8 @@ def run_case(case: Case, checks: CheckList) -> None:
         raise Outcome(SKIPPED, why)
     if case.payload[0] == "recorded":
         run_head(Path(case.payload[1]), checks)
+    elif case.payload[0] == "atlas":
+        run_atlas(checks)
     elif case.payload[0] == "planes":
         run_planes(*case.payload[1], checks)
     else:
@@ -250,9 +319,11 @@ def cases(tier: str) -> list[Case]:
     what = "recon-all's call on a recorded head"
     seeded = (24, 4) if tier == "smoke" else (300, 4)
     planes = Case("random-planes", "random", "seeded volumes without a segmentation", ("planes", seeded))  # fmt: skip
+    atlas = Case("atlas", "real", "the ventricles from an atlas made of a recorded head", ("atlas",))  # fmt: skip
     return [
         *LINES_OF.cases(tier),
         planes,
+        *([] if tier == "smoke" else [atlas]),
         *(
             Case(f"calls-{h.parent.parent.name}", "recorded", what, ("recorded", str(h)))
             for h in heads
@@ -278,7 +349,7 @@ def suite() -> Suite:
         ],
         cases=cases,
         run_case=run_case,
-        notes="The clean room was written from `specs/mri_fill.md` and runs of FreeSurfer's program. Not there yet: `-topofix`, and `-atlas`'s filling of the ventricles (FreeSurfer's own needs a morph of a format it no longer writes). Without a segmentation (no call of recon-all or fMRIPrep) one volume in about two thousand is cut elsewhere through the pons.",
+        notes="The clean room was written from `specs/mri_fill.md` and runs of FreeSurfer's program. `-atlas`'s ventricles are compared on a recorded head with an atlas and a morph made for the test (FreeSurfer ships none). Without a segmentation (no call of recon-all or fMRIPrep) one volume in about two thousand is cut elsewhere through the pons.",
         highlights=lambda results: [
             f"**Compared:** {sum(len(v) for _, v in LINES.values())} chosen lines (every option, kind of volume, segmentation, transform and seed, and the failures), seeded volumes with seeded options: exit status, both streams and every file written.",
             "Recon-all's call on 12 recordings, against what the recordings kept: every byte of the volumes, in both modes, on one thread and on four, and the log.",

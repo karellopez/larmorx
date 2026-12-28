@@ -16,6 +16,17 @@ LARMORX_KEEP_TOPOLOGY=<folder> cargo test --release -p larmorx-fs-topology --tes
 - Every official run goes through the oracle-output cache; `beside.py` refuses any option it does not know to be harmless (a debugging option of an official FreeSurfer program prints the licence file).
 - **One term at a time**: `-mri 0 -curv 0 -unmri 0` leaves the curvatures alone in the printed fitness, six decimals of it, over a thousand first patches a run (`-niters 0 -patches 1000`): the way each rounding was found.
 
+## Results (relay 3, 2026-12-27; `reproduce`)
+
+- **Every line of the runs on the twelve recorded hemispheres is FreeSurfer's**, and every file (relay 2: nine of twelve). Question 16 below was which corner of a new face stands first: the
+  specification says now that each corner's normal is the unsmoothed original surface's, looked at from the sphere's middle to the face's; 1,500 of 1,500 first patches of the two defects then have FreeSurfer's fitness.
+- **Four of the five random cases left open are mended**, all by one rule: when FreeSurfer measures a surface it moves a vertex whose faces' directions cancel, and its neighbours in the order of their list, by up to a thousandth of a millimetre,
+  but the sets of positions it keeps are the ones from before. So the sphere is centred from the kept positions, the original surface is the one that was read, and the greedy search's surface is moved once more at its end (its counts of crossing faces are
+  FreeSurfer's since then on three recorded heads: 644, 1,220 and 432 at the first step). Left: one line about a triangle in a plane through the sphere's centre.
+- **Random testing** (2026-12-27, half an hour, seed 20261228): the four small programs 14,295 of 14,295 calls; `mris_fix_topology` 1,498 calls, the 6 that differed the same since the rule above.
+- Faster with the same bits, three to four times on one thread (`crates/larmorx-fs-topology`): ds005454 lh 27 s of processor time before, 10 after, on a busy machine.
+- `many_pieces.py`: `mris_extract_main_component` on surfaces of up to 65,919 pieces, both modes as FreeSurfer or as the specification corrects it.
+
 ## Results (relay 2, 2026-12-27; `reproduce`)
 
 - **Every option but the printed counts of FreeSurfer's own data structure**: 103 calls on small made subjects give the official program's status, both streams and every file (up to 945 files a call): the three searches, every kind of smoothing, `-edge_table`, `-variable`, `-add`, the soap bubble, `-save` with `-movie`, the louder
@@ -31,6 +42,8 @@ LARMORX_KEEP_TOPOLOGY=<folder> cargo test --release -p larmorx-fs-topology --tes
   The greedy search makes such faces from a surface of whole half millimetres: other counts in the lines, the same corrected surface.
 
 ### What the default changes on the recorded heads (`default_moves.py`, 2026-12-27)
+
+Measured with FreeSurfer's own patches, before the default weighed obtuse corners by their own angles (FS-2207): what drawing the crossing faces apart does, and nothing else.
 
 The faces that cross in FreeSurfer's file drawn apart (FS-1756). *off*: how far the brain's intensity at the moved vertices lies from the middle between white and gray around them, in FreeSurfer's file and in larmorx's.
 

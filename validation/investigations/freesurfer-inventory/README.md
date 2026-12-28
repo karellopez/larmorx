@@ -149,6 +149,10 @@ Their results are in `docs/freesurfer/` (closed too).
           --tag <workspace>/tags/freesurfer-8.2.0 --runs <workspace>/oracles/freesurfer-8.2.0/runs \
           --fs-home <package root> --toml docs/freesurfer/data-files.toml \
           --markdown docs/freesurfer/data-files.md > <scratch>/tables.md
+
+  `--again docs/freesurfer/data-files.toml` in place of `--trace`, `--package-tsv`, `--annex-tsv` and
+  `--runs` reads the list back (byte for byte the same) with `LIB_DATA`: the meshes of `lib/bem`,
+  which the trace left out with the package's code (2026-12-27).
 - `drand64_order.sh` with `find_consts.py`: sub-task 5 (relay 4). The order in which the official
   binaries evaluate `vnl_random::drand64`'s two `lrand32()` calls: the code that divides by
   4294967295.0² and the two calls before it, per binary (`objdump`, `readelf`).

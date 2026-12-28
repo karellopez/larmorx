@@ -8,8 +8,9 @@ use larmorx_core::cscan::{strtof, strtol10};
 use larmorx_core::defects::FS_1969;
 use larmorx_fs_core::clib::printf::sprintf_f64;
 use larmorx_fs_core::files::path_of;
-use larmorx_fs_core::io::errno_of;
+use larmorx_fs_core::io::{CFile, errno_of};
 use larmorx_fs_core::process::codes;
+use larmorx_fs_core::strings::fgetl;
 use larmorx_fs_core::{Process, Stop};
 
 use super::PROGRAM;
@@ -27,14 +28,17 @@ pub(super) fn between(p: &mut Process, input: &[u8], output: &[u8]) -> Result<Op
         Ok(f) => f,
         Err(e) => return refused(p, output, &e),
     };
-    let bytes = match std::fs::read(path_of(input)) {
-        Ok(b) => b,
-        Err(e) => return refused(p, input, &e),
+    let mut fp = match CFile::open_whole(input) {
+        Ok(f) => f,
+        Err(e) => {
+            p.errno = e;
+            return cannot(p, input);
+        }
     };
     let made = if to_paint {
-        packed(p, &bytes)?
+        packed(p, fp.rest())?
     } else {
-        told(&bytes)
+        told(p, &mut fp)
     };
     let _ = out.write_all(&made);
     Ok(Some(0))
@@ -42,15 +46,23 @@ pub(super) fn between(p: &mut Process, input: &[u8], output: &[u8]) -> Result<Op
 
 fn refused(p: &mut Process, name: &[u8], e: &std::io::Error) -> Result<Option<i32>, Stop> {
     p.errno = errno_of(e);
+    cannot(p, name)
+}
+
+fn cannot(p: &mut Process, name: &[u8]) -> Result<Option<i32>, Stop> {
     let t = [PROGRAM, b": Can't create file ", name, b"\n"].concat();
     p.error_exit(codes::NO_FILE, &t)?;
     Ok(Some(1))
 }
 
-/// A text's lines as a paint file.
-fn packed(p: &mut Process, text: &[u8]) -> Result<Vec<u8>, Stop> {
-    let lines: Vec<&[u8]> = text.split_inclusive(|&b| b == b'\n').collect();
-    let Some(second) = lines.get(1) else {
+/// The room of FreeSurfer's line.
+const LINE: usize = 299;
+
+/// A text's lines as a paint file: the first passed over, the number of vertices, then a vertex and its value a line.
+fn packed(p: &mut Process, mut text: &[u8]) -> Result<Vec<u8>, Stop> {
+    // (lines that are empty or begin with # do not count)
+    let mut line = || fgetl(&mut text, LINE);
+    let Some(second) = line().and_then(|_| line()) else {
         if p.mode().reproduce() {
             p.note(&FS_1969, "FreeSurfer's crash");
             return Err(Stop::Exit(139));
@@ -64,19 +76,22 @@ fn packed(p: &mut Process, text: &[u8]) -> Result<Vec<u8>, Stop> {
         p.put_err(&t);
         return Err(Stop::Exit(255));
     };
-    let n = strtol10(second).0 as i32;
+    let n = strtol10(&second).0 as i32;
     let mut b = vec![0, 0];
     b.extend_from_slice(&n.to_be_bytes()[1..]);
     let (mut vertex, mut value) = (0i32, 0f32);
     let _ = value;
-    for (k, line) in lines.iter().enumerate().skip(2).take(n.max(0) as usize) {
-        let (v, used) = strtol10(line);
+    for k in 1.. {
+        let Some(line) = line() else {
+            break;
+        };
+        let (v, used) = strtol10(&line);
         let (x, more) = strtof(&line[used..]);
         if used == 0 || more == 0 {
             let t = [
                 PROGRAM,
-                format!(": could not scan parms from line {}: ", k - 1).as_bytes(),
-                line.strip_suffix(b"\n").unwrap_or(line),
+                format!(": could not scan parms from line {k}: ").as_bytes(),
+                &line,
                 b".\n",
             ]
             .concat();
@@ -92,23 +107,19 @@ fn packed(p: &mut Process, text: &[u8]) -> Result<Vec<u8>, Stop> {
 }
 
 /// A paint file as text.
-fn told(b: &[u8]) -> Vec<u8> {
-    let three = |at: usize| {
-        let c = |k: usize| b.get(at + k).copied().unwrap_or(0);
-        i32::from_be_bytes([0, c(0), c(1), c(2)])
-    };
-    let time = b.first_chunk::<2>().map_or(0, |b| i16::from_be_bytes(*b));
+fn told(p: &mut Process, fp: &mut CFile) -> Vec<u8> {
+    let mut time = 0;
+    p.fread2(&mut time, fp);
     let mut t = sprintf_f64(b"%2.3f", f64::from(time) / 10.0);
-    let n = three(2);
+    let mut n = 0;
+    p.fread3(&mut n, fp);
     t.extend(format!("\n{n}\n").as_bytes());
-    for k in 0..n as usize {
-        let at = 5 + 7 * k;
-        let v = b
-            .get(at + 3..at + 7)
-            .and_then(|c| c.first_chunk())
-            .map_or(0.0, |c| f32::from_be_bytes(*c));
-        t.extend(format!("{}  ", three(at)).as_bytes());
-        t.extend(sprintf_f64(b"%f", v.into()));
+    for _ in 0..n {
+        let mut v = 0;
+        p.fread3(&mut v, fp);
+        t.extend(format!("{v}  ").as_bytes());
+        let x = p.fread_float(fp);
+        t.extend(sprintf_f64(b"%f", x.into()));
         t.push(b'\n');
     }
     t

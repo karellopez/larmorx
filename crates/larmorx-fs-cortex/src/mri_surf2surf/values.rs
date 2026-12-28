@@ -6,7 +6,7 @@ use std::sync::Arc;
 use larmorx_core::defects::{FS_1912, FS_1916, FS_1918, FS_1919, FS_2366, FS_2367};
 use larmorx_fs_core::clib::printf::sprintf_f64;
 use larmorx_fs_core::files::{file_exists, has_folder};
-use larmorx_fs_core::io::{CFile, ftype};
+use larmorx_fs_core::io::CFile;
 use larmorx_fs_core::maths::matrix::Matrix;
 use larmorx_fs_core::mri::{Mri, types};
 use larmorx_fs_core::process::BUILD_ROOT;
@@ -43,12 +43,12 @@ impl Run<'_> {
         match (self.kinds.from, &o.field) {
             (From::Paint, _) => {
                 let m = self.painted(sphere.position.len())?;
-                self.no_averages()?;
+                self.no_averages();
                 Ok(Some(m))
             }
             (From::Curvature, _) => {
                 let m = self.curved(sphere)?;
-                self.no_averages()?;
+                self.no_averages();
                 Ok(Some(m))
             }
             (From::Volume(kind), _) => self.read(kind, sphere.position.len()).map(Some),
@@ -59,6 +59,8 @@ impl Run<'_> {
 
     /// `--sfmt paint`, `w`.
     fn painted(&mut self, n: usize) -> Result<Mri, Stop> {
+        // (FreeSurfer's program writes out here what it has said)
+        self.p.flush();
         let name = self.o.values.clone();
         let read = match &name {
             Some(name) => files::vertex_values(self.p, name, n)?,
@@ -89,6 +91,8 @@ impl Run<'_> {
             self.file(&self.o.source, "surf", &name)
         };
         say(self.p, &[b"Reading curvature file ", &shown]);
+        // (FreeSurfer's program writes out here what it has said)
+        self.p.flush();
         let mut to = Values::none(on.position.len());
         if values::read_values(self.p, on, &shown, &mut to)? != 0 {
             return Err(refuse(self.p, &[b"ERROR: reading curvature file"]));
@@ -101,11 +105,7 @@ impl Run<'_> {
     /// A volume of one voxel a vertex, in any shape.
     fn read(&mut self, kind: i32, n: usize) -> Result<Mri, Stop> {
         let name = self.o.values.clone().unwrap_or_default();
-        let read = if kind == ftype::CURV {
-            None
-        } else {
-            self.p.read_volume(&name, kind, true)?
-        };
+        let read = files::of_kind(self.p, &name, kind)?;
         let Some(mut m) = read else {
             if told(self.p, &FS_1912, "FreeSurfer's crash", "an error") {
                 return Err(CRASHED);
@@ -120,17 +120,17 @@ impl Run<'_> {
             let to = self.p.mri_reshape(&mut m, all, 1, 1, frames)?;
             m = to.ok_or(Stop::Exit(1))?;
         }
-        if m.kind != types::FLOAT {
-            self.p.put_out(b"Converting source to float\n");
-            let to = self.p.mri_change_type(&m, types::FLOAT, 0.0, 0.0, 1)?;
-            m = to.ok_or(Stop::Exit(1))?;
-        }
         let have = m.geom.width;
         if have as usize != n {
             let text = format!(
                 "ERROR: dimension inconsistency in source data\n       Number of surface vertices = {n}\n       Number of value vertices = {have}"
             );
             return Err(fail(self.p, &[text.as_bytes()]));
+        }
+        if m.kind != types::FLOAT {
+            self.p.put_out(b"Converting source to float\n");
+            let to = self.p.mri_change_type(&m, types::FLOAT, 0.0, 0.0, 1)?;
+            m = to.ok_or(Stop::Exit(1))?;
         }
         self.averages(&mut m)?;
         Ok(m)
@@ -440,16 +440,13 @@ impl Run<'_> {
     }
 
     /// Values that are no volume, with a selective average's header beside them (FS-2367).
-    fn no_averages(&mut self) -> Result<(), Stop> {
+    fn no_averages(&mut self) {
         let name = self.o.values.clone().unwrap_or_default();
         let file = beside(self.p, &name);
         if file_exists(&file) {
             let corrected = "the file beside the values left alone";
-            if told(self.p, &FS_2367, "FreeSurfer's crash", corrected) {
-                return Err(CRASHED);
-            }
+            self.no_header = told(self.p, &FS_2367, "FreeSurfer's crash", corrected);
         }
-        Ok(())
     }
 }
 

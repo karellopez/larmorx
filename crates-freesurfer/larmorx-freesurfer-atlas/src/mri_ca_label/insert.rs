@@ -14,7 +14,7 @@
 
 use std::path::Path;
 
-use larmorx_core::defects::{FS_1426, FS_1427, FS_1428, FS_1429, FS_1437};
+use larmorx_core::defects::{FS_1426, FS_1427, FS_1428, FS_1429, FS_1437, FS_2199};
 use larmorx_freesurfer_core::affine::float_to_int;
 use larmorx_freesurfer_core::cstd::format_double;
 use larmorx_freesurfer_core::log::{self, ERROR_BADPARM, Fatal};
@@ -234,6 +234,12 @@ pub fn gca_check_for_fcds(
     ggca: Ggca,
 ) -> Result<(), Fatal> {
     let gca = lab.gca;
+    if gca.ninputs > 2 {
+        io.g.notices.add(
+            &FS_2199,
+            "mri_ca_label -fcd: the means of the first input (FreeSurfer writes the third's and the later ones' past its two tables)",
+        );
+    }
     let mut global = |a: i32, b: i32| {
         let (l, r) = (
             gca_label_mean(io.g, gca, a)[0],

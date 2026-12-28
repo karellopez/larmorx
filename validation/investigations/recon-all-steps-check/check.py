@@ -24,7 +24,7 @@ FS = Path(os.environ["OFFICIAL_FREESURFER"])
 WORK = Path(os.environ["WORK"]) / "recon-all-steps-check"
 PLACES = {
     "<x>": r"(?: \S.*?)??", "<seed>": r"(?: --?seed \d+)?", "<hemi>": r"(?: -(?:lh|rh))?", "<cblum>": r"(?: -nocerebellum)?",
-    "<flags>": r"(?: \S.*?)??", "<h>": r"(?:lh|rh)", "<d>": r"\S+?", "<b>": r"\S+?", "<l>": r"\S+?", "<F>": r"\S+?", "<S>": r"\S+?", "<s>": r"\S+?", "<n>": r"\d+",
+    "<flags>": r"(?: \S.*?)??", "<runs>": r"(?: \S+)+", "<h>": r"(?:lh|rh)", "<d>": r"\S+?", "<b>": r"\S+?", "<l>": r"\S+?", "<F>": r"\S+?", "<S>": r"\S+?", "<s>": r"\S+?", "<n>": r"\d+",
 }  # fmt: skip
 
 
@@ -112,7 +112,7 @@ def run(name: str, args: list[str], make) -> tuple[int, str, list[str]]:
     d.mkdir(parents=True)
     make(d)
     env = {
-        "HOME": str(d), "PATH": f"{FS}/bin:{FS}/mni/bin:/usr/bin:/bin", "FREESURFER_HOME": str(FS), "FREESURFER": str(FS), "USER": "me",
+        "HOME": str(d), "PATH": f"{FS}/bin:{FS}/mni/bin:/usr/bin:/bin", "FREESURFER_HOME": str(FS), "FREESURFER": str(FS), "USER": "me", "FS_ALLOW_DEEP": "1",
         "FS_LICENSE": "/usr/local/freesurfer/license.txt", "SUBJECTS_DIR": str(d), "LC_ALL": "C", "LD_LIBRARY_PATH": ":/usr/local/cuda-5.0/lib64",
         "PERL5LIB": f"{FS}/mni/share/perl5",
     }  # fmt: skip
@@ -121,9 +121,13 @@ def run(name: str, args: list[str], make) -> tuple[int, str, list[str]]:
     if "-long" in args:
         i = args.index("-long")
         subject = d / f"{args[i + 1]}.long.{args[i + 2]}"
-    logs = sorted((subject / "scripts").glob("recon-all*.cmd")) if subject else []
+    logs = sorted((subject / "scripts").glob("recon-all*.log")) if subject else []
+    logs = [f for f in logs if "status" not in f.name]
     lines = logs[0].read_text(errors="replace").splitlines() if logs else []
-    return r.returncode, r.stdout + r.stderr, lines
+    begun = next(
+        (i for i, line in enumerate(lines) if line.startswith("may not have accurate")), -1
+    )
+    return r.returncode, r.stdout + r.stderr, lines[begun + 1 :]
 
 
 def touch(*names: str):
@@ -152,6 +156,27 @@ def longitudinal(d: Path) -> None:
     (d / "b/base-tps").write_text("s\n")
 
 
+def entowm(d: Path) -> None:
+    """The volumes that `-fix-ento-wm` reads (a dry run makes none)."""
+    rows = [(h, n) for h in ("lh", "rh") for n in ("a", "b")]
+    text = "".join(f"{i} {i} 900 wm-{h}-{n}\n" for i, (h, n) in enumerate(rows))
+    (d / "s/stats").mkdir(parents=True, exist_ok=True)
+    (d / "s/stats/entowm.stats").write_text(text)
+
+
+EDITED = touch(
+    *MRI,
+    *SURF,
+    *AVERAGE,
+    "s/mri/transforms/talairach_avi.log",
+    "s/mri/aseg.manedit.mgz",
+    "s/mri/brain.finalsurfs.manedit.mgz",
+    "s/mri/brainmask.gcuts.mgz",
+    "s/mri/entowm.mgz",
+    "s/surf/repos.lh.white.json",
+    "s/surf/repos.rh.pial.json",
+    "V1_average/x",
+)
 CLASSIC = ["-no-v8", "-s", "s"]
 CALLS = {
     "all": ([*CLASSIC, "-all"], NEW),
@@ -243,6 +268,115 @@ CALLS = {
     "tal": ([*CLASSIC, "-talairach", "-use-mritotal", "-tal-check", "-no-emreg"], NEW),
     "clean": ([*CLASSIC, "-clean", "-all"], DONE),
     "parallel": ([*CLASSIC, "-all", "-parallel"], DONE),
+    "inputs": (
+        [
+            "-no-v8",
+            "-s",
+            "n",
+            "-i",
+            "in.mgz",
+            "-T2",
+            "in.mgz",
+            "-xmask",
+            "in.mgz",
+            "-autorecon1",
+            "-emregmask",
+            "in.mgz",
+            "-gcareg",
+        ],
+        touch("in.mgz"),
+    ),
+    "two-runs": (
+        [*CLASSIC, "-motioncor"],
+        touch("s/mri/orig/001.mgz", "s/mri/orig/002.mgz", "s/mri/orig.mgz"),
+    ),
+    "two-runs-flirt": (
+        [*CLASSIC, "-motioncor-flirt", "-synthsr"],
+        touch("s/mri/orig/001.mgz", "s/mri/orig/002.mgz", "s/mri/orig.mgz"),
+    ),
+    "samseg": (
+        [*CLASSIC, "-samseg", "-autorecon1", "-autorecon2-samseg", "-synthstrip", "-gpu"],
+        NEW,
+    ),
+    "samseg-reg": ([*CLASSIC, "-talairach", "-samseg-reg", "-tal-check"], NEW),
+    "topofit": (
+        [
+            *CLASSIC,
+            "-topofit",
+            "2",
+            "-gpu",
+            "-force-update",
+            "-autorecon2-perhemi",
+            "-fix-acj",
+            "-maskbfs",
+        ],
+        DONE,
+    ),
+    "conf2hires": (
+        [
+            *CLASSIC,
+            "-autorecon3",
+            "-T2pial",
+            "-conf2hires",
+            "-high-myelin",
+            "0.8",
+            "-first-peak-d1",
+            "-stopmask-scm",
+        ],
+        DONE,
+    ),
+    "edited": (
+        [
+            *CLASSIC,
+            "-all",
+            "-nowmsa",
+            "-fix-mca-dura",
+            "-fix-vsinus",
+            "-fix-ento-wm",
+            "-fix-ga",
+            "-fix-acj",
+            "-stopmask-scm",
+            "-gcut",
+            "-clean-bm",
+            "-label_v1",
+            "-josareg",
+            "-noneg",
+        ],
+        lambda d: (EDITED(d), entowm(d)),
+    ),
+    "gifti": ([*CLASSIC, "-autorecon2-perhemi", "-autorecon3", "-gii", "-parallel"], DONE),
+    "optimal": (
+        [*CLASSIC, "-skullstrip", "-clean-bm"],
+        lambda d: (
+            DONE(d),
+            (d / "s/mri/optimal_preflood_height").write_text("20\n"),
+            (d / "s/mri/optimal_skullstrip_invol").write_text("orig\n"),
+        ),
+    ),
+    "rawmask": ([*CLASSIC, "-skullstrip", "-clean-bm"], touch(*MRI, "s/mri/orig/rawmask.mgz")),
+    "twice": (
+        [
+            *CLASSIC,
+            "-all",
+            "-no-ants-n4",
+            "-ants-n3",
+            "-no-ants-denoise",
+            "-washu_mprage",
+            "-no-mprage",
+            "-norm3diters",
+            "4",
+            "-norm1-b",
+            "9",
+            "-norm1-n",
+            "3",
+            "-normmaxgrad",
+            "2",
+            "-nuiterations",
+            "3",
+            "-no-numakeuchar",
+        ],
+        DONE,
+    ),
     "base": (
         ["-no-v8", "-base", "b", "-tp", "s", "-all"],
         touch("s/mri/norm.mgz", "b/mri/orig.mgz", "b/base-tps", *AVERAGE),
@@ -261,38 +395,92 @@ CALLS = {
         ],
         longitudinal,
     ),
-    "v8": (
-        ["-s", "s", "-all"],
+    "long-ctrl": (
+        [
+            "-no-v8",
+            "-long",
+            "s",
+            "b",
+            "-normalization",
+            "-skullstrip",
+            "-uselongbasectrlvol",
+            "-T2pial",
+            "-white",
+            "-pial",
+        ],
         lambda d: (
-            NEW(d),
-            touch("s/stats/x")(d),
-            (d / "s/stats/entowm.stats").write_text(
-                "".join(
-                    f"{i} {i} {v} wm-{h}-{n}\n"
-                    for i, (h, n, v) in enumerate(
-                        (h, n, 900) for h in ("lh", "rh") for n in ("a", "b")
-                    )
-                )
-            ),
+            longitudinal(d),
+            touch(
+                "b/mri/ctrl_vol.mgz",
+                "b/mri/bias_vol.mgz",
+                "s/mri/orig/T2raw.mgz",
+                "s/mri/transforms/T2raw.lta",
+            )(d),
         ),
     ),
+    "v8": (["-s", "s", "-all"], lambda d: (NEW(d), entowm(d))),
 }
+
+
+#: What a line of the log begins with when it is a command (filled from the text).
+PROGRAMS: set[str] = {"mris_remove_intersection"}
 
 
 def main() -> None:
     everything, titles = {k: templates(k) for k in (False, True)}, heads()
+    PROGRAMS.update(
+        t.split()[0]
+        for _, t, _ in everything[True]
+        if len(t.split()) > 2 and not re.search(r"[A-Z]\w* [a-z]|=", t.split("<")[0][:40])
+    )
+    PROGRAMS.difference_update(
+        {
+            "no",
+            "new",
+            "or",
+            "so",
+            "include",
+            "making",
+            "correction",
+            "copy",
+            "have",
+            "use",
+            "may",
+            "If",
+            "See",
+            "It",
+            "This",
+            "Add",
+            "The",
+            "Only",
+            "INFO:",
+            "Running",
+            "Done",
+            "Started",
+            "Ended",
+        }
+    )
     title = [re.compile(r"\S+".join(re.escape(p) for p in t.split("*"))) for t in titles]
     print(f"{len(everything[True])} command lines and {len(titles)} heads in the text")
-    bad = 0
+    bad, met = 0, set()
     for name, (args, make) in CALLS.items():
-        if len(sys.argv) > 1 and sys.argv[1] not in name:
+        if len(sys.argv) > 1 and sys.argv[1] != "never" and sys.argv[1] not in name:
             continue
         status, said, lines = run(name, args, make)
         known = everything[name == "v8"]
-        commands = [line.strip() for line in lines if line.strip() and not line.startswith("#") and not line.startswith(("INFO", "cd ", "   ", "The new", "This is", "Add the", "It will", "talairach_avi log", "Fixing", "WARNING", "@#@", "ERROR", "---", "       "))]  # fmt: skip
+        commands = [
+            line.strip() for line in lines if line.split(" ")[0] in ("", *PROGRAMS) and line.strip()
+        ]
+        commands = [
+            c.replace(".gii", "") if "-gii" in args else c
+            for c in commands
+            if c.split()[0] in PROGRAMS
+            and not c.startswith(("recon-all -s", "talairach_avi log", "Found "))
+        ]
         strange, back, last = [], [], 0
         for c in commands:
             steps = [s for s, _, p in known if p and p.fullmatch(c)]
+            met |= {t for _, t, p in known if p and p.fullmatch(c)}
             if (
                 not steps
                 and "-long" in args
@@ -307,7 +495,9 @@ def main() -> None:
                     back.append((last, c))
                 last = max(last, min((s for s in steps if s >= last), default=last))
         shown = [re.sub(r" (?:Mon|Tue|Wed|Thu|Fri|Sat|Sun) .*$", "", line[4:]).strip() for line in lines if line.startswith("#@# ")]  # fmt: skip
-        other = [h for h in shown if not any(t.fullmatch(h) for t in title)]
+        other = [
+            h for h in shown if not any(t.fullmatch(h) for t in title) and not h.endswith(".sh")
+        ]
         bad += len(strange) + len(back) + len(other)
         print(f"{name}: status {status}, {len(commands)} commands, not in the text {len(strange)}, before their turn {len(back)}; {len(shown)} heads, unknown {len(other)}", flush=True)  # fmt: skip
         for c in strange[:8]:
@@ -318,6 +508,10 @@ def main() -> None:
             print("    head?", h)
         if status:
             print("    it ends with:", " / ".join(said.strip().splitlines()[-4:])[:400])
+    if "never" in sys.argv:
+        for step, t, _ in everything[True]:
+            if t not in met:
+                print("never met:", step, " ".join(t.split())[:200])
     print("every command and head is in the text" if not bad else f"{bad} to look at")
 
 

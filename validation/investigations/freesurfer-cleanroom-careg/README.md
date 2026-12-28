@@ -251,11 +251,11 @@ at the second and third call a label's prior is read where the node lies now, an
 | `... -bigventricles -N 0 -MIN_AVGS 4096` | ds004173 + noise | 0.0005 | - | 0.0003 |
 | ... `-MIN_AVGS 1024` | the same | 0.0105 | - | 0.0066 |
 | `-FIXED -levels 1 -bigventricles -A 4 -N 4` | the same (3 runs and 8) | 0.174; in the brain 0.265 | 0.172; 0.245 | 0.180; 0.259. As large an energy distance in a third of all ways to shuffle the runs |
-| the same | ds002422-sub-02 (@@NF@@ runs and 8) | @@FF@@; in the brain @@FFB@@ | @@OO@@; @@OOB@@ | @@FO@@; @@FOB@@. As large in @@P@@ |
+| the same | ds002422-sub-02 (3 runs and 8) | 0.447; in the brain 0.440 | 0.651; 0.409 | 0.586; 0.462. As large in 22 of 100 (in the brain 9) |
 | the labels made from those morphs, mean dice | ds004173 + noise | 0.9359 | 0.9430 | 0.9390 |
-| | ds002422-sub-02 | @@LF@@ | @@LO@@ | @@LB@@ |
+| | ds002422-sub-02 | 0.8963 | 0.9096 | 0.8996 |
 
-FreeSurfer took 40 to 58 minutes a run on four threads, larmorx 44 to 170 seconds (a busy machine: a first estimate).
+FreeSurfer took 40 to 100 minutes a run on four threads, larmorx 44 to 170 seconds (a busy machine: a first estimate).
 
 **FS-20 on four heads** (`tools/large_ventricles.py`; recon-all's call with `-bigventricles -smoothness 0.5`, three runs each with other digits of the affine): of the dark voxels
 joined to the ventricles the labels lack

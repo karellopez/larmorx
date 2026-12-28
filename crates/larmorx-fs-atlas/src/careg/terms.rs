@@ -53,6 +53,16 @@ fn add(to: &mut P3, w: f64, v: P3) {
     }
 }
 
+/// The mean of a node's two volumes, or the one it has; 0 without any.
+pub(crate) fn mean_volume(a: f64, b: f64) -> f64 {
+    match (a.is_nan(), b.is_nan()) {
+        (false, false) => 0.5 * (a + b),
+        (false, true) => a,
+        (true, false) => b,
+        (true, true) => 0.0,
+    }
+}
+
 impl Reg<'_> {
     fn placed(&self, i: usize) -> bool {
         self.invalid.get(i).is_none_or(|&v| v != PLACE_INVALID)
@@ -134,17 +144,16 @@ impl Reg<'_> {
         (dot(d, d).sqrt() - dot(d0, d0).sqrt(), d)
     }
 
-    /// Node `i`'s volume less its volume at the start (the means of those it has), 0 without one.
+    /// Node `i`'s volume less its volume at the start (the means of those it has), 0 without one. (The start is the
+    /// morph's making: `-align`'s new start does not move it.)
     fn swelling(&self, p: &[P3], i: usize) -> f64 {
         let [x, y, z] = self.at(i);
-        let (a1, a2) = self.node_volumes(p, x, y, z);
-        let mean = |a: f64, b: f64| match (a.is_nan(), b.is_nan()) {
-            (false, false) => 0.5 * (a + b),
-            (false, true) => a,
-            (true, false) => b,
-            (true, true) => 0.0,
+        let start = match self.area_start.get(i) {
+            Some(&a) => a,
+            None => mean_volume(self.a1o[i], self.a2o[i]),
         };
-        mean(a1, a2) - mean(self.a1o[i], self.a2o[i])
+        let (a1, a2) = self.node_volumes(p, x, y, z);
+        mean_volume(a1, a2) - start
     }
 
     /// The weighted sum of the terms at the positions `p` (without `-LIKELIHOOD`'s, which is the likelihood's own).

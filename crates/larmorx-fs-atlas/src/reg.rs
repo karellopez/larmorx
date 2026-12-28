@@ -116,6 +116,8 @@ pub struct Reg<'a> {
     pub orig: Vec<P3>,
     /// The original parallelepipeds' volumes (`NaN`: the node has none).
     pub a1o: Vec<f64>,
+    /// The nodes' mean volumes when the morph was made, where `-align`'s start has moved the ones above.
+    pub(crate) area_start: Vec<f64>,
     pub a2o: Vec<f64>,
     /// The grid the morph was made with, and what the barrier measures against (from the two above).
     start: Start,
@@ -351,6 +353,7 @@ impl<'a> Reg<'a> {
             orig: pos.clone(),
             pos,
             a1o: vec![f64::NAN; n],
+            area_start: Vec::new(),
             a2o: vec![f64::NAN; n],
             label,
             class,
@@ -515,6 +518,12 @@ impl<'a> Reg<'a> {
     /// The nodes' present positions as those they started from, the barrier's original volumes made anew at them
     /// (`-align`'s new start alone does this, §4.13).
     pub(crate) fn start_here(&mut self) {
+        if self.area_start.is_empty() {
+            let both = self.a1o.iter().zip(&self.a2o);
+            self.area_start = both
+                .map(|(&a, &b)| crate::careg::terms::mean_volume(a, b))
+                .collect();
+        }
         self.reset_metric();
         self.start = Start::of(&self.orig, self.dims);
         self.original_volumes();

@@ -193,10 +193,10 @@ distance in voxels; `reproduce`):
 | Head | FreeSurfer with itself | larmorx with itself | between the two |
 |---|---|---|---|
 | ds004173 (noise added; 3 and 8 runs) | 0.174 | 0.172 | 0.180 |
-| ds002422, ventricles of 154 mL (@@NF@@ and 8 runs) | @@FF@@ | @@OO@@ | @@FO@@ |
+| ds002422, ventricles of 154 mL (3 and 8 runs) | 0.447 | 0.651 | 0.586 |
 
-The two programs differ no more than each does from itself. The ventricles that they find in the head
-(`v.mgz`) are the same voxel for voxel.
+The two programs differ no more than each does from itself. Where their nodes stand alike they find the
+same ventricles in the head (`v.mgz`), voxel for voxel.
 
 ### Examples of `mri_ca_register`
 

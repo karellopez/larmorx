@@ -5,7 +5,7 @@
 - **Validated:** larmorx freesurfer mri_normalize (the clean room, crates/larmorx-fs-volumes)
 - **Reference:** FreeSurfer 8.2.0's mri_normalize, run beside larmorx in a folder made for the case
 - **Test data:** larmorx-testdata `c9e326c56e38`, tier `standard`
-- **Generated:** 2026-12-27 on Linux x86_64, with `python -m larmorx_validation parity freesurfer-normalize --tier standard`
+- **Generated:** 2026-12-28 on Linux x86_64, with `python -m larmorx_validation parity freesurfer-normalize --tier standard`
 - **Original programs:** 1693 runs: 0 from the oracle cache, 1693 run (1693 never cached: the original varies); cache `<workspace>/oracles/cache`, mode `use`
 
 **Compared:** 671 chosen lines (every option, kind of volume, segmentation, control points, and the failures), seeded heads with seeded options: exit status, both streams and every file written.
@@ -46,7 +46,7 @@ Recon-all's two calls on 13 recordings, and its call for a T2 image on the one t
 
 | Component | Version |
 |---|---|
-| larmorx | 0.1.0rc1 (1ce9bc285e56) |
+| larmorx | 0.1.0rc1 (5a2457b10d9b) |
 | larmorx-testdata | c9e326c56e38 |
 | Python | 3.12.16 |
 | Platform | Linux x86_64 (Linux-6.8.0-138-generic-x86_64-with-glibc2.35) |

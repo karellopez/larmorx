@@ -156,7 +156,8 @@ impl Sums {
                     let i = i as usize;
                     for (f, to) in six.iter_mut().enumerate() {
                         if let Some(j) = c.neighbour(i, f / 2, f % 2 == 1) {
-                            *to = add64(*to, mul64(widen(get(&v[j])), widen(get(&v[i]))));
+                            let product = mul64(widen(get(&v[j])), widen(get(&v[i])));
+                            *to = add64(product, *to);
                         }
                     }
                 }

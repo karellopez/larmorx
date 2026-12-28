@@ -4921,3 +4921,13 @@ signature = ["as FreeSurfer's, or a defect named"]
 status = "fixed"
 explanation = "First trial 2026-12-27 (some 390 of 7,400 cases, five kinds, all larmorx's): vertices farther than 16 mm from every other, of which FreeSurfer takes the first of the smallest distance in single precision, its root rounded too; the printed averages of the counts, quotients in single precision; the signs of what is no number in --norm-var's lines; the distances of --conv's line, kept in single precision; the target's counts that --trghits leaves with the target's values, which a paint file of a frame that is not there then holds. Second and third trial (3 of some 21,000 cases): --conv without a width (FS-1923), where every value is no number: which of several FreeSurfer's sums keep."
 link = "validation/src/larmorx_validation/parity/freesurfer_surf2surf.py (the groups mapping and smoothing)"
+
+# ------------------------------------------------- FreeSurfer's mri_fwhm, the clean room (2026-12-28)
+
+[[difference]]
+tool = "freesurfer-mri-fwhm-clean-room"
+implementation = "clean-room"
+signature = ["as FreeSurfer's, or a defect named"]
+status = "fixed"
+explanation = "First trial 2026-12-28 (1,047 of 16,598 cases, all larmorx's and all but one of one kind): the motion blurs with --smooth-only where a voxel's size is a number that no float holds: a voxel's place in mm is a float, a sample half a voxel before the first voxel is rounded away from 0 and lies outside, and the angle is that of the voxels' numbers, whose last digits decide between two voxels where a sample lies half-way. One case: --arN of a voxel whose values are no numbers of both signs, of which the sums over the frames keep the last."
+link = "validation/src/larmorx_validation/parity/freesurfer_fwhm.py (the groups alone and outputs)"

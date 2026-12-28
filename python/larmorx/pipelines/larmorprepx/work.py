@@ -280,6 +280,7 @@ class Steps:
             _defects.warn([tuple(n) for n in before["notices"]])
             _LOGGER.info("%s: there already", name)
             return
+        _LOGGER.info("%s ...", name)
         start = time.perf_counter()
         with warnings.catch_warnings(record=True) as caught:
             warnings.simplefilter("always")

@@ -360,7 +360,6 @@ def reconstruct(
     todo.append(("the middle surface", lambda: _middle(out / subject, settings)))
     assert len(todo) == count
     for i, (what, step) in enumerate(todo, 1):
-        _LOGGER.debug("recon-all, %d of %d: %s ...", i, count, what)
         steps.run(f"recon-all, {i} of {count}: {what}", step)
     average = out / "fsaverage"
     if average.is_symlink():  # recon-all's link to FreeSurfer's folder

@@ -109,8 +109,9 @@ SECOND = (
     Call("the labels of known areas", ("-balabels",), True),
 )
 
-#: About how much memory :func:`reconstruct` takes at its peak (GB), two hemispheres side by side.
-MEMORY = 3.5
+#: About how much memory :func:`reconstruct` takes at its peak (GB): measured, in the tables at the end (the replica of ``recon-all`` keeps
+#: what its programs used until the call ends).
+MEMORY = 4.5
 #: The longest name of a participant's folder in which FreeSurfer's own programs still work (bytes).
 LONGEST = 165
 #: In a reconstruction of larmorprepx's: what it was made of, and by what.

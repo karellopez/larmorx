@@ -216,21 +216,26 @@ measured before another is offered.
 
 2026-12-27: the classic stream of `recon-all` first, version 8's after fMRIPrep is matched; FreeSurfer's atlases are fetched from FreeSurfer's own server at the first use, by larmorx itself, so that `recon-all` alone has them too.
 
-## `recon-all` inside larmorprepx: the design (2026-12-28, on paper)
+## `recon-all` inside larmorprepx
 
-fMRIPrep's surfaces come from FreeSurfer's `recon-all`, about three hours of one participant's work on 4 threads, with the brain mask of the pipeline in the place of FreeSurfer's own. This is how larmorprepx will do the same with larmorx's programs.
+fMRIPrep's surfaces come from FreeSurfer's `recon-all`, some three hours of one participant's work on 4 threads, with the brain mask of the pipeline in the place of FreeSurfer's own. larmorprepx does the same with larmorx's programs since 2026-12-28 (`--fs-reconall`,
+[`reconall.py`](../../python/larmorx/pipelines/larmorprepx/reconall.py)). What comes out is, voxel by voxel and vertex by vertex, what FreeSurfer makes of the same images ([comparison.md](comparison.md), "The reconstruction itself").
 
-**One `recon-all`, the library's.** A person who wants the reconstruction alone runs `larmorx freesurfer recon-all` (or `lx.freesurfer.recon_all`); larmorprepx calls the same function. What the pipeline adds is small: the T1w reference as input, its brain mask,
-the place of the folder, the budget of threads and memory. The program is there as a replica (its script, with every option); its clean room comes when its last steps have theirs.
+**One `recon-all`, the library's.** A person who wants the reconstruction alone runs `larmorx freesurfer recon-all` (or `lx.freesurfer.recon_all`); larmorprepx runs the same program. What the pipeline adds is small: the T1w reference as input, its brain mask,
+the place of the folder, the threads, going on after a stop. The program is there as a replica (its script, with every option); its clean room is being written.
 
 **What larmorprepx asks of it**, after sMRIPrep 0.19.2 (`init_surface_recon_wf`, `init_autorecon_resume_wf`):
 
-1. `-autorecon1 -noskullstrip` on the T1w reference (the average of the participant's T1w images, before its bias field is taken out), with `-hires` when every voxel is smaller than 0.95 mm (fMRIPrep's `--no-submm-recon` leaves that out) and
+1. The first half, `-autorecon1 -noskullstrip`, on the T1w reference (the average of the participant's T1w images, before its bias field is taken out), with `-hires` when every voxel is smaller than 0.95 mm (`--no-submm-recon` leaves that out) and
    `-cw256` when the image is larger than 256 mm.
-2. The brain mask: `T1.mgz` inside the pipeline's mask, laid on its grid by the nearest voxel, as `brainmask.auto.mgz` and `brainmask.mgz` (niworkflows' `inject_skullstripped`).
-3. Everything else: `-gcareg -autorecon2 -autorecon3`. fMRIPrep cuts this into five calls so that its scheduler can run the hemispheres side by side; here the function does that itself, so it is one call.
+2. The brain: `T1.mgz` where the pipeline's brain is, laid on its grid by the nearest voxel, as `brainmask.auto.mgz` and `brainmask.mgz` (niworkflows' `inject_skullstripped`).
+3. The second half, `-gcareg -autorecon2 -autorecon3`, with `-T2pial` or `-FLAIRpial` when the participant has such an image with voxels under 1.2 mm.
+4. The middle surface, `surf/?h.midthickness`, which fMRIPrep adds to the folder.
 
-Afterwards the pipeline goes on as today: its mask refined by FreeSurfer's, the tissues, the normalisation. `-T2pial` and `-FLAIRpial` come with the pipeline's own T2w and FLAIR images.
+Afterwards the pipeline goes on: its mask refined by FreeSurfer's, the tissues, the normalisation, and the T2w image laid on the T1w by the cortex' surface.
+
+**The second half is 16 calls**, not one: what is kept after a stop is a call. They name every step of `-gcareg -autorecon2 -autorecon3` once, in its order, so `recon-all` runs the same commands in the same order (its own lists compared: `recon-all -dontrun`, 182 commands). fMRIPrep's cut makes eight calls of it, for its scheduler, and loses
+something at the seams ([the findings](../findings/fmriprep-surfaces.md): tables without the head's numbers, `-hires` forgotten).
 
 **The steps, who has them, what they take.** FreeSurfer's seconds and peak memory are those of its own recorded run of the classic stream on ds000005-sub-01 (FreeSurfer 8.2.0, `-no-v8`, 4 threads, 10,181 s in all); larmorx's are its clean rooms' on the same inputs, on a quiet
 machine at 4 threads (2026-12-26), where every program of the row was timed. A step is a line of recon-all's log.
@@ -256,30 +261,38 @@ machine at 4 threads (2026-12-26), where every program of the row was timed. A s
 
 (18 s for the sphere: 7 timed, and 11 of `rca-surfreg` on a busy machine.) So the steps timed so far take 80 s in place of 7,938. Each of the eleven programs in the last column has its clean room written or being written (2026-12-28); most come with the next version of the main branch. Until the last is there
 `recon-all` needs `larmorx-freesurfer`, and the command says so before it starts.
+As it runs now, by the replicas, the whole takes 44 minutes on 2 threads (a first estimate, on a busy machine), 32 of them `mri_ca_register`'s.
 
-**The files it needs**: the atlases and labels named on recon-all's command lines, and `fsaverage`. They come by *the library's service* (a folder the user names, an installed FreeSurfer, larmorx's cache, FreeSurfer's server at the first use), never by a downloader of the pipeline's. The command asks
-it for all of them before any work, with the templates, so a computer without a network fails at once and says what to do (`larmorx fetch`). Tested by the orchestrator on 2026-12-27: 109 files, all right, and 173 of 190 recorded steps equal with these files alone; the others differ for reasons of their own programs.
+**The files it needs**: the atlases named on recon-all's command lines, and `fsaverage`. Today they are read from FreeSurfer's folder (`FREESURFER_HOME`; none of its programs is run), and the command looks for them before any work. They will come by *the library's service* (a folder the user names, an installed FreeSurfer, larmorx's cache,
+FreeSurfer's server at the first use), never by a downloader of the pipeline's. Tested by the orchestrator on 2026-12-27: 109 files, all right.
 
-**Threads and memory.** The volume steps (1 to 24) follow one another and take all of the task's threads. From 25 on the hemispheres go side by side, each with half of them, but for the sphere's registration, whose one step does both. After the ribbon the parcels go by hemisphere again; the volume's labels and the
-tables follow. With FreeSurfer's own numbers that is 2.1 GB in the volume and twice 1.6 GB for two hemispheres: about 3.5 GB, less than the 5 GB fMRIPrep reserves, and near the anatomy's own peak (`anatomy.memory`), so one task of the scheduler stays one task. With one thread, or less memory, the hemispheres follow each other;
-nothing in the result depends on it. While one participant's reconstruction runs, its field maps can be made, and the normalisation too *if* it did not need the refined mask; it does, so it waits.
+**Threads and memory.** In seven of the calls the hemispheres go side by side, each with half of the threads (`-parallel`); the others take all of them one step after the other. Nothing in the result depends on it. The peak is 4.4 GB, in the last calls, where FreeSurfer's own largest program takes 2.1: the replica of `recon-all` keeps what its programs used until the
+call ends (track A has been told). While one participant's reconstruction runs, its normalisation waits, as it needs the refined mask.
 
-**Stopping and starting again.** The reconstruction is a stage like the others, `<work>/reconall-<key>/sub-01/...`, whose key is made of the T1w's and the mask's contents, the options and the programs' version. A stage that takes minutes may start anew; this one is made of 190 steps, and takes hours in the exact mode.
-So a stage may say that it goes on where it stopped: its temporary folder then has the key's name without the random part and a file `running` with the process' number, so that a second process waits or refuses instead of writing beside it. In the folder `steps.json` holds, for every finished step, its name and the SHA-256 of what it read and wrote; the first step whose
-inputs are not those begins the work again, and everything after it that reads its results. FreeSurfer's own way (`-make`, the files' times) is left to the program's option of that name: times do not survive a copy, and a file cut off by a crash has a time too.
+**Stopping and starting again.** The reconstruction is a stage like the others, `<work>/reconall-<key>/sub-01/...`, whose key is made of the T1w's and the brain's contents, the options and the settings. The others begin anew when they were stopped; this one goes on (`@stage(..., goes_on=True)`, `work.Steps`):
 
-**What it leaves.** FreeSurfer's folder of the participant, every file under FreeSurfer's name, in `sourcedata/freesurfer/sub-01` of the output, as fMRIPrep's: Freeview, `mri_glmfit`, a later `recon-all -T2pial` and fMRIPrep itself (`--fs-subjects-dir`) can go on from it. With `--fs-subjects-dir FOLDER`: a participant whose folder is
-complete is used as it is, one without a folder is made there, one half made by another program is refused unless told otherwise (fMRIPrep's `--fs-no-resume` takes it as it is). The logs name no folder of the computer in the published part (PIPE-106's rule); `recon-all.log` stays what FreeSurfer's programs read in it.
+- it works in its folder itself, which nothing takes for finished before `result.json` is there;
+- `steps.json` holds, for every finished call, the files it wrote with their sizes, times and SHA-256. When the work is taken up again, what the unfinished call had begun is removed, and it is run again from there. If a file of a finished call is not what the record says, or the images, the options or the programs' version are others, the whole work begins again;
+- this is safe because no call changes a file that an earlier call made (seen in the recorded stream's 193 steps: every file that is written twice is written twice within one call);
+- the mark `running` is held by the system for the process that works there, so a second larmorprepx refuses instead of writing beside it, and one that was killed leaves none; a `recon-all` that outlived its larmorprepx is found by the number in FreeSurfer's own mark (`scripts/IsRunning.lh+rh`).
 
-**How it will be judged.** In this order:
+FreeSurfer's own ways are left alone: `-make` goes by the files' times, which do not survive a copy, and a file cut off by a crash has a time too.
 
-1. Each half on the recorded inputs of fMRIPrep's three runs with surfaces, whose FreeSurfer is 7.3.2, against their folders: the surfaces' distance, thickness, labels' Dice, the tables.
-2. That mixes two things, our programs and FreeSurfer's own step from 7.3.2 to 8.2.0. So FreeSurfer 8.2.0's own `recon-all -no-v8`, cut the same way and given the same T1w and mask, has to be recorded on the three participants (about three hours each at 4 threads; **the one recording this design asks for**). It gives the step between the two versions, which is the measure
-   for everything: larmorx' distance from 8.2.0 beside 8.2.0's from 7.3.2.
-3. The whole command on them, from the raw images, without any FreeSurfer: the CIFTI files' maps and time courses beside today's, which start from fMRIPrep's reconstruction.
-4. Time and memory on a quiet machine.
+**What it leaves.** FreeSurfer's folder of the participant, every file under FreeSurfer's name, in `sourcedata/freesurfer/sub-01` of the output, as fMRIPrep's: Freeview, `mri_glmfit`, a later `recon-all` and fMRIPrep itself (`--fs-subjects-dir`) can go on from it. It is written there in one move when it is complete. In `scripts/larmorprepx.json`
+stands what it was made of. With that folder, or with `--fs-subjects-dir FOLDER`:
 
-**The order of the work**: the stage that goes on where it stopped (`work.py`) and the injected mask, with the replica of `recon-all` in the two calls: everything of the pipeline's part can be compared then. Then the clean room of `recon-all` as the library's, a table of steps with their inputs and outputs, which the two hemispheres and the starting again need anyway.
-Then version 8's stream behind the same function.
+| What is there for a participant | What happens with `--fs-reconall` |
+|---|---|
+| nothing | it is made there |
+| a finished reconstruction by another program | it is used as it is |
+| one that another program began | the participant is left out, with a message: finish it, or take it away |
+| one of larmorprepx's, of the same T1w, brain and options | it is used, with whatever somebody has edited in it since; no working folder is needed |
+| one of larmorprepx's, of others | it is set aside under a name with the time, never removed, and a new one is made |
 
-**Which port runs**: the clean rooms by default, the replicas with `--implementation replica`, as everywhere (the user, 2026-12-24). The comparison above is made for both.
+Like FreeSurfer's, its logs and the tags of its volumes and surfaces name the account, the computer and the folders; the files of the derivatives do not (PIPE-106). Who publishes `sourcedata/` should know it.
+
+With `--upstream-defects reproduce` FreeSurfer's programs end where a file's name is long (215 bytes, FS-1571), as FreeSurfer's do: the command says so before any work when the working folder is too deep.
+
+**What is missing.** The clean room of `recon-all` itself, and so a run without `larmorx-freesurfer`; the atlases by the library's service; version 8's stream behind the same function, after fMRIPrep is matched; Windows, where FreeSurfer's link to `fsaverage` needs a right that not every account has (not tried).
+
+**Which port runs**: the clean rooms by default, the replicas with `--implementation replica`, as everywhere (the user, 2026-12-24). The reconstruction runs as its replica in both, today.

@@ -32,15 +32,15 @@ pub struct Manners {
 }
 
 /// The manners for the server `host`. FreeSurfer's shuts out a computer that asks quickly: ten requests
-/// 3.6 seconds apart were enough on 2026-12-28, and it refused every connection for more than a
-/// quarter of an hour, asked again or not.
+/// 3.6 seconds apart were enough on 2026-12-28, and it refused every connection for more than 48
+/// minutes, the last 31 of them without a question.
 pub fn manners(host: &str) -> Manners {
     if host == "surfer.nmr.mgh.harvard.edu" {
         Manners {
             pause: Duration::from_secs(10),
             tries: 6,
             wait: Duration::from_secs(20),
-            closed: Duration::from_secs(1800),
+            closed: Duration::from_secs(3600),
         }
     } else {
         Manners {
@@ -279,7 +279,7 @@ fn ask(
                     goes_on: true,
                     ..Failure::new(format!(
                         "{host} refuses this computer ({why}), as it does for a while when it is asked too \
-                         often; what has arrived is kept: call again in {} minutes",
+                         often; what has arrived is kept: call again in {} minutes or later",
                         manners.closed.as_secs().div_ceil(60)
                     ))
                 });

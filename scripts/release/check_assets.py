@@ -6,7 +6,7 @@ a file of the expected size: before a release, by hand (never in CI: it asks oth
 
 Only the headers are asked for (``HEAD``), one address after the other, FreeSurfer's server with 10 seconds
 between two requests (about five minutes in all): asked every 3.6 seconds it shut this computer out after ten
-(2026-12-28), for more than a quarter of an hour. When it refuses, its other addresses are not asked.
+(2026-12-28), for more than 48 minutes. When it refuses, its other addresses are not asked.
 Prints a line for each address that is wrong and a count; exit status 1 when there is one. larmorx must be
 importable (its table is read from ``larmorx._core``).
 """
@@ -64,7 +64,7 @@ def main() -> int:
         if slow and "refused" in str(got):
             shut = True
             print(
-                f"{SLOW} refuses this computer: its other addresses are not asked; try again in an hour"
+                f"{SLOW} refuses this computer: its other addresses are not asked; try again in some hours"
             )
         if got != size:
             wrong += 1

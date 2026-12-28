@@ -570,7 +570,7 @@ fn a_person_can_stop_it_and_a_server_is_given_its_pause() {
         start.elapsed()
     );
     let m = manners("surfer.nmr.mgh.harvard.edu");
-    assert_eq!((m.pause.as_secs(), m.closed.as_secs()), (10, 1800));
+    assert_eq!((m.pause.as_secs(), m.closed.as_secs()), (10, 3600));
     let m = manners("fsl.fmrib.ox.ac.uk");
     assert!(m.pause.is_zero() && m.closed.is_zero());
 }
@@ -1050,7 +1050,7 @@ fn a_server_that_shuts_us_out_is_left_alone() {
         let (r, said) = get(strict);
         let e = r.unwrap_err();
         assert!(
-            e.contains("refuses this computer") && e.contains("in 30 minutes"),
+            e.contains("refuses this computer") && e.contains("in 30 minutes or later"),
             "{tool:?} {e}"
         );
         assert_eq!(said, 0);

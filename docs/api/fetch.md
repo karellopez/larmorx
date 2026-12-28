@@ -92,7 +92,7 @@ places it looked in and the `larmorx fetch` that would bring it. (`0` or an empt
 - **Several programs at once.** One process at a time asks a server; the others wait, then find the file there.
 - **Patience with the servers.** FreeSurfer's server shuts a computer out when it is asked quickly (ten requests in half a minute
   were enough on 2026-12-28). Between two requests to it LARMORX therefore waits 10 seconds, whichever of its programs asks, so
-  its three sets take five to ten minutes. When it refuses all the same, no program that uses the same cache asks it for half an hour: the
+  its three sets take five to ten minutes. When it refuses all the same, no program that uses the same cache asks it for an hour: the
   message says so, what has arrived is kept, and the same command goes on later. Any other failure is tried again, a few times.
 - **Nothing about you.** A request names the program that asks (`larmorx/<version>`) and nothing else.
 

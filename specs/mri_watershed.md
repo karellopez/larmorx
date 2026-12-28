@@ -679,7 +679,7 @@ official program and a candidate on recon-all's call on the six recorded heads a
 cases of §1, §2, §4 and §5, and compares the exit status, standard output (the heap usage numbers and
 FS-1656's sizes masked), the masks' overlap and the volumes and surfaces written.
 
-What to expect (observed, 2026-12-22): the fits compare bytes with thresholds at every pass, so the
+What to expect: with `reproduce` and the C library's own `tanh`, FreeSurfer's bytes. The fourth chain's clean room had them on 2026-12-28 for every form of `-wat`, for recon-all's call on the heads whose registration is right and for some sixty calls with the options of §1; where its arithmetic differed in one last bit anywhere, a few vertices moved. So a difference is a finding, not a tolerance. How far a single last bit reaches (observed, 2026-12-22): the fits compare bytes with thresholds at every pass, so the
 last bit of one function moves the surface: the official program's result with its `tanh` correctly
 rounded instead of the C library's differs from its own in 21 to 14,675 voxels of 1.3 to 2.1 million on
 four of the six heads (Dice 0.9963 to 1.0000; on the other two a defect's correction changes the brain

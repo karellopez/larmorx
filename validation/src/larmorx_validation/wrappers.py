@@ -58,7 +58,19 @@ _IMPORTS = {
 }
 #: The names that every function has.
 COMMON = ("n_threads", "implementation", "rounding", "upstream_defects")
-_FIELDS = {"is", "name", "off", "out", "main", "many", "choices", "optional", "place", "instead"}
+_FIELDS = {
+    "is",
+    "name",
+    "off",
+    "out",
+    "main",
+    "many",
+    "choices",
+    "optional",
+    "place",
+    "instead",
+    "absent",
+}
 
 
 class DescriptionError(ValueError):
@@ -97,6 +109,7 @@ class Argument:
     optional: bool = False
     place: bool = False
     instead: bool = False
+    absent: bool = False
 
     @property
     def required(self) -> bool:
@@ -139,7 +152,7 @@ class Argument:
     def result_type(self) -> str:
         read = KINDS[self.written][1]
         types = [read, "Path"] if read else ["Path"]
-        return " | ".join(types if self.main else [*types, "None"])
+        return " | ".join(types if self.main and not self.absent else [*types, "None"])
 
 
 @dataclass
@@ -166,6 +179,9 @@ class Description:
     records: tuple[str, ...]
     example: str
     subjects: bool
+    #: the exit statuses besides 0 that are answers, and what the result's ``status`` says
+    answers: tuple[int, ...] = ()
+    status: str = ""
     arguments: list[Argument] = field(default_factory=list)  # on the command line's order
     also: list[Also] = field(default_factory=list)
     left_out: dict[str, str] = field(default_factory=dict)
@@ -217,7 +233,7 @@ def read(path: Path) -> Description:
     d = tomllib.loads(path.read_text(encoding="utf-8"))
     where = path.name
     unknown = set(d) - {"program", "title", "does", "about", "returns", "spec", "records", "example",
-                        "subjects", "arguments", "options", "also", "left_out", "clean_room"}  # fmt: skip
+                        "subjects", "answers", "status", "arguments", "options", "also", "left_out", "clean_room"}  # fmt: skip
     if unknown:
         raise DescriptionError(f"{where}: unknown fields {sorted(unknown)}")
     if path.name != f"{d['program']}.toml":
@@ -233,14 +249,18 @@ def read(path: Path) -> Description:
         records=tuple(d["records"]),
         example=d["example"].strip("\n"),
         subjects=d.get("subjects", False),
+        answers=tuple(d.get("answers", ())),
+        status=" ".join(d.get("status", "").split()),
         left_out=d.get("left_out", {}),
         clean_room=d.get("clean_room", {}),
     )
+    if bool(desc.answers) != bool(desc.status):
+        raise DescriptionError(f"{where}: `answers` are statuses, and `status` says what they mean")
     if desc.clean_room and set(desc.clean_room) != {"crate", "record", "about"}:
         raise DescriptionError(f"{where}: clean_room has the fields crate, record and about")
     #: the function's arguments, and the fields of its result
     names: set[str] = {*COMMON, *(["subjects_dir"] if desc.subjects else [])}
-    fields: set[str] = {"log", "messages", "implementation"}
+    fields: set[str] = {"log", "messages", "implementation", *(["status"] if desc.answers else [])}
 
     def add(name: str, names: set[str] = names) -> str:
         if name in names:
@@ -357,7 +377,7 @@ def _literal(d: Description) -> str:
         more = ""
         if a.off:
             more += f', off="{a.off}"'
-        for name in ("out", "main", "many", "instead"):
+        for name in ("out", "main", "many", "instead", "absent"):
             if getattr(a, name):
                 more += f", {name}=True"
         if a.choices:
@@ -371,6 +391,8 @@ def _literal(d: Description) -> str:
         lines.append(f"    also=({inner}),")
     if d.subjects:
         lines.append("    subjects=True,")
+    if d.answers:
+        lines.append(f"    answers={d.answers},")
     return "\n".join(lines)
 
 
@@ -381,6 +403,8 @@ def module_source(d: Description) -> str:
     outs.sort(key=lambda a: not a.main)
     fields = [(o.name, o.result_type(), o.text) for o in outs]
     fields += [(x.name, x.result_type(), x.text) for x in d.also]
+    if d.answers:
+        fields.append(("status", "int", d.status))
 
     parameters = [f"    {a.name}: {a.python_type()}{a.default()}," for a in first]
     parameters.append("    *,")
@@ -399,7 +423,8 @@ def module_source(d: Description) -> str:
     if "Sequence[" in text:
         std.append("from collections.abc import Sequence")
     std.append("from dataclasses import dataclass")
-    std.append("from pathlib import Path")
+    if re.search(r"\bPath\b", text):
+        std.append("from pathlib import Path")
     if "Literal[" in text:
         std.append("from typing import Literal")
     imports += [*std, ""]
@@ -589,6 +614,8 @@ def page_source(d: Description, repo: Path = REPO) -> str:
     ]
     outs = sorted((a for a in d.arguments if a.out), key=lambda a: not a.main)
     results = [f"| `{o.name}` | {_cell(' or '.join(f'`{t}`' for t in o.result_type().split(' | ')))} | {_cell(o.text)} |" for o in [*outs, *d.also]]  # fmt: skip
+    if d.answers:
+        results.append(f"| `status` | `int` | {_cell(d.status)} |")
     records = ", ".join(f"[the record](../validation/{r}.md)" for r in d.records)
     defects = _defects(repo, d.program)
     places = " ".join(f"<{a.name}>" for a in d.arguments if not a.spellings)

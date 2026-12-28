@@ -2,22 +2,22 @@
  "name": "freesurfer-mris-autodet-gwstats",
  "tool": "mris_autodet_gwstats (FreeSurfer 8.2.0)",
  "status": "experimental",
- "larmorx_commit": "d91512eab29e",
- "generated": "2026-12-22",
+ "larmorx_commit": "754498a462bc",
+ "generated": "2026-12-27",
  "platform": "Linux x86_64",
  "replica": "crates-freesurfer/larmorx-freesurfer-cortex (src/mris_autodet_gwstats/: the program; src/autodet.rs: AutoDetGWStats and MRIScomputeClassModes) on larmorx-freesurfer-volume (MRIclipBrightWM, MRIbinarize, MRIvalRange, MRIsampleVolume), -filter (MRIcomputeClassStatistics), -surf (MRISread, the metric properties, the cached conversion to voxels), -io (MRIread), -core (the histograms), the larmorx-freesurfer program",
  "reference": "FreeSurfer 8.2.0's official program ($FREESURFER_HOME/bin/mris_autodet_gwstats) and the files its recon-all runs wrote (oracles/freesurfer-8.2.0/runs/)",
  "replays": [
   {
    "mode": "reproduce",
-   "threads": 1,
-   "reproduced": 36,
+   "threads": 4,
+   "reproduced": 34,
    "skipped": 0
   },
   {
    "mode": "fix",
-   "threads": 1,
-   "reproduced": 36,
+   "threads": 4,
+   "reproduced": 34,
    "skipped": 0
   }
  ],
@@ -26,9 +26,14 @@
    "ds000005-sub-01-classic",
    "ds000005-sub-01-classic-1thread",
    "ds000005-sub-01-v8",
+   "ds000114-sub-01-classic-base",
+   "ds000114-sub-01-classic-long",
+   "ds000114-sub-01-classic-tp1",
+   "ds000114-sub-01-classic-tp2",
    "ds000228-sub-pixar008-classic",
    "ds000228-sub-pixar008-classic-1thread",
    "ds000228-sub-pixar008-v8",
+   "ds000256-sub-CTS203-classic-t2pial",
    "ds002422-sub-02-classic",
    "ds002422-sub-02-classic-1thread",
    "ds002422-sub-02-v8",
@@ -42,15 +47,15 @@
    "ds005454-sub-16-classic-1thread",
    "ds005454-sub-16-v8"
   ],
-  "calls": 48,
-  "same": 48,
+  "calls": 62,
+  "same": 62,
   "forms": {
-   "recorded": 36,
-   "surfs": 6,
-   "overrides": 6
+   "recorded": 46,
+   "surfs": 8,
+   "overrides": 8
   },
-  "recorded_same_as_run": 36,
-  "recorded_with_file": 36,
+  "recorded_same_as_run": 46,
+  "recorded_with_file": 46,
   "pass": true
  },
  "golden_sha256": {
@@ -299,45 +304,1380 @@
   {
    "case": "mris_autodet_gwstats ds000005",
    "mode": "reproduce",
-   "larmorx_mib": 206.4,
+   "larmorx_mib": 210.3,
    "freesurfer_mib": 210.5
   },
   {
    "case": "mris_autodet_gwstats ds000005",
    "mode": "fix",
-   "larmorx_mib": 207.1,
+   "larmorx_mib": 210.4,
    "freesurfer_mib": 210.5
   },
   {
    "case": "mris_autodet_gwstats ds004173",
    "mode": "reproduce",
-   "larmorx_mib": 204.1,
+   "larmorx_mib": 209.2,
    "freesurfer_mib": 208.2
   },
   {
    "case": "mris_autodet_gwstats ds004173",
    "mode": "fix",
-   "larmorx_mib": 204.2,
+   "larmorx_mib": 208.8,
    "freesurfer_mib": 208.2
   }
  ],
- "speed": {
+ "steps": [
+  {
+   "run": "ds000005-sub-01-classic",
+   "step": "0044-mris_autodet_gwstats",
+   "mode": "reproduce",
+   "verdict": "reproduced"
+  },
+  {
+   "run": "ds000005-sub-01-classic",
+   "step": "0045-mris_autodet_gwstats",
+   "mode": "reproduce",
+   "verdict": "reproduced"
+  },
+  {
+   "run": "ds000005-sub-01-v8",
+   "step": "0047-mris_autodet_gwstats",
+   "mode": "reproduce",
+   "verdict": "reproduced"
+  },
+  {
+   "run": "ds000005-sub-01-v8",
+   "step": "0048-mris_autodet_gwstats",
+   "mode": "reproduce",
+   "verdict": "reproduced"
+  },
+  {
+   "run": "ds000114-sub-01-classic-base",
+   "step": "0046-mris_autodet_gwstats",
+   "mode": "reproduce",
+   "verdict": "reproduced"
+  },
+  {
+   "run": "ds000114-sub-01-classic-base",
+   "step": "0047-mris_autodet_gwstats",
+   "mode": "reproduce",
+   "verdict": "reproduced"
+  },
+  {
+   "run": "ds000114-sub-01-classic-long",
+   "step": "0035-mris_autodet_gwstats",
+   "mode": "reproduce",
+   "verdict": "reproduced"
+  },
+  {
+   "run": "ds000114-sub-01-classic-long",
+   "step": "0036-mris_autodet_gwstats",
+   "mode": "reproduce",
+   "verdict": "reproduced"
+  },
+  {
+   "run": "ds000114-sub-01-classic-tp1",
+   "step": "0044-mris_autodet_gwstats",
+   "mode": "reproduce",
+   "verdict": "reproduced"
+  },
+  {
+   "run": "ds000114-sub-01-classic-tp1",
+   "step": "0045-mris_autodet_gwstats",
+   "mode": "reproduce",
+   "verdict": "reproduced"
+  },
+  {
+   "run": "ds000114-sub-01-classic-tp2",
+   "step": "0044-mris_autodet_gwstats",
+   "mode": "reproduce",
+   "verdict": "reproduced"
+  },
+  {
+   "run": "ds000114-sub-01-classic-tp2",
+   "step": "0045-mris_autodet_gwstats",
+   "mode": "reproduce",
+   "verdict": "reproduced"
+  },
+  {
+   "run": "ds000228-sub-pixar008-classic",
+   "step": "0044-mris_autodet_gwstats",
+   "mode": "reproduce",
+   "verdict": "reproduced"
+  },
+  {
+   "run": "ds000228-sub-pixar008-classic",
+   "step": "0045-mris_autodet_gwstats",
+   "mode": "reproduce",
+   "verdict": "reproduced"
+  },
+  {
+   "run": "ds000228-sub-pixar008-v8",
+   "step": "0047-mris_autodet_gwstats",
+   "mode": "reproduce",
+   "verdict": "reproduced"
+  },
+  {
+   "run": "ds000228-sub-pixar008-v8",
+   "step": "0048-mris_autodet_gwstats",
+   "mode": "reproduce",
+   "verdict": "reproduced"
+  },
+  {
+   "run": "ds000256-sub-CTS203-classic-t2pial",
+   "step": "0045-mris_autodet_gwstats",
+   "mode": "reproduce",
+   "verdict": "reproduced"
+  },
+  {
+   "run": "ds000256-sub-CTS203-classic-t2pial",
+   "step": "0046-mris_autodet_gwstats",
+   "mode": "reproduce",
+   "verdict": "reproduced"
+  },
+  {
+   "run": "ds002422-sub-02-classic",
+   "step": "0044-mris_autodet_gwstats",
+   "mode": "reproduce",
+   "verdict": "reproduced"
+  },
+  {
+   "run": "ds002422-sub-02-classic",
+   "step": "0045-mris_autodet_gwstats",
+   "mode": "reproduce",
+   "verdict": "reproduced"
+  },
+  {
+   "run": "ds002422-sub-02-v8",
+   "step": "0047-mris_autodet_gwstats",
+   "mode": "reproduce",
+   "verdict": "reproduced"
+  },
+  {
+   "run": "ds002422-sub-02-v8",
+   "step": "0048-mris_autodet_gwstats",
+   "mode": "reproduce",
+   "verdict": "reproduced"
+  },
+  {
+   "run": "ds004173-sub-603309-classic",
+   "step": "0044-mris_autodet_gwstats",
+   "mode": "reproduce",
+   "verdict": "reproduced"
+  },
+  {
+   "run": "ds004173-sub-603309-classic",
+   "step": "0045-mris_autodet_gwstats",
+   "mode": "reproduce",
+   "verdict": "reproduced"
+  },
+  {
+   "run": "ds004173-sub-603309-v8",
+   "step": "0047-mris_autodet_gwstats",
+   "mode": "reproduce",
+   "verdict": "reproduced"
+  },
+  {
+   "run": "ds004173-sub-603309-v8",
+   "step": "0048-mris_autodet_gwstats",
+   "mode": "reproduce",
+   "verdict": "reproduced"
+  },
+  {
+   "run": "ds005003-sub-RS001-classic",
+   "step": "0044-mris_autodet_gwstats",
+   "mode": "reproduce",
+   "verdict": "reproduced"
+  },
+  {
+   "run": "ds005003-sub-RS001-classic",
+   "step": "0045-mris_autodet_gwstats",
+   "mode": "reproduce",
+   "verdict": "reproduced"
+  },
+  {
+   "run": "ds005003-sub-RS001-v8",
+   "step": "0047-mris_autodet_gwstats",
+   "mode": "reproduce",
+   "verdict": "reproduced"
+  },
+  {
+   "run": "ds005003-sub-RS001-v8",
+   "step": "0048-mris_autodet_gwstats",
+   "mode": "reproduce",
+   "verdict": "reproduced"
+  },
+  {
+   "run": "ds005454-sub-16-classic",
+   "step": "0044-mris_autodet_gwstats",
+   "mode": "reproduce",
+   "verdict": "reproduced"
+  },
+  {
+   "run": "ds005454-sub-16-classic",
+   "step": "0045-mris_autodet_gwstats",
+   "mode": "reproduce",
+   "verdict": "reproduced"
+  },
+  {
+   "run": "ds005454-sub-16-v8",
+   "step": "0047-mris_autodet_gwstats",
+   "mode": "reproduce",
+   "verdict": "reproduced"
+  },
+  {
+   "run": "ds005454-sub-16-v8",
+   "step": "0048-mris_autodet_gwstats",
+   "mode": "reproduce",
+   "verdict": "reproduced"
+  },
+  {
+   "run": "ds000005-sub-01-classic",
+   "step": "0044-mris_autodet_gwstats",
+   "mode": "fix",
+   "verdict": "reproduced"
+  },
+  {
+   "run": "ds000005-sub-01-classic",
+   "step": "0045-mris_autodet_gwstats",
+   "mode": "fix",
+   "verdict": "reproduced"
+  },
+  {
+   "run": "ds000005-sub-01-v8",
+   "step": "0047-mris_autodet_gwstats",
+   "mode": "fix",
+   "verdict": "reproduced"
+  },
+  {
+   "run": "ds000005-sub-01-v8",
+   "step": "0048-mris_autodet_gwstats",
+   "mode": "fix",
+   "verdict": "reproduced"
+  },
+  {
+   "run": "ds000114-sub-01-classic-base",
+   "step": "0046-mris_autodet_gwstats",
+   "mode": "fix",
+   "verdict": "reproduced"
+  },
+  {
+   "run": "ds000114-sub-01-classic-base",
+   "step": "0047-mris_autodet_gwstats",
+   "mode": "fix",
+   "verdict": "reproduced"
+  },
+  {
+   "run": "ds000114-sub-01-classic-long",
+   "step": "0035-mris_autodet_gwstats",
+   "mode": "fix",
+   "verdict": "reproduced"
+  },
+  {
+   "run": "ds000114-sub-01-classic-long",
+   "step": "0036-mris_autodet_gwstats",
+   "mode": "fix",
+   "verdict": "reproduced"
+  },
+  {
+   "run": "ds000114-sub-01-classic-tp1",
+   "step": "0044-mris_autodet_gwstats",
+   "mode": "fix",
+   "verdict": "reproduced"
+  },
+  {
+   "run": "ds000114-sub-01-classic-tp1",
+   "step": "0045-mris_autodet_gwstats",
+   "mode": "fix",
+   "verdict": "reproduced"
+  },
+  {
+   "run": "ds000114-sub-01-classic-tp2",
+   "step": "0044-mris_autodet_gwstats",
+   "mode": "fix",
+   "verdict": "reproduced"
+  },
+  {
+   "run": "ds000114-sub-01-classic-tp2",
+   "step": "0045-mris_autodet_gwstats",
+   "mode": "fix",
+   "verdict": "reproduced"
+  },
+  {
+   "run": "ds000228-sub-pixar008-classic",
+   "step": "0044-mris_autodet_gwstats",
+   "mode": "fix",
+   "verdict": "reproduced"
+  },
+  {
+   "run": "ds000228-sub-pixar008-classic",
+   "step": "0045-mris_autodet_gwstats",
+   "mode": "fix",
+   "verdict": "reproduced"
+  },
+  {
+   "run": "ds000228-sub-pixar008-v8",
+   "step": "0047-mris_autodet_gwstats",
+   "mode": "fix",
+   "verdict": "reproduced"
+  },
+  {
+   "run": "ds000228-sub-pixar008-v8",
+   "step": "0048-mris_autodet_gwstats",
+   "mode": "fix",
+   "verdict": "reproduced"
+  },
+  {
+   "run": "ds000256-sub-CTS203-classic-t2pial",
+   "step": "0045-mris_autodet_gwstats",
+   "mode": "fix",
+   "verdict": "reproduced"
+  },
+  {
+   "run": "ds000256-sub-CTS203-classic-t2pial",
+   "step": "0046-mris_autodet_gwstats",
+   "mode": "fix",
+   "verdict": "reproduced"
+  },
+  {
+   "run": "ds002422-sub-02-classic",
+   "step": "0044-mris_autodet_gwstats",
+   "mode": "fix",
+   "verdict": "reproduced"
+  },
+  {
+   "run": "ds002422-sub-02-classic",
+   "step": "0045-mris_autodet_gwstats",
+   "mode": "fix",
+   "verdict": "reproduced"
+  },
+  {
+   "run": "ds002422-sub-02-v8",
+   "step": "0047-mris_autodet_gwstats",
+   "mode": "fix",
+   "verdict": "reproduced"
+  },
+  {
+   "run": "ds002422-sub-02-v8",
+   "step": "0048-mris_autodet_gwstats",
+   "mode": "fix",
+   "verdict": "reproduced"
+  },
+  {
+   "run": "ds004173-sub-603309-classic",
+   "step": "0044-mris_autodet_gwstats",
+   "mode": "fix",
+   "verdict": "reproduced"
+  },
+  {
+   "run": "ds004173-sub-603309-classic",
+   "step": "0045-mris_autodet_gwstats",
+   "mode": "fix",
+   "verdict": "reproduced"
+  },
+  {
+   "run": "ds004173-sub-603309-v8",
+   "step": "0047-mris_autodet_gwstats",
+   "mode": "fix",
+   "verdict": "reproduced"
+  },
+  {
+   "run": "ds004173-sub-603309-v8",
+   "step": "0048-mris_autodet_gwstats",
+   "mode": "fix",
+   "verdict": "reproduced"
+  },
+  {
+   "run": "ds005003-sub-RS001-classic",
+   "step": "0044-mris_autodet_gwstats",
+   "mode": "fix",
+   "verdict": "reproduced"
+  },
+  {
+   "run": "ds005003-sub-RS001-classic",
+   "step": "0045-mris_autodet_gwstats",
+   "mode": "fix",
+   "verdict": "reproduced"
+  },
+  {
+   "run": "ds005003-sub-RS001-v8",
+   "step": "0047-mris_autodet_gwstats",
+   "mode": "fix",
+   "verdict": "reproduced"
+  },
+  {
+   "run": "ds005003-sub-RS001-v8",
+   "step": "0048-mris_autodet_gwstats",
+   "mode": "fix",
+   "verdict": "reproduced"
+  },
+  {
+   "run": "ds005454-sub-16-classic",
+   "step": "0044-mris_autodet_gwstats",
+   "mode": "fix",
+   "verdict": "reproduced"
+  },
+  {
+   "run": "ds005454-sub-16-classic",
+   "step": "0045-mris_autodet_gwstats",
+   "mode": "fix",
+   "verdict": "reproduced"
+  },
+  {
+   "run": "ds005454-sub-16-v8",
+   "step": "0047-mris_autodet_gwstats",
+   "mode": "fix",
+   "verdict": "reproduced"
+  },
+  {
+   "run": "ds005454-sub-16-v8",
+   "step": "0048-mris_autodet_gwstats",
+   "mode": "fix",
+   "verdict": "reproduced"
+  }
+ ],
+ "cases": [
+  {
+   "id": "ds000005-sub-01-classic/0044-mris_autodet_gwstats",
+   "category": "recon-all",
+   "description": "recon-all's call: the limits for the left hemisphere's surfaces",
+   "command": "mris_autodet_gwstats --o autodet.gw.stats.lh.dat --i brain.finalsurfs.mgz --wm wm.mgz --surf lh.orig.premesh",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "2/2",
+   "reason": "the recorded file's values and header, every byte but the command line it keeps, and the exit status, in `reproduce` and in `fix`"
+  },
+  {
+   "id": "ds000005-sub-01-classic/0045-mris_autodet_gwstats",
+   "category": "recon-all",
+   "description": "recon-all's call: the limits for the right hemisphere's surfaces",
+   "command": "mris_autodet_gwstats --o autodet.gw.stats.rh.dat --i brain.finalsurfs.mgz --wm wm.mgz --surf rh.orig.premesh",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "2/2",
+   "reason": "the recorded file's values and header, every byte but the command line it keeps, and the exit status, in `reproduce` and in `fix`"
+  },
+  {
+   "id": "ds000005-sub-01-v8/0047-mris_autodet_gwstats",
+   "category": "recon-all",
+   "description": "recon-all's call: the limits for the left hemisphere's surfaces",
+   "command": "mris_autodet_gwstats --o autodet.gw.stats.lh.dat --i brain.finalsurfs.mgz --wm wm.mgz --surf lh.orig.premesh",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "2/2",
+   "reason": "the recorded file's values and header, every byte but the command line it keeps, and the exit status, in `reproduce` and in `fix`"
+  },
+  {
+   "id": "ds000005-sub-01-v8/0048-mris_autodet_gwstats",
+   "category": "recon-all",
+   "description": "recon-all's call: the limits for the right hemisphere's surfaces",
+   "command": "mris_autodet_gwstats --o autodet.gw.stats.rh.dat --i brain.finalsurfs.mgz --wm wm.mgz --surf rh.orig.premesh",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "2/2",
+   "reason": "the recorded file's values and header, every byte but the command line it keeps, and the exit status, in `reproduce` and in `fix`"
+  },
+  {
+   "id": "ds000114-sub-01-classic-base/0046-mris_autodet_gwstats",
+   "category": "recon-all",
+   "description": "recon-all's call: the limits for the left hemisphere's surfaces",
+   "command": "mris_autodet_gwstats --o autodet.gw.stats.lh.dat --i brain.finalsurfs.mgz --wm wm.mgz --surf lh.orig.premesh",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "2/2",
+   "reason": "the recorded file's values and header, every byte but the command line it keeps, and the exit status, in `reproduce` and in `fix`"
+  },
+  {
+   "id": "ds000114-sub-01-classic-base/0047-mris_autodet_gwstats",
+   "category": "recon-all",
+   "description": "recon-all's call: the limits for the right hemisphere's surfaces",
+   "command": "mris_autodet_gwstats --o autodet.gw.stats.rh.dat --i brain.finalsurfs.mgz --wm wm.mgz --surf rh.orig.premesh",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "2/2",
+   "reason": "the recorded file's values and header, every byte but the command line it keeps, and the exit status, in `reproduce` and in `fix`"
+  },
+  {
+   "id": "ds000114-sub-01-classic-long/0035-mris_autodet_gwstats",
+   "category": "recon-all",
+   "description": "recon-all's call: the limits for the left hemisphere's surfaces",
+   "command": "mris_autodet_gwstats --o autodet.gw.stats.lh.dat --i brain.finalsurfs.mgz --wm wm.mgz --surf lh.orig.premesh",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "2/2",
+   "reason": "the recorded file's values and header, every byte but the command line it keeps, and the exit status, in `reproduce` and in `fix`"
+  },
+  {
+   "id": "ds000114-sub-01-classic-long/0036-mris_autodet_gwstats",
+   "category": "recon-all",
+   "description": "recon-all's call: the limits for the right hemisphere's surfaces",
+   "command": "mris_autodet_gwstats --o autodet.gw.stats.rh.dat --i brain.finalsurfs.mgz --wm wm.mgz --surf rh.orig.premesh",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "2/2",
+   "reason": "the recorded file's values and header, every byte but the command line it keeps, and the exit status, in `reproduce` and in `fix`"
+  },
+  {
+   "id": "ds000114-sub-01-classic-tp1/0044-mris_autodet_gwstats",
+   "category": "recon-all",
+   "description": "recon-all's call: the limits for the left hemisphere's surfaces",
+   "command": "mris_autodet_gwstats --o autodet.gw.stats.lh.dat --i brain.finalsurfs.mgz --wm wm.mgz --surf lh.orig.premesh",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "2/2",
+   "reason": "the recorded file's values and header, every byte but the command line it keeps, and the exit status, in `reproduce` and in `fix`"
+  },
+  {
+   "id": "ds000114-sub-01-classic-tp1/0045-mris_autodet_gwstats",
+   "category": "recon-all",
+   "description": "recon-all's call: the limits for the right hemisphere's surfaces",
+   "command": "mris_autodet_gwstats --o autodet.gw.stats.rh.dat --i brain.finalsurfs.mgz --wm wm.mgz --surf rh.orig.premesh",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "2/2",
+   "reason": "the recorded file's values and header, every byte but the command line it keeps, and the exit status, in `reproduce` and in `fix`"
+  },
+  {
+   "id": "ds000114-sub-01-classic-tp2/0044-mris_autodet_gwstats",
+   "category": "recon-all",
+   "description": "recon-all's call: the limits for the left hemisphere's surfaces",
+   "command": "mris_autodet_gwstats --o autodet.gw.stats.lh.dat --i brain.finalsurfs.mgz --wm wm.mgz --surf lh.orig.premesh",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "2/2",
+   "reason": "the recorded file's values and header, every byte but the command line it keeps, and the exit status, in `reproduce` and in `fix`"
+  },
+  {
+   "id": "ds000114-sub-01-classic-tp2/0045-mris_autodet_gwstats",
+   "category": "recon-all",
+   "description": "recon-all's call: the limits for the right hemisphere's surfaces",
+   "command": "mris_autodet_gwstats --o autodet.gw.stats.rh.dat --i brain.finalsurfs.mgz --wm wm.mgz --surf rh.orig.premesh",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "2/2",
+   "reason": "the recorded file's values and header, every byte but the command line it keeps, and the exit status, in `reproduce` and in `fix`"
+  },
+  {
+   "id": "ds000228-sub-pixar008-classic/0044-mris_autodet_gwstats",
+   "category": "recon-all",
+   "description": "recon-all's call: the limits for the left hemisphere's surfaces",
+   "command": "mris_autodet_gwstats --o autodet.gw.stats.lh.dat --i brain.finalsurfs.mgz --wm wm.mgz --surf lh.orig.premesh",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "2/2",
+   "reason": "the recorded file's values and header, every byte but the command line it keeps, and the exit status, in `reproduce` and in `fix`"
+  },
+  {
+   "id": "ds000228-sub-pixar008-classic/0045-mris_autodet_gwstats",
+   "category": "recon-all",
+   "description": "recon-all's call: the limits for the right hemisphere's surfaces",
+   "command": "mris_autodet_gwstats --o autodet.gw.stats.rh.dat --i brain.finalsurfs.mgz --wm wm.mgz --surf rh.orig.premesh",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "2/2",
+   "reason": "the recorded file's values and header, every byte but the command line it keeps, and the exit status, in `reproduce` and in `fix`"
+  },
+  {
+   "id": "ds000228-sub-pixar008-v8/0047-mris_autodet_gwstats",
+   "category": "recon-all",
+   "description": "recon-all's call: the limits for the left hemisphere's surfaces",
+   "command": "mris_autodet_gwstats --o autodet.gw.stats.lh.dat --i brain.finalsurfs.mgz --wm wm.mgz --surf lh.orig.premesh",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "2/2",
+   "reason": "the recorded file's values and header, every byte but the command line it keeps, and the exit status, in `reproduce` and in `fix`"
+  },
+  {
+   "id": "ds000228-sub-pixar008-v8/0048-mris_autodet_gwstats",
+   "category": "recon-all",
+   "description": "recon-all's call: the limits for the right hemisphere's surfaces",
+   "command": "mris_autodet_gwstats --o autodet.gw.stats.rh.dat --i brain.finalsurfs.mgz --wm wm.mgz --surf rh.orig.premesh",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "2/2",
+   "reason": "the recorded file's values and header, every byte but the command line it keeps, and the exit status, in `reproduce` and in `fix`"
+  },
+  {
+   "id": "ds000256-sub-CTS203-classic-t2pial/0045-mris_autodet_gwstats",
+   "category": "recon-all",
+   "description": "recon-all's call: the limits for the left hemisphere's surfaces",
+   "command": "mris_autodet_gwstats --o autodet.gw.stats.lh.dat --i brain.finalsurfs.mgz --wm wm.mgz --surf lh.orig.premesh",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "2/2",
+   "reason": "the recorded file's values and header, every byte but the command line it keeps, and the exit status, in `reproduce` and in `fix`"
+  },
+  {
+   "id": "ds000256-sub-CTS203-classic-t2pial/0046-mris_autodet_gwstats",
+   "category": "recon-all",
+   "description": "recon-all's call: the limits for the right hemisphere's surfaces",
+   "command": "mris_autodet_gwstats --o autodet.gw.stats.rh.dat --i brain.finalsurfs.mgz --wm wm.mgz --surf rh.orig.premesh",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "2/2",
+   "reason": "the recorded file's values and header, every byte but the command line it keeps, and the exit status, in `reproduce` and in `fix`"
+  },
+  {
+   "id": "ds002422-sub-02-classic/0044-mris_autodet_gwstats",
+   "category": "recon-all",
+   "description": "recon-all's call: the limits for the left hemisphere's surfaces",
+   "command": "mris_autodet_gwstats --o autodet.gw.stats.lh.dat --i brain.finalsurfs.mgz --wm wm.mgz --surf lh.orig.premesh",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "2/2",
+   "reason": "the recorded file's values and header, every byte but the command line it keeps, and the exit status, in `reproduce` and in `fix`"
+  },
+  {
+   "id": "ds002422-sub-02-classic/0045-mris_autodet_gwstats",
+   "category": "recon-all",
+   "description": "recon-all's call: the limits for the right hemisphere's surfaces",
+   "command": "mris_autodet_gwstats --o autodet.gw.stats.rh.dat --i brain.finalsurfs.mgz --wm wm.mgz --surf rh.orig.premesh",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "2/2",
+   "reason": "the recorded file's values and header, every byte but the command line it keeps, and the exit status, in `reproduce` and in `fix`"
+  },
+  {
+   "id": "ds002422-sub-02-v8/0047-mris_autodet_gwstats",
+   "category": "recon-all",
+   "description": "recon-all's call: the limits for the left hemisphere's surfaces",
+   "command": "mris_autodet_gwstats --o autodet.gw.stats.lh.dat --i brain.finalsurfs.mgz --wm wm.mgz --surf lh.orig.premesh",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "2/2",
+   "reason": "the recorded file's values and header, every byte but the command line it keeps, and the exit status, in `reproduce` and in `fix`"
+  },
+  {
+   "id": "ds002422-sub-02-v8/0048-mris_autodet_gwstats",
+   "category": "recon-all",
+   "description": "recon-all's call: the limits for the right hemisphere's surfaces",
+   "command": "mris_autodet_gwstats --o autodet.gw.stats.rh.dat --i brain.finalsurfs.mgz --wm wm.mgz --surf rh.orig.premesh",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "2/2",
+   "reason": "the recorded file's values and header, every byte but the command line it keeps, and the exit status, in `reproduce` and in `fix`"
+  },
+  {
+   "id": "ds004173-sub-603309-classic/0044-mris_autodet_gwstats",
+   "category": "recon-all",
+   "description": "recon-all's call: the limits for the left hemisphere's surfaces",
+   "command": "mris_autodet_gwstats --o autodet.gw.stats.lh.dat --i brain.finalsurfs.mgz --wm wm.mgz --surf lh.orig.premesh",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "2/2",
+   "reason": "the recorded file's values and header, every byte but the command line it keeps, and the exit status, in `reproduce` and in `fix`"
+  },
+  {
+   "id": "ds004173-sub-603309-classic/0045-mris_autodet_gwstats",
+   "category": "recon-all",
+   "description": "recon-all's call: the limits for the right hemisphere's surfaces",
+   "command": "mris_autodet_gwstats --o autodet.gw.stats.rh.dat --i brain.finalsurfs.mgz --wm wm.mgz --surf rh.orig.premesh",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "2/2",
+   "reason": "the recorded file's values and header, every byte but the command line it keeps, and the exit status, in `reproduce` and in `fix`"
+  },
+  {
+   "id": "ds004173-sub-603309-v8/0047-mris_autodet_gwstats",
+   "category": "recon-all",
+   "description": "recon-all's call: the limits for the left hemisphere's surfaces",
+   "command": "mris_autodet_gwstats --o autodet.gw.stats.lh.dat --i brain.finalsurfs.mgz --wm wm.mgz --surf lh.orig.premesh",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "2/2",
+   "reason": "the recorded file's values and header, every byte but the command line it keeps, and the exit status, in `reproduce` and in `fix`"
+  },
+  {
+   "id": "ds004173-sub-603309-v8/0048-mris_autodet_gwstats",
+   "category": "recon-all",
+   "description": "recon-all's call: the limits for the right hemisphere's surfaces",
+   "command": "mris_autodet_gwstats --o autodet.gw.stats.rh.dat --i brain.finalsurfs.mgz --wm wm.mgz --surf rh.orig.premesh",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "2/2",
+   "reason": "the recorded file's values and header, every byte but the command line it keeps, and the exit status, in `reproduce` and in `fix`"
+  },
+  {
+   "id": "ds005003-sub-RS001-classic/0044-mris_autodet_gwstats",
+   "category": "recon-all",
+   "description": "recon-all's call: the limits for the left hemisphere's surfaces",
+   "command": "mris_autodet_gwstats --o autodet.gw.stats.lh.dat --i brain.finalsurfs.mgz --wm wm.mgz --surf lh.orig.premesh",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "2/2",
+   "reason": "the recorded file's values and header, every byte but the command line it keeps, and the exit status, in `reproduce` and in `fix`"
+  },
+  {
+   "id": "ds005003-sub-RS001-classic/0045-mris_autodet_gwstats",
+   "category": "recon-all",
+   "description": "recon-all's call: the limits for the right hemisphere's surfaces",
+   "command": "mris_autodet_gwstats --o autodet.gw.stats.rh.dat --i brain.finalsurfs.mgz --wm wm.mgz --surf rh.orig.premesh",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "2/2",
+   "reason": "the recorded file's values and header, every byte but the command line it keeps, and the exit status, in `reproduce` and in `fix`"
+  },
+  {
+   "id": "ds005003-sub-RS001-v8/0047-mris_autodet_gwstats",
+   "category": "recon-all",
+   "description": "recon-all's call: the limits for the left hemisphere's surfaces",
+   "command": "mris_autodet_gwstats --o autodet.gw.stats.lh.dat --i brain.finalsurfs.mgz --wm wm.mgz --surf lh.orig.premesh",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "2/2",
+   "reason": "the recorded file's values and header, every byte but the command line it keeps, and the exit status, in `reproduce` and in `fix`"
+  },
+  {
+   "id": "ds005003-sub-RS001-v8/0048-mris_autodet_gwstats",
+   "category": "recon-all",
+   "description": "recon-all's call: the limits for the right hemisphere's surfaces",
+   "command": "mris_autodet_gwstats --o autodet.gw.stats.rh.dat --i brain.finalsurfs.mgz --wm wm.mgz --surf rh.orig.premesh",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "2/2",
+   "reason": "the recorded file's values and header, every byte but the command line it keeps, and the exit status, in `reproduce` and in `fix`"
+  },
+  {
+   "id": "ds005454-sub-16-classic/0044-mris_autodet_gwstats",
+   "category": "recon-all",
+   "description": "recon-all's call: the limits for the left hemisphere's surfaces",
+   "command": "mris_autodet_gwstats --o autodet.gw.stats.lh.dat --i brain.finalsurfs.mgz --wm wm.mgz --surf lh.orig.premesh",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "2/2",
+   "reason": "the recorded file's values and header, every byte but the command line it keeps, and the exit status, in `reproduce` and in `fix`"
+  },
+  {
+   "id": "ds005454-sub-16-classic/0045-mris_autodet_gwstats",
+   "category": "recon-all",
+   "description": "recon-all's call: the limits for the right hemisphere's surfaces",
+   "command": "mris_autodet_gwstats --o autodet.gw.stats.rh.dat --i brain.finalsurfs.mgz --wm wm.mgz --surf rh.orig.premesh",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "2/2",
+   "reason": "the recorded file's values and header, every byte but the command line it keeps, and the exit status, in `reproduce` and in `fix`"
+  },
+  {
+   "id": "ds005454-sub-16-v8/0047-mris_autodet_gwstats",
+   "category": "recon-all",
+   "description": "recon-all's call: the limits for the left hemisphere's surfaces",
+   "command": "mris_autodet_gwstats --o autodet.gw.stats.lh.dat --i brain.finalsurfs.mgz --wm wm.mgz --surf lh.orig.premesh",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "2/2",
+   "reason": "the recorded file's values and header, every byte but the command line it keeps, and the exit status, in `reproduce` and in `fix`"
+  },
+  {
+   "id": "ds005454-sub-16-v8/0048-mris_autodet_gwstats",
+   "category": "recon-all",
+   "description": "recon-all's call: the limits for the right hemisphere's surfaces",
+   "command": "mris_autodet_gwstats --o autodet.gw.stats.rh.dat --i brain.finalsurfs.mgz --wm wm.mgz --surf rh.orig.premesh",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "2/2",
+   "reason": "the recorded file's values and header, every byte but the command line it keeps, and the exit status, in `reproduce` and in `fix`"
+  },
+  {
+   "id": "options/ds000005-sub-01-classic-surfs",
+   "category": "options",
+   "description": "a recorded head, called otherwise",
+   "command": "mris_autodet_gwstats --o both.dat --i brain.finalsurfs.mgz --wm wm.mgz --surfs lh.orig.premesh rh.orig.premesh",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and file, every one, in both modes"
+  },
+  {
+   "id": "options/ds000005-sub-01-classic-overrides",
+   "category": "options",
+   "description": "a recorded head, called otherwise",
+   "command": "mris_autodet_gwstats --o ov.dat --i brain.finalsurfs.mgz --wm wm.mgz --lh-surf lh.orig.premesh -wlo 75 --max_csf 50 -ghi 88.5",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and file, every one, in both modes"
+  },
+  {
+   "id": "options/ds000114-sub-01-classic-base-surfs",
+   "category": "options",
+   "description": "a recorded head, called otherwise",
+   "command": "mris_autodet_gwstats --o both.dat --i brain.finalsurfs.mgz --wm wm.mgz --surfs lh.orig.premesh rh.orig.premesh",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and file, every one, in both modes"
+  },
+  {
+   "id": "options/ds000114-sub-01-classic-base-overrides",
+   "category": "options",
+   "description": "a recorded head, called otherwise",
+   "command": "mris_autodet_gwstats --o ov.dat --i brain.finalsurfs.mgz --wm wm.mgz --lh-surf lh.orig.premesh -wlo 75 --max_csf 50 -ghi 88.5",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and file, every one, in both modes"
+  },
+  {
+   "id": "options/ds000114-sub-01-classic-tp2-surfs",
+   "category": "options",
+   "description": "a recorded head, called otherwise",
+   "command": "mris_autodet_gwstats --o both.dat --i brain.finalsurfs.mgz --wm wm.mgz --surfs lh.orig.premesh rh.orig.premesh",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and file, every one, in both modes"
+  },
+  {
+   "id": "options/ds000114-sub-01-classic-tp2-overrides",
+   "category": "options",
+   "description": "a recorded head, called otherwise",
+   "command": "mris_autodet_gwstats --o ov.dat --i brain.finalsurfs.mgz --wm wm.mgz --lh-surf lh.orig.premesh -wlo 75 --max_csf 50 -ghi 88.5",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and file, every one, in both modes"
+  },
+  {
+   "id": "options/ds000228-sub-pixar008-v8-surfs",
+   "category": "options",
+   "description": "a recorded head, called otherwise",
+   "command": "mris_autodet_gwstats --o both.dat --i brain.finalsurfs.mgz --wm wm.mgz --surfs lh.orig.premesh rh.orig.premesh",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and file, every one, in both modes"
+  },
+  {
+   "id": "options/ds000228-sub-pixar008-v8-overrides",
+   "category": "options",
+   "description": "a recorded head, called otherwise",
+   "command": "mris_autodet_gwstats --o ov.dat --i brain.finalsurfs.mgz --wm wm.mgz --lh-surf lh.orig.premesh -wlo 75 --max_csf 50 -ghi 88.5",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and file, every one, in both modes"
+  },
+  {
+   "id": "options/ds002422-sub-02-classic-1thread-surfs",
+   "category": "options",
+   "description": "a recorded head, called otherwise",
+   "command": "mris_autodet_gwstats --o both.dat --i brain.finalsurfs.mgz --wm wm.mgz --surfs lh.orig.premesh rh.orig.premesh",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and file, every one, in both modes"
+  },
+  {
+   "id": "options/ds002422-sub-02-classic-1thread-overrides",
+   "category": "options",
+   "description": "a recorded head, called otherwise",
+   "command": "mris_autodet_gwstats --o ov.dat --i brain.finalsurfs.mgz --wm wm.mgz --lh-surf lh.orig.premesh -wlo 75 --max_csf 50 -ghi 88.5",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and file, every one, in both modes"
+  },
+  {
+   "id": "options/ds004173-sub-603309-classic-1thread-surfs",
+   "category": "options",
+   "description": "a recorded head, called otherwise",
+   "command": "mris_autodet_gwstats --o both.dat --i brain.finalsurfs.mgz --wm wm.mgz --surfs lh.orig.premesh rh.orig.premesh",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and file, every one, in both modes"
+  },
+  {
+   "id": "options/ds004173-sub-603309-classic-1thread-overrides",
+   "category": "options",
+   "description": "a recorded head, called otherwise",
+   "command": "mris_autodet_gwstats --o ov.dat --i brain.finalsurfs.mgz --wm wm.mgz --lh-surf lh.orig.premesh -wlo 75 --max_csf 50 -ghi 88.5",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and file, every one, in both modes"
+  },
+  {
+   "id": "options/ds005003-sub-RS001-classic-1thread-surfs",
+   "category": "options",
+   "description": "a recorded head, called otherwise",
+   "command": "mris_autodet_gwstats --o both.dat --i brain.finalsurfs.mgz --wm wm.mgz --surfs lh.orig.premesh rh.orig.premesh",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and file, every one, in both modes"
+  },
+  {
+   "id": "options/ds005003-sub-RS001-classic-1thread-overrides",
+   "category": "options",
+   "description": "a recorded head, called otherwise",
+   "command": "mris_autodet_gwstats --o ov.dat --i brain.finalsurfs.mgz --wm wm.mgz --lh-surf lh.orig.premesh -wlo 75 --max_csf 50 -ghi 88.5",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and file, every one, in both modes"
+  },
+  {
+   "id": "options/ds005454-sub-16-classic-1thread-surfs",
+   "category": "options",
+   "description": "a recorded head, called otherwise",
+   "command": "mris_autodet_gwstats --o both.dat --i brain.finalsurfs.mgz --wm wm.mgz --surfs lh.orig.premesh rh.orig.premesh",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and file, every one, in both modes"
+  },
+  {
+   "id": "options/ds005454-sub-16-classic-1thread-overrides",
+   "category": "options",
+   "description": "a recorded head, called otherwise",
+   "command": "mris_autodet_gwstats --o ov.dat --i brain.finalsurfs.mgz --wm wm.mgz --lh-surf lh.orig.premesh -wlo 75 --max_csf 50 -ghi 88.5",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and file, every one, in both modes"
+  },
+  {
+   "id": "options/made-000",
+   "category": "options",
+   "description": "a small made head",
+   "command": "mris_autodet_gwstats --o o1.dat --i t1.mgh --wm wm.mgh --surf lh.cube",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and file, every one, in `reproduce`"
+  },
+  {
+   "id": "options/made-001",
+   "category": "options",
+   "description": "a small made head",
+   "command": "mris_autodet_gwstats --o o2.dat --i t1.mgh --wm wm.mgh --surf rh.bumpy",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and file, every one, in `reproduce`"
+  },
+  {
+   "id": "options/made-002",
+   "category": "options",
+   "description": "a small made head",
+   "command": "mris_autodet_gwstats --o o3.dat --i t1.mgh --wm wm.mgh --surf cube.surf",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and file, every one, in `reproduce`"
+  },
+  {
+   "id": "options/made-003",
+   "category": "options",
+   "description": "a small made head",
+   "command": "mris_autodet_gwstats --o o4.dat --i t1.mgh --wm wm.mgh --surfs lh.cube rh.bumpy",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and file, every one, in `reproduce`"
+  },
+  {
+   "id": "options/made-004",
+   "category": "options",
+   "description": "a small made head",
+   "command": "mris_autodet_gwstats --o o5.dat --i t1.mgh --wm wm.mgh --lh-surf lh.bumpy",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and file, every one, in `reproduce`"
+  },
+  {
+   "id": "options/made-005",
+   "category": "options",
+   "description": "a small made head",
+   "command": "mris_autodet_gwstats --rh-surf rh.bumpy --o o6.dat --wm wm.mgh --i t1.mgh",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and file, every one, in `reproduce`"
+  },
+  {
+   "id": "options/made-006",
+   "category": "options",
+   "description": "a small made head",
+   "command": "mris_autodet_gwstats --o o7.dat --i t1.mgh --wm wm.mgh --surf lh.cube --min_border_white 80.5 --max_border_white 100 --min_gray_at_white_border 1e1 --max_gray 90x --max_gray_at_csf_border 70 --min_gray_at_csf_border 35.25 --max_csf abc",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and file, every one, in `reproduce`"
+  },
+  {
+   "id": "options/made-007",
+   "category": "options",
+   "description": "a small made head",
+   "command": "mris_autodet_gwstats --o o8.dat --i t1.mgh --wm wm.mgh --surf lh.cube -wlo -3 -ghi 2",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and file, every one, in `reproduce`"
+  },
+  {
+   "id": "options/made-008",
+   "category": "options",
+   "description": "a small made head",
+   "command": "mris_autodet_gwstats --o o9.dat --i t1f.mgh --wm wm.mgh --surf lh.bumpy",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and file, every one, in `reproduce`"
+  },
+  {
+   "id": "options/made-009",
+   "category": "options",
+   "description": "a small made head",
+   "command": "mris_autodet_gwstats --o o10.dat --i zero.mgh --wm wm.mgh --surf lh.cube",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and file, every one, in `reproduce`"
+  },
+  {
+   "id": "options/made-010",
+   "category": "options",
+   "description": "a small made head",
+   "command": "mris_autodet_gwstats --threads 2 --debug --o o11.dat --i t1.mgh --wm wm.mgh --surf rh.cube --surf lh.cube --NTHREADS abc --nocheckopts",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and file, every one, in `reproduce`"
+  },
+  {
+   "id": "options/made-011",
+   "category": "options",
+   "description": "a small made head",
+   "command": "mris_autodet_gwstats --sd . --s subj --o o12.dat",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and file, every one, in `reproduce`"
+  },
+  {
+   "id": "options/made-012",
+   "category": "options",
+   "description": "a small made head",
+   "command": "mris_autodet_gwstats --s subj --sd . --o o13.dat --i t1.mgh --rh-surf rh.cube",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and file, every one, in `reproduce`"
+  },
+  {
+   "id": "options/made-013",
+   "category": "options",
+   "description": "a small made head",
+   "command": "mris_autodet_gwstats --checkopts --o o14.dat --i x --wm y --surf z",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and file, every one, in `reproduce`"
+  },
+  {
+   "id": "options/made-014",
+   "category": "options",
+   "description": "a small made head",
+   "command": "mris_autodet_gwstats ",
+   "outcome": "both-error",
+   "verdict": "both-reject",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and file, every one, in `reproduce`"
+  },
+  {
+   "id": "options/made-015",
+   "category": "options",
+   "description": "a small made head",
+   "command": "mris_autodet_gwstats --help",
+   "outcome": "both-error",
+   "verdict": "both-reject",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and file, every one, in `reproduce`"
+  },
+  {
+   "id": "options/made-016",
+   "category": "options",
+   "description": "a small made head",
+   "command": "mris_autodet_gwstats --HELP --o x",
+   "outcome": "both-error",
+   "verdict": "both-reject",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and file, every one, in `reproduce`"
+  },
+  {
+   "id": "options/made-017",
+   "category": "options",
+   "description": "a small made head",
+   "command": "mris_autodet_gwstats --version",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and file, every one, in `reproduce`"
+  },
+  {
+   "id": "options/made-018",
+   "category": "options",
+   "description": "a small made head",
+   "command": "mris_autodet_gwstats --Version --o x",
+   "outcome": "both-error",
+   "verdict": "both-reject",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and file, every one, in `reproduce`"
+  },
+  {
+   "id": "options/made-019",
+   "category": "options",
+   "description": "a small made head",
+   "command": "mris_autodet_gwstats --version --o o15.dat",
+   "outcome": "both-error",
+   "verdict": "both-reject",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and file, every one, in `reproduce`"
+  },
+  {
+   "id": "options/made-020",
+   "category": "options",
+   "description": "a small made head",
+   "command": "mris_autodet_gwstats --i t1.mgh",
+   "outcome": "both-error",
+   "verdict": "both-reject",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and file, every one, in `reproduce`"
+  },
+  {
+   "id": "options/made-021",
+   "category": "options",
+   "description": "a small made head",
+   "command": "mris_autodet_gwstats --o x.dat",
+   "outcome": "both-error",
+   "verdict": "both-reject",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and file, every one, in `reproduce`"
+  },
+  {
+   "id": "options/made-022",
+   "category": "options",
+   "description": "a small made head",
+   "command": "mris_autodet_gwstats --o x.dat --i t1.mgh",
+   "outcome": "both-error",
+   "verdict": "both-reject",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and file, every one, in `reproduce`"
+  },
+  {
+   "id": "options/made-023",
+   "category": "options",
+   "description": "a small made head",
+   "command": "mris_autodet_gwstats --o x.dat --i t1.mgh --wm wm.mgh",
+   "outcome": "both-error",
+   "verdict": "both-reject",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and file, every one, in `reproduce`"
+  },
+  {
+   "id": "options/made-024",
+   "category": "options",
+   "description": "a small made head",
+   "command": "mris_autodet_gwstats --o x.dat --i t1.mgh --wm wm.mgh --surf a --lh-surf b",
+   "outcome": "both-error",
+   "verdict": "both-reject",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and file, every one, in `reproduce`"
+  },
+  {
+   "id": "options/made-025",
+   "category": "options",
+   "description": "a small made head",
+   "command": "mris_autodet_gwstats --o x.dat --i t1.mgh --wm wm.mgh --rh-surf b --surf a",
+   "outcome": "both-error",
+   "verdict": "both-reject",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and file, every one, in `reproduce`"
+  },
+  {
+   "id": "options/made-026",
+   "category": "options",
+   "description": "a small made head",
+   "command": "mris_autodet_gwstats --s subj --o x.dat --surf lh.cube",
+   "outcome": "both-error",
+   "verdict": "both-reject",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and file, every one, in `reproduce`"
+  },
+  {
+   "id": "options/made-027",
+   "category": "options",
+   "description": "a small made head",
+   "command": "mris_autodet_gwstats --o",
+   "outcome": "both-error",
+   "verdict": "both-reject",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and file, every one, in `reproduce`"
+  },
+  {
+   "id": "options/made-028",
+   "category": "options",
+   "description": "a small made head",
+   "command": "mris_autodet_gwstats --o x.dat --surfs lh.cube",
+   "outcome": "both-error",
+   "verdict": "both-reject",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and file, every one, in `reproduce`"
+  },
+  {
+   "id": "options/made-029",
+   "category": "options",
+   "description": "a small made head",
+   "command": "mris_autodet_gwstats --o x.dat --threads",
+   "outcome": "both-error",
+   "verdict": "both-reject",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and file, every one, in `reproduce`"
+  },
+  {
+   "id": "options/made-030",
+   "category": "options",
+   "description": "a small made head",
+   "command": "mris_autodet_gwstats --o x.dat --bogus",
+   "outcome": "both-error",
+   "verdict": "both-reject",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and file, every one, in `reproduce`"
+  },
+  {
+   "id": "options/made-031",
+   "category": "options",
+   "description": "a small made head",
+   "command": "mris_autodet_gwstats -o x.dat",
+   "outcome": "both-error",
+   "verdict": "both-reject",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and file, every one, in `reproduce`"
+  },
+  {
+   "id": "options/made-032",
+   "category": "options",
+   "description": "a small made head",
+   "command": "mris_autodet_gwstats --O x.dat",
+   "outcome": "both-error",
+   "verdict": "both-reject",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and file, every one, in `reproduce`"
+  },
+  {
+   "id": "options/made-033",
+   "category": "options",
+   "description": "a small made head",
+   "command": "mris_autodet_gwstats -",
+   "outcome": "both-error",
+   "verdict": "both-reject",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and file, every one, in `reproduce`"
+  },
+  {
+   "id": "options/made-034",
+   "category": "options",
+   "description": "a small made head",
+   "command": "mris_autodet_gwstats --o x.dat --i missing.mgh --wm wm.mgh --surf lh.cube",
+   "outcome": "both-error",
+   "verdict": "both-reject",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and file, every one, in `reproduce`"
+  },
+  {
+   "id": "options/made-035",
+   "category": "options",
+   "description": "a small made head",
+   "command": "mris_autodet_gwstats --o x.dat --i t1.mgh --wm missing.mgh --surf lh.cube",
+   "outcome": "both-error",
+   "verdict": "both-reject",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and file, every one, in `reproduce`"
+  },
+  {
+   "id": "options/made-036",
+   "category": "options",
+   "description": "a small made head",
+   "command": "mris_autodet_gwstats --o x.dat --i t1.mgh --wm wm.mgh --surf lh.missing",
+   "outcome": "both-error",
+   "verdict": "both-reject",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and file, every one, in `reproduce`"
+  },
+  {
+   "id": "options/made-037",
+   "category": "options",
+   "description": "a small made head",
+   "command": "mris_autodet_gwstats --o o16.dat --i nan.mgh --wm wm.mgh --surf lh.bumpy",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and file, every one, in `reproduce`"
+  },
+  {
+   "id": "options/made-038",
+   "category": "options",
+   "description": "a small made head",
+   "command": "mris_autodet_gwstats --o x.dat --i t1.mgh --wm wm.mgh --surfs lh.cube rh.missing",
+   "outcome": "both-error",
+   "verdict": "both-reject",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and file, every one, in `reproduce`"
+  },
+  {
+   "id": "options/made-039",
+   "category": "options",
+   "description": "a small made head",
+   "command": "mris_autodet_gwstats --o nodir/x.dat --i t1.mgh --wm wm.mgh --surf lh.cube",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and file, every one, in `reproduce`"
+  }
+ ],
+ "speed": [
+  {
+   "head": "ds000005-sub-01-classic",
+   "step": "0044-mris_autodet_gwstats",
+   "threads": {
+    "1": {
+     "runs": 5,
+     "official_s": 2.39,
+     "port_s": 1.65,
+     "clean_s": 1.0
+    },
+    "4": {
+     "runs": 5,
+     "official_s": 2.92,
+     "port_s": 2.27,
+     "clean_s": 1.3
+    }
+   },
+   "clean_room": true,
+   "label": "recon-all's call, left, ds000005-sub-01"
+  }
+ ],
+ "speed_note": "First estimates (loads of 28 to 40): FreeSurfer, the replica (commit 754498a46) and the clean room (commit ddca90a5c) in turns, five rounds each, beside other work.",
+ "speed_of_eight_calls": {
   "rows": [
    {
     "threads": 1,
     "calls": 8,
-    "rounds": 5,
-    "freesurfer_s": 27.74,
-    "port_s": 23.15,
+    "rounds": 3,
+    "freesurfer_s": 29.89,
+    "port_s": 21.37,
     "port_faster_in_every_call": true,
     "call_medians_s": {
      "freesurfer": [
-      3.229,
-      3.799
+      3.352,
+      4.166
      ],
      "port": [
-      2.592,
-      3.406
+      2.333,
+      3.038
      ]
     },
     "exit_ok": true
@@ -345,18 +1685,18 @@
    {
     "threads": 4,
     "calls": 8,
-    "rounds": 5,
-    "freesurfer_s": 27.96,
-    "port_s": 24.68,
-    "port_faster_in_every_call": false,
+    "rounds": 3,
+    "freesurfer_s": 31.0,
+    "port_s": 22.51,
+    "port_faster_in_every_call": true,
     "call_medians_s": {
      "freesurfer": [
-      3.096,
-      3.972
+      3.483,
+      4.265
      ],
      "port": [
-      2.829,
-      3.316
+      2.617,
+      3.089
      ]
     },
     "exit_ok": true
@@ -364,23 +1704,23 @@
    {
     "threads": 8,
     "calls": 8,
-    "rounds": 5,
-    "freesurfer_s": 24.86,
-    "port_s": 21.22,
+    "rounds": 3,
+    "freesurfer_s": 26.87,
+    "port_s": 20.52,
     "port_faster_in_every_call": true,
     "call_medians_s": {
      "freesurfer": [
-      2.8,
-      3.654
+      3.168,
+      3.496
      ],
      "port": [
-      2.507,
-      2.921
+      2.275,
+      2.816
      ]
     },
     "exit_ok": true
    }
   ],
-  "beside": "eight other agents' relays (tracks A, C, D, G, the spec writer E, three clean rooms) and this relay's own probes and builds; machine load 113 to 122 (5 rounds, 09:34-09:48)"
+  "beside": "other work, loads of 40 to 50"
  }
 }

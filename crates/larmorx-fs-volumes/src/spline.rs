@@ -365,61 +365,91 @@ impl Kernel for Row<'_> {
 /// The spline's value for every voxel of `to`, `by` the matrix from its voxels to the spline's: false
 /// where the library has to do it.
 pub fn sampled(b: &BSpline, to: &mut Mri, by: &Matrix, threads: usize) -> bool {
-    let Some(c) = b.coeff.as_ref().filter(|_| b.degree == DEGREE) else {
-        return false;
-    };
-    let known = c.kind == types::FLOAT && Values::of(c).is_some() && Values::of(to).is_some();
-    if !known || by.is_complex() || (by.rows, by.cols) != (4, 4) || c.nframes < to.nframes {
-        return false;
-    }
-    let rows = [1, 2, 3].map(|r| [1, 2, 3, 4].map(|c| by.at(r, c)));
-    let small = rows.iter().flatten().all(|v| v.abs() < 1e4);
-    let g = &c.geom;
-    let size = [g.width, g.height, g.depth];
-    let outside = narrow(c.outside_val);
-    if !small || size.iter().any(|n| !(1..=1 << 14).contains(n)) || !outside.is_finite() {
-        return false;
-    }
-    let all = c.voxels.as_deref().unwrap_or_default().as_chunks::<4>().0;
-    let volume = c.vox_per_vol as usize;
-    let finite = parallel(threads, || {
-        all.par_chunks(1 << 16).all(|v| {
-            v.iter()
-                .fold(true, |a, v| a & f32::from_le_bytes(*v).is_finite())
+    Sampled::of(b, to, by, threads).is_some_and(|sampled| sampled.fill(to, threads))
+}
+
+/// A spline's values on another grid, before they are made.
+pub struct Sampled<'a> {
+    c: &'a [[u8; 4]],
+    volume: usize,
+    size: [i32; 3],
+    rows: [[f32; 4]; 3],
+    outside: f32,
+    signed: bool,
+    /// No sum of the coefficients is too large for a `float`: [`Sampled::fill`] gives every volume but one of `int` all its values.
+    pub small: bool,
+}
+
+impl<'a> Sampled<'a> {
+    /// None where the library has to do it.
+    pub fn of(b: &'a BSpline, to: &Mri, by: &Matrix, threads: usize) -> Option<Self> {
+        let c = b.coeff.as_ref().filter(|_| b.degree == DEGREE)?;
+        let known = c.kind == types::FLOAT && Values::of(c).is_some() && Values::of(to).is_some();
+        if !known || by.is_complex() || (by.rows, by.cols) != (4, 4) || c.nframes < to.nframes {
+            return None;
+        }
+        let rows = [1, 2, 3].map(|r| [1, 2, 3, 4].map(|c| by.at(r, c)));
+        let small = rows.iter().flatten().all(|v| v.abs() < 1e4);
+        let g = &c.geom;
+        let size = [g.width, g.height, g.depth];
+        let outside = narrow(c.outside_val);
+        if !small || size.iter().any(|n| !(1..=1 << 14).contains(n)) || !outside.is_finite() {
+            return None;
+        }
+        let all = c.voxels.as_deref().unwrap_or_default().as_chunks::<4>().0;
+        // (the weights of a value are 1 together, none below 0)
+        let (finite, small) = parallel(threads, || {
+            let pieces = all.par_chunks(1 << 16).map(|v| {
+                v.iter().fold((true, true), |(finite, small), v| {
+                    let v = f32::from_le_bytes(*v).abs();
+                    (finite & v.is_finite(), small & (v < 1e30))
+                })
+            });
+            pieces.reduce(|| (true, true), |a, b| (a.0 & b.0, a.1 & b.1))
+        });
+        let t = &to.geom;
+        let some = [t.width, t.height, t.depth].iter().all(|&n| n >= 1);
+        (finite && some && to.voxels.is_some()).then_some(Sampled {
+            c: all,
+            volume: c.vox_per_vol as usize,
+            size,
+            rows,
+            outside,
+            signed: b.srcneg != 0,
+            small,
         })
-    });
-    let t = &to.geom;
-    let (w, h, slices) = (t.width as usize, t.height as usize, t.depth.max(0) as usize);
-    if !finite || w * h * slices == 0 {
-        return false;
     }
-    let (kind, bytes) = (to.kind, to.bytes_per_vox as usize);
-    let Some(voxels) = to.voxels.as_deref_mut() else {
-        return false;
-    };
-    let odd = std::sync::atomic::AtomicBool::new(false);
-    parallel(threads, || {
-        let rows_of = voxels.par_chunks_mut(w * bytes).enumerate();
-        rows_of.for_each_init(
-            || vec![0f32; w],
-            |row, (k, to)| {
-                let (y, z, f) = (k % h, k / h % slices, k / h / slices);
-                wide::run(Row {
-                    c: &all[f * volume..][..volume],
-                    size,
-                    by: &rows,
-                    at: [y as f32, z as f32],
-                    outside,
-                    signed: b.srcneg != 0,
-                    to: row,
-                });
-                if !encode_all(kind, row, to).is_empty() {
-                    odd.store(true, std::sync::atomic::Ordering::Relaxed);
-                }
-            },
-        );
-    });
-    !odd.into_inner()
+
+    /// The values into `to`, the volume that [`Sampled::of`] was given: false where one is no number of its type.
+    pub fn fill(&self, to: &mut Mri, threads: usize) -> bool {
+        let t = &to.geom;
+        let (w, h, slices) = (t.width as usize, t.height as usize, t.depth as usize);
+        let (kind, bytes) = (to.kind, to.bytes_per_vox as usize);
+        let voxels = to.voxels.as_deref_mut().unwrap_or_default();
+        let odd = std::sync::atomic::AtomicBool::new(false);
+        parallel(threads, || {
+            let rows_of = voxels.par_chunks_mut(w * bytes).enumerate();
+            rows_of.for_each_init(
+                || vec![0f32; w],
+                |row, (k, to)| {
+                    let (y, z, f) = (k % h, k / h % slices, k / h / slices);
+                    wide::run(Row {
+                        c: &self.c[f * self.volume..][..self.volume],
+                        size: self.size,
+                        by: &self.rows,
+                        at: [y as f32, z as f32],
+                        outside: self.outside,
+                        signed: self.signed,
+                        to: row,
+                    });
+                    if !encode_all(kind, row, to).is_empty() {
+                        odd.store(true, std::sync::atomic::Ordering::Relaxed);
+                    }
+                },
+            );
+        });
+        !odd.into_inner()
+    }
 }
 
 /// `MRIlinearTransformBSpline(b, to, by)` into a volume that is given.

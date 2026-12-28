@@ -34,7 +34,8 @@ pub struct Case {
     pub args: Vec<String>,
     /// Variables set, or taken away (`None`).
     pub env: Vec<(String, Option<String>)>,
-    /// Text files the case adds or replaces (`<D>`-relative name, text).
+    /// Text files the case adds or replaces (`<D>`-relative name, text); `+40 <name>`: 40 seconds newer than the
+    /// others.
     pub files: Vec<(String, String)>,
 }
 
@@ -126,6 +127,18 @@ pub fn helper_cases() -> Vec<Case> {
         "--csv in/t.csv --f a",
     ] {
         v.push(c("csvprint", a));
+    }
+    // a table that begins with a byte-order mark, and names with other characters Python writes out
+    for (a, names) in [
+        ("--csv t.csv --f a", "\u{feff}a,b"),
+        ("--csv t.csv --f b", "\u{feff}a,b"),
+        (
+            "--csv t.csv --f x",
+            "a\u{a0}b,\u{3000},\u{200b}c,\u{e000},\u{1d173},d\u{ad},\u{e9}\u{4e2d}",
+        ),
+        ("--csv t.csv --f x --l 1", "a\u{7f}\u{85}'b,\u{2028}\""),
+    ] {
+        v.push(c("csvprint", a).file("t.csv", &format!("{names}\n1,2\n")));
     }
     for a in [
         "",
@@ -288,6 +301,8 @@ pub fn helper_cases() -> Vec<Case> {
         "A:\n    flags: -a\n    descr: x\n",
         "A:\n    value: 1\n    flags: -a\n    descr: x\nB:\n    value: 1\n    flags: -a\n    descr: x\n",
         "",
+        "A:\n    value: 1\n    flags: -a\n    descr: x\nB:\n    value: 1\n    flags: -b\n    action: enable\nC:\n    value: 1\n    flags: -c\n    descr: x\n",
+        "A:\n    value: 1\n    flags: -a\n",
     ] {
         if !text.is_empty() {
             v.push(c("rca-config", "cfg.yaml up un -a").file("cfg.yaml", text));
@@ -1972,6 +1987,33 @@ pub fn long_cases() -> Vec<Case> {
     v.push(of("mri_add_new_tp", "b1 t3").unset("FREESURFER_HOME"));
     v.push(of("mri_add_new_tp", "b1 t3").env("SUBJECTS_DIR", "<D>/nowhere"));
     v.push(of("mri_add_new_tp", "b1 t3").env("SUBJECTS_DIR", "subjects"));
+    // relay 88: names that end with a slash; the base's transform newer than rawavg.mgz
+    for a in ["b1/ t3/", "b1 t1/", "b3/ t3//", "b1/ t3"] {
+        v.push(of("mri_add_new_tp", a));
+    }
+    v.push(c("mri_add_new_tp", "b1/ t3/").file("fail.txt", "mri_concatenate_lta 1 1"));
+    for a in ["/f", "/"] {
+        v.push(of("fname2stem", a));
+    }
+    for a in [
+        "-long t1 b4 -no-force-update -conf2hires",
+        "-long t1 b4 -conf2hires",
+        "-long t1 b4 -no-force-update",
+    ] {
+        for (conf, base) in [(0, 40), (40, 40), (0, 0)] {
+            v.push(
+                of("longmc", a)
+                    .file(
+                        &format!("+{conf} subjects/t1.long.b4/mri/transforms/rawavgcross2conf.lta"),
+                        "",
+                    )
+                    .file(
+                        &format!("+{base} subjects/b4/mri/transforms/t1_to_b4.lta"),
+                        "",
+                    ),
+            );
+        }
+    }
     v
 }
 
@@ -2997,7 +3039,12 @@ pub fn write_fixture(dir: &Path, case: &Case) {
         time_points(dir, case);
     }
     for (name, body) in &case.files {
+        let newer = name.strip_prefix('+').and_then(|n| n.split_once(' '));
+        let (dt, name) = newer.map_or((0, name.as_str()), |(dt, n)| {
+            (dt.parse().expect("seconds"), n)
+        });
         text(dir, name, body);
+        touch(&dir.join(name), dt);
     }
     if case.args.iter().any(|a| a == "<D>/old.tar") {
         small_tar(&dir.join("old.tar"), "./from-the-tar", b"kept\n");

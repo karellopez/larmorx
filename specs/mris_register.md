@@ -141,7 +141,7 @@ weights, `-rotate`'s, `-min_degrees` and `-max_degrees`' angles and `-s` are flo
    middle of their box, rounded to a whole number (`specs/freesurfer-surfio.md` §26): 100 for `<hemi>.sphere`. With `-canon` of a surface that is no sphere of 100 mm, `R` is that surface's: the samples of §4 (`R` there) use it at once, the
    positions still at 100 mm, so the first energies differ in their last digits only (the first rotation's search, §4c, keeps 100 in its `sqrt(R R - z z)` whatever this radius is); the first projection then puts the surface on the sphere of `R`, where it stays and is written **(observed**: `-canon smoothwm` on a small head of mean radius 44.48: the output
    lies at 44.00 mm; `-canon inflated`, 57.16: at 57.00**)**. Kept in both modes (rule C).
-   `-reverse` mirrors both, the x of the unripped vertices alone (the neighbours keep their order, as after `-reg` with a mirror), **and `R` is taken from the mirrored canonical positions again**: with vertices ripped on one side (`-keep-label`, `-annot`) the box's middle moves and `R` falls (95 in place of 100 on a small head) **(observed)**. `-sreg`'s positions (a file that does not read ends the program with the reader's
+   `-reverse` mirrors both, the x of the unripped vertices alone (the neighbours keep their order, as after `-reg` with a mirror), **and `R` is taken from the mirrored canonical positions again**: with vertices ripped on one side (`-keep-label`, `-annot`) the box's middle moves and `R` falls (95 in place of 100 on a small head) **(observed)**. The surface is measured right after the unripped vertices are mirrored: those that then fall on others are moved by random draws there, and with no feature at all their folds count for FS-2339. `-sreg`'s positions (a file that does not read ends the program with the reader's
    messages, no output and status 0: FS-2335, status 1 by default).
 
 ## 3. The registration
@@ -216,7 +216,7 @@ already exists`, status 1. More than 50: FS-1768.
    e. a round from `-a`'s averages down to 0, as §3's, with this correlation: the error, added last to the SSE, the sum over the
       fields of `(w + p)` times the sum over the unripped vertices of `((c - t) / s)^2` (double; `s` as §4b, at least 0.01 for a
       distance); the gradient: for each vertex and each field with `w`, in order, §4b's with `a = w (t - c) / s` in double; then,
-      with a field of `p`, FS-1767. The samples are sampling B with two differences: the azimuth is `atan2(y / R, x / R)` and `phi`
+      with a field of `p`, FS-1767. A gradient that is not finite: `mrisComputeVectorCorrelationTerm: delta is not finite at vno <n>` (§4b's name is another). The samples are sampling B with two differences: the azimuth is `atan2(y / R, x / R)` and `phi`
       `atan2(sqrt(R R - z z), z)`, both in double, stored as float (`R R` and `z z` each a float product, their difference and the root double, `y / R` and `x / R` double quotients).
 4. The tolerance over 10, the nonlinear area's weight times 5 (both stay for a second registration), and one more round.
 
@@ -315,7 +315,7 @@ N/2)`, j = 0..N, those inside the grid: indices 0 to `n - 1`, the last angle is 
 points turned by `-g` in the (y, z) plane, then by `-b` in the (x, z) plane (`x' = x cos + z sin`, `z' = -x sin + z cos`, float), and the
 azimuth of sampling B less the angle a. The error is the sum of `|c - t| / s` (double), over 16 equal ranges of the vertices, the
 ranges' sums added in order. The best (its error -1 and "not known" at the start) is replaced by a point within `stride N / 3` of it
-in every index when its error is not known or not lower, by a farther point when the best's error is greater. "Around the best" is
+in every index when its error is not known or not lower, by a farther point when the best's error is greater (**not lower** is meant as a comparison that fails: where no error is a number, a feature without spread, 0/0, every near point replaces the best and the search walks to the grid's last corner: `min @ (31.50, 31.50, 31.50) sse = nan`). "Around the best" is
 the best at the round's start. A round that replaced nothing halves the stride (integer), or ends the search at a stride of 1.
 Prints `  new MRISrigidBodyAlignGlobal_findMinSSE min @ (%2.2f, %2.2f, %2.2f) sse = %2.1f, elapsed since starting=%6.4f min` (a, b, g in
 degrees); the surface turned by them; prints `MRISrigidBodyAlignGlobal() done %6.2f min`. The step count goes up by 1.
@@ -378,6 +378,10 @@ The rotation search's own `000` line (before it) goes to standard output and the
 **With several fields** (§3b): `<S>.target` at the first width (every field's blurred mean goes into the surface's values, what is written is the curvature it holds), `<lh|rh>.target_<n>_<2 s, cut>` (`n` the count of all fields at the first width, of those with a weight at the later ones) and `<lh|rh>.source_<i>_<2 s, cut>` (`i` from 0 over those with a weight) in the current folder for each width (reported once a width: `writing target curvature for field <n>`, the same `n` as in the name,
 and once a field `writing source curvature for field <i>`; **the target file does not hold the target**: at the first width the subject's own numbers of the last field read, normalized; at the later ones the subject's first field with a weight, blurred with the width before and normalized), the surface after the search as `rotated` in the current folder; the search prints `scanning %2.2f degree nbhd, min sse = %2.2f`, one line over itself (`\r(%+2.2f, %+2.2f, %+2.2f), min @ (%2.2f, %2.2f, %2.2f) = %2.1f   `) for each pair of the outer angles, and `min sse = %2.2f at (%2.2f, %2.2f, %2.2f)` where it turned the surface
 (the log: `rotating brain by (%2.2f, %2.2f, %2.2f), sse: %2.2f`).
+
+## 6b. Both streams in one log
+
+What was printed to standard output is written out only at these places (33 forms of call, line for line **(observed)**): at the end of the settings, before `--------------------`; in the format's test of a file whose name's ending does not settle it (not `.mgh`, `.mgz`, `.gii`, `.nii`), before the tests by content; before `warning: Sphere is not centered`; after `MRISregister() return ...`; by the errors; at 4,096 bytes and at the end. Nowhere else: `reading MRISP from mgh file` and the curvatures' lines wait.
 
 ## 7. Threads
 

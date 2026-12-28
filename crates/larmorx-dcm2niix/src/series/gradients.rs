@@ -64,6 +64,9 @@ pub(super) struct Found {
     pub order: Option<Vec<usize>>,
     /// Computed volumes, now the last ones.
     pub computed: usize,
+    /// No file of a diffusion series lies at the first one's place (it has none that is a number): the
+    /// original looks at b-values it never set (DCM-130).
+    pub unset: bool,
 }
 
 fn zero(v: &[f32; 4]) -> bool {
@@ -140,6 +143,7 @@ pub(super) fn find(
         headers[files[0]].csa.num_dti = v.len() as i32;
     }
     if v.is_empty() {
+        out.unset = true;
         return out;
     }
     let varies = v.iter().any(|x| x[0] != v[0][0])

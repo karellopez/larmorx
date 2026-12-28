@@ -241,11 +241,17 @@ impl Recon<'_, '_> {
                 return Err(1);
             }
         };
+        let version = self.sh.var("FS_RECON_VERSION");
+        let (text, whole) = rca_config::updated_text(&config, version.as_deref());
+        if !whole && rca_config::no_descr(self.sh).is_err() {
+            self.sh
+                .say("ERROR: could not configure recon-all parameters");
+            return Err(1);
+        }
+        self.config_text = text;
         for (name, words) in rca_config2csh::shell_variables(&config) {
             self.v.put(&name, words);
         }
-        let version = self.sh.var("FS_RECON_VERSION");
-        self.config_text = rca_config::updated_text(&config, version.as_deref());
         self.unknown_text = unknown.iter().map(|a| format!("{a}\n")).collect();
         if self.v.on("NoFixACJ") {
             self.v.switch("FixACJ", false);

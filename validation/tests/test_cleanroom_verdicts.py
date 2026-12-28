@@ -101,6 +101,8 @@ def test_every_clean_room_crate_is_audited():
         ),
         ("3dTshift globals: -overwrite, -D (replica+spec)", "", "replica author"),
         ("glibc maths part 1, relay 2 (spec)", "", "spec writer"),
+        ("Track E relay 52: the clean rooms' questions, mris_volmask's text", "", "spec writer"),
+        ("Scripts clean room relay 2: what track E answered", "", "clean-room implementer"),
         ("Docs revision writer relay 11 (restart)", "clean-room implementers ...", "documentation"),
         ("Docs revision critical reviewer round 1", "", "documentation"),
         ("Cross-part coherence review (reviewer)", "", "documentation"),

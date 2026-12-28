@@ -258,3 +258,102 @@ fn labels_merged() {
         (0, counted.to_owned())
     );
 }
+
+/// FS-1972: the message about a program that is not on the `PATH`, and none where it is.
+#[test]
+fn a_program_that_is_not_there() {
+    let at = folder();
+    let said = |mode, path: &str| run(at.path(), mode, &[("PATH", path)], "mri_mergelabels").2;
+    let message = |text: String| text.contains("getpwdcmd: Command not found.");
+    assert!(message(said(Reproduce, "@/fs/bin")));
+    assert!(!message(said(Fix, "@/fs/bin")));
+    fs::create_dir_all(at.path().join("fs/bin")).unwrap();
+    fs::write(at.path().join("fs/bin/getpwdcmd"), "").unwrap();
+    assert!(!message(said(Reproduce, "@/fs/bin")));
+}
+
+/// Without FreeSurfer's folder (FS-2023): its end with `reproduce`, the work by default.
+#[test]
+fn without_freesurfer() {
+    let at = tempfile::tempdir().unwrap();
+    let mut head = Vec::new();
+    for n in [1i32, 2, 2, 2, 1, 0, 0] {
+        head.extend(n.to_be_bytes());
+    }
+    head.resize(284, 0);
+    head.extend([0u8, 1, 2, 3, 4, 5, 6, 7]);
+    fs::write(at.path().join("a.mgh"), &head).unwrap();
+    for (script, line) in [
+        ("fscalc", "fscalc @/a.mgh mul 2 -o @/out.mgh"),
+        (
+            "mergeseg",
+            "mergeseg --src @/a.mgh --merge @/a.mgh --o @/out.mgh",
+        ),
+    ] {
+        let folder = [("FREESURFER_HOME", "@/none")];
+        let (status, _, err) = run(at.path(), Reproduce, &folder, line);
+        assert_eq!(status, 1, "{script}");
+        assert!(
+            err.contains("/none/sources.csh: No such file or directory."),
+            "{err}"
+        );
+        let (status, out, err) = run(at.path(), Fix, &folder, line);
+        assert_eq!(status, 0, "{script}: {out}{err}");
+        // (the voxels: twice each; the volume itself)
+        let made = fs::read(at.path().join("out.mgh")).unwrap();
+        let factor = if script == "fscalc" { 2.0 } else { 1.0 };
+        let want: Vec<u8> = (0..8)
+            .flat_map(|v| (v as f32 * factor).to_be_bytes())
+            .collect();
+        assert_eq!(made[284..316], want, "{script}");
+    }
+}
+
+/// What a program that FreeSurfer has compiled still held when it crashed is not seen; what it says before another end is.
+#[test]
+fn a_crash_loses_what_was_held() {
+    let at = folder();
+    let line = "mri_volsynth --o @/o.mgz --dim 4 4 4 1 --pdf checker --offset";
+    let (status, out, _) = run(at.path(), Reproduce, &[], line);
+    assert_eq!((status, &out[..]), (139, ""));
+    let (status, out, err) = run(at.path(), Fix, &[], line);
+    assert_eq!(status, 1);
+    assert!(out.contains("Synthesizing") && err.contains("needs --template"));
+}
+
+/// Where a program's two streams meet in a script's log: standard output is held until the program writes it out, and what comes after that
+/// is held again.
+#[test]
+fn the_order_of_a_log() {
+    let at = folder();
+    let made = "mri_volsynth --o @/v.mgz --dim 4 4 4 1 --pdf const --val-a 1";
+    assert_eq!(run(at.path(), Fix, &[], made).0, 0);
+    let name = |n: &str| at.path().join(n).to_str().unwrap().replace('\\', "/");
+    let argv = [
+        "mri_cor2label",
+        "--i",
+        &name("v.mgz"),
+        "--id",
+        "1",
+        "--l",
+        &name("v.label"),
+    ];
+    let argv = argv.map(|w| w.as_bytes().to_vec());
+    let mut log = Vec::new();
+    let env = Environment::from_pairs([(b"SUBJECTS_DIR".to_vec(), name("").into_bytes())]);
+    let status = larmorx_fs_scripts::as_step(&argv, &env, Reproduce, &mut log);
+    assert_eq!(status, Some(0));
+    let log = String::from_utf8(log).unwrap();
+    let said = [
+        "Loading mri",
+        "8.2.0",
+        "Vox2RAS",
+        "Scanning",
+        "SUCCESSFULLY",
+        "Found 64",
+        "Writing label",
+        "Centroid",
+    ];
+    let places = said.map(|what| log.find(what).unwrap_or_else(|| panic!("{what}: {log}")));
+    assert!(places.is_sorted(), "{log}");
+}

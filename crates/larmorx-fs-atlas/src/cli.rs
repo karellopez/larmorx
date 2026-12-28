@@ -89,9 +89,6 @@ pub struct Settings {
     pub reset: bool,
     /// `-VF`'s file.
     pub vector_field: Option<Vec<u8>>,
-    /// Options accepted whose methods this program does not have yet (they end the run after the
-    /// parsing's messages: spec §2.4).
-    pub unsupported: Vec<String>,
     /// `-DIAG`'s file (made and left empty).
     pub diag: Option<Vec<u8>>,
     /// `-INSERT`: structures put into the atlas.
@@ -126,6 +123,8 @@ pub struct Settings {
     /// `-align`: the renormalisation by structure alignment before the registration; `-no-re-init`: without a new
     /// start after it; `-secondpassrenorm`, `-read_lta`.
     pub align_before: bool,
+    /// `-bigventricles`: the ventricles registered before everything.
+    pub big_ventricles: bool,
     pub same_start: bool,
     pub second_pass: bool,
     pub read_transforms: bool,
@@ -190,7 +189,6 @@ impl Default for Settings {
             scale_smoothness: None,
             reset: false,
             vector_field: None,
-            unsupported: Vec::new(),
             diag: None,
             insertions: Vec::new(),
             smooth_atlas: None,
@@ -210,6 +208,7 @@ impl Default for Settings {
             temporal_lobe: None,
             no_bright: false,
             align_before: false,
+            big_ventricles: false,
             same_start: false,
             second_pass: false,
             read_transforms: false,
@@ -270,7 +269,7 @@ pub fn parse(p: &mut Process, argv: &[Vec<u8>], place: &Place) -> Parsed {
         let opt = String::from_utf8_lossy(&arg[1..]).into_owned();
         let name = opt.to_ascii_lowercase();
         let mut a = Args { argv, next: i + 1 };
-        // FS-271: a number (or a file read at once) missing ends the program in both modes.
+        // FS-271: a number (or a file read at once) missing ends the program.
         macro_rules! num {
             () => {
                 match a.take() {
@@ -403,9 +402,12 @@ pub fn parse(p: &mut Process, argv: &[Vec<u8>], place: &Place) -> Parsed {
             }
             "bigventricles" => {
                 out(p, "handling expanded ventricles...".into());
-                s.unsupported.push(opt.clone());
+                s.big_ventricles = true;
             }
-            "nobigventricles" => out(p, "not handling expanded ventricles...".into()),
+            "nobigventricles" => {
+                out(p, "not handling expanded ventricles...".into());
+                s.big_ventricles = false;
+            }
             "uncompress" => {
                 out(p, "parms.uncompress=1...".into());
                 s.uncompress = true;
@@ -572,7 +574,8 @@ pub fn parse(p: &mut Process, argv: &[Vec<u8>], place: &Place) -> Parsed {
             }
             "t2mask" => {
                 let v = kept!();
-                let t = atof(&num!());
+                // (without a name its number is looked for past the arguments' end: 0, as what stands there is none)
+                let t = if v.is_some() { atof(&num!()) } else { 0.0 };
                 out(
                     p,
                     format!(
@@ -590,7 +593,7 @@ pub fn parse(p: &mut Process, argv: &[Vec<u8>], place: &Place) -> Parsed {
             "amask" => {
                 let v = kept!();
                 let w = kept!();
-                let t = atof(&num!());
+                let t = if w.is_some() { atof(&num!()) } else { 0.0 };
                 out(
                     p,
                     format!(
@@ -789,7 +792,7 @@ pub fn parse(p: &mut Process, argv: &[Vec<u8>], place: &Place) -> Parsed {
                 );
             }
             "read_intensities" | "ri" => {
-                let v = num!();
+                let v = kept!().unwrap_or_else(|| b"(null)".to_vec());
                 if s.intensity_files.len() >= 100 {
                     // FS-273 (rule B, both modes)
                     p.error_printf(
@@ -868,8 +871,9 @@ pub fn parse(p: &mut Process, argv: &[Vec<u8>], place: &Place) -> Parsed {
                 s.least_ratio = v;
             }
             "invert-and-save" => {
-                let m = num!();
-                let o = num!();
+                let named = |v: Option<Vec<u8>>| v.unwrap_or_else(|| b"(null)".to_vec());
+                let m = named(kept!());
+                let o = named(kept!());
                 s.invert_and_save = Some((m, o));
                 // §2.5: handled while the options are read; options after it are not read.
                 return Parsed::Done(Box::new(s));
@@ -1018,18 +1022,20 @@ pub fn parse(p: &mut Process, argv: &[Vec<u8>], place: &Place) -> Parsed {
     Parsed::Done(Box::new(s))
 }
 
-/// FS-271: an option given fewer arguments than it takes (rule B, both modes).
+/// FS-271: an option given fewer arguments than it takes (rule B); `reproduce`: FreeSurfer's crash.
 fn needs_more(p: &mut Process, arg: &[u8]) -> Parsed {
+    p.note(
+        &larmorx_core::defects::FS_271,
+        "an option given fewer arguments than it takes ends the program with a message (FreeSurfer reads past the arguments and crashes)",
+    );
+    if p.mode().reproduce() {
+        return Parsed::Exit(crate::program::CRASH);
+    }
     let mut m = b"mri_ca_register: option ".to_vec();
     m.extend_from_slice(arg);
     m.extend_from_slice(b" needs more arguments\n");
     p.flush();
     p.put_err(&m);
-    p.note(
-        &larmorx_core::defects::FS_271,
-        "an option given fewer arguments than it takes ends the program (FreeSurfer reads past the arguments)",
-    );
-    p.flush();
     Parsed::Exit(1)
 }
 

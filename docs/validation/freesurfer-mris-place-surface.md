@@ -1,22 +1,22 @@
 # Validation: FreeSurfer's `mris_place_surface` (replica)
 
-Status `experimental`. Generated 2026-12-24 on Linux x86_64 from commit `dd2a5af07970` with `validation/probes/fs-place-surface/record.py` (queue items 3.5-07 to 3.5-11: the whole program, every option; the lines of a diagnostic vertex are not compared: the official program cannot be given one here).
+Status `experimental`. Generated 2026-12-27 on Linux x86_64 from commit `754498a462bc` with `validation/probes/fs-place-surface/record.py` (queue items 3.5-07 to 3.5-11: the whole program, every option; the lines of a diagnostic vertex are not compared: the official program cannot be given one here).
 
-**674 of 674 compared cases are FreeSurfer's**, to the last bit of every coordinate and value (the messages are compared where a section says so).
+**802 of 802 compared cases are FreeSurfer's**, to the last bit of every coordinate and value (the messages are compared where a section says so).
 
 - **Replica:** crates-freesurfer/larmorx-freesurfer-cortex (src/mris_place_surface/: the program, its options, the preprocessing, what must not move, the targets on a second contrast) on larmorx-freesurfer-deform (the target intensities, the forces, the time step, the positioning) and larmorx-freesurfer-surf, the larmorx-freesurfer program (`larmorx-freesurfer [--upstream-defects reproduce|fix] freesurfer mris_place_surface ...`).
 - **Reference:** FreeSurfer 8.2.0's official program ($FREESURFER_HOME/bin/mris_place_surface).
 
 ## recon-all's calls on the recorded heads
 
-`heads.py`: every recorded call (`white.preaparc`, `white`, `pial.T1`; the curvature, area and thickness maps) on six heads in both streams and on a seventh, ds000256's sub-CTS203, whose classic recon-all was given its T2w image too (`-T2 ... -T2pial`: `pial.T2` besides, the pial surface placed on the T2). Each in a copy of its subject as it was before the step; the files it wrote against the recording's, and a placement's standard output (times and memory aside) against recon-all's own:
+`heads.py`: every recorded call (`white.preaparc`, `white`, `pial.T1`; the curvature, area and thickness maps) on six heads in both streams, on the two sessions, the template and the longitudinal run of ds000114's sub-01, and on ds000256's sub-CTS203, whose classic recon-all was given its T2w image too (`-T2 ... -T2pial`: `pial.T2` besides, the pial surface placed on the T2). Each in a copy of its subject as it was before the step; the files it wrote against the recording's, and a placement's standard output (times and memory aside) against recon-all's own:
 
-- `reproduce`, 1 thread: 80 of 80 placements and 130 of 130 maps identical.
-- the default, 4 threads: 80 of 80 placements and 130 of 130 maps identical.
-- the pial surface on the T2 (step 79 of ds000256-sub-CTS203-classic-t2pial), 1 thread: 3538.8 s in recon-all's own run (4 threads, beside other work), 141.5 s here.
-- the pial surface on the T2 (step 80 of ds000256-sub-CTS203-classic-t2pial), 1 thread: 4462.7 s in recon-all's own run (4 threads, beside other work), 136.1 s here.
-- the pial surface on the T2 (step 79 of ds000256-sub-CTS203-classic-t2pial), 4 threads: 3538.8 s in recon-all's own run (4 threads, beside other work), 58.7 s here.
-- the pial surface on the T2 (step 80 of ds000256-sub-CTS203-classic-t2pial), 4 threads: 4462.7 s in recon-all's own run (4 threads, beside other work), 58.1 s here.
+- `reproduce`, 1 thread: 104 of 104 placements and 170 of 170 maps identical.
+- the default, 4 threads: 104 of 104 placements and 170 of 170 maps identical.
+- the pial surface on the T2 (step 79 of ds000256-sub-CTS203-classic-t2pial), 1 thread: 3538.8 s in recon-all's own run (4 threads, beside other work), 166.5 s here.
+- the pial surface on the T2 (step 80 of ds000256-sub-CTS203-classic-t2pial), 1 thread: 4462.7 s in recon-all's own run (4 threads, beside other work), 163.1 s here.
+- the pial surface on the T2 (step 79 of ds000256-sub-CTS203-classic-t2pial), 4 threads: 3538.8 s in recon-all's own run (4 threads, beside other work), 69.4 s here.
+- the pial surface on the T2 (step 80 of ds000256-sub-CTS203-classic-t2pial), 4 threads: 4462.7 s in recon-all's own run (4 threads, beside other work), 55.9 s here.
 
 ## Every option against the official program
 
@@ -34,39 +34,33 @@ Status `experimental`. Generated 2026-12-24 on Linux x86_64 from commit `dd2a5af
 
 | Call | Surface | FreeSurfer (s) | larmorx (s) |
 |---|---|---|---|
-| `--hinge 5` | identical | 439 | 22 |
-| `--spring_nzr 1` | identical | 330 | 20 |
-| `--tps 1 real.json 3 1 1 60 1 1` | identical | 288 | 24 |
-| `--hinge 2 --spring_nzr .5` | identical | 435 | 30 |
-| `--i lh.pialT1in --mmvol T2syn.mgz T2` | identical | 2224 | 42 |
-| `--i lh.pialT1in --mmvol FLsyn.mgz FLAIR` | identical | 2113 | 30 |
-| `--i lh.pialT1in --mm-refine 2 t2 T2syn.mgz t1 brain.finalsurfs.mgz --seg aparc+aseg.mgz` | identical | 236 | 23 |
-| `--i lh.pialT1in --mm-refine 1 flair FLsyn.mgz --mm-min-p-grey 6` | identical | 216 | 24 |
+| `--hinge 5` | identical | 439 | 42 |
+| `--spring_nzr 1` | identical | 330 | 43 |
+| `--tps 1 real.json 3 1 1 60 1 1` | identical | 288 | 40 |
+| `--hinge 2 --spring_nzr .5` | identical | 435 | 34 |
+| `--i lh.pialT1in --mmvol T2syn.mgz T2` | identical | 2224 | 62 |
+| `--i lh.pialT1in --mmvol FLsyn.mgz FLAIR` | identical | 2113 | 48 |
+| `--i lh.pialT1in --mm-refine 2 t2 T2syn.mgz t1 brain.finalsurfs.mgz --seg aparc+aseg.mgz` | identical | 236 | 31 |
+| `--i lh.pialT1in --mm-refine 1 flair FLsyn.mgz --mm-min-p-grey 6` | identical | 216 | 29 |
 
 ## Golden cases
 
-`crates-freesurfer/larmorx-freesurfer-cortex/tests/mris_place_surface_golden.rs`, on every platform: `reproduce` gives the official program's values (`22ceba9a60781fdf...`, `8be4de925cff4e5a...`, `1dbb4fb85abc8f60...`, the time step's `49d56b724ea6f405...`), the default larmorx's own (`a4685f2a2f1b8b55...`, `7331921e75b92100...`).
+`crates-freesurfer/larmorx-freesurfer-cortex/tests/mris_place_surface_golden.rs`, on every platform: `reproduce` gives the official program's values (`22ceba9a60781fdf...`, `8be4de925cff4e5a...`, `1dbb4fb85abc8f60...`, the time step's `49d56b724ea6f405...`), the default larmorx's own (`a4685f2a2f1b8b55...`, `67d3a00ab5e5c1e9...`).
 
 ## Memory
 
 `tests/parity/test_memory_peak.py` (recon-all's pial call, one thread; the rule: at most 10 % above FreeSurfer's peak plus 8 MiB):
 
-- `ds000005-lh-pial` (reproduce): larmorx 668.6 MiB, FreeSurfer 821.4 MiB.
-- `ds000005-lh-pial` (fix): larmorx 669.6 MiB, FreeSurfer 821.4 MiB.
+- `ds000005-lh-pial` (reproduce): larmorx 662.1 MiB, FreeSurfer 821.4 MiB.
+- `ds000005-lh-pial` (fix): larmorx 668.9 MiB, FreeSurfer 821.4 MiB.
 
 ## Speed
 
-`time_place.sh`: recon-all's first white and pial placement of ds000005's left hemisphere, both programs in turn in one memory box, the same thread count on both sides; 1 round, the machine's load 31 to 49: first estimates. Every surface was the same:
+`validation/probes/fs-speed/time_steps.py`: recon-all's first white and its pial placement of a left hemisphere, FreeSurfer, the replica and the clean room in turns in one memory box, the same thread count for all. First estimates (loads of 28 to 47): the replica (commit 754498a46) and the clean room (commit ddca90a5c) in turns, three rounds each, beside other work; FreeSurfer's seconds are those of its own recorded runs of recon-all, on one thread and on four.
 
-| Call | Threads | FreeSurfer (s) | larmorx (s) | Times faster |
-|---|---|---|---|---|
-| white.preaparc | 1 | 283.6 | 34.5 | 8.2 |
-| white.preaparc | 4 | 212.8 | 16.0 | 13.3 |
-| white.preaparc | 8 | 202.7 | 12.0 | 16.9 |
-| pial | 1 | 229.1 | 45.2 | 5.1 |
-| pial | 4 | 166.1 | 20.7 | 8.0 |
-| pial | 8 | 162.5 | 18.6 | 8.7 |
+- the first white surface, left, ds000005-sub-01: 1 thread: FreeSurfer 224.65 s, larmorx 26.45 s, the clean room 9.57 s (3 runs of each port, FreeSurfer's own recorded one); 4 threads: FreeSurfer 184.88 s, larmorx 19.74 s, the clean room 8.78 s (3 runs of each port, FreeSurfer's own recorded one).
+- the pial surface, left, ds000005-sub-01: 1 thread: FreeSurfer 209.23 s, larmorx 35.74 s, the clean room 12.17 s (3 runs of each port, FreeSurfer's own recorded one); 4 threads: FreeSurfer 178.21 s, larmorx 29.36 s, the clean room 10.71 s (3 runs of each port, FreeSurfer's own recorded one).
 
 ## Defects
 
-FS-1140, FS-1235, FS-1464, FS-1478 to FS-1480, FS-1549 to FS-1560 and FS-1860 to FS-1881 (`docs/findings/upstream-defects.md`; the mechanisms in `docs/findings/freesurfer-mris-place-surface.md`). The default, which corrects them where the rules say so and computes with exactly rounded functions, gives FreeSurfer's files on 210 of 210 recorded calls.
+FS-1140, FS-1235, FS-1464, FS-1478 to FS-1480, FS-1549 to FS-1560 and FS-1860 to FS-1881 (`docs/findings/upstream-defects.md`; the mechanisms in `docs/findings/freesurfer-mris-place-surface.md`). The default, which corrects them where the rules say so and computes with exactly rounded functions, gives FreeSurfer's files on 274 of 274 recorded calls.

@@ -4,34 +4,21 @@
 //! second voxel, then once more on each.
 //!
 //! FreeSurfer's steps are volumes of 16-bit numbers, each of them rounded, and every rounding is kept here. What
-//! is not made is what no one asks for. The way out from the points goes by rows of bits, a layer at a time, and
-//! a layer's voxels take the sum and the count of their neighbours together, sixteen voxels at once: a voxel
-//! holds `32 value + 1`, or 0 before its turn. Where the layers follow one another along a row, a layer has one
-//! voxel of it: there the sixteen are taken along the columns, from the same slices turned over. The second smoothing is made for the box of the head's voxels
-//! alone, and since its input repeats each of its voxels twice on every axis, a row is made once for the two
+//! is not made is what no one asks for. The way out from the points ([`super::layers`]) goes by rows of bits, a layer
+//! at a time. The second smoothing is made for the box of the head's voxels alone, and since its input repeats each of its voxels twice on every axis, a row is made once for the two
 //! that are the same.
 
 use larmorx_core::wide::{self, Kernel};
 use rayon::prelude::*;
 
-/// Voxels a loop takes at once.
-const LANES: usize = 16;
+use super::layers::{Around, Grid};
 
 /// Control points on a grid, and the field's value at each.
 pub struct Control {
-    dims: [usize; 3],
-    /// Words of 64 voxels in a row.
-    words: usize,
-    /// Numbers in a row: one before its first voxel, whole lanes, one after them.
-    stride: usize,
-    /// A bit for each voxel that has a value.
-    has: Vec<u64>,
-    /// Each voxel's `32 value + 1` (0: none), the row's ends repeated beside it.
-    held: Vec<i32>,
-    /// The same, each slice with its columns as rows.
-    turned: Vec<i32>,
-    /// Numbers in a row of those.
-    turned_stride: usize,
+    grid: Grid,
+    /// Each voxel's value less [`Control::middle`] (0: it has none, or that one).
+    held: Around<i16>,
+    middle: i16,
 }
 
 /// A box of voxels, its end not included.
@@ -65,190 +52,92 @@ pub enum Past {
     Zero,
 }
 
+/// The most that 27 numbers of 16 bits may lie from their middle for their sum to be one too.
+const FAR: i16 = i16::MAX / 27;
+
 impl Control {
     pub fn new(dims: [usize; 3]) -> Control {
-        let [w, h, d] = dims;
-        let (words, stride) = (w.div_ceil(64), w.next_multiple_of(LANES) + 2);
-        let turned_stride = h.next_multiple_of(LANES) + 2;
+        let grid = Grid::new(dims);
         Control {
-            dims,
-            words,
-            stride,
-            has: vec![0; words * h * d],
-            held: larmorx_core::pages::zeros(stride * h * d),
-            turned: larmorx_core::pages::zeros(turned_stride * w * d),
-            turned_stride,
+            held: Around::new(&grid),
+            grid,
+            middle: 0,
         }
     }
 
     /// As new.
     pub fn clear(&mut self) {
-        self.has.fill(0);
-        for v in [&mut self.held, &mut self.turned] {
-            v.par_chunks_mut(1 << 16).for_each(|c| c.fill(0));
-        }
+        self.grid.clear();
+        self.held.clear();
+        self.middle = 0;
     }
 
     pub fn is_marked(&self, o: usize) -> bool {
-        let (r, x) = (o / self.dims[0], o % self.dims[0]);
-        self.has[r * self.words + x / 64] >> (x % 64) & 1 != 0
+        self.grid.has(o)
     }
 
     pub fn mark(&mut self, o: usize, value: i16) {
-        let (r, x) = (o / self.dims[0], o % self.dims[0]);
-        self.has[r * self.words + x / 64] |= 1 << (x % 64);
-        self.held[r * self.stride + x + 1] = i32::from(value) * 32 + 1;
+        self.grid.put(o, true);
+        self.held.put(o, value);
     }
 
     pub fn unmark(&mut self, o: usize) {
-        let (r, x) = (o / self.dims[0], o % self.dims[0]);
-        self.has[r * self.words + x / 64] &= !(1 << (x % 64));
-        self.held[r * self.stride + x + 1] = 0;
+        self.grid.put(o, false);
+        self.held.put(o, 0);
     }
 
     /// The marked voxels and their values.
     pub fn marked(&self) -> Vec<(usize, i16)> {
-        let mut out = Vec::new();
-        for (k, &word) in self.has.iter().enumerate() {
-            let mut left = word;
-            while left != 0 {
-                let x = k % self.words * 64 + left.trailing_zeros() as usize;
-                let r = k / self.words;
-                let v = self.held[r * self.stride + x + 1] >> 5;
-                out.push((r * self.dims[0] + x, v as i16));
-                left &= left - 1;
-            }
-        }
-        out
+        let value = |o: usize| self.held.at(o) + self.middle;
+        self.grid.marked().map(|o| (o, value(o))).collect()
     }
 
     /// Every voxel given a value: a layer at a time, the mean of its neighbours in the layers before.
     pub fn fill(&mut self) {
-        let [w, h, d] = self.dims;
-        if w * h * d == 0 {
+        let points = self.marked();
+        let places: Vec<usize> = points.iter().map(|p| p.0).collect();
+        let ends = points.iter().map(|p| i32::from(p.1));
+        let (Some(least), Some(most)) = (ends.clone().min(), ends.max()) else {
+            return;
+        };
+        let middle = (least + most) / 2;
+        let far = (most - middle).max(middle - least);
+        if least >= 0 && far <= i32::from(FAR) {
+            // (a mean lies between the points' values, so every sum fits)
+            self.middle = middle as i16;
+            for &(o, v) in &points {
+                self.held.put(o, v - self.middle);
+            }
+            self.held.fill_from(&mut self.grid, &places);
             return;
         }
-        let (words, stride) = (self.words, self.stride);
-        let ends = |row: &mut [i32]| (row[0], row[w + 1]) = (row[1], row[w]);
-        self.held
-            .par_chunks_mut(stride)
-            .with_min_len(1024)
-            .for_each(ends);
-        let turned_stride = self.turned_stride;
-        let turned_ends = |row: &mut [i32]| (row[0], row[h + 1]) = (row[1], row[h]);
-        for (o, v) in self.marked() {
-            let [x, y, z] = [o % w, o / w % h, o / w / h];
-            let row = &mut self.turned[(z * w + x) * turned_stride..][..turned_stride];
-            row[y + 1] = i32::from(v) * 32 + 1;
-            turned_ends(row);
+        let mut wide: Around<i32> = Around::new(&self.grid);
+        for &(o, v) in &points {
+            wide.put(o, i32::from(v) * 32 + 1);
         }
-        let mut last_word = u64::MAX;
-        if w % 64 != 0 {
-            last_word = (1 << (w % 64)) - 1;
-        }
-        // the rows that changed in the layer before
-        let mut changed: Vec<bool> = self
-            .has
-            .par_chunks(words)
-            .with_min_len(1024)
-            .map(|row| row.iter().any(|&v| v != 0))
-            .collect();
-        let mut news: Vec<News> = vec![News::new(w, h); d];
-        loop {
-            let (has, held, turned, before) = (&self.has, &self.held, &self.turned, &changed);
-            news.par_iter_mut().enumerate().for_each(|(z, new)| {
-                new.along.clear();
-                new.across.clear();
-                let near = z.saturating_sub(1)..(z + 2).min(d);
-                if !before[near.start * h..near.end * h].contains(&true) {
-                    return;
-                }
-                wide::run(Layer {
-                    dims: [w, h, d],
-                    words,
-                    stride,
-                    last_word,
-                    has,
-                    held,
-                    turned,
-                    turned_stride,
-                    before,
-                    z,
-                    new,
-                });
-            });
-            if news
-                .iter()
-                .all(|n| n.along.is_empty() && n.across.is_empty())
-            {
-                return;
-            }
-            self.has
-                .par_chunks_mut(words * h)
-                .zip(self.held.par_chunks_mut(stride * h))
-                .zip(self.turned.par_chunks_mut(turned_stride * w))
-                .zip(changed.par_chunks_mut(h))
-                .zip(&news)
-                .for_each(|((((has, held), turned), changed), new)| {
-                    changed.fill(false);
-                    for one in &new.along {
-                        let (y, x) = (one.y as usize, one.x as usize);
-                        changed[y] = true;
-                        has[y * words + x / 64] |= u64::from(one.mask) << (x % 64);
-                        let row = &mut held[y * stride..][..stride];
-                        for (i, to) in row[x + 1..][..LANES].iter_mut().enumerate() {
-                            let on = -i32::from(one.mask >> i & 1);
-                            *to = *to & !on | one.held[i] & on;
-                        }
-                        ends(row);
-                        each(one.mask, |i| {
-                            let row = &mut turned[(x + i) * turned_stride..][..turned_stride];
-                            row[y + 1] = one.held[i];
-                            if y == 0 || y + 1 == h {
-                                turned_ends(row);
-                            }
-                        });
-                    }
-                    for one in &new.across {
-                        let (x, y) = (one.y as usize, one.x as usize);
-                        let row = &mut turned[x * turned_stride..][..turned_stride];
-                        for (i, to) in row[y + 1..][..LANES].iter_mut().enumerate() {
-                            let on = -i32::from(one.mask >> i & 1);
-                            *to = *to & !on | one.held[i] & on;
-                        }
-                        turned_ends(row);
-                        each(one.mask, |i| {
-                            let y = y + i;
-                            changed[y] = true;
-                            has[y * words + x / 64] |= 1 << (x % 64);
-                            let row = &mut held[y * stride..][..stride];
-                            row[x + 1] = one.held[i];
-                            if x == 0 || x + 1 == w {
-                                ends(row);
-                            }
-                        });
-                    }
-                });
-        }
+        wide.fill_from(&mut self.grid, &places);
+        self.held.take(&wide, |v| (v >> 5) as i16);
     }
 
     /// The mean of every two by two by two voxels.
     fn halved(&self) -> Whole {
-        let [w, h, d] = self.dims;
+        let [w, h, d] = self.grid.dims;
         let half = [w / 2, h / 2, d / 2];
+        // (halves away from 0: of the sum of eight values, each the middle one and what it holds)
+        let middle = 8 * i32::from(self.middle);
         let mut out = Whole::new(half);
         out.v
             .par_chunks_mut((half[0] * half[1]).max(1))
             .enumerate()
             .for_each(|(z, out)| {
-                let row = |y: usize, z: usize| &self.held[(z * h + y) * self.stride + 1..][..w];
+                let row = |y: usize, z: usize| self.held.row(z * h + y);
                 for (y, out) in out.chunks_mut(half[0].max(1)).enumerate() {
                     let r =
                         [(0, 0), (0, 1), (1, 0), (1, 1)].map(|(b, a)| row(2 * y + a, 2 * z + b));
                     for (x, out) in out.iter_mut().enumerate() {
-                        let mut sum = 0;
+                        let mut sum = middle;
                         for r in r {
-                            sum += (r[2 * x] >> 5) + (r[2 * x + 1] >> 5);
+                            sum += i32::from(r[2 * x]) + i32::from(r[2 * x + 1]);
                         }
                         let up = if sum >= 0 { sum + 4 } else { sum - 4 };
                         *out = (up / 8) as f32;
@@ -295,161 +184,6 @@ impl Control {
         marks.mark("    the narrow Gaussian");
         Smooth { at, v }
     }
-}
-
-/// Calls `f` with the place of every bit of a mask.
-#[inline(always)]
-fn each(mut mask: u16, mut f: impl FnMut(usize)) {
-    while mask != 0 {
-        f(mask.trailing_zeros() as usize);
-        mask &= mask - 1;
-    }
-}
-
-/// A slice's voxels of a layer.
-#[derive(Clone)]
-struct News {
-    /// Sixteen of a row each.
-    along: Vec<Block>,
-    /// Sixteen of a column each (`y` is the column, `x` the first row).
-    across: Vec<Block>,
-    /// The voxels still to come, a column at a time: a mask for each sixteen rows.
-    left: Vec<u16>,
-    /// Rows' masks in a column.
-    parts: usize,
-}
-
-impl News {
-    fn new(w: usize, h: usize) -> News {
-        let parts = h.div_ceil(LANES);
-        News {
-            along: Vec::new(),
-            across: Vec::new(),
-            left: vec![0; w * parts],
-            parts,
-        }
-    }
-}
-
-/// The fewest voxels of a row's sixteen that are taken along it.
-const FEW: u32 = 3;
-
-/// Sixteen voxels of a row in a layer: which of them are in it, and what they hold.
-#[derive(Clone)]
-struct Block {
-    y: u32,
-    x: u32,
-    mask: u16,
-    held: [i32; LANES],
-}
-
-/// A slice's part of a layer.
-struct Layer<'a> {
-    dims: [usize; 3],
-    words: usize,
-    stride: usize,
-    last_word: u64,
-    has: &'a [u64],
-    held: &'a [i32],
-    turned: &'a [i32],
-    turned_stride: usize,
-    before: &'a [bool],
-    z: usize,
-    new: &'a mut News,
-}
-
-impl Kernel for Layer<'_> {
-    type Out = ();
-
-    #[inline(always)]
-    fn run<const BYTES: usize>(self) {
-        let ([w, h, d], words) = (self.dims, self.words);
-        let new_ones = self.new;
-        // (the first voxel of each sixteen of a column)
-        let mut columns: Vec<(u32, u32)> = Vec::new();
-        let slices = [self.z.saturating_sub(1), self.z, (self.z + 1).min(d - 1)];
-        for y in 0..h {
-            let lines = [y.saturating_sub(1), y, (y + 1).min(h - 1)];
-            // (the voxels past the volume's faces are its outermost ones once more)
-            let mut rows = [0; 9];
-            for (k, r) in rows.iter_mut().enumerate() {
-                *r = slices[k / 3] * h + lines[k % 3];
-            }
-            if !rows.iter().any(|&r| self.before[r]) {
-                continue;
-            }
-            let own = &self.has[(self.z * h + y) * words..][..words];
-            let near = |k: usize| rows.iter().fold(0, |m, &r| m | self.has[r * words + k]);
-            let (mut left, mut here) = (0u64, near(0));
-            for k in 0..words {
-                let right = if k + 1 < words { near(k + 1) } else { 0 };
-                let mut grown = here | here << 1 | left >> 63 | here >> 1 | right << 63;
-                (left, here) = (here, right);
-                if k + 1 == words {
-                    grown &= self.last_word;
-                }
-                let mut new = grown & !own[k];
-                while new != 0 {
-                    let part = new.trailing_zeros() as usize / LANES;
-                    let mask = (new >> (part * LANES)) as u16;
-                    new &= !(0xffff << (part * LANES));
-                    let x = k * 64 + part * LANES;
-                    if mask.count_ones() < FEW {
-                        each(mask, |i| {
-                            let at = (x + i) * new_ones.parts + y / LANES;
-                            if new_ones.left[at] == 0 {
-                                columns.push(((x + i) as u32, (y / LANES) as u32));
-                            }
-                            new_ones.left[at] |= 1 << (y % LANES);
-                        });
-                        continue;
-                    }
-                    new_ones.along.push(Block {
-                        y: y as u32,
-                        x: x as u32,
-                        mask,
-                        held: means(self.held, rows.map(|r| r * self.stride + x)),
-                    });
-                }
-            }
-        }
-        for (x, part) in columns {
-            let (x, y) = (x as usize, part as usize * LANES);
-            let mask = std::mem::take(&mut new_ones.left[x * new_ones.parts + part as usize]);
-            let near = [x.saturating_sub(1), x, (x + 1).min(w - 1)];
-            let mut rows = [0; 9];
-            for (k, r) in rows.iter_mut().enumerate() {
-                *r = (slices[k / 3] * w + near[k % 3]) * self.turned_stride + y;
-            }
-            new_ones.across.push(Block {
-                y: x as u32,
-                x: y as u32,
-                mask,
-                held: means(self.turned, rows),
-            });
-        }
-    }
-}
-
-/// The means of the 27 voxels around each of sixteen, of those that have a value; `at`: where the nine rows
-/// begin, a voxel before the first.
-#[inline(always)]
-fn means(held: &[i32], at: [usize; 9]) -> [i32; LANES] {
-    let mut sum = [0i32; LANES];
-    for r in at {
-        let row: &[i32; LANES + 2] = held[r..r + LANES + 2].try_into().expect("a row's lanes");
-        for i in 0..LANES {
-            sum[i] += row[i] + row[i + 1] + row[i + 2];
-        }
-    }
-    let mut out = [0i32; LANES];
-    for i in 0..LANES {
-        // (at most 26 have one)
-        let count = sum[i] & 31;
-        let mean = (sum[i] >> 5) as f32 / count as f32;
-        out[i] = rounded(mean) * 32 + 1;
-    }
-    out
 }
 
 /// To the nearest whole number, halves away from 0 (the fraction is exact in single precision).
@@ -673,7 +407,14 @@ mod tests {
             z ^= z << 17;
             (z % n as u64) as usize
         };
-        for dims in [[40, 26, 32], [18, 36, 20], [34, 34, 8]] {
+        // (the last two: values too far apart, and below 0, for sums of 16 bits)
+        for (dims, least, range) in [
+            ([40, 26, 32], 600, 900),
+            ([18, 36, 20], 600, 900),
+            ([34, 34, 8], 0, 2_426),
+            ([70, 20, 24], 100, 9_000),
+            ([34, 18, 24], -700, 900),
+        ] {
             let n: usize = dims.iter().product();
             let mut p = Process::silent(Environment::from_process(), UpstreamDefects::Reproduce);
             let [w, h, d] = dims.map(|v| v as i32);
@@ -681,7 +422,7 @@ mod tests {
             let mut marked = p.mri_alloc(w, h, d, types::UCHAR, 1, true).unwrap();
             let mut control = Control::new(dims);
             for _ in 0..25 {
-                let (o, v) = (draw(n), (draw(900) as i16) + 600);
+                let (o, v) = (draw(n), draw(range) as i16 + least);
                 control.mark(o, v);
                 bias.voxels.as_mut().unwrap()[2 * o..2 * o + 2].copy_from_slice(&v.to_le_bytes());
                 marked.voxels.as_mut().unwrap()[o] = 1;

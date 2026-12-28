@@ -173,7 +173,7 @@ impl Saver<'_> {
     /// The defect's volumes of how usual each voxel is as white and as gray.
     pub fn volumes(&self, p: &mut Process, v: &Volume) -> Result<(), Stop> {
         let d = self.defect;
-        for (name, of) in [("white", v.white()), ("gray", v.gray())] {
+        for (name, of) in ["white", "gray"].into_iter().zip(v.logs()) {
             let [x, y, z] = v.size().map(|n| n as i32);
             let mut m = p.mri_alloc_sequence(x, y, z, types::FLOAT, 1)?;
             m.voxels = Some(of.iter().flat_map(|v| v.to_le_bytes()).collect());

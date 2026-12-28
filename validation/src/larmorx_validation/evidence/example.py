@@ -427,17 +427,23 @@ TINTS = {
 
 
 def poster_overlay(
-    ctx: Context, base: np.ndarray, mask: np.ndarray, shown: np.ndarray, lo: float, hi: float, tints: dict | None = None,
+    ctx: Context, base: np.ndarray, mask: np.ndarray, shown: np.ndarray, lo: float, hi: float, tints: dict | None = None, colours: dict | None = None,
 ) -> str:  # fmt: skip
     """A still mask over the image it was made from: grey levels of ``base`` in the window, the
     voxels where ``mask`` is not zero tinted, its edge in this slice drawn in full, transparent
     outside ``shown`` (lossless WebP). ``tints``: some values of a volume of labels with a tint of their own
-    (value -> a name of :data:`TINTS`)."""
+    (value -> a name of :data:`TINTS`); ``colours``: each label's own (label -> red, green, blue), without edges."""
     fill, edge = (np.broadcast_to(np.array(c, dtype=np.float64), (*mask.shape, 3)).copy() for c in (MASK_FILL, MASK_EDGE))  # fmt: skip
     for value, name in (tints or {}).items():
         fill[mask == float(value)], edge[mask == float(value)] = TINTS[name]
     g = np.clip((base.astype(np.float64) - lo) * 255.0 / ((hi - lo) or 1.0), 0, 255)[..., None]
     on = (mask != 0) & shown
+    if colours:
+        fill[:] = 255.0
+        for value, c in colours.items():
+            fill[mask == float(value)] = c
+        rgb = np.where(on[..., None], g + (fill - g) * 0.55, np.repeat(g, 3, axis=2))
+        return _webp(np.dstack([np.rint(rgb).astype(np.uint8), np.where(shown, 255, 0).astype(np.uint8)]), ctx)  # fmt: skip
     rgb = np.where(on[..., None], g + (fill - g) * 0.5, np.repeat(g, 3, axis=2))
     pad = np.pad(on, 1)
     inner = pad[:-2, 1:-1] & pad[2:, 1:-1] & pad[1:-1, :-2] & pad[1:-1, 2:]

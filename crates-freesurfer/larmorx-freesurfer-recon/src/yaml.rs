@@ -15,7 +15,7 @@
 //! Values are read as YAML 1.1 reads them (PyYAML's loader): `true`/`yes`/`on` and their opposites
 //! are truth values, whole numbers (decimal, `0x`, `0b`, a leading 0 for octal, `_` between
 //! digits) and decimals numbers, nothing, `~` and `null` nothing, `[a, b]` lists, anything else
-//! text, `'...'` and `"..."` always text. A form outside this subset (anchors, block texts, nested
+//! text, `'...'` and `"..."` (with their escapes) always text. A form outside this subset (anchors, block texts, nested
 //! lists, dates) is an error of the port ([`Error`]), never read wrongly.
 
 /// A value.
@@ -100,20 +100,82 @@ pub fn get<'a>(keys: &'a [(String, Value)], key: &str) -> Option<&'a Value> {
 
 /// The text of a line without its comment (a `#` at the start or after a blank, outside quotes).
 fn without_comment(line: &str) -> &str {
-    let mut quote = None;
     let mut before = ' ';
-    for (i, c) in line.char_indices() {
-        match (quote, c) {
-            (Some(q), _) if c == q => quote = None,
-            (Some(_), _) => {}
-            (None, '#') if before == ' ' || before == '\t' => return line[..i].trim_end(),
+    let mut i = 0;
+    while let Some(c) = line[i..].chars().next() {
+        match c {
+            '#' if before == ' ' || before == '\t' => return line[..i].trim_end(),
             // a quote opens a text only where a value starts
-            (None, '"' | '\'') if matches!(before, ' ' | '[' | ',') => quote = Some(c),
+            '"' | '\'' if matches!(before, ' ' | '[' | ',') => {
+                let Ok((_, rest)) = quoted(&line[i..]) else {
+                    break;
+                };
+                i = line.len() - rest.len();
+                before = c;
+                continue;
+            }
             _ => {}
         }
         before = c;
+        i += c.len_utf8();
     }
     line.trim_end()
+}
+
+/// The quoted text `s` begins with (`'it''s'`, `"a \"b\" \u00e9"`), and what follows it.
+fn quoted(s: &str) -> Result<(String, &str), &'static str> {
+    const OPEN: &str = "a quoted text that does not end on its line";
+    let mut text = String::new();
+    let mut c = s.chars();
+    let q = c.next().ok_or(OPEN)?;
+    loop {
+        match c.next().ok_or(OPEN)? {
+            x if x == q => {
+                if q == '"' || !c.as_str().starts_with(q) {
+                    return Ok((text, c.as_str()));
+                }
+                c.next();
+                text.push(q);
+            }
+            '\\' if q == '"' => {
+                let x = c.next().ok_or(OPEN)?;
+                text.push(match x {
+                    '0' => '\0',
+                    'a' => '\x07',
+                    'b' => '\x08',
+                    't' | '\t' => '\t',
+                    'n' => '\n',
+                    'v' => '\x0b',
+                    'f' => '\x0c',
+                    'r' => '\r',
+                    'e' => '\x1b',
+                    ' ' | '"' | '\\' | '/' => x,
+                    'N' => '\u{85}',
+                    '_' => '\u{a0}',
+                    'L' => '\u{2028}',
+                    'P' => '\u{2029}',
+                    'x' | 'u' | 'U' => {
+                        let digits = match x {
+                            'x' => 2,
+                            'u' => 4,
+                            _ => 8,
+                        };
+                        let (code, rest) = c
+                            .as_str()
+                            .split_at_checked(digits)
+                            .ok_or("an escape without its digits")?;
+                        c = rest.chars();
+                        u32::from_str_radix(code, 16)
+                            .ok()
+                            .and_then(char::from_u32)
+                            .ok_or("an escape that is no character")?
+                    }
+                    _ => return Err("an escape YAML does not have"),
+                });
+            }
+            x => text.push(x),
+        }
+    }
 }
 
 /// A file's parameters.
@@ -165,25 +227,34 @@ fn value(s: &str) -> Result<Value, &'static str> {
         let Some(inner) = inner.strip_suffix(']') else {
             return Err("a list that does not end on its line");
         };
-        if inner.contains(['[', ']', '{', '}', '"', '\'']) {
-            return Err("a list of other things than plain values");
-        }
-        if inner.trim().is_empty() {
-            return Ok(Value::List(Vec::new()));
-        }
+        let mut left = inner.trim();
         let mut v = Vec::new();
-        for item in inner.trim_end_matches([' ', ',']).split(',') {
-            v.push(scalar(item.trim())?);
+        while !left.is_empty() {
+            let (item, rest) = if left.starts_with(['"', '\'']) {
+                let (text, rest) = quoted(left)?;
+                (Value::Text(text), rest.trim_start())
+            } else {
+                let (item, rest) = left.split_at(left.find(',').unwrap_or(left.len()));
+                if item.contains(['[', ']', '{', '}', '"', '\'']) {
+                    return Err("a list of other things than plain values");
+                }
+                (scalar(item.trim())?, rest)
+            };
+            v.push(item);
+            left = match rest.strip_prefix(',') {
+                Some(more) => more.trim_start(),
+                None if rest.is_empty() => rest,
+                None => return Err("something after a quoted text"),
+            };
         }
         return Ok(Value::List(v));
     }
-    for q in ['"', '\''] {
-        if let Some(inner) = s.strip_prefix(q) {
-            return match inner.strip_suffix(q) {
-                Some(t) if !t.contains([q, '\\']) => Ok(Value::Text(t.to_owned())),
-                _ => Err("a quoted text with escapes or after it"),
-            };
+    if s.starts_with(['"', '\'']) {
+        let (text, rest) = quoted(s)?;
+        if !rest.is_empty() {
+            return Err("something after a quoted text");
         }
+        return Ok(Value::Text(text));
     }
     scalar(s)
 }
@@ -218,6 +289,9 @@ fn int(s: &str) -> Option<i64> {
     if !first.is_ascii_digit() {
         return None;
     }
+    if d.contains(':') {
+        return (first != b'0').then(|| sixties(d))?.map(|n| sign * n);
+    }
     let plain = d.replace('_', "");
     let n = if plain == "0" {
         0
@@ -233,8 +307,34 @@ fn int(s: &str) -> Option<i64> {
     Some(sign * n)
 }
 
+/// A number in base 60 (`1:30` is 90): digits, then after each `:` a number up to 59.
+fn sixties(d: &str) -> Option<i64> {
+    let mut parts = d.split(':');
+    let digits = |t: &str| !t.is_empty() && t.bytes().all(|b| b.is_ascii_digit() || b == b'_');
+    let first = parts.next().filter(|t| digits(t))?;
+    let mut n: i64 = first.replace('_', "").parse().ok()?;
+    for p in parts {
+        let below = match p.as_bytes() {
+            [a] | [b'0'..=b'5', a] => a.is_ascii_digit(),
+            _ => false,
+        };
+        n = n
+            .checked_mul(60)?
+            .checked_add(p.parse().ok().filter(|_| below)?)?;
+    }
+    Some(n)
+}
+
 fn float(s: &str) -> Option<f64> {
     let d = s.strip_prefix(['-', '+']).unwrap_or(s);
+    if let Some((whole, part)) = d.split_once('.').filter(|(w, _)| w.contains(':')) {
+        let n = sixties(whole).filter(|_| part.bytes().all(|b| b.is_ascii_digit() || b == b'_'))?;
+        let x: f64 = format!("0{}", format!(".{part}0").replace('_', ""))
+            .parse()
+            .ok()?;
+        let x = n as f64 + x;
+        return Some(if s.starts_with('-') { -x } else { x });
+    }
     match d {
         ".inf" | ".Inf" | ".INF" => {
             return Some(if s.starts_with('-') {
@@ -277,6 +377,12 @@ mod tests {
             ("0", Value::Int(0)),
             ("010", Value::Int(8)),
             ("0.5", Value::Float(0.5)),
+            ("1:30", Value::Int(90)),
+            ("-1:02:3", Value::Int(-3723)),
+            ("1:30.5", Value::Float(90.5)),
+            ("1:60", Value::Text("1:60".into())),
+            ("01:30", Value::Text("01:30".into())),
+            ("a:30", Value::Text("a:30".into())),
             ("1e-3", Value::Text("1e-3".into())),
             ("1.0e-3", Value::Float(0.001)),
             ("", Value::None),
@@ -291,6 +397,40 @@ mod tests {
             ),
         ] {
             assert_eq!(value(s), Ok(v), "{s}");
+        }
+        let text = |t: &str| Value::Text(t.into());
+        for (s, v) in [
+            ("'it''s'", text("it's")),
+            ("'a \\n b'", text("a \\n b")),
+            (
+                r#""say \"no\" \\ \t\x41\u00e9\U0001f600\N""#,
+                text("say \"no\" \\ \tA\u{e9}\u{1f600}\u{85}"),
+            ),
+            (
+                "['a, b', \"c\" , 3,]",
+                Value::List(vec![text("a, b"), text("c"), Value::Int(3)]),
+            ),
+        ] {
+            assert_eq!(value(s), Ok(v), "{s}");
+        }
+        for s in [
+            r#""a"#,
+            r#""\q""#,
+            "'a' b",
+            r#""\x4""#,
+            r#""\ud800""#,
+            "['a' b]",
+            "[a 'b']",
+        ] {
+            assert!(value(s).is_err(), "{s}");
+        }
+        for (line, kept) in [
+            ("a: 'it''s # not' # x", "a: 'it''s # not'"),
+            (r#"a: "\" # not" # x"#, r#"a: "\" # not""#),
+            ("a: it's # x", "a: it's"),
+            ("a: 'open # x", "a: 'open # x"),
+        ] {
+            assert_eq!(without_comment(line), kept);
         }
         assert_eq!(Value::Float(1e-5).show(), "1e-05");
         assert_eq!(Value::Float(2.0).show(), "2.0");

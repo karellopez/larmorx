@@ -48,12 +48,12 @@ folders. The inputs were:
 | a volume's frame as an ITK image, ITK's exceptions (`itk_image.rs`) | `specs/AntsN4BiasFieldCorrectionFs.md` §4, §6 | 7 |
 | `mri_edit_wm_with_aseg` (`mri_edit_wm_with_aseg/`; its help) | `specs/mri_edit_wm_with_aseg.md`; for its library functions `specs/freesurfer-volume.md` §50, §56, §60 | 8 |
 | `mris_calc` (`mris_calc/`; its help) | `specs/mris_calc.md` | 8 |
-| `mri_segstats` (`mri_segstats/`; its help), but `--annot`, `--slabel` and the brain's volumes without the subject's cache | `specs/mri_segstats.md`; for its library functions `specs/freesurfer-volume.md` §37, §39, §41, §48, §50, §56 | 9 |
+| `mri_segstats` (`mri_segstats/`; its help), but the brain's volumes without the subject's cache | `specs/mri_segstats.md`; for its library functions `specs/freesurfer-volume.md` §37, §39, §41, §48, §50, §56 | 9 |
 | `mri_concat` (`mri_concat/`; its usage and help) | `specs/mri_concat.md`; for its library functions `specs/freesurfer-filter.md` §17, `specs/freesurfer-volume.md` §38, §39 | 9 |
 | `mri_normalize` (`mri_normalize/`; its help) | `specs/mri_normalize.md`; for its passes `specs/freesurfer-filter.md` §2 to §5, §9, §24, §26, §28, §30, `specs/freesurfer-volume.md` §18, §28, §52, and `larmorx_core::cubic_spline`; the way inwards from a T2-weighted edge from runs of FreeSurfer's program | 10, 13 |
 | the inside of a surface and the distance from it (`interior.rs`), a surface moved by a transform (`surface_move.rs`) | `specs/freesurfer-surfio.md`, `specs/mri_normalize.md` §2.4, §2.7, with larmorx-fs-surf | 13 |
 | `mri_segment` (`mri_segment/`; its help) | `specs/mri_segment.md`; for its library functions `specs/freesurfer-volume.md` §44, §48, §50, §52, §59 | 10 |
-| `mri_fill` (`mri_fill/`; its help), but `-topofix` and `-atlas`'s ventricles | `specs/mri_fill.md`; for its library functions `specs/freesurfer-volume.md` §25, §50, §59, `specs/freesurfer-filter.md` §1; the pons' outline, the voxels that join a side to itself and the turn between the sides from runs of FreeSurfer's program on volumes made for them (`validation/investigations/freesurfer-cleanroom-volumes/planes.py`) | 11, 12 |
+| `mri_fill` (`mri_fill/`; its help) | `specs/mri_fill.md`; for its library functions `specs/freesurfer-volume.md` §25, §50, §59, `specs/freesurfer-filter.md` §1; the pons' outline, the voxels that join a side to itself and the turn between the sides from runs of FreeSurfer's program on volumes made for them (`validation/investigations/freesurfer-cleanroom-volumes/planes.py`) | 11, 12 |
 | `mri_cc` (`mri_cc/`; its help), but the volumes its diagnostic variables write | `specs/mri_cc.md`; for its library functions `specs/freesurfer-volume.md` §25, §48, §50, `specs/freesurfer-filter.md` §22 | 11 |
 | `mri_convert` (`mri_convert/`; its help), but DICOM, Siemens' and GE's volumes and `--first-dicom` | `specs/mri_convert.md`; for its library functions `specs/freesurfer-volume.md` §9, §15, §18, §25, §29, §31, §39, §41, §49, §50, §63, `specs/freesurfer-filter.md` §9, §10, §12, §17, `specs/freesurfer-io.md` | 12 |
 | the formats that larmorx's FreeSurfer library does not read (`formats/`): GIFTI, MINC 1, AFNI, NRRD and GDF volumes, GE's ROI series | `specs/freesurfer-io.md` §83, §107, §118, §126, §128, §130, §164; `larmorx-io`'s NetCDF and GIFTI readers and writers | 13 |
@@ -73,7 +73,16 @@ folders. The inputs were:
 | a surface file's vertices, faces and edges (`surface.rs`) | `specs/freesurfer-surfio.md` §60, §73 to §75, §85, §86, §92 (at 36b186863) | 9 |
 | `mri_nu_correct.mni` (`mri_nu_correct.rs`; its help as the script prints it), the script around this crate's programs, and what tcsh's scripts do around theirs (`script.rs`): lines, logs, the two streams in one pipe, `bc`'s quotient (written by the second FreeSurfer clean-room chain, relay 46) | `specs/mri_nu_correct.mni.md`, `specs/seg2cc.md` §2, `specs/mergeseg.md` §2 | 46 (chain 2) |
 | sets of voxels, a bit each (`bits.rs`), and the fill of `mri_fill` on them (`mri_fill/flood.rs`) | larmorx's own | 7, 8, 10, 13 |
+| a surface's annotation (`annotation.rs`) | `specs/freesurfer-surfio.md` §124.8 to §124.11, `specs/mri_segstats.md` | 16 |
+| the configurations taken away (`removals.rs`), shared by `mri_pretess` and `mri_fill -topofix` | `specs/mri_pretess.md` §3, `specs/mri_fill.md` §6 | 7, 16 |
+| `mri_watershed` (`mri_watershed/`; its help), in work: not in the list of programs yet | `specs/mri_watershed.md`; the order and precision of the surfaces' passes from runs of FreeSurfer's program with its surfaces far outside the image (`-c`, `-r`) | 16 |
 | the parser's numbers and lists (`argparse.rs`) | `specs/freesurfer-argparse.md` §2, §3 | 7 |
+| the small programs of linear transforms: `mri_concatenate_lta`, `mri_map_cpdat` (`mri_concatenate_lta.rs`, `mri_map_cpdat.rs`; their usage texts as the programs print them) | `specs/freesurfer-longitudinal.md` §1, §2, with `specs/freesurfer-volume.md` §54, §62 to §64 and `specs/freesurfer-io.md` §79 | the eighth chain's 5 |
+| `mri_matrix_multiply`, `avi2talxfm`, `talairach_afd` (`mri_matrix_multiply.rs`, `avi2talxfm.rs`, `talairach_afd.rs`; the usage texts); the training set of `talairach_afd` is read in the user's FreeSurfer folder, never shipped | `specs/freesurfer-classic-small.md` §1, §2, §4; what a file's gaps keep after an inverse, how a MATLAB matrix of another size is taken, the bin of a probability: runs of FreeSurfer's programs | the eighth chain's 5 |
+| `mri_diff` (`mri_diff/`: the headers, the log, the values, the colour tables, morphs; its usage and help) | `specs/freesurfer-longitudinal.md` §5 | the eighth chain's 5 |
+| `mri_seg_diff`, `mri_compile_edits`, `mri_fuse_segmentations` (a file each; the usage texts) | `specs/freesurfer-small-scripts.md` §15; `specs/freesurfer-longitudinal.md` §3, §4 | the eighth chain's 5 |
+| `mri_add_new_tp` (`mri_add_new_tp.rs`, on `script.rs`; its usage) | `specs/freesurfer-small-scripts.md` §1, §5 | the eighth chain's 5 |
+| how a small program ends where the original crashes (`ends.rs`) | the spec's defects | the eighth chain's 5 |
 
 The commands (`crates/larmorx-cli/src/freesurfer.rs`), their binding (`crates/larmorx-py/src/freesurfer.rs`) and the
 Python functions (`python/larmorx/freesurfer/`) are larmorx's own code, by the same implementers.

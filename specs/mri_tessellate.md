@@ -49,12 +49,12 @@ when the output is a file or a pipe.
    the last `/`): the character before the first `h.` in it, `r` 127 and `l` 255, then `input fill
    value assumed to be <value> based on output name` on standard output; no `h.`, or another
    character: `ErrorExit(-3)` with `mri_tessellate: if no fillval is specified, then output hemi
-   must be`. A name starting with `h.`: FS-1338.
+   must be` (one line). A name starting with `h.`: FS-1338.
 7. Three or more (`<invol> <labelvalue> <outsurf>`; more are ignored): the label is the decimal
    number at the start of `<labelvalue>` (white space, a sign, digits; as `sscanf("%d")`, the
    number cut to 32 bits as `atoi`); one that is not a number: FS-1339.
 8. An output name of 1,024 bytes or more: FS-1395.
-9. With the library's tessellation: `Using MRIStessellate()`, and with `FS_GII` also `FS_GII set to
+9. With the library's tessellation: `Using MRIStessellate())` (one bracket too many **(observed)**; after the two version lines of §2), and with `FS_GII` also `FS_GII set to
    .gii`, on standard output.
 
 ### 1.1 The help
@@ -80,7 +80,7 @@ output.
 
 With the library's tessellation: the library's (`MRIStessellate` of the label and the `-a` flag)
 written by `MRISwrite` to the output's name (a triangle file, or GIFTI as `FS_GII` says); a write
-that fails ends with status 1; else `mri_tessellate done`, status 0.
+that fails ends with status 1; else `mri_tessellate done`, status 0. The metric properties are computed before it is written: a vertex without a normal is moved (surfio §40), and so it is written; the centre a GIFTI file holds is the box's. To an STL file: the file is written, but no `mri_tessellate done`, status 1 (FS-2401, §6).
 
 The program's own, on the volume of bytes `V` (width `W`, height `H`, depth `D`; `V(z, y, x)`):
 
@@ -130,9 +130,9 @@ The program's own, on the volume of bytes `V` (width `W`, height `H`, depth `D`;
    `MatrixMultiply` computes in `float`; each quadrangle's four vertex numbers (3-byte integers).
    Before the positions, `using vox2ras matrix:` and the matrix (FreeSurfer's matrix printing,
    five decimals) on standard output.
-4. The tags: the "use real RAS" tag with the `int` 0 or 1 in the host's byte order (4 bytes); with
+4. The tags: the "use real RAS" tag (the bytes `00 00 00 04`, then the length `00 00 00 00 00 00 00 04`, then the `int` 0 or 1 in the host's byte order, 4 bytes); with
    the conformed RAS, the old surface-geometry tag (an `int`) followed by the volume's geometry text
-   (`valid = 1  # volume info valid`, `filename = <the volume's name as read>`, the extent, voxel
+   (`valid = 1  # volume info valid`, whatever the volume's own flag says, `filename = <the volume's name as read>`, the extent, voxel
    sizes, direction cosines and centre); the command-line tag with the text of §1.1 and its final
    NUL.
 5. Status 0.
@@ -161,6 +161,7 @@ behaviour:
   table counts wrap; a negative one gives `Cannot calloc()` and status 0 (observed on 2,048 x
   2,048), a positive one too small makes it write past the table (a crash, 139). By default the
   program runs (its tables hold what it uses), noted.
+- **FS-2401**: `-new` to an STL file: the writer's 1 is taken for a failure: status 1 and no `mri_tessellate done`, though the file is whole; by default status 0 and the line (rule A).
 - **FS-1395**: an output name of 1,024 bytes or more: FreeSurfer aborts (`*** buffer overflow
   detected ***: terminated` on standard error, status 134). By default the name is taken whole
   (the system's own name limits then apply).

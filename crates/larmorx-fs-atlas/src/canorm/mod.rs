@@ -8,12 +8,13 @@
 //! - [`mask`]: the head without what lies outside the brain (§3);
 //! - [`space`]: where a voxel falls in the atlas and an atlas's point in the head (§6.1, §6.3);
 //! - [`points`]: the control points of a structure, and which of them stay (§8, §9);
-//! - [`field`], [`spread`]: the field through the control points, and the head times it (§5, §10);
+//! - [`field`], [`spread`], `layers`: the field through the control points, and the head times it (§5, §10);
 //! - [`program`]: the run and its messages in order (§2 to §4, §7, §11).
 
 pub mod cli;
 pub mod field;
 pub mod help;
+mod layers;
 pub mod mask;
 pub mod points;
 pub mod program;

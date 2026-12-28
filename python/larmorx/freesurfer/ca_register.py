@@ -132,6 +132,7 @@ def mri_ca_register(
     align_before: bool = False,
     same_start: bool = False,
     second_pass: bool = False,
+    big_ventricles: bool = False,
     renormalize: Literal["map", "tissues", "subjects"] | None = None,
     intensities: str | os.PathLike[str] | None = None,
     example: tuple[Any, Any] | None = None,
@@ -188,8 +189,9 @@ def mri_ca_register(
     ``previous`` is a morph to start from (``-X``), moved by the inverse of the transform
     ``previous_transform`` (``-L``, recon-all's longitudinal call: the subject's template's morph and the
     transform to the template). ``align_before`` matches the atlas's brightness before the first
-    registration (``-align``), with ``second_pass`` twice; it needs ``same_start`` (``-no-re-init``), unless
-    ``previous`` is given. ``renormalize`` matches it from histograms instead: of every structure
+    registration (``-align``), with ``second_pass`` twice, and then draws the nodes to where the structures
+    were found, unless ``same_start`` (``-no-re-init``) or ``previous`` is given. ``big_ventricles``
+    (``-bigventricles``) registers enlarged ventricles before everything else. ``renormalize`` matches it from histograms instead: of every structure
     (``"map"``), of the tissues (``"tissues"``) or of the subjects the atlas was made from (``"subjects"``).
     ``likelihood``, ``prior_likelihood`` (``-MAP``), ``distance`` and ``area`` are the weights of terms that
     recon-all leaves out.
@@ -212,8 +214,6 @@ def mri_ca_register(
         raise ValueError("atlas_output is the atlas align_after makes: give align_after=True too")
     if align_after and align_before:
         raise ValueError("align_after and align_before exclude each other")
-    if align_before and not same_start and previous is None and not isinstance(image, list):
-        raise ValueError("align_before needs same_start=True: its new start is not supported yet")
     if previous_transform is not None and previous is None:
         raise ValueError("previous_transform moves the morph previous: give that too")
     if renormalize not in (None, "map", "tissues", "subjects"):
@@ -272,6 +272,7 @@ def mri_ca_register(
         ("-align", align_before),
         ("-no-re-init", same_start),
         ("-secondpassrenorm", second_pass),
+        ("-bigventricles", big_ventricles),
         ("-RENORM_MAP", renormalize == "map"),
         ("-cross-sequence-new", renormalize == "tissues"),
         ("-histo-norm", renormalize == "subjects"),

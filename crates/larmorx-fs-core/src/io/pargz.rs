@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! A volume's voxels read from their file on several threads: from a gzip file of one stream, as every
-//! program writes it ([`gzip_volume`]), and from a plain file ([`plain_volume`]).
+//! program writes it ([`gzip_volume`]), and from a plain file ([`plain_volume`]); or shown to a visitor instead of kept ([`gzip_visit`],
+//! [`plain_visit`]).
 //!
 //! A deflate stream has no index, and every block may copy from the 32 KiB before it. The compressed
 //! bytes are parted in chunks; a worker looks for the first block of its chunk (one with codes of its own
@@ -47,6 +48,36 @@ pub(crate) struct Convert<'a> {
     pub(crate) from: usize,
     pub(crate) to: usize,
     pub(crate) run: &'a (dyn Fn(&mut [u8], &mut [u8]) + Sync),
+}
+
+/// Who looks at a file's numbers without keeping them: a piece's place among the bytes asked for, and its bytes, whole numbers. The pieces
+/// come in any order and from any thread.
+pub type Visitor<'a> = dyn Fn(u64, &[u8]) + Sync + 'a;
+
+/// What becomes of the data between the two ends of what is wanted.
+#[derive(Clone, Copy)]
+enum Sink<'a> {
+    Volume(&'a Convert<'a>),
+    /// The bytes of a number, and the visitor.
+    Visit(usize, &'a Visitor<'a>),
+}
+
+impl Sink<'_> {
+    /// The bytes of a number in the file and in the volume.
+    fn sizes(&self) -> [usize; 2] {
+        match self {
+            Sink::Volume(c) => [c.from, c.to],
+            Sink::Visit(size, _) => [*size, 0],
+        }
+    }
+
+    /// Whole numbers, the first at the byte `at` of what is wanted.
+    fn take(&self, at: u64, b: &mut [u8], to: &mut [u8]) {
+        match self {
+            Sink::Volume(c) => (c.run)(b, to),
+            Sink::Visit(_, each) => each(at, b),
+        }
+    }
 }
 
 /// A file's bytes from the place `at` on: how many of `b` they fill (fewer at its end), or `None` for a failure.
@@ -126,6 +157,37 @@ pub(super) fn plain_volume(
     !failed.into_inner()
 }
 
+/// The `n` bytes of a plain file from its place `from` on shown to a visitor, `size` bytes a number; `false` when they are not all there.
+pub(super) fn plain_visit(
+    file: &File,
+    from: u64,
+    n: u64,
+    size: usize,
+    each: &Visitor<'_>,
+    threads: usize,
+) -> bool {
+    // whole numbers, about a megabyte of them
+    let step = (LEAST / size * size) as u64;
+    let next = std::sync::atomic::AtomicU64::new(0);
+    let failed = AtomicBool::new(false);
+    on_threads(threads, &|| {
+        let mut b = vec![0u8; step.min(n) as usize];
+        while !failed.load(Ordering::Relaxed) {
+            let at = next.fetch_add(step, Ordering::Relaxed);
+            if at >= n {
+                return;
+            }
+            let b = &mut b[..step.min(n - at) as usize];
+            if read_at(file, b, from + at) != Some(b.len()) {
+                failed.store(true, Ordering::Relaxed);
+                return;
+            }
+            each(at, b);
+        }
+    });
+    !failed.into_inner()
+}
+
 /// How the file is parted, and where its voxels are.
 struct Plan {
     /// The deflate data's place in the file and their length.
@@ -197,6 +259,8 @@ struct Place<'a> {
     skip: u64,
     left: u64,
     begun: usize,
+    /// The place of the first of them, or of the number begun before, among all the voxels' bytes.
+    first: u64,
     to: &'a mut [u8],
     order: usize,
 }
@@ -245,7 +309,7 @@ struct State<'a> {
 struct Shared<'a, 'b> {
     file: &'b File,
     plan: Plan,
-    convert: &'b Convert<'b>,
+    sink: Sink<'b>,
     state: Mutex<State<'a>>,
     news: Condvar,
     /// Nothing more is wanted.
@@ -459,8 +523,10 @@ struct Feed<'a, 'b> {
     /// A number cut by the end of what came before.
     part: [u8; 16],
     parts: usize,
+    /// The place of the next whole number.
+    at: u64,
     to: &'a mut [u8],
-    convert: &'b Convert<'b>,
+    sink: Sink<'b>,
 }
 
 impl Feed<'_, '_> {
@@ -471,7 +537,7 @@ impl Feed<'_, '_> {
         let n = self.left.min(b.len() as u64);
         self.left -= n;
         let mut b = &mut b[..n as usize];
-        let (from, to) = (self.convert.from, self.convert.to);
+        let [from, to] = self.sink.sizes();
         if self.parts > 0 {
             let n = (from - self.parts).min(b.len());
             let (now, rest) = b.split_at_mut(n);
@@ -482,13 +548,17 @@ impl Feed<'_, '_> {
                 return;
             }
             let (now, rest) = std::mem::take(&mut self.to).split_at_mut(to);
-            (self.convert.run)(&mut self.part[..from], now);
+            self.sink.take(self.at, &mut self.part[..from], now);
+            self.at += from as u64;
             (self.to, self.parts) = (rest, 0);
         }
         let count = b.len() / from;
         let (whole, part) = b.split_at_mut(count * from);
         let (now, rest) = std::mem::take(&mut self.to).split_at_mut(count * to);
-        (self.convert.run)(whole, now);
+        if count > 0 {
+            self.sink.take(self.at, whole, now);
+        }
+        self.at += whole.len() as u64;
         self.to = rest;
         self.part[..part.len()].copy_from_slice(part);
         self.parts = part.len();
@@ -497,15 +567,16 @@ impl Feed<'_, '_> {
 
 impl Place<'_> {
     /// The data into the volume; their CRC-32.
-    fn run(&mut self, convert: &Convert<'_>) -> Crc {
+    fn run(&mut self, sink: Sink<'_>) -> Crc {
         let mut sum = Crc::new();
         let mut feed = Feed {
             skip: self.skip,
             left: self.left,
             part: [0; 16],
             parts: self.begun,
+            at: self.first,
             to: std::mem::take(&mut self.to),
-            convert,
+            sink,
         };
         feed.part[..self.begun].copy_from_slice(&self.window[WINDOW - self.begun..]);
         let data = &mut self.data;
@@ -637,6 +708,7 @@ impl<'a> State<'a> {
             skip: plan.skip.saturating_sub(from),
             left: b - a,
             begun: (a % size) as usize,
+            first: a / size * size,
             to: now,
             order: self.sums.len(),
         });
@@ -670,7 +742,7 @@ impl<'a> Shared<'a, '_> {
             let (k, input, known) = match job {
                 Job::Place(mut p) => {
                     drop(state);
-                    let sum = p.run(self.convert);
+                    let sum = p.run(self.sink);
                     state = self.lock();
                     state.sums[p.order] = Some(sum);
                     state.spare.push(p.data);
@@ -770,6 +842,30 @@ pub(super) fn gzip_volume(
     threads: usize,
 ) -> Option<Vec<u8>> {
     let raw = (to.len() / convert.to * convert.from) as u64;
+    gzip_data(file, skip, raw, to, Sink::Volume(convert), threads)
+}
+
+/// The numbers of a gzip file of one stream, the bytes `skip..skip + n` of its data, `size` bytes each (at most 16), shown to a visitor as
+/// they are decoded; what follows them. `None` where one thread must read the file: what the visitor saw is then worth nothing.
+pub(super) fn gzip_visit(
+    file: &File,
+    skip: u64,
+    n: u64,
+    size: usize,
+    each: &Visitor<'_>,
+    threads: usize,
+) -> Option<Vec<u8>> {
+    gzip_data(file, skip, n, &mut [], Sink::Visit(size, each), threads)
+}
+
+fn gzip_data(
+    file: &File,
+    skip: u64,
+    raw: u64,
+    to: &mut [u8],
+    sink: Sink<'_>,
+    threads: usize,
+) -> Option<Vec<u8>> {
     let end = skip.checked_add(raw)?;
     if threads < 2 || end < LEAST as u64 {
         return None;
@@ -790,7 +886,7 @@ pub(super) fn gzip_volume(
         return None;
     }
     let whole = end.checked_add(u64::from(past))?;
-    if to.is_empty() && whole / 16 > data {
+    if raw == 0 && whole / 16 > data {
         // long runs that nobody needs: one thread passes over them as soon
         return None;
     }
@@ -816,9 +912,9 @@ pub(super) fn gzip_volume(
             } else {
                 threads
             },
-            sizes: [convert.from as u64, convert.to as u64],
+            sizes: sink.sizes().map(|n| n as u64),
         },
-        convert,
+        sink,
         state: Mutex::new(State {
             next: 0,
             turn: 0,

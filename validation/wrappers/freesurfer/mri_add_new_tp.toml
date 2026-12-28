@@ -1,0 +1,31 @@
+# SPDX-License-Identifier: Apache-2.0
+# The Python function lx.freesurfer.mri_add_new_tp and its page, written by
+# `python -m larmorx_validation wrappers` (validation/wrappers/README.md says what each field is).
+program = "mri_add_new_tp"
+title = "a time point added to a finished base"
+does = "Adds a time point to a subject's finished longitudinal base without making the base again."
+about = """
+The new time point is registered to the base, and its transforms and its name are added to the base's folder; the base's volumes stay as they are. How much the mean volume
+would have changed is said in `mri/norm.with_<time point>.ssd.txt`. `recon-all -long <time point> <base> -addtp` runs it."""
+spec = "specs/freesurfer-small-scripts.md"
+records = ["freesurfer-recon-all"]
+returns = "The files added to the base's folder."
+subjects = true
+example = """
+r = lx.freesurfer.mri_add_new_tp("sub-01_base", "sub-01_ses-4", subjects_dir="derivatives/freesurfer")
+"""
+
+[arguments]
+base = "str: The base."
+time_point = "str: The time point, whose recon-all is finished."
+
+[also]
+mean = { is = "volume: The mean of all time points with the new one, which the base does not use.", path = "{subjects_dir}/{base}/mri/norm.with_{time_point}.mgz" }
+to_base = { is = "transform: From the time point to the base.", path = "{subjects_dir}/{base}/mri/transforms/{time_point}_to_{base}.lta" }
+from_base = { is = "transform: From the base to the time point.", path = "{subjects_dir}/{base}/mri/transforms/{base}_to_{time_point}.lta" }
+
+[clean_room]
+crate = "larmorx-fs-volumes"
+record = "freesurfer-small-volumes"
+about = """
+The programs it runs are larmorx's clean rooms, in one process; its files are FreeSurfer's, byte for byte."""

@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 //! A number per vertex in a file: curvature, sulcal depth, area, thickness (`specs/freesurfer-surfio.md` §57, §58, §80, §122).
 
-use larmorx_core::defects::{FS_126, FS_136, FS_137, FS_148, FS_356, FS_621};
+use larmorx_core::defects::{FS_126, FS_136, FS_137, FS_148, FS_356, FS_620, FS_621};
 use larmorx_fs_core::clib::printf::sprintf_f64;
 use larmorx_fs_core::io::{CFile, ftype};
 use larmorx_fs_core::mri::geom::DIAG_SHOW;
-use larmorx_fs_core::mri::types;
+use larmorx_fs_core::mri::{Mri, types};
 use larmorx_fs_core::process::{DIAG_VERBOSE, Process, Stop, codes};
 
 use crate::forms::{Text, gifti, vtk};
@@ -293,13 +293,10 @@ fn volume_read(
         ]));
         return Ok(codes::BAD_FILE);
     }
-    let (w, h, d) = (m.geom.width, m.geom.height, m.geom.depth);
     let n = s.mesh.vertices();
-    if w.wrapping_mul(h).wrapping_mul(d) != n as i32 {
-        let t = format!(
-            " does not match surface ({},{n})\n",
-            w.wrapping_mul(h).wrapping_mul(d)
-        );
+    let count = voxels(&m);
+    if count != n as i32 {
+        let t = format!(" does not match surface ({count},{n})\n");
         p.put_out(&text(&[
             b"ERROR: number of vertices in ",
             file,
@@ -307,27 +304,82 @@ fn volume_read(
         ]));
         return Ok(1);
     }
+    to.curvature = numbers(p, &m, frame, n)?;
+    to.range = range(&to.curvature);
+    Ok(codes::NONE)
+}
+
+/// How many voxels a volume has, as a 32-bit product.
+fn voxels(m: &Mri) -> i32 {
+    (m.geom.width)
+        .wrapping_mul(m.geom.height)
+        .wrapping_mul(m.geom.depth)
+}
+
+/// The first `n` voxels of a volume's frame, the columns innermost.
+fn numbers(p: &mut Process, m: &Mri, frame: i32, n: usize) -> Result<Vec<f32>, Stop> {
+    let (w, h, d) = (m.geom.width, m.geom.height, m.geom.depth);
     let floats = (m.kind == types::FLOAT && frame == 0)
         .then_some(m.voxels.as_deref())
         .flatten()
         .filter(|v| v.len() >= 4 * n);
     if let Some(v) = floats {
-        for (to, b) in to.curvature.iter_mut().zip(v.as_chunks::<4>().0) {
-            *to = f32::from_le_bytes(*b);
-        }
-    } else {
-        let mut v = 0;
-        for z in 0..d {
-            for y in 0..h {
-                for x in 0..w {
-                    to.curvature[v] = p.mri_get_vox_val(&m, x, y, z, frame, 0)?;
-                    v += 1;
-                }
-            }
-        }
+        let words = v.as_chunks::<4>().0.iter().take(n);
+        return Ok(words.map(|b| f32::from_le_bytes(*b)).collect());
     }
-    to.range = range(&to.curvature);
-    Ok(codes::NONE)
+    let mut out = Vec::with_capacity(n);
+    let rows = (0..d).flat_map(|z| (0..h).map(move |y| (y, z)));
+    for (x, (y, z)) in rows.flat_map(|r| (0..w).map(move |x| (x, r))).take(n) {
+        out.push(p.mri_get_vox_val(m, x, y, z, frame, 0)?);
+    }
+    Ok(out)
+}
+
+/// One frame of a volume (§124.5 item 1): its header first, whose size is looked at, then the volume.
+fn frame_read(p: &mut Process, file: &[u8], kind: i32, n: usize) -> Result<Option<Vec<f32>>, Stop> {
+    let frame = p.values_frame();
+    let shape = match kind {
+        ftype::GIFTI => gifti::as_volume(p, file)?.map(|g| (g.values.len() as i32, g.vertices)),
+        _ => (p.mri_read_header(file, kind)?).map(|m| (m.nframes, voxels(&m))),
+    };
+    let Some((frames, count)) = shape else {
+        return Ok(None);
+    };
+    if frame >= frames {
+        if p.mode().reproduce() {
+            p.note(&FS_620, "FreeSurfer's crash");
+            return Err(Stop::Exit(139));
+        }
+        p.note(&FS_620, "an error (FreeSurfer crashes)");
+        let t = [
+            format!("ERROR: attempted to read frame {frame} from ").as_bytes(),
+            file,
+            format!("\nbut this file only has {frames} frames.\n").as_bytes(),
+        ]
+        .concat();
+        p.error_printf(codes::BAD_FILE, &t);
+        return Ok(None);
+    }
+    if count != n as i32 {
+        let t = format!(
+            " as volume encoded scalar file, but size doesn't match expected size of {n}\n"
+        );
+        p.error_printf(
+            codes::BAD_FILE,
+            &text(&[b"ERROR: Reading ", file, t.as_bytes()]),
+        );
+        return Ok(None);
+    }
+    if kind == ftype::GIFTI {
+        let again = gifti::as_volume(p, file)?;
+        return Ok(again.and_then(|mut g| g.values.drain(frame.max(0) as usize..).next()));
+    }
+    let volume = if kind == ftype::CURV {
+        p.curv_read(file, true)?
+    } else {
+        p.mri_read_whole(file)?
+    };
+    volume.map(|m| numbers(p, &m, frame, n)).transpose()
 }
 
 /// `MRISreadValuesIntoArray(name, n)` (§124.5): the numbers of a volume, of a binary curvature file or of a w file, whichever the name is;
@@ -340,13 +392,7 @@ pub fn read_array(
     let n = s.mesh.vertices();
     let kind = p.mri_identify(name);
     if kind != ftype::UNKNOWN {
-        let mut v = Values::none(n);
-        let r = volume_read(p, s, name, kind, &mut v)?;
-        return Ok(if r == codes::NONE {
-            Ok(v.curvature)
-        } else {
-            Err(codes::BAD_FILE)
-        });
+        return Ok(frame_read(p, name, kind, n)?.ok_or(codes::BAD_FILE));
     }
     match CFile::open_whole(name) {
         Ok(f) => {

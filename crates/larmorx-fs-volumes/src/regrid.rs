@@ -912,7 +912,7 @@ pub fn moved(
     threads: usize,
 ) -> Result<VolOut, Stop> {
     if how == sample_type::CUBIC_BSPLINE && has_voxels(out) && m.outside_val.is_finite() {
-        return splined(p, m, out, by, threads);
+        return splined(p, m, out, by, false, threads);
     }
     let known = matches!(how, sample_type::NEAREST | sample_type::TRILINEAR);
     let same = m.kind == out.kind && m.nframes == out.nframes;
@@ -939,12 +939,14 @@ pub fn moved(
     Ok(VolOut::Given)
 }
 
-/// [`moved`] by the source's cubic B-spline.
+/// [`moved`] by the source's cubic B-spline. `last`: nobody asks for the source's voxels after this; they are let go before the new volume
+/// fills where the spline alone is needed.
 fn splined(
     p: &mut Process,
     m: &mut Mri,
     out: &mut Mri,
     by: Option<&Matrix>,
+    last: bool,
     threads: usize,
 ) -> Result<VolOut, Stop> {
     let Returned::New(back) = p.matrix_inverse(by, None)? else {
@@ -952,7 +954,11 @@ fn splined(
         return Ok(VolOut::Nothing);
     };
     let b = crate::spline::coefficients(p, m, threads)?;
-    if !crate::spline::sampled(&b, out, &back, threads) {
+    let sampled = crate::spline::Sampled::of(&b, out, &back, threads);
+    if last && out.kind != types::INT && sampled.as_ref().is_some_and(|sampled| sampled.small) {
+        m.voxels = None;
+    }
+    if !sampled.is_some_and(|sampled| sampled.fill(out, threads)) {
         // (its line about the spline has been said)
         let given = Dst::Given(out);
         let (done, ..) = crate::transform::apart(p, |p| {
@@ -1002,6 +1008,28 @@ pub fn by_array(
     how: i32,
     threads: usize,
 ) -> Result<VolOut, Stop> {
+    array_applied(p, m, given, array, (how, false), threads)
+}
+
+/// [`by_array`] into a new volume that takes the source's place: the source may have no voxels afterwards.
+pub fn by_array_in_place(
+    p: &mut Process,
+    m: &mut Mri,
+    array: &mut Lta,
+    how: i32,
+    threads: usize,
+) -> Result<VolOut, Stop> {
+    array_applied(p, m, None, array, (how, true), threads)
+}
+
+fn array_applied(
+    p: &mut Process,
+    m: &mut Mri,
+    given: Option<&mut Mri>,
+    array: &mut Lta,
+    (how, last): (i32, bool),
+    threads: usize,
+) -> Result<VolOut, Stop> {
     let kinds = [lta_type::LINEAR_RAS_TO_RAS, lta_type::LINEAR_VOX_TO_VOX];
     let known = matches!(
         how,
@@ -1041,7 +1069,12 @@ pub fn by_array(
         return Ok(VolOut::Nothing);
     };
     let by = p.mri_ras_xform_to_voxel_xform(m, Some(out), ras.as_ref())?;
-    let done = moved(p, m, out, by.as_ref(), how, threads)?;
+    let cubic = how == sample_type::CUBIC_BSPLINE && has_voxels(out) && m.outside_val.is_finite();
+    let done = if last && cubic {
+        splined(p, m, out, by.as_ref(), true, threads)?
+    } else {
+        moved(p, m, out, by.as_ref(), how, threads)?
+    };
     Ok(match (done, own) {
         (VolOut::Nothing, _) => VolOut::Nothing,
         (_, Some(out)) if is_new => VolOut::New(out),

@@ -524,6 +524,9 @@ impl Run<'_> {
         let ended = self.work(&files, Vec::with_capacity(files.len()), parent, |work| {
             work.output.told(&mut work.log);
             let mut before = Volumes::default();
+            // The file the original reads last, as the disk lists them, and its frames (DCM-45).
+            let latest = (0..n).max_by_key(|&i| places.get(i));
+            let mut of_latest = None;
             for batch in files.chunks(AT_ONCE) {
                 let read: Vec<Option<(HeaderRead, bool)>> = batch
                     .par_iter()
@@ -547,14 +550,19 @@ impl Run<'_> {
                         continue;
                     };
                     ended.failed |= failed;
+                    let i = work.headers.len();
                     before = work.take(read, before, &mut ended);
+                    if latest == Some(i) && i + 1 < n {
+                        of_latest = Some(before.clone());
+                    }
                     progress.read(work.headers.len() - 1, n, &mut work.log);
                     work.output.told(&mut work.log);
                 }
             }
             progress.all_read(&mut work.log);
             if options.search == Search::No {
-                work.all_series(before, &places, &mut ended, &mut progress);
+                let last = of_latest.unwrap_or(before);
+                work.all_series(last, &places, &mut ended, &mut progress);
                 progress.end(&mut work.log);
             }
             ended
@@ -686,8 +694,8 @@ impl Work<'_> {
         frames
     }
 
-    /// Converts every series of the files that are left. `last`: what the frames' memory holds
-    /// after the last file.
+    /// Converts every series of the files that are left. `last`: what the original's frames' memory
+    /// holds after the last file the disk lists.
     fn all_series(
         &mut self,
         mut last: Volumes,

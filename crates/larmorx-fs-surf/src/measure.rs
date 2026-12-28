@@ -539,6 +539,21 @@ impl Shape {
         Ok(())
     }
 
+    /// The mean of the distances to the neighbours in use, those left out not counted; 1 without distances.
+    pub fn spacing(&self) -> f64 {
+        let Some(d) = self.distance.values() else {
+            return 1.0;
+        };
+        let (mut sum, mut n) = (0.0, 0u64);
+        for v in (0..self.vertices()).filter(|&v| !self.is_ripped(v)) {
+            for i in self.rings.places(v, self.rings.used(v)) {
+                sum += f64::from(d[i]);
+                n += 1;
+            }
+        }
+        sum / n as f64
+    }
+
     fn measure_what(&mut self, p: &mut Process, distances: bool, all: bool) -> Result<(), Stop> {
         type E = Exact;
         self.forget_distances();

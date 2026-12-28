@@ -60,7 +60,13 @@ def test_a_description_names_its_specification_s_options(program: str) -> None:
     codes = [c for p in re.split(r"\n(?=\n|\|)", spec) for c in re.findall(r"`([^`]+)`", p)]
     # (`-h...` is a spelling of its own: every option that begins so)
     words = {_bare(v) for c in codes for w in c.lower().split() for v in (w, w.strip(",.;()"))}
-    unknown = sorted(n for n in named if n not in words)
+
+    def shortened(name: str) -> bool:
+        # (a row of options that begin alike, written `--notallow-res`, `-acq`)
+        stem, _, last = name.rpartition("-")
+        return bool(stem) and last in words and any(w.startswith(f"{stem}-") for w in words)
+
+    unknown = sorted(n for n in named if n not in words and not shortened(n))
     # (a letter that stands before its values, `T <file>`, is a word of its own)
     assert not unknown, f"{d.path.name} names {unknown}, which {d.spec} does not"
 
@@ -75,7 +81,7 @@ def test_the_replicas_records_are_theirs() -> None:
     assert len(named) > 20
     for r in sorted(named):
         title = (REPO / f"docs/validation/{r}.md").read_text("utf-8").splitlines()[0]
-        assert title.endswith("(replica)"), f"{r}: {title}"
+        assert title.endswith(("(replica)", "replicas)")), f"{r}: {title}"
 
 
 def _constant(crate: Path, path: str) -> str:

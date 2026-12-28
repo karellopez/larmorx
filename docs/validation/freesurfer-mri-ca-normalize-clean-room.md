@@ -1,12 +1,12 @@
 # Parity: FreeSurfer mri_ca_normalize: the clean room
 
-**All cases agree.** 216 cases on the `standard` tier: 202 pass, 0 rejected by both, 14 expected divergences, 0 failures.
+**All cases agree.** 215 cases on the `standard` tier: 201 pass, 0 rejected by both, 14 expected divergences, 0 failures.
 
 - **Validated:** larmorx freesurfer mri_ca_normalize (the clean room, crates/larmorx-fs-atlas)
 - **Reference:** FreeSurfer 8.2.0's mri_ca_normalize, on the same input (oracle cache), and recon-all's recorded step
 - **Test data:** larmorx-testdata `c9e326c56e38`, tier `standard`
-- **Generated:** 2026-12-25 on Linux x86_64, with `python -m larmorx_validation parity freesurfer-mri-ca-normalize-clean-room --tier standard`
-- **Original programs:** 205 runs: 188 from the oracle cache, 17 run; cache `<workspace>/oracles/cache`, mode `use`
+- **Generated:** 2026-12-27 on Linux x86_64, with `python -m larmorx_validation parity freesurfer-mri-ca-normalize-clean-room --tier standard`
+- **Original programs:** 204 runs: 187 from the oracle cache, 17 run; cache `<workspace>/oracles/cache`, mode `use`
 
 ## Thresholds
 
@@ -24,7 +24,7 @@
 |---|---|---|---|---|---|
 | difftest | 4 | 2 | 0 | 2 | 0 |
 | heads | 30 | 30 | 0 | 0 | 0 |
-| probe | 112 | 103 | 0 | 9 | 0 |
+| probe | 111 | 102 | 0 | 9 | 0 |
 | recorded | 6 | 6 | 0 | 0 | 0 |
 | small | 63 | 60 | 0 | 3 | 0 |
 | threads | 1 | 1 | 0 | 0 | 0 |
@@ -35,13 +35,13 @@
 |---|---|
 | `probe-050` | FS-1477: FreeSurfer's result is what its memory held |
 | `probe-052` | FS-615: FreeSurfer's result is what its memory held |
-| `probe-076` | FS-1462: FreeSurfer's result is what its memory held |
-| `probe-079` | FS-1462: FreeSurfer's result is what its memory held |
-| `probe-083` | FS-1462, FS-1463, FS-22: FreeSurfer's result is what its memory held |
+| `probe-072` | FS-1462: FreeSurfer's result is what its memory held |
+| `probe-075` | FS-1462: FreeSurfer's result is what its memory held |
+| `probe-079` | FS-1462, FS-1463, FS-22: FreeSurfer's result is what its memory held |
+| `probe-080` | FS-1462: FreeSurfer's result is what its memory held |
+| `probe-082` | FS-1462: FreeSurfer's result is what its memory held |
 | `probe-084` | FS-1462: FreeSurfer's result is what its memory held |
-| `probe-086` | FS-1462: FreeSurfer's result is what its memory held |
-| `probe-088` | FS-1462: FreeSurfer's result is what its memory held |
-| `probe-104` | FS-1462: FreeSurfer's result is what its memory held |
+| `probe-100` | FS-1462: FreeSurfer's result is what its memory held |
 | `small-int` | FS-22: FreeSurfer's result is what its memory held |
 | `small-aseg-int` | FS-22: FreeSurfer's result is what its memory held |
 | `small-read-passes` | FS-53: FreeSurfer's result is what its memory held |
@@ -52,7 +52,7 @@
 
 | Component | Version |
 |---|---|
-| larmorx | 0.1.0rc1 (a4c453777ddf) |
+| larmorx | 0.1.0rc1 (9418fb5c9c08) |
 | larmorx-testdata | c9e326c56e38 |
 | Python | 3.12.16 |
 | Platform | Linux x86_64 (Linux-6.8.0-138-generic-x86_64-with-glibc2.35) |
@@ -171,51 +171,50 @@ A program-level clean room that rounds where FreeSurfer's rounding decides, so e
 | `probe-064` | pass | 2/2 | `-r ctrl_in.mgz -mask mask.mgz in.mgz atlas.gca init.lta out.mgz` |
 | `probe-065` | pass | 2/2 | `-r ctrl_in.mgz -c ctrl.mgz -mask mask.mgz in.mgz atlas.gca init.lta out.mgz` |
 | `probe-066` | pass | 3/3 | `-r nothere.mgz -mask mask.mgz in.mgz atlas.gca init.lta out.mgz` |
-| `probe-067` | pass | 3/3 | `-W -mask mask.mgz in.mgz atlas.gca init.lta out.mgz` |
-| `probe-071` | pass | 3/3 | `-tr 20 -te 3 -alpha 30 -mask mask.mgz in.mgz atlas.gca init.lta out.mgz` |
-| `probe-072` | pass | 3/3 | `-example in.mgz aseg.mgz -mask mask.mgz in.mgz atlas.gca init.lta out.mgz` |
-| `probe-073` | pass | 3/3 | `-example in.mgz nothere.mgz -mask mask.mgz in.mgz atlas.gca init.lta out.mgz` |
-| `probe-074` | pass | 3/3 | `-example nothere.mgz aseg.mgz -mask mask.mgz in.mgz atlas.gca init.lta out.mgz` |
-| `probe-075` | pass | 3/3 | `-PRIOR 0.5 -mask mask.mgz in.mgz atlas.gca init.lta out.mgz` |
-| `probe-076` | expected-divergence | 2/2 | `in.mgz atlas.gca init.lta out.mgz` |
-| `probe-077` | pass | 3/3 | `-c ctrl.mgz inf.mgz atlas.gca init.lta out.mgz` |
-| `probe-078` | pass | 3/3 | `-mask mask.mgz in.mgz atlas.gca ident.lta out.mgz` |
-| `probe-079` | expected-divergence | 2/2 | `flash20.mgz atlas_flash.gca init.lta out.mgz` |
-| `probe-080` | pass | 3/3 | `flash25.mgz atlas_flash.gca init.lta out.mgz` |
-| `probe-081` | pass | 3/3 | `flash20.mgz flash25.mgz atlas_flash2.gca init.lta o1.mgz o2.mgz` |
-| `probe-082` | pass | 2/2 | `flash20.mgz flash25.mgz atlas_param.gca init.lta o1.mgz o2.mgz` |
-| `probe-083` | expected-divergence | 2/2 | `-flash tissue.txt in.mgz atlas.gca init.lta out.mgz` |
-| `probe-084` | expected-divergence | 2/2 | `-flash tissue_bad.txt in.mgz atlas.gca init.lta out.mgz` |
-| `probe-085` | pass | 3/3 | `-nocerebellum -aseg aseg.mgz 0.5 -mask mask.mgz inf.mgz atlas.gca init.lta out.mgz` |
-| `probe-086` | expected-divergence | 2/2 | `-n 2 -c ctrl.mgz -extra_norm 0.1 in.mgz atlas.gca init.lta out.mgz` |
-| `probe-087` | pass | 3/3 | `-c ctrl.mgz -mask mask.mgz inf.mgz atlas.gca ident.lta out.mgz` |
-| `probe-088` | expected-divergence | 2/2 | `-p 0.3 in.mgz atlas.gca init.lta out.mgz` |
-| `probe-089` | pass | 3/3 | `-noedit 1 -f control.dat -mask mask.mgz inf.mgz atlas.gca init.lta out.mgz` |
-| `probe-090` | pass | 3/3 | `-prior 0.5 -prior 0.7 -f control.dat -mask mask.mgz in.mgz atlas.gca init.lta out.mgz` |
-| `probe-091` | pass | 3/3 | `-renorm renorm.txt in.mgz atlas.gca ident.lta out.mgz` |
-| `probe-092` | pass | 3/3 | `-p 0.3 -p 0.3 -noedit 1 -mask mask.mgz inf.mgz atlas.gca init.lta out.mgz` |
-| `probe-093` | pass | 3/3 | `-c ctrl.mgz -f control.dat -c ctrl.mgz -mask mask.mgz in.mgz atlas.gca ident.lta out.mgz` |
-| `probe-094` | pass | 3/3 | `-f control.dat -mask mask.mgz in.mgz atlas.gca init.lta out.mgz` |
-| `probe-095` | pass | 3/3 | `-f control.dat -f control.dat -mask mask.mgz in.mgz atlas.gca ident.lta out.mgz` |
-| `probe-096` | pass | 3/3 | `-nocerebellum -mask mask.mgz in.mgz atlas.gca ident.lta out.mgz` |
-| `probe-097` | pass | 3/3 | `-c ctrl.mgz -mask mask.mgz -prior 0.7 in.mgz atlas.gca init.lta out.mgz` |
-| `probe-098` | pass | 2/2 | `-n 1 -prior 0.5 -nsamples ns.mgz -mask mask.mgz in.mgz atlas.gca ident.lta out.mgz` |
-| `probe-099` | pass | 3/3 | `-extra_norm 0.1 -c ctrl.mgz -lh -mask mask.mgz in.mgz atlas.gca init.lta out.mgz` |
-| `probe-100` | pass | 3/3 | `-p 0.3 -noedit 1 -mask mask.mgz in.mgz atlas.gca init.lta out.mgz` |
-| `probe-101` | pass | 3/3 | `-prior 0.5 -nocerebellum -mask mask.mgz inf.mgz atlas.gca init.lta out.mgz` |
-| `probe-102` | pass | 3/3 | `-nocerebellum -n 1 -mask mask.mgz inf.mgz atlas.gca init.lta out.mgz` |
-| `probe-103` | pass | 3/3 | `-dilate 1 -renorm renorm.txt -mask mask.mgz in.mgz atlas.gca init.lta out.mgz` |
-| `probe-104` | expected-divergence | 2/2 | `-rh -dilate 1 -p 0.3 in.mgz atlas.gca ident.lta out.mgz` |
-| `probe-105` | pass | 3/3 | `-prior 0.7 -mask mask.mgz in.mgz atlas.gca ident.lta out.mgz` |
-| `probe-106` | pass | 3/3 | `-fsamples fs.mgz -rh -mask mask.mgz in.mgz atlas.gca init.lta out.mgz` |
-| `probe-107` | pass | 3/3 | `-fsamples fs.mgz -renorm renorm.txt -extra_norm 0.1 -mask mask.mgz in.mgz atlas.gca ident.lta out.mgz` |
-| `probe-108` | pass | 3/3 | `-rh -fsamples fs.mgz -mask mask.mgz inf.mgz atlas.gca init.lta out.mgz` |
-| `probe-109` | pass | 3/3 | `-n 2 -mask mask.mgz in.mgz atlas.gca ident.lta out.mgz` |
-| `probe-110` | pass | 3/3 | `-f control.dat -mask mask.mgz in.mgz atlas.gca init.lta out.mgz` |
-| `probe-111` | pass | 3/3 | `-prior 0.7 -novar -renorm renorm.txt -mask mask.mgz in.mgz atlas.gca init.lta out.mgz` |
-| `probe-112` | pass | 3/3 | `-renorm renorm.txt -novar in.mgz atlas.gca init.lta out.mgz` |
-| `probe-113` | pass | 3/3 | `-nocerebellum -noedit 1 -n 1 -mask mask.mgz inf.mgz atlas.gca init.lta out.mgz` |
-| `probe-114` | pass | 3/3 | `-aseg aseg.mgz 0.5 -mask mask.mgz inf.mgz atlas.gca init.lta out.mgz` |
+| `probe-067` | pass | 3/3 | `-tr 20 -te 3 -alpha 30 -mask mask.mgz in.mgz atlas.gca init.lta out.mgz` |
+| `probe-068` | pass | 3/3 | `-example in.mgz aseg.mgz -mask mask.mgz in.mgz atlas.gca init.lta out.mgz` |
+| `probe-069` | pass | 3/3 | `-example in.mgz nothere.mgz -mask mask.mgz in.mgz atlas.gca init.lta out.mgz` |
+| `probe-070` | pass | 3/3 | `-example nothere.mgz aseg.mgz -mask mask.mgz in.mgz atlas.gca init.lta out.mgz` |
+| `probe-071` | pass | 3/3 | `-PRIOR 0.5 -mask mask.mgz in.mgz atlas.gca init.lta out.mgz` |
+| `probe-072` | expected-divergence | 2/2 | `in.mgz atlas.gca init.lta out.mgz` |
+| `probe-073` | pass | 3/3 | `-c ctrl.mgz inf.mgz atlas.gca init.lta out.mgz` |
+| `probe-074` | pass | 3/3 | `-mask mask.mgz in.mgz atlas.gca ident.lta out.mgz` |
+| `probe-075` | expected-divergence | 2/2 | `flash20.mgz atlas_flash.gca init.lta out.mgz` |
+| `probe-076` | pass | 3/3 | `flash25.mgz atlas_flash.gca init.lta out.mgz` |
+| `probe-077` | pass | 3/3 | `flash20.mgz flash25.mgz atlas_flash2.gca init.lta o1.mgz o2.mgz` |
+| `probe-078` | pass | 2/2 | `flash20.mgz flash25.mgz atlas_param.gca init.lta o1.mgz o2.mgz` |
+| `probe-079` | expected-divergence | 2/2 | `-flash tissue.txt in.mgz atlas.gca init.lta out.mgz` |
+| `probe-080` | expected-divergence | 2/2 | `-flash tissue_bad.txt in.mgz atlas.gca init.lta out.mgz` |
+| `probe-081` | pass | 3/3 | `-nocerebellum -aseg aseg.mgz 0.5 -mask mask.mgz inf.mgz atlas.gca init.lta out.mgz` |
+| `probe-082` | expected-divergence | 2/2 | `-n 2 -c ctrl.mgz -extra_norm 0.1 in.mgz atlas.gca init.lta out.mgz` |
+| `probe-083` | pass | 3/3 | `-c ctrl.mgz -mask mask.mgz inf.mgz atlas.gca ident.lta out.mgz` |
+| `probe-084` | expected-divergence | 2/2 | `-p 0.3 in.mgz atlas.gca init.lta out.mgz` |
+| `probe-085` | pass | 3/3 | `-noedit 1 -f control.dat -mask mask.mgz inf.mgz atlas.gca init.lta out.mgz` |
+| `probe-086` | pass | 3/3 | `-prior 0.5 -prior 0.7 -f control.dat -mask mask.mgz in.mgz atlas.gca init.lta out.mgz` |
+| `probe-087` | pass | 3/3 | `-renorm renorm.txt in.mgz atlas.gca ident.lta out.mgz` |
+| `probe-088` | pass | 3/3 | `-p 0.3 -p 0.3 -noedit 1 -mask mask.mgz inf.mgz atlas.gca init.lta out.mgz` |
+| `probe-089` | pass | 3/3 | `-c ctrl.mgz -f control.dat -c ctrl.mgz -mask mask.mgz in.mgz atlas.gca ident.lta out.mgz` |
+| `probe-090` | pass | 3/3 | `-f control.dat -mask mask.mgz in.mgz atlas.gca init.lta out.mgz` |
+| `probe-091` | pass | 3/3 | `-f control.dat -f control.dat -mask mask.mgz in.mgz atlas.gca ident.lta out.mgz` |
+| `probe-092` | pass | 3/3 | `-nocerebellum -mask mask.mgz in.mgz atlas.gca ident.lta out.mgz` |
+| `probe-093` | pass | 3/3 | `-c ctrl.mgz -mask mask.mgz -prior 0.7 in.mgz atlas.gca init.lta out.mgz` |
+| `probe-094` | pass | 2/2 | `-n 1 -prior 0.5 -nsamples ns.mgz -mask mask.mgz in.mgz atlas.gca ident.lta out.mgz` |
+| `probe-095` | pass | 3/3 | `-extra_norm 0.1 -c ctrl.mgz -lh -mask mask.mgz in.mgz atlas.gca init.lta out.mgz` |
+| `probe-096` | pass | 3/3 | `-p 0.3 -noedit 1 -mask mask.mgz in.mgz atlas.gca init.lta out.mgz` |
+| `probe-097` | pass | 3/3 | `-prior 0.5 -nocerebellum -mask mask.mgz inf.mgz atlas.gca init.lta out.mgz` |
+| `probe-098` | pass | 3/3 | `-nocerebellum -n 1 -mask mask.mgz inf.mgz atlas.gca init.lta out.mgz` |
+| `probe-099` | pass | 3/3 | `-dilate 1 -renorm renorm.txt -mask mask.mgz in.mgz atlas.gca init.lta out.mgz` |
+| `probe-100` | expected-divergence | 2/2 | `-rh -dilate 1 -p 0.3 in.mgz atlas.gca ident.lta out.mgz` |
+| `probe-101` | pass | 3/3 | `-prior 0.7 -mask mask.mgz in.mgz atlas.gca ident.lta out.mgz` |
+| `probe-102` | pass | 3/3 | `-fsamples fs.mgz -rh -mask mask.mgz in.mgz atlas.gca init.lta out.mgz` |
+| `probe-103` | pass | 3/3 | `-fsamples fs.mgz -renorm renorm.txt -extra_norm 0.1 -mask mask.mgz in.mgz atlas.gca ident.lta out.mgz` |
+| `probe-104` | pass | 3/3 | `-rh -fsamples fs.mgz -mask mask.mgz inf.mgz atlas.gca init.lta out.mgz` |
+| `probe-105` | pass | 3/3 | `-n 2 -mask mask.mgz in.mgz atlas.gca ident.lta out.mgz` |
+| `probe-106` | pass | 3/3 | `-f control.dat -mask mask.mgz in.mgz atlas.gca init.lta out.mgz` |
+| `probe-107` | pass | 3/3 | `-prior 0.7 -novar -renorm renorm.txt -mask mask.mgz in.mgz atlas.gca init.lta out.mgz` |
+| `probe-108` | pass | 3/3 | `-renorm renorm.txt -novar in.mgz atlas.gca init.lta out.mgz` |
+| `probe-109` | pass | 3/3 | `-nocerebellum -noedit 1 -n 1 -mask mask.mgz inf.mgz atlas.gca init.lta out.mgz` |
+| `probe-110` | pass | 3/3 | `-aseg aseg.mgz 0.5 -mask mask.mgz inf.mgz atlas.gca init.lta out.mgz` |
 | `small-noise-0` | pass | 3/3 | `-fsamples fs.mgz -n 2 -c c.mgz -mask mask.mgz noise0.mgz atlas.gca init.lta out.mgz` |
 | `small-noise-1` | pass | 3/3 | `-fsamples fs.mgz -n 2 -c c.mgz -mask mask.mgz noise1.mgz atlas.gca init.lta out.mgz` |
 | `small-noise-2` | pass | 3/3 | `-fsamples fs.mgz -n 2 -c c.mgz -mask mask.mgz noise2.mgz atlas.gca init.lta out.mgz` |

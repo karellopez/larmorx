@@ -1075,3 +1075,364 @@ status 252
 | MRIapplyEdits(): copying 3 from man to new
 standard error:
 | error: mghWrite(none/m.mgz, -1): could not open file
+
+## morphs-same
+$ mri_diff a.m3z copy.m3z
+status 0
+| mri_diff a.m3z copy.m3z <
+| Diff MGH_MORPH a.m3z and copy.m3z using threshold = 0.0000000000
+| setting orig areas to linear transform determinant scaled 8.00
+| setting orig areas to linear transform determinant scaled 8.00
+
+## morphs-plain
+$ mri_diff a.m3z plain.m3d --verbose
+status 0
+| mri_diff a.m3z plain.m3d --verbose <
+| Diff MGH_MORPH a.m3z and plain.m3d using threshold = 0.0000000000
+| setting orig areas to linear transform determinant scaled 8.00
+| setting orig areas to linear transform determinant scaled 8.00
+
+## morphs-places
+$ mri_diff a.m3z places.m3z
+status 201
+| mri_diff a.m3z places.m3z <
+| Diff MGH_MORPH a.m3z and places.m3z using threshold = 0.0000000000
+| setting orig areas to linear transform determinant scaled 8.00
+| setting orig areas to linear transform determinant scaled 8.00
+| (x, y, z)             diff counts = 2
+|                       max diffx = 0.500000, max diffy = 0.062500, max diffz = 0.125000
+| use --verbose to print the details
+
+## morphs-places-verbose
+$ mri_diff a.m3z places.m3z --verbose
+status 201
+| mri_diff a.m3z places.m3z --verbose <
+| Diff MGH_MORPH a.m3z and places.m3z using threshold = 0.0000000000
+| setting orig areas to linear transform determinant scaled 8.00
+| setting orig areas to linear transform determinant scaled 8.00
+| (x, y, z) differ at (000,001,001): (0.250000 2.250000 2.000000) vs (0.750000 2.250000 1.875000)
+| (x, y, z) differ at (001,000,000): (2.000000 0.000000 0.250000) vs (2.000000 0.062500 0.250000)
+| (x, y, z)             diff counts = 2
+|                       max diffx = 0.500000, max diffy = 0.062500, max diffz = 0.125000
+
+## morphs-places-thresh
+$ mri_diff a.m3z places.m3z --thresh 0.1 --verbose
+status 201
+| mri_diff a.m3z places.m3z --thresh 0.1 --verbose <
+| Diff MGH_MORPH a.m3z and places.m3z using threshold = 0.1000000000
+| setting orig areas to linear transform determinant scaled 8.00
+| setting orig areas to linear transform determinant scaled 8.00
+| (x, y, z) differ at (000,001,001): (0.250000 2.250000 2.000000) vs (0.750000 2.250000 1.875000)
+| (x, y, z)             diff counts = 1
+|                       max diffx = 0.500000, max diffy = 0.000000, max diffz = 0.125000
+
+## morphs-places-log
+$ mri_diff a.m3z places.m3z --log l.txt --no-exit-on-diff
+status 201
+| mri_diff a.m3z places.m3z --log l.txt --no-exit-on-diff <
+| Diff MGH_MORPH a.m3z and places.m3z using threshold = 0.0000000000
+| setting orig areas to linear transform determinant scaled 8.00
+| setting orig areas to linear transform determinant scaled 8.00
+| (x, y, z)             diff counts = 2
+|                       max diffx = 0.500000, max diffy = 0.062500, max diffz = 0.125000
+| use --verbose to print the details
+
+## morphs-begins
+$ mri_diff a.m3z begins.m3z --verbose
+status 201
+| mri_diff a.m3z begins.m3z --verbose <
+| Diff MGH_MORPH a.m3z and begins.m3z using threshold = 0.0000000000
+| setting orig areas to linear transform determinant scaled 8.00
+| setting orig areas to linear transform determinant scaled 8.00
+| (origx, origy, origz) differ at (000,001,005): (0.000000 2.000000 10.000000) vs (0.000000 2.000000 11.000000)
+| (origx, origy, origz) diff counts = 1
+
+## morphs-numbers
+$ mri_diff a.m3z numbers.m3z --verbose
+status 201
+| mri_diff a.m3z numbers.m3z --verbose <
+| Diff MGH_MORPH a.m3z and numbers.m3z using threshold = 0.0000000000
+| setting orig areas to linear transform determinant scaled 8.00
+| setting orig areas to linear transform determinant scaled 8.00
+| (xn, yn, zn) differ at (000,000,005): (0 0 5) vs (3 3 3)
+| (xn, yn, zn)          diff counts = 1
+
+## morphs-labels
+$ mri_diff a.m3z labels.m3z --verbose
+status 201
+| mri_diff a.m3z labels.m3z --verbose <
+| Diff MGH_MORPH a.m3z and labels.m3z using threshold = 0.0000000000
+| setting orig areas to linear transform determinant scaled 8.00
+| setting orig areas to linear transform determinant scaled 8.00
+| Labels differ at (000,000,002): 20 vs 77
+| Labels differ at (000,000,003): 30 vs 77
+| Labels differ at (001,003,002): 20 vs 77
+| label flag            diff counts = 3
+
+## morphs-all
+$ mri_diff a.m3z all.m3z --verbose
+status 201
+| mri_diff a.m3z all.m3z --verbose <
+| Diff MGH_MORPH a.m3z and all.m3z using threshold = 0.0000000000
+| setting orig areas to linear transform determinant scaled 8.00
+| setting orig areas to linear transform determinant scaled 27.00
+| Spacing differ: 2 vs 3
+| exp_k differ: 20.00 vs 5.00
+| Labels differ at (000,000,002): 20 vs 77
+| Labels differ at (000,000,003): 30 vs 77
+| (xn, yn, zn) differ at (000,000,005): (0 0 5) vs (3 3 3)
+| (x, y, z) differ at (000,001,001): (0.250000 2.250000 2.000000) vs (0.750000 2.250000 1.875000)
+| (origx, origy, origz) differ at (000,001,005): (0.000000 2.000000 10.000000) vs (0.000000 2.000000 11.000000)
+| (x, y, z) differ at (001,000,000): (2.000000 0.000000 0.250000) vs (2.000000 0.062500 0.250000)
+| Labels differ at (001,003,002): 20 vs 77
+| (origx, origy, origz) diff counts = 1
+| (x, y, z)             diff counts = 2
+|                       max diffx = 0.500000, max diffy = 0.062500, max diffz = 0.125000
+| (xn, yn, zn)          diff counts = 1
+| label flag            diff counts = 3
+| image VOL_GEOMs differ:
+| a.m3z geometry:
+| valid = 1  # volume info valid
+| filename = norm.mgz
+| volume = 8 10 12
+| voxelsize = 1.000000000000000e+00 1.000000000000000e+00 1.000000000000000e+00
+| xras   = -1.000000000000000e+00 0.000000000000000e+00 0.000000000000000e+00
+| yras   = 0.000000000000000e+00 0.000000000000000e+00 -1.000000000000000e+00
+| zras   = 0.000000000000000e+00 1.000000000000000e+00 0.000000000000000e+00
+| cras   = 0.000000000000000e+00 0.000000000000000e+00 0.000000000000000e+00
+| all.m3z geometry:
+| valid = 1  # volume info valid
+| filename = norm.mgz
+| volume = 8 10 12
+| voxelsize = 1.000000000000000e+00 1.000000000000000e+00 1.000000000000000e+00
+| xras   = -1.000000000000000e+00 0.000000000000000e+00 0.000000000000000e+00
+| yras   = 0.000000000000000e+00 0.000000000000000e+00 -1.000000000000000e+00
+| zras   = 0.000000000000000e+00 1.000000000000000e+00 0.000000000000000e+00
+| cras   = 1.000000000000000e+00 2.000000000000000e+00 3.000000000000000e+00
+| atlas VOL_GEOMs differ:
+| a.m3z geometry:
+| valid = 1  # volume info valid
+| filename = atlas.gca
+| volume = 8 10 12
+| voxelsize = 1.000000000000000e+00 1.000000000000000e+00 1.000000000000000e+00
+| xras   = -1.000000000000000e+00 0.000000000000000e+00 0.000000000000000e+00
+| yras   = 0.000000000000000e+00 0.000000000000000e+00 -1.000000000000000e+00
+| zras   = 0.000000000000000e+00 1.000000000000000e+00 0.000000000000000e+00
+| cras   = 0.000000000000000e+00 0.000000000000000e+00 0.000000000000000e+00
+| all.m3z geometry:
+| valid = 1  # volume info valid
+| filename = other.gca
+| volume = 9 9 9
+| voxelsize = 1.000000000000000e+00 1.000000000000000e+00 1.000000000000000e+00
+| xras   = -1.000000000000000e+00 0.000000000000000e+00 0.000000000000000e+00
+| yras   = 0.000000000000000e+00 0.000000000000000e+00 -1.000000000000000e+00
+| zras   = 0.000000000000000e+00 1.000000000000000e+00 0.000000000000000e+00
+| cras   = 0.000000000000000e+00 0.000000000000000e+00 0.000000000000000e+00
+| Types differ: 2 vs 1
+
+## morphs-all-short
+$ mri_diff a.m3z all.m3z
+status 201
+| mri_diff a.m3z all.m3z <
+| Diff MGH_MORPH a.m3z and all.m3z using threshold = 0.0000000000
+| setting orig areas to linear transform determinant scaled 8.00
+| setting orig areas to linear transform determinant scaled 27.00
+| Spacing differ: 2 vs 3
+| exp_k differ: 20.00 vs 5.00
+| (origx, origy, origz) diff counts = 1
+| (x, y, z)             diff counts = 2
+|                       max diffx = 0.500000, max diffy = 0.062500, max diffz = 0.125000
+| (xn, yn, zn)          diff counts = 1
+| label flag            diff counts = 3
+| use --verbose to print the details
+| image VOL_GEOMs differ:
+| a.m3z geometry:
+| valid = 1  # volume info valid
+| filename = norm.mgz
+| volume = 8 10 12
+| voxelsize = 1.000000000000000e+00 1.000000000000000e+00 1.000000000000000e+00
+| xras   = -1.000000000000000e+00 0.000000000000000e+00 0.000000000000000e+00
+| yras   = 0.000000000000000e+00 0.000000000000000e+00 -1.000000000000000e+00
+| zras   = 0.000000000000000e+00 1.000000000000000e+00 0.000000000000000e+00
+| cras   = 0.000000000000000e+00 0.000000000000000e+00 0.000000000000000e+00
+| all.m3z geometry:
+| valid = 1  # volume info valid
+| filename = norm.mgz
+| volume = 8 10 12
+| voxelsize = 1.000000000000000e+00 1.000000000000000e+00 1.000000000000000e+00
+| xras   = -1.000000000000000e+00 0.000000000000000e+00 0.000000000000000e+00
+| yras   = 0.000000000000000e+00 0.000000000000000e+00 -1.000000000000000e+00
+| zras   = 0.000000000000000e+00 1.000000000000000e+00 0.000000000000000e+00
+| cras   = 1.000000000000000e+00 2.000000000000000e+00 3.000000000000000e+00
+| atlas VOL_GEOMs differ:
+| a.m3z geometry:
+| valid = 1  # volume info valid
+| filename = atlas.gca
+| volume = 8 10 12
+| voxelsize = 1.000000000000000e+00 1.000000000000000e+00 1.000000000000000e+00
+| xras   = -1.000000000000000e+00 0.000000000000000e+00 0.000000000000000e+00
+| yras   = 0.000000000000000e+00 0.000000000000000e+00 -1.000000000000000e+00
+| zras   = 0.000000000000000e+00 1.000000000000000e+00 0.000000000000000e+00
+| cras   = 0.000000000000000e+00 0.000000000000000e+00 0.000000000000000e+00
+| all.m3z geometry:
+| valid = 1  # volume info valid
+| filename = other.gca
+| volume = 9 9 9
+| voxelsize = 1.000000000000000e+00 1.000000000000000e+00 1.000000000000000e+00
+| xras   = -1.000000000000000e+00 0.000000000000000e+00 0.000000000000000e+00
+| yras   = 0.000000000000000e+00 0.000000000000000e+00 -1.000000000000000e+00
+| zras   = 0.000000000000000e+00 1.000000000000000e+00 0.000000000000000e+00
+| cras   = 0.000000000000000e+00 0.000000000000000e+00 0.000000000000000e+00
+| Types differ: 2 vs 1
+
+## morphs-smaller
+$ mri_diff a.m3z smaller.m3z
+status 201
+| mri_diff a.m3z smaller.m3z <
+| Diff MGH_MORPH a.m3z and smaller.m3z using threshold = 0.0000000000
+| setting orig areas to linear transform determinant scaled 8.00
+| setting orig areas to linear transform determinant scaled 8.00
+| Dimensions differ: (4 x 5 x 6) vs (3 x 5 x 4)
+| invalid flag          diff counts = 12
+| use --verbose to print the details
+standard error:
+| <build root>/utils/gcamorph.cpp:3513 width:3 too small for parallelism
+
+## morphs-kind
+$ mri_diff a.m3z kind.m3z
+status 201
+| mri_diff a.m3z kind.m3z <
+| Diff MGH_MORPH a.m3z and kind.m3z using threshold = 0.0000000000
+| setting orig areas to linear transform determinant scaled 8.00
+| setting orig areas to linear transform determinant scaled 8.00
+| Types differ: 2 vs 1
+
+## morphs-image
+$ mri_diff a.m3z image.m3z
+status 201
+| mri_diff a.m3z image.m3z <
+| Diff MGH_MORPH a.m3z and image.m3z using threshold = 0.0000000000
+| setting orig areas to linear transform determinant scaled 8.00
+| setting orig areas to linear transform determinant scaled 8.00
+| image VOL_GEOMs differ:
+| a.m3z geometry:
+| valid = 1  # volume info valid
+| filename = norm.mgz
+| volume = 8 10 12
+| voxelsize = 1.000000000000000e+00 1.000000000000000e+00 1.000000000000000e+00
+| xras   = -1.000000000000000e+00 0.000000000000000e+00 0.000000000000000e+00
+| yras   = 0.000000000000000e+00 0.000000000000000e+00 -1.000000000000000e+00
+| zras   = 0.000000000000000e+00 1.000000000000000e+00 0.000000000000000e+00
+| cras   = 0.000000000000000e+00 0.000000000000000e+00 0.000000000000000e+00
+| image.m3z geometry:
+| valid = 1  # volume info valid
+| filename = norm.mgz
+| volume = 8 10 12
+| voxelsize = 1.000000000000000e+00 1.000000000000000e+00 1.500000000000000e+00
+| xras   = -1.000000000000000e+00 0.000000000000000e+00 0.000000000000000e+00
+| yras   = 0.000000000000000e+00 0.000000000000000e+00 -1.000000000000000e+00
+| zras   = 0.000000000000000e+00 1.000000000000000e+00 0.000000000000000e+00
+| cras   = 0.000000000000000e+00 0.000000000000000e+00 0.000000000000000e+00
+
+## morphs-names
+$ mri_diff a.m3z names.m3z
+status 0
+| mri_diff a.m3z names.m3z <
+| Diff MGH_MORPH a.m3z and names.m3z using threshold = 0.0000000000
+| setting orig areas to linear transform determinant scaled 8.00
+| setting orig areas to linear transform determinant scaled 8.00
+
+## morphs-affine-one
+$ mri_diff a.m3z affine.m3z
+status 201
+| mri_diff a.m3z affine.m3z <
+| Diff MGH_MORPH a.m3z and affine.m3z using threshold = 0.0000000000
+| setting orig areas to linear transform determinant scaled 8.00
+| setting orig areas to linear transform determinant scaled 8.00
+| a.m3z doesn't contain m_affine matrix
+
+## morphs-affine-one-first
+$ mri_diff affine.m3z a.m3z
+status 201
+| mri_diff affine.m3z a.m3z <
+| Diff MGH_MORPH affine.m3z and a.m3z using threshold = 0.0000000000
+| setting orig areas to linear transform determinant scaled 8.00
+| setting orig areas to linear transform determinant scaled 8.00
+| a.m3z doesn't contain m_affine matrix
+
+## morphs-affine-same
+$ mri_diff affine.m3z affine.m3z
+status 0
+| mri_diff affine.m3z affine.m3z <
+| Diff MGH_MORPH affine.m3z and affine.m3z using threshold = 0.0000000000
+| setting orig areas to linear transform determinant scaled 8.00
+| setting orig areas to linear transform determinant scaled 8.00
+
+## morphs-affine
+$ mri_diff affine.m3z affine2.m3z
+status 201
+| mri_diff affine.m3z affine2.m3z <
+| Diff MGH_MORPH affine.m3z and affine2.m3z using threshold = 0.0000000000
+| setting orig areas to linear transform determinant scaled 8.00
+| setting orig areas to linear transform determinant scaled 8.00
+| m_affine matrix differ in geometry row=1 col=2 diff=0.250000 (0.25)
+| v1 m_affine (det = 1.000) ----------
+|  1.00000   0.00000   0.00000   0.00000;
+|  0.00000   1.00000   0.00000   0.00000;
+|  0.00000   0.00000   1.00000   0.00000;
+|  0.00000   0.00000   0.00000   1.00000;
+| v2 m_affine (det = 1.000) ---------
+|  1.00000   0.25000   0.00000   0.00000;
+|  0.00000   1.00000   0.00000   0.00000;
+|  0.00000   0.00000   1.00000  -3.00000;
+|  0.00000   0.00000   0.00000   1.00000;
+
+## morphs-affine-thresh
+$ mri_diff affine.m3z affine2.m3z --geo-thresh 1
+status 201
+| mri_diff affine.m3z affine2.m3z --geo-thresh 1 <
+| Diff MGH_MORPH affine.m3z and affine2.m3z using threshold = 0.0000000000
+| setting orig areas to linear transform determinant scaled 8.00
+| setting orig areas to linear transform determinant scaled 8.00
+| m_affine matrix differ in geometry row=3 col=4 diff=3.000000 (3)
+| v1 m_affine (det = 1.000) ----------
+|  1.00000   0.00000   0.00000   0.00000;
+|  0.00000   1.00000   0.00000   0.00000;
+|  0.00000   0.00000   1.00000   0.00000;
+|  0.00000   0.00000   0.00000   1.00000;
+| v2 m_affine (det = 1.000) ---------
+|  1.00000   0.25000   0.00000   0.00000;
+|  0.00000   1.00000   0.00000   0.00000;
+|  0.00000   0.00000   1.00000  -3.00000;
+|  0.00000   0.00000   0.00000   1.00000;
+
+## morphs-volume-second
+$ mri_diff a.m3z a.mgz
+status 1
+| mri_diff a.m3z a.mgz <
+| Input files a.m3z and a.mgz are different types
+
+## morphs-volume-first
+$ mri_diff a.mgz a.m3z
+status 101
+| mri_diff a.mgz a.m3z <
+| setting orig areas to linear transform determinant scaled 8.00
+| Volumes differ in dimension
+| v1dim 4 5 6 1
+| v2dim 4 5 6 3
+
+## morphs-missing
+$ mri_diff a.m3z x.m3z
+status 139
+| mri_diff a.m3z x.m3z <
+| Diff MGH_MORPH a.m3z and x.m3z using threshold = 0.0000000000
+
+## morphs-cut
+$ mri_diff a.m3z cut.m3z
+status 139
+| mri_diff a.m3z cut.m3z <
+| Diff MGH_MORPH a.m3z and cut.m3z using threshold = 0.0000000000
+| setting orig areas to linear transform determinant scaled 8.00
+standard error:
+| error: GCAMread(cut.m3z): invalid version # 18526910967122746713147703296.000
+|

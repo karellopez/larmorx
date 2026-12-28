@@ -2,8 +2,9 @@
 """One run of larmorprepx: a dataset in, derivatives out.
 
 :class:`Request` is what the command was asked for. :func:`run` looks at everything that can stop
-the run before it starts any work (the images, the templates, the programs), then processes one
-participant after the other: a participant that fails is said and the others go on. Beside the
+the run before it starts any work (the images, the templates, the programs), then processes the
+participants, as many tasks side by side as the processors and the memory allow (:mod:`.parallel`: an anatomy, then its
+functional runs): what fails is said and the others go on. Beside the
 derivatives it writes ``dataset_description.json``, ``.bidsignore`` and, for each participant,
 ``log/<run>/`` with the run's messages, its settings and its stages.
 
@@ -14,26 +15,30 @@ file that is published with the derivatives, except in what an error said.
 
 from __future__ import annotations
 
+import contextlib
 import json
 import logging
 import os
 import platform
 import re
 import time
-import traceback
 import uuid
 import warnings
 from collections.abc import Callable, Iterator, Mapping, Sequence
 from contextlib import contextmanager
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any
 
 from larmorx import __version__
 from larmorx._defects import UpstreamDefectWarning
-from larmorx.pipelines.larmorprepx import anatomy
+from larmorx.pipelines.larmorprepx import anatomy, functional, surfaces
 from larmorx.pipelines.larmorprepx.derivatives import Derivatives
+from larmorx.pipelines.larmorprepx.distortion import Fieldmap
+from larmorx.pipelines.larmorprepx.functional import OnCortex, Options, Plan, Target
+from larmorx.pipelines.larmorprepx.parallel import STOP, Result, Task, group_of, side_by_side
 from larmorx.pipelines.larmorprepx.participants import (
+    BoldRun,
     Group,
     ParticipantError,
     collect,
@@ -41,9 +46,16 @@ from larmorx.pipelines.larmorprepx.participants import (
     read_filters,
 )
 from larmorx.pipelines.larmorprepx.settings import Settings
-from larmorx.pipelines.larmorprepx.templates import Space, Templates
+from larmorx.pipelines.larmorprepx.templates import (
+    GRAYORDINATES,
+    BoldTemplate,
+    FsLR,
+    Space,
+    TemplateHead,
+    Templates,
+)
 from larmorx.pipelines.larmorprepx.tools import check
-from larmorx.pipelines.larmorprepx.work import Work
+from larmorx.pipelines.larmorprepx.work import Done, Work
 
 __all__ = ["Outcome", "Request", "RequestError", "run"]
 
@@ -53,6 +65,8 @@ CODE_URL = "https://github.com/karellopez/larmorx"
 ALWAYS = Space("MNI152NLin2009cAsym")
 #: The brain extraction's template, fMRIPrep's default.
 HEADS = Space("OASIS30ANTs")
+#: The volume a CIFTI file's structures below the cortex lie in.
+BELOW = Space("MNI152NLin6Asym")
 #: fMRIPrep's: what a BIDS validator does not know.
 BIDSIGNORE = (
     "*.html", "logs/", "figures/", "*_xfm.*", "*.surf.gii", "*_boldref.nii.gz",
@@ -71,8 +85,11 @@ class Request:
     ``spaces``: the standard spaces the results are written in; ``level``: ``"full"``, or
     ``"minimal"`` and ``"resampling"`` without those; ``reference``: how several T1w images become
     one (fMRIPrep's ``--subject-anatomical-reference``: ``"first-lex"``, ``"unbiased"``, or
-    ``"sessionwise"``, each session alone); ``memory``: what it may use (GB; ``None``: not said);
-    ``skull_strip``: ``"force"``, ``"skip"`` or ``"auto"``;
+    ``"sessionwise"``, each session alone); ``functional``: how the functional images are processed
+    (``None``: only the anatomy); ``native``, ``in_t1w``: write them in the run's own space, in the T1w's;
+    ``memory``: what it may use (GB; ``None``: not said);
+    ``skull_strip``: ``"force"``, ``"skip"`` or ``"auto"``; ``reconstructions``: FreeSurfer's folder of participants, whose
+    surfaces are then used (``None``: the volume alone); ``cifti``: write CIFTI files of this kind (``"91k"``, ``"170k"``);
     ``command``: the words the run was started with, for its record."""
 
     dataset: Path
@@ -84,11 +101,16 @@ class Request:
     sessions: tuple[str, ...] | None = None
     spaces: tuple[Space, ...] = (ALWAYS,)
     level: str = "full"
+    functional: Options | None = None
+    native: bool = False
+    in_t1w: bool = False
     reference: str = "first-lex"
     skull_strip: str = "force"
     skull_strip_template: Space = HEADS
     filters: Path | None = None
     memory: float | None = None
+    reconstructions: Path | None = None
+    cifti: str | None = None
     stop_on_error: bool = False
     command: tuple[str, ...] = ()
 
@@ -104,35 +126,76 @@ class Outcome:
 
 
 def run(request: Request) -> list[Outcome]:
-    """The whole run (``--anat-only``). :class:`RequestError`, :class:`.templates.TemplateError`,
+    """The whole run. :class:`RequestError`, :class:`.templates.TemplateError`,
     :class:`.tools.MissingToolError` or :class:`.participants.ParticipantError` before any work
     when it cannot begin."""
     r = request
     with _warnings_as_messages(defects=logging.INFO):  # which images are used, and which not
         _check_folders(r)
-        found = _find(r)
+        layout, found = _find(r)
         problems = {g.name: said for g in found if (said := _problem(g)) is not None}
+        plans: dict[str, Plan] = {}
+        for g in found:
+            if g.name in problems or r.functional is None:
+                continue
+            try:
+                plans[g.name] = _plan(r, layout, g)
+            except (ParticipantError, NotImplementedError) as exc:
+                problems[g.name] = str(exc)
+        heads: dict[str, surfaces.Reconstruction] = {}
+        for g in found:
+            if g.name in problems or r.reconstructions is None:
+                continue
+            try:
+                heads[g.name] = _reconstruction(r.reconstructions, g)
+            except surfaces.ReconstructionError as exc:
+                problems[g.name] = str(exc)
         todo = [g for g in found if g.name not in problems]
         if not todo:
             raise ParticipantError("; ".join(f"{k}: {v}" for k, v in problems.items()))
         needed = dict.fromkeys(p for g in todo for p in anatomy.programs(g.images["t1w"]))
+        cortex = r.reconstructions is not None
+        needed |= dict.fromkeys(surfaces.programs() if cortex else ())
+        needed |= dict.fromkeys(
+            p for t in plans.values() for p in functional.programs(t, cortex=cortex)
+        )
         check(needed, r.settings)
         spaces = _spaces(r)
     r.output.mkdir(parents=True, exist_ok=True)
     describe(r)
     name = f"{time.strftime('%Y%m%d-%H%M%S')}_{uuid.uuid4()}"
     _LOGGER.info(
-        "larmorprepx %s, %s threads: %s", __version__, r.settings.n_threads, _said(todo, r)
+        "larmorprepx %s, %s threads: %s", __version__, r.settings.n_threads, _said(todo, plans, r)
     )
-    _check_memory(r, todo)
+    _check_memory(r, todo, plans, spaces)
     outcomes = [Outcome(k, 0.0, error=v) for k, v in problems.items()]
     for k, v in problems.items():
         _LOGGER.warning("%s is left out: %s", k, v)
-    for g in todo:
-        outcomes.append(_participant(r, g, spaces, name))
-        if outcomes[-1].error is not None and r.stop_on_error:
-            break
-    return outcomes
+    cases = {g.name: _Case(r, g, plans.get(g.name), heads.get(g.name), spaces, name) for g in todo}
+    made: list[Outcome] = []
+
+    def then(task: Task, result: Result) -> Sequence[Task]:
+        case = cases[str(task.group)]
+        more = case.after(task, result)
+        if case.outcome is None:
+            return more
+        made.append(case.outcome)
+        case.close()
+        return STOP if case.outcome.error is not None and r.stop_on_error else more
+
+    with contextlib.ExitStack() as stack:
+        stack.callback(_LOGGER.setLevel, _LOGGER.level)
+        _LOGGER.setLevel(logging.DEBUG)  # the log files hold more than the screen shows
+        for case in cases.values():
+            stack.callback(case.close)
+        side_by_side(
+            [case.first() for case in cases.values()],
+            n_threads=r.settings.n_threads,
+            memory=r.memory,
+            then=then,
+        )
+    order = list(cases)
+    return outcomes + sorted(made, key=lambda o: order.index(o.name))
 
 
 # -- before any work ----------------------------------------------------------------------------
@@ -175,8 +238,8 @@ def _check_folders(r: Request) -> None:
         )
 
 
-def _find(r: Request) -> list[Group]:
-    """The groups of images to process."""
+def _find(r: Request) -> tuple[Any, list[Group]]:
+    """The dataset's index, and the groups of images to process."""
     from larmorx.niworkflows import collect_participants
     from larmorx.niworkflows.participants import BIDSError
     from larmorx.pipelines.larmorprepx.estimators import fmriprep_layout
@@ -196,16 +259,38 @@ def _find(r: Request) -> list[Group]:
         ) from exc
     filters = read_filters(r.filters) if r.filters is not None else None
     sessionwise = r.reference == "sessionwise"
-    return [
+    return layout, [
         collect(
             layout,
             g,
             chosen=sessionwise or bool(r.sessions),
             filters=filters,
+            task=None if r.functional is None else r.functional.task,
             upstream_defects=defects,
         )
         for g in groups(layout, labels, sessions=r.sessions, sessionwise=sessionwise)
     ]
+
+
+def _plan(r: Request, layout: Any, group: Group) -> Plan:
+    """The participant's functional runs and their field maps."""
+    assert r.functional is not None
+    return functional.plan(
+        layout,
+        group,
+        r.functional,
+        r.settings,
+        chosen=r.reference == "sessionwise" or bool(r.sessions),
+        filters=read_filters(r.filters) if r.filters is not None else None,
+    )
+
+
+def _reconstruction(folder: Path, group: Group) -> surfaces.Reconstruction:
+    """The participant's FreeSurfer reconstruction: fMRIPrep's names of it (``sub-01``, ``sub-01_ses-a``)."""
+    name = f"sub-{group.participant}"
+    if group.sessions is not None and len(group.sessions) == 1:
+        name += f"_ses-{group.sessions[0]}"
+    return surfaces.reconstruction(folder / name)
 
 
 def _problem(group: Group) -> str | None:
@@ -221,16 +306,22 @@ def _problem(group: Group) -> str | None:
 
 @dataclass(frozen=True)
 class _Spaces:
-    """The templates to register to, and each output space with its template's head."""
+    """The templates to register to, each output space with its template's head, the functional
+    images' template; the surfaces' (``fslr``), and the head whose grid holds the structures below the cortex
+    (``below``) of CIFTI files."""
 
     registered: tuple[Space, ...]
-    written: tuple[tuple[Space, Path], ...]
+    written: tuple[tuple[Space, TemplateHead], ...]
+    bold: BoldTemplate | None
+    fslr: FsLR | None = None
+    below: TemplateHead | None = None
 
 
 def _spaces(r: Request) -> _Spaces:
     """Every template file the run reads, fetched now."""
     written = tuple(dict.fromkeys(r.spaces)) if r.level == "full" else ()
-    registered = tuple({s.name: s for s in (*r.spaces, ALWAYS)}.values())
+    also = (BELOW,) if r.cifti is not None else ()
+    registered = tuple({s.name: s for s in (*r.spaces, ALWAYS, *also)}.values())
     finest = 2 if r.settings.sloppy else 1
     atlas = (r.skull_strip_template,) if r.skull_strip != "skip" else ()
     for s in (*registered, *written, *atlas):
@@ -242,18 +333,26 @@ def _spaces(r: Request) -> _Spaces:
     return _Spaces(
         registered,
         tuple(
-            (s, r.templates.head(s, finest if s.resolution == "native" else int(s.resolution)).head)
+            (s, r.templates.head(s, finest if s.resolution == "native" else int(s.resolution)))
             for s in written
         ),
+        None if r.functional is None else r.templates.bold(),
+        None if r.reconstructions is None else r.templates.fslr(r.cifti or "91k"),
+        None if r.cifti is None else r.templates.head(BELOW, int(GRAYORDINATES[r.cifti][3])),
     )
 
 
-def _check_memory(r: Request, todo: Sequence[Group]) -> None:
-    """Whether ``--mem`` is enough for the largest head: said, not refused, as it is an estimate."""
+def _check_memory(
+    r: Request, todo: Sequence[Group], plans: Mapping[str, Plan], spaces: _Spaces
+) -> None:
+    """Whether ``--mem`` is enough for the largest images: said, not refused, as it is an estimate."""
     needed = {}
     for g in todo:
         try:
-            needed[g.name] = anatomy.memory(g.images["t1w"])
+            runs = plans[g.name].runs if g.name in plans else ()
+            grids = [head.head for _, head in spaces.written]
+            each = [functional.memory(run, grids) for run in runs]
+            needed[g.name] = max(anatomy.memory(g.images["t1w"]), *each, 0)
         except (OSError, ValueError):  # a file that is no image: its participant fails and says so
             continue
     if not needed:
@@ -270,80 +369,267 @@ def _check_memory(r: Request, todo: Sequence[Group]) -> None:
         _LOGGER.info("memory: about %.1f GB at most (%s)", needed[name], name)
 
 
-def _said(todo: Sequence[Group], r: Request) -> str:
+def _said(todo: Sequence[Group], plans: Mapping[str, Plan], r: Request) -> str:
     """What the run will do, in one line."""
     count = sum(len(g.images["t1w"]) for g in todo)
     names = ", ".join(g.name for g in todo[:6]) + (", ..." if len(todo) > 6 else "")
     spaces = ", ".join(["T1w", *(f"{s.name} (res-{s.resolution})" for s in r.spaces)])
-    return f"{names}; {count} T1w image{'s' * (count > 1)}; output spaces: {spaces}"
+    images = f"{count} T1w image{'s' * (count > 1)}"
+    if plans:
+        runs = sum(len(p.runs) for p in plans.values())
+        maps = sum(len(p.estimators) for p in plans.values())
+        images += f", {runs} functional run{'s' * (runs != 1)}, {maps} field map{'s' * (maps != 1)}"
+    if r.reconstructions is not None:
+        images += ", FreeSurfer's surfaces"
+    spaces += f", fsLR ({r.cifti} CIFTI files)" if r.cifti is not None else ""
+    return f"{names}; {images}; output spaces: {spaces}"
 
 
 # -- one participant ----------------------------------------------------------------------------
 
 
-def _participant(r: Request, group: Group, spaces: _Spaces, name: str) -> Outcome:
-    """A participant's anatomy and its files; a failure is written down, not raised."""
-    folder = r.output / f"sub-{group.participant}"
-    if group.sessions is not None and len(group.sessions) == 1:
-        folder /= f"ses-{group.sessions[0]}"
-    folder = folder / "log" / name
-    folder.mkdir(parents=True, exist_ok=True)
-    work = Work(r.work / f"sub-{group.participant}")
-    start, error, files = time.perf_counter(), None, ()
-    hide = _hidden(r)
-    with _log_file(folder / "larmorprepx.log", hide), _warnings_as_messages() as defects:
-        _LOGGER.info("%s", group.name)
-        try:
-            files = _anatomy(r, group, spaces, work)
-        except Exception as exc:
-            error = f"{type(exc).__name__}: {exc}"
-            _LOGGER.error("%s failed: %s", group.name, error)
-            _LOGGER.debug("%s", traceback.format_exc())
-            (folder / "crash.txt").write_text(hide(traceback.format_exc()), encoding="utf-8")
-        seconds = time.perf_counter() - start
+#: The processors an anatomy gets at least, when there are so many: its registrations gain by them.
+FOR_AN_ANATOMY = 4
+
+
+class _Case:
+    """A participant on the way: :meth:`first` is its anatomy (with its field maps), :meth:`after` takes what a task left and gives
+    those that follow, its functional runs. ``outcome``: what became of it, once nothing is left to do; a failure is
+    written down, not raised."""
+
+    def __init__(
+        self,
+        r: Request,
+        group: Group,
+        plan: Plan | None,
+        head: surfaces.Reconstruction | None,
+        spaces: _Spaces,
+        name: str,
+    ) -> None:
+        self.r, self.group, self.plan, self.head, self.spaces = r, group, plan, head, spaces
+        folder = r.output / f"sub-{group.participant}"
+        if group.sessions is not None and len(group.sessions) == 1:
+            folder /= f"ses-{group.sessions[0]}"
+        self.folder = folder / "log" / name
+        self.work = r.work / f"sub-{group.participant}"
+        self.hide = _hidden(r)
+        self.start = time.perf_counter()
+        self.done: dict[str, _Left] = {}
+        self.order = [group.name]
+        self.left, self.failed = 1, list[Result]()
+        self.outcome: Outcome | None = None
+        self.log = _LogFile(self.folder / "larmorprepx.log", self.hide, group.name)
+        _LOGGER.addHandler(self.log)
+
+    def close(self) -> None:
+        _LOGGER.removeHandler(self.log)
+        self.log.close()
+
+    def say(self, level: int, text: str, *words: Any) -> None:
+        """A message of the participant's, whatever runs meanwhile."""
+        _LOGGER.log(level, text, *words, extra={"group": self.group.name})
+
+    def first(self) -> Task:
+        g, words = self.group, (self.r, self.group, self.head, self.plan, self.spaces, self.work)
+        return Task(
+            g.name,
+            _anatomy_first,
+            words,
+            memory=_or_none(anatomy.memory, g.images["t1w"]) or 0.0,
+            threads=FOR_AN_ANATOMY,
+            group=g.name,
+        )
+
+    def after(self, task: Task, result: Result) -> list[Task]:
+        """The tasks that follow from ``task``; :attr:`outcome` is there when it was the last."""
+        self.left -= 1
+        more: list[Task] = []
+        if result.error is not None:
+            self.failed.append(result)
+        else:
+            self.done[task.name] = result.value
+            if task.function is _anatomy_first and self.plan is not None:
+                more = self._runs(result.value)
+                self.order += [t.name for t in more]
+                self.left += len(more)
+        if not self.left:
+            self._end()
+        return more
+
+    def _runs(self, first: _First) -> list[Task]:
+        """The participant's functional runs, on the anatomy as it was written."""
+        r, plan, spaces, made = self.r, self.plan, self.spaces, first.made
+        assert plan is not None and spaces.bold is not None
+        targets = tuple(
+            Target(s, head, made.normalization(s).to_template) for s, head in spaces.written
+        )
+        cifti = None
+        if r.cifti is not None and spaces.fslr is not None and spaces.below is not None:
+            way = made.normalization(BELOW).to_template
+            cifti = OnCortex(spaces.fslr, spaces.below.brain_mask, way)
+        grids = [t.head.head for t in targets] + ([] if cifti is None else [cifti.mask])
+        tasks = []
+        for run in plan.runs:
+            name = plan.of_run.get(run.file)
+            what = "no field map" if name is None else f"field map {name}"
+            self.say(logging.INFO, "%s: %s", run.name, what)
+            fieldmap = None if name is None else first.maps[name]
+            words = (r, run, made, fieldmap, spaces.bold, targets, cifti, self.work)
+            memory = functional.memory(run, grids)
+            tasks.append(Task(run.name, _one_run, words, memory=memory, group=self.group.name))
+        return tasks
+
+    def _end(self) -> None:
+        r, plan, seconds = self.r, self.plan, time.perf_counter() - self.start
+        error, name = None, self.group.name
+        done = [self.done[n] for n in self.order if n in self.done]  # in the runs' order
+        files = tuple(f for d in done for f in d.files)
+        defects = sorted({e for d in done for e in d.defects})
+        if self.failed:
+            error = "; ".join(
+                str(f.error) if f.name == name else f"{f.name}: {f.error}" for f in self.failed
+            )
+            trace = "\n".join(f"{f.name}\n{f.trace or f.error}" for f in self.failed)
+            self.say(logging.ERROR, "%s failed: %s", name, error)
+            self.say(logging.DEBUG, "%s", trace)
+            self.folder.mkdir(parents=True, exist_ok=True)
+            (self.folder / "crash.txt").write_text(self.hide(trace), encoding="utf-8")
         if defects:
-            _LOGGER.info(
+            self.say(
+                logging.INFO,
                 "%s in the original programs %s: %s (what each does: larmorprepx.log)",
                 "known errors" if len(defects) > 1 else "a known error",
                 "reproduced" if r.settings.reproduce else "corrected",
-                ", ".join(sorted(defects)),
+                ", ".join(defects),
             )
         if error is None:
-            _LOGGER.info("%s: done, %d files, %s", group.name, len(files), _minutes(seconds))
-    record = {
-        "Name": "larmorprepx",
-        "Version": __version__,
-        "Command": [hide(word) for word in r.command],
-        "Platform": f"{platform.system()} {platform.machine()}, Python {platform.python_version()}",
-        "Threads": r.settings.n_threads,
-        "Settings": r.settings.key(),
-        "OutputSpaces": [f"{s.name}:res-{s.resolution}" for s in r.spaces],
-        "Inputs": {
-            kind: [p.relative_to(r.dataset).as_posix() for p in images]
-            for kind, images in group.images.items()
-            if images and kind in ("t1w", "roi")
-        },
-        "UpstreamDefects": {
-            "Mode": r.settings.upstream_defects,
-            "Entries": sorted(defects),
-        },
-        "Stages": [
-            {
-                "Name": d.name,
-                "Folder": d.folder.name,
-                "ReadFromBefore": d.read,
-                "Seconds": d.seconds,
+            count, spent = len(files), _minutes(seconds)
+            self.say(logging.INFO, "%s: done, %d files, %s", name, count, spent)
+        record = {
+            "Name": "larmorprepx",
+            "Version": __version__,
+            "Command": [self.hide(word) for word in r.command],
+            "Platform": f"{platform.system()} {platform.machine()}, Python {platform.python_version()}",
+            "Threads": r.settings.n_threads,
+            "Settings": r.settings.key(),
+            "OutputSpaces": [f"{s.name}:res-{s.resolution}" for s in r.spaces],
+            "Surfaces": self.head is not None,
+            "Inputs": {
+                kind: [p.relative_to(r.dataset).as_posix() for p in images]
+                for kind, images in self.group.images.items()
+                if images and kind in ("t1w", "roi")
             }
-            for d in work.history
-        ],
-        "Seconds": round(seconds, 1),
-        "Error": None if error is None else hide(error),
+            | ({} if plan is None else _runs_read(r, plan)),
+            "UpstreamDefects": {
+                "Mode": r.settings.upstream_defects,
+                "Entries": defects,
+            },
+            "Stages": [
+                {
+                    "Name": d.name,
+                    "Folder": d.folder.name,
+                    "ReadFromBefore": d.read,
+                    "Seconds": d.seconds,
+                }
+                for part in done
+                for d in part.stages
+            ],
+            "Seconds": round(seconds, 1),
+            "Error": None if error is None else self.hide(error),
+        }
+        _write(self.folder / "larmorprepx.json", record)
+        self.outcome = Outcome(name, seconds, files, error)
+
+
+def _or_none(function: Callable[..., Any], *args: Any) -> Any:
+    """What ``function`` returns, ``None`` for a file that is no image (its task fails and says so)."""
+    try:
+        return function(*args)
+    except (OSError, ValueError):
+        return None
+
+
+def _runs_read(r: Request, plan: Plan) -> dict[str, Any]:
+    """The functional images a participant's results come from, for the run's record."""
+
+    def name(p: Path) -> str:
+        return p.relative_to(r.dataset).as_posix() if p.is_relative_to(r.dataset) else p.name
+
+    return {
+        "bold": [name(p) for run in plan.runs for p in run.echoes],
+        "sbref": [name(p) for run in plan.runs for p in run.sbref],
+        "fmap": {k: [name(p) for p in e.sources] for k, e in plan.estimators.items()},
     }
-    _write(folder / "larmorprepx.json", record)
-    return Outcome(group.name, seconds, files, error)
 
 
-def _anatomy(r: Request, group: Group, spaces: _Spaces, work: Work) -> tuple[Path, ...]:
+@dataclass(frozen=True)
+class _Left:
+    """What a task leaves: its files, its stages and the entries of the defects it met."""
+
+    files: tuple[Path, ...]
+    stages: tuple[Done, ...]
+    defects: tuple[str, ...]
+
+
+@dataclass(frozen=True)
+class _First(_Left):
+    """Of a participant's first task: the anatomy and the field maps, as they were written."""
+
+    made: anatomy.Anatomy
+    maps: Mapping[str, Fieldmap]
+
+
+def _one_run(
+    r: Request,
+    run: BoldRun,
+    made: anatomy.Anatomy,
+    fieldmap: Fieldmap | None,
+    template: BoldTemplate,
+    targets: tuple[Target, ...],
+    cifti: OnCortex | None,
+    folder: Path,
+    *,
+    n_threads: int,
+) -> _Left:
+    """One functional run, perhaps in a process of its own."""
+    assert r.functional is not None
+    settings, work = replace(r.settings, n_threads=n_threads), Work(folder)
+    out = Derivatives(r.output, r.templates, settings, r.dataset)
+    with _warnings_as_messages() as defects:
+        written = functional.process_run(
+            run, made, fieldmap, template, out, work, r.functional, settings,
+            native=r.native, in_t1w=r.in_t1w, targets=targets, cifti=cifti, level=r.level,
+        )  # fmt: skip
+    return _Left(tuple(written.values()), tuple(work.history), tuple(defects))
+
+
+def _anatomy_first(
+    r: Request,
+    group: Group,
+    head: surfaces.Reconstruction | None,
+    plan: Plan | None,
+    spaces: _Spaces,
+    folder: Path,
+    *,
+    n_threads: int,
+) -> _First:
+    """A participant's anatomy and its field maps, perhaps in a process of its own."""
+    r = replace(r, settings=replace(r.settings, n_threads=n_threads))
+    work, maps = Work(folder), dict[str, Fieldmap]()
+    with _warnings_as_messages() as defects:
+        _LOGGER.info("%s: the anatomy", group.name)
+        made, files = _anatomy(r, group, head, spaces, work)
+        if plan is not None:
+            assert r.functional is not None
+            out = Derivatives(r.output, r.templates, r.settings, r.dataset)
+            maps, more = functional.field_maps(plan, made, out, work, r.functional, r.settings)
+            files += more
+    return _First(files, tuple(work.history), tuple(defects), made, maps)
+
+
+def _anatomy(
+    r: Request, group: Group, head: surfaces.Reconstruction | None, spaces: _Spaces, work: Work
+) -> tuple[anatomy.Anatomy, tuple[Path, ...]]:
     images = group.images["t1w"]
     if r.skull_strip == "force" and all(anatomy.is_skull_stripped(p) for p in images):
         _LOGGER.warning(
@@ -361,10 +647,14 @@ def _anatomy(r: Request, group: Group, spaces: _Spaces, work: Work) -> tuple[Pat
         skull_strip=r.skull_strip,
         skull_strip_template=r.skull_strip_template,
         longitudinal=r.reference == "unbiased",
+        reconstruction=head,
+        fslr=spaces.fslr,
+        cifti=r.cifti is not None,
     )
     out = Derivatives(r.output, r.templates, r.settings, r.dataset)
     made, written = out.anatomy(made)
-    files = list(written.files.values())
+    made, of_cortex = out.cortex(made)
+    files = [*written.files.values(), *of_cortex.files.values()]
     for space, head in spaces.written:
         volumes = work.run(
             anatomy.standard_volumes,
@@ -373,11 +663,11 @@ def _anatomy(r: Request, group: Group, spaces: _Spaces, work: Work) -> tuple[Pat
             made.tissues,
             made.normalization(space).to_template,
             space,
-            head,
+            head.head,
             settings=r.settings,
         )
         files += out.standard(volumes, made.reference.sources).files.values()
-    return tuple(files)
+    return made, tuple(files)
 
 
 # -- the output folder's own files --------------------------------------------------------------
@@ -405,6 +695,11 @@ def describe(r: Request) -> None:
     links = {"templateflow": "https://github.com/templateflow/templateflow"}
     if raw := _link(r.dataset, r.output):
         links["raw"] = raw
+    elif r.functional is not None:
+        _LOGGER.info(
+            "the JSON files name the raw images as bids:raw:...; dataset_description.json does not say where that "
+            "is, as it would tell this computer's folders: add DatasetLinks.raw to publish them"
+        )
     about["DatasetLinks"] = links
     _write(r.output / "dataset_description.json", about)
     ignore = r.output / ".bidsignore"
@@ -468,20 +763,17 @@ class _Hiding(logging.Formatter):
         return self.hide(super().format(record))
 
 
-@contextmanager
-def _log_file(path: Path, hide: Callable[[str], str]) -> Iterator[None]:
-    """The messages written to ``path`` too."""
-    handler = logging.FileHandler(path, encoding="utf-8")
-    handler.setFormatter(_Hiding(hide))
-    level = _LOGGER.level
-    _LOGGER.setLevel(logging.DEBUG)
-    _LOGGER.addHandler(handler)
-    try:
-        yield
-    finally:
-        _LOGGER.setLevel(level)
-        _LOGGER.removeHandler(handler)
-        handler.close()
+class _LogFile(logging.FileHandler):
+    """A participant's messages, written to its own file from the first one on."""
+
+    def __init__(self, path: Path, hide: Callable[[str], str], name: str) -> None:
+        super().__init__(path, encoding="utf-8", delay=True)
+        self.setFormatter(_Hiding(hide))
+        self.addFilter(lambda record: group_of(record) == name)
+
+    def _open(self) -> Any:
+        Path(self.baseFilename).parent.mkdir(parents=True, exist_ok=True)
+        return super()._open()
 
 
 @contextmanager

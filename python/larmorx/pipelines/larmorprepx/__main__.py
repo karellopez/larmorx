@@ -5,4 +5,5 @@ import sys
 
 from larmorx.pipelines.larmorprepx.cli import main
 
-sys.exit(main())
+if __name__ == "__main__":  # (its own processes import this file too)
+    sys.exit(main())

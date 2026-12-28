@@ -6,7 +6,7 @@ use std::path::PathBuf;
 use std::process::{Command, Stdio};
 
 use larmorx_core::defects;
-use larmorx_fs_core::files::path_of;
+use larmorx_fs_core::files::{Here, as_path, path_of};
 use larmorx_fs_core::{Environment, Process};
 
 /// Runs a program of FSL's (FreeSurfer's name of it first), both its streams together to `text`: its exit status.
@@ -38,9 +38,9 @@ pub(super) fn run(
 
 /// A program of the user's by its name on the `PATH`.
 pub(super) fn found(env: &Environment, name: &[u8]) -> Option<PathBuf> {
-    let path = env.get("PATH").map(path_of).unwrap_or_default();
+    let path = env.get("PATH").map(as_path).unwrap_or_default();
     std::env::split_paths(path.as_os_str())
-        .map(|d| d.join(path_of(name)))
+        .map(|d| d.join(as_path(name)))
         .find(|f| f.is_file())
 }
 
@@ -56,9 +56,12 @@ fn started(
         return 1;
     };
     let mut command = Command::new(program);
-    command.args(argv[1..].iter().map(|a| path_of(a)));
+    command.args(argv[1..].iter().map(|a| as_path(a)));
     command.env_clear().stdin(Stdio::null());
-    command.envs(env.iter().map(|(k, v)| (path_of(k), path_of(v))));
+    command.envs(env.iter().map(|(k, v)| (as_path(k), as_path(v))));
+    if let Some(folder) = Here::now().folder() {
+        command.current_dir(folder);
+    }
     let ended = (|| {
         let (mut said, pipe) = std::io::pipe()?;
         command.stdout(pipe.try_clone()?).stderr(pipe);

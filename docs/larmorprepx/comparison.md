@@ -125,21 +125,46 @@ Everything on fsLR (the CIFTI files, the maps of curvature, depth and thickness)
 registration ([`lx.surface.register`](../api/surface-register.md), at its *gentle* distortion), and `--no-msm` leaves FreeSurfer's as it is, as in fMRIPrep. Measured on the three recorded participants, from their recorded spheres, surfaces and functional images (`fslr_ways.py`; both hemispheres, seven functional runs; each number is the
 mean over the participants, or over the runs).
 
-@@NEAR@@
+| Distance from fMRIPrep's record (its MSM) | FreeSurfer's (`--no-msm`) | larmorprepx | larmorx, `moderate` | MSM against itself |
+|---|---:|---:|---:|---:|
+| a vertex of the participant on fsLR's sphere, mm (radius 100) | 3.83 (95 %: 8.6) | 2.03 (95 %: 4.5) | 2.78 (95 %: 6.7) | 0.84 (95 %: 1.8) |
+| the middle surface at fsLR's vertices, mm | 3.18 (95 %: 7.1) | 1.75 (95 %: 4.1) | 2.31 (95 %: 5.7) | 0.74 (95 %: 1.8) |
+| curvature, r over the cortex | 0.681 | 0.872 | 0.803 | 0.971 |
+| the folds' depth, r | 0.900 | 0.969 | 0.942 | 0.994 |
+| thickness, r | 0.791 | 0.908 | 0.872 | 0.977 |
+| a run's time courses on the cortex, r (median) | 0.606 | 0.865 | 0.781 | 0.980 |
+| the same, the lowest twentieth | -0.258 | 0.086 | -0.112 | 0.679 |
+| a run's mean image on the cortex, r | 0.913 | 0.962 | 0.948 | 0.988 |
 
 - **With the refinement larmorprepx's files lie about twice as near to fMRIPrep's as without it**, in each of the three participants and each of the seven runs. They are still not the same files: a vertex lies 2 mm from MSM's place on average.
-@@BIT@@- A time course's correlation says more about the neighbourhood than about the registration: where a vertex reads the next fold, or the other bank of a sulcus, its course is another one. A run's mean image, which changes slowly along the cortex, agrees at 0.96.
-- larmorx's other setting, *moderate*, lays the folds better on each other and lies further from MSM; larmorprepx does not use it.
+- **MSM is not that near to itself either**: run once more on the same input with the last bit of the coordinates changed (of about half of them, by one unit), it lays a vertex 0.8 mm from its first place, and the time courses agree at 0.98. A part of the 2 mm is that uncertainty, the rest is another method's.
+- A time course's correlation says more about the neighbourhood than about the registration: where a vertex reads the next fold, or the other bank of a sulcus, its course is another one. A run's mean image, which changes slowly along the cortex, agrees at 0.96.
+- larmorx's other setting, *moderate*, lays the folds better on each other and lies further from MSM (`--fslr-distortion moderate`).
 
 What does not need fMRIPrep, from the same spheres: how well the three people lie on each other, in the folds and in what no method saw, and what it costs in distortion ([what each number is](../../validation/investigations/surface-registration/README.md)).
 
-@@PEOPLE@@
+| Between the three people, and the distortion | FreeSurfer's (`--no-msm`) | MSM (fMRIPrep's) | larmorprepx | larmorx, `moderate` |
+|---|---:|---:|---:|---:|
+| the folds' depth, with the average person's (r) | 0.835 | 0.805 | 0.828 | 0.865 |
+| the folds' depth, between two people (r) | 0.745 | 0.651 | 0.681 | 0.754 |
+| curvature, between two people (r) | 0.346 | 0.274 | 0.264 | 0.327 |
+| not seen: thickness, between two people (r) | 0.324 | 0.313 | 0.318 | 0.321 |
+| not seen: grey-white contrast, between two people (r) | 0.079 | 0.082 | 0.079 | 0.085 |
+| not seen: the same point of fsLR in two heads (mm) | 6.93 | 7.14 | 7.04 | 6.96 |
+| not seen: the same, from the average head (mm) | 5.54 | 5.77 | 5.66 | 5.62 |
+| not seen: the amount of cortex at each point, from the average's | 0.403 | 0.358 | 0.355 | 0.371 |
+| parcels of `aparc` that agree (FreeSurfer drew them with its own registration) | 0.975 | 0.915 | 0.926 | 0.934 |
+| area changed, mean (1: doubled or halved) | 0.306 | 0.115 | 0.114 | 0.182 |
+| area changed, 95 % below | 0.771 | 0.262 | 0.257 | 0.471 |
+| shape changed, mean | 0.467 | 0.242 | 0.235 | 0.351 |
+| shape changed, 95 % below | 0.988 | 0.427 | 0.415 | 0.728 |
+| triangles newly turned over, in all | 149 | 16 | 0 | 0 |
 
 - **Beside MSM** larmorx's is as good or better in all but two of these: less distortion, better folds, thickness and place, no triangle turned over; the curvature and the grey-white contrast agree a little less (by 0.01 and 0.003).
 - **Beside FreeSurfer's registration alone it is a trade, the same one MSM makes**: a third of the change of area and half of the change of shape, for folds that agree less and a little less in thickness and place (0.005 in r, 0.1 mm; three people cannot tell such differences from chance).
-  On more people ([the registration's own record](../validation/surface-register.md), ninety of them) the same point of two heads lies nearer after larmorx's than after FreeSurfer's, and people who saw one film agree best in their signals after this very setting, then after larmorx's stronger one, MSM's and FreeSurfer's. The parcels drawn by hand and the
-  curvature speak for FreeSurfer's.
-- So it is the default: what lies on fsLR is mostly function, users compare it with fMRIPrep's, and in both it is ahead of the way without it. Who compares folds or thickness between people may prefer `--no-msm`.
+  On more people ([the registration's own record](../validation/surface-register.md)) this setting puts the same point of two heads 0.11 to 0.15 mm nearer to each other than FreeSurfer's (in 71 of 74), and the signals of people who saw one film agree better after it (in all 18, by a little). FreeSurfer's is ahead in the curvature, in parcels drawn by
+  hand, and in a coarser measure of function (one number a place).
+- **So it is the default**: users set these files beside fMRIPrep's, where it is ahead of the way without it on every count, and by what needs no fMRIPrep it is MSM's trade, a little better made. Who compares folds or thickness between people may prefer `--no-msm`.
 - **It takes 1 to 4 seconds a hemisphere**, MSM half an hour.
 - **The whole command from the raw images** (ds000005-sub-01, three runs, the participant's finished reconstruction, defaults; one go, no file of fMRIPrep's in it), with and without the refinement: the surfaces on fsLR 1.3 to 1.5 mm from fMRIPrep's (without: 2.5 to 2.8), curvature r = 0.917 (0.75), depth 0.983 (0.93), thickness 0.936 (0.83),
   the runs' time courses on the cortex 0.90 to 0.91 (0.63 to 0.72), below it 0.996 to 0.998 either way. Of fMRIPrep's 149 files in `anat` and `func` the two spheres of MSM are missing, and larmorx's stand in their place.

@@ -147,7 +147,7 @@ def _r(x: np.ndarray, y: np.ndarray) -> np.ndarray:
     return (x * y).sum(axis=0)[size > 0] / size[size > 0]
 
 
-def near(folder: Path, person: str) -> dict:
+def near(folder: Path, ways: tuple[str, ...], person: str) -> dict:
     """Each way's sphere, surfaces, maps and CIFTI files beside the recorded ones, made from the same recorded surfaces and volumes."""
     run, template = recorded(person), Templates().fslr()
     native, vertices = surface_steps._native(run), surface_steps._pair(run, "desc-cortex_mask.label.gii")  # fmt: skip
@@ -156,7 +156,7 @@ def near(folder: Path, person: str) -> dict:
     rows = surfaces.cortex_rows(template)
     count = sum(map(len, rows))
     out: dict = {}
-    for way in WAYS:
+    for way in ways:
         sphere = spheres(folder, person, way)
         if not all(p.is_file() for p in sphere):
             continue
@@ -288,6 +288,7 @@ def main() -> None:
     p.add_argument("folder", type=Path)
     p.add_argument("step", choices=("register", "msm", "near", "people", "table"))
     p.add_argument("--jobs", type=int, default=1)
+    p.add_argument("--ways", nargs="+", default=WAYS, choices=WAYS, help="near: only these")
     a = p.parse_args()
     folder = a.folder.absolute()
     folder.mkdir(parents=True, exist_ok=True)
@@ -302,7 +303,9 @@ def main() -> None:
                 print("done", done, flush=True)
     elif a.step == "near":
         with ProcessPoolExecutor(a.jobs) as pool:
-            _keep(near=dict(zip(PEOPLE, pool.map(partial(near, folder), PEOPLE), strict=True)))
+            made = dict(zip(PEOPLE, pool.map(partial(near, folder, tuple(a.ways)), PEOPLE), strict=True))  # fmt: skip
+        there = json.loads(RESULT.read_text("utf-8")).get("near", {}) if RESULT.is_file() else {}
+        _keep(near={person: there.get(person, {}) | found for person, found in made.items()})
     elif a.step == "people":
         _keep(people=people(folder))
     else:

@@ -399,7 +399,8 @@ def test_long_names():
         reconall.check_folder(long, "sub-01", REPRODUCE)
 
 
-def test_a_second_contrast(tmp_path, program):
+def test_a_second_contrast(tmp_path, program, monkeypatch):
+    monkeypatch.setattr(_replica, "find", lambda family, name: "there")
     t1w, brain = _images(tmp_path / "in")
     fine, thick = _brain(tmp_path / "in/t2w.nii.gz", (1, 1, 1.15)), _brain(tmp_path / "in/f.nii.gz", (1, 1, 1.2))  # fmt: skip
     assert reconall.contrast((fine, thick), (fine,)) == (fine, None)
@@ -421,7 +422,11 @@ def test_a_second_contrast(tmp_path, program):
     program.calls.clear()
     reconall.obtain(what, t1w, brain, work, FIX, t2w=fine)
     assert len(program.calls) == 1 + len(reconall.SECOND)
-    assert [n for _, n, _ in reconall.programs(True)] == ["recon-all", "mris_expand", "tkregister2_cmdl"]  # fmt: skip
+    # the program that recon-all's replica starts for it
+    monkeypatch.setattr(_replica, "find", lambda family, name: None)
+    with pytest.raises(MissingToolError, match="starts tkregister2_cmdl, which is not installed"):
+        reconall.atlases(True)
+    assert reconall.atlases()
 
 
 def test_the_folder_of_freesurfer(tmp_path, program, caplog):

@@ -143,14 +143,16 @@ def reconstruction(folder: str | os.PathLike[str]) -> Reconstruction:
 def programs(second: bool = False) -> list[tuple[str, str, str]]:
     """The programs with a clean room and a replica, or a replica alone, that these stages run, and what for
     (:func:`.tools.check`); ``second``: with a T2w image (:func:`second_contrast`)."""
-    t2w = [("freesurfer", "bbregister", "the T2w image on the T1w")] if second else []
+    t2w = [
+        ("freesurfer", p, "the T2w image on the T1w") for p in ("bbregister", "tkregister2_cmdl")
+    ]
     return [
         ("freesurfer", "mri_robust_register", "FreeSurfer's head on the T1w"),
         ("freesurfer", "mri_vol2vol", "FreeSurfer's segmentations on the T1w"),
         ("freesurfer", "mris_convert", "the surfaces as GIFTI files"),
         ("freesurfer", "mris_expand", "the surface in the middle of the cortex"),
         ("workbench", "wb_command", "the cortical ribbon and fsLR"),
-        *t2w,
+        *(t2w if second else ()),
     ]
 
 

@@ -505,11 +505,11 @@ def register_to_cortex(
         implementation, coreg = port("freesurfer", "mri_coreg", settings)
         first = out / "coreg.lta"
         begin = {"init_reg": first}
-        target = whose if second is None else {"reference": second, "no_ref_mask": True}
+        target = {} if second is None else {"reference": second, "no_ref_mask": True}
         with freesurfer_variables(settings, made.folder.parent):
             freesurfer.mri_coreg(
                 reference, output=first, dof=dof, separations=(4,), ftol=1e-4, linmintol=0.01,
-                implementation=implementation, **target, **run,
+                implementation=implementation, **whose, **target, **run,
             )  # fmt: skip
         way, method, tools = _lta.read_way(first), "mri_coreg", (coreg,)
     if boundary is not False:
@@ -601,11 +601,14 @@ def programs(cortex: bool = False) -> list[tuple[str, str, str]]:
     """The programs with a clean room and a replica, or a replica alone, that a functional run needs, and
     what for (:func:`.tools.check`); ``cortex``: with the participant's surfaces."""
     boundary = ("freesurfer", "bbregister") if cortex else ("fsl", "flirt")
+    # (the replica of bbregister starts it)
+    more = [("freesurfer", "tkregister2_cmdl", "the same")] if cortex else []
     return [
         ("fsl", "mcflirt", "head motion"),
         ("fsl", "bet", "the functional reference's mask"),
         ("freesurfer", "mri_coreg", "every functional run's registration to the T1w"),
         (*boundary, "the same, on the white matter's boundary"),
+        *more,
     ]
 
 

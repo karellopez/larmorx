@@ -166,9 +166,7 @@ def run(request: Request) -> list[Outcome]:
         needed = dict.fromkeys(p for g in todo for p in anatomy.programs(g.images["t1w"]))
         cortex = r.reconstructions is not None
         to_make = any(isinstance(heads.get(g.name), reconall.ToMake) for g in todo)
-        if to_make:
-            with_contrast = any(any(reconall.contrast(*_contrasts(r, g))) for g in todo)
-            needed |= dict.fromkeys(reconall.programs(with_contrast))
+        needed |= dict.fromkeys(reconall.programs() if to_make else ())
         second = any(_contrasts(r, g)[0] for g in todo)
         needed |= dict.fromkeys(surfaces.programs(second) if cortex else ())
         needed |= dict.fromkeys(
@@ -180,7 +178,7 @@ def run(request: Request) -> list[Outcome]:
         )
         check(needed, r.settings)
         if to_make:
-            reconall.atlases()
+            reconall.atlases(any(any(reconall.contrast(*_contrasts(r, g))) for g in todo))
             for g in todo:
                 if isinstance(head := heads.get(g.name), reconall.ToMake):
                     reconall.check_folder(

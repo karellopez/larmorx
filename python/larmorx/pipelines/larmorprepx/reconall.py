@@ -140,15 +140,12 @@ ATLASES = (
 )
 
 
-def programs(contrast: bool = False) -> list[tuple[str, str, str]]:
-    """The programs :func:`reconstruct` runs, and what for (:func:`.tools.check`); ``contrast``: with a T2w or a FLAIR image."""
-    needed = [
+def programs() -> list[tuple[str, str, str]]:
+    """The programs :func:`reconstruct` runs, and what for (:func:`.tools.check`; what ``recon-all`` starts besides: :func:`atlases`)."""
+    return [
         ("freesurfer", "recon-all", "the cortex reconstructed"),
         ("freesurfer", "mris_expand", "the surface in the middle of the cortex"),
     ]
-    if contrast:  # (recon-all starts it itself, in bbregister)
-        needed.append(("freesurfer", "tkregister2_cmdl", "the T2w or FLAIR image in recon-all"))
-    return needed
 
 
 def contrast(t2w: Sequence[Path], flair: Sequence[Path]) -> tuple[Path | None, Path | None]:
@@ -202,9 +199,16 @@ def _recon_all(
     )
 
 
-def atlases() -> Path:
+def atlases(contrast: bool = False) -> Path:
     """FreeSurfer's folder, whose atlases and average participant ``recon-all`` reads: ``FREESURFER_HOME``.
-    :class:`.tools.MissingToolError` when they, or larmorx's own program, are not there."""
+    :class:`.tools.MissingToolError` when they, or the programs that ``recon-all``'s replica starts, are not there: larmorx's own, and
+    with a T2w or FLAIR image (``contrast``) ``tkregister2_cmdl``'s replica, whatever the settings say."""
+    known = _replica.registry()["freesurfer", "tkregister2_cmdl"]
+    if contrast and _replica.find("freesurfer", "tkregister2_cmdl") is None:
+        raise MissingToolError(
+            f"recon-all with a T2w or FLAIR image starts tkregister2_cmdl, which is not installed: {known.install}; "
+            "or leave the image out (--ignore t2w flair)"
+        )
     _larmorx()
     said = os.environ.get("FREESURFER_HOME")
     if not said:
@@ -305,7 +309,7 @@ def reconstruct(
     ``t2w``, ``flair``: a raw image that refines the outer surface (:func:`contrast` chooses it). With two threads or more the
     two hemispheres go side by side where they can. A folder ``out_dir`` in which this was stopped is gone on with."""
     out = Path(out_dir)
-    home = atlases()
+    home = atlases(t2w is not None or flair is not None)
     if t2w is not None and flair is not None:
         raise ValueError("the outer surface is refined by a T2w or by a FLAIR image, not by both")
     _, tool = port("freesurfer", "recon-all", settings)

@@ -811,7 +811,9 @@ def test_what_a_run_is_laid_on_first(tmp_path, monkeypatch):
     for i, start in enumerate(("auto", "t2w")):
         go(f"with{i}", start=start)
         assert said[0][1]["reference"] == folder / "mri/T2.mgz" and said[0][1]["no_ref_mask"]
-        assert "subject" not in said[0][1] and said[1][1]["subject"] == "sub-1"
+        assert (
+            said[0][1]["subject"] == said[1][1]["subject"] == "sub-1"
+        )  # (its name goes from one to the other)
     go("forced", start="t1w")
     assert "reference" not in said[0][1]
     # without a start there is nothing to fall back on

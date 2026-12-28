@@ -171,8 +171,10 @@ exact AFNI replicas (Apache-2.0). The others:
   solves copyright, not patents, so the first step is a patent check of FastPD and HOCR. The
   optimiser must avoid any patented method. Results cannot be bit-identical, so it is
   validated by alignment quality against MSM run as an oracle, and designed for speed from
-  the start. Until then, larmorprepx uses fsaverage-based fsLR registration, as fMRIPrep does
-  with `--no-msm`.
+  the start. **What came of it:** a method of larmorx's own, `lx.surface.register`, which copies nothing of MSM
+  ([its record](validation/surface-register.md)). Since 2026-12-28 larmorprepx runs it where fMRIPrep runs MSM:
+  its files on fsLR lie about twice as near to fMRIPrep's as without it
+  ([the numbers](larmorprepx/comparison.md)). `--no-msm` leaves FreeSurfer's registration alone, as in fMRIPrep.
 
 ## Faster and better
 

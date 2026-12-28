@@ -166,6 +166,8 @@ nothing. Where one touched the result, the notice says so and promises no other 
 | PIPE-108 | fMRIPrep `init_bbreg_wf` | larmorprepx's `register_to_cortex` | the two halves of a functional run's way to the T1w, through FreeSurfer's space, are multiplied in the wrong order | rule A: in order |
 | PIPE-109 | niworkflows `GenerateCifti` | larmorprepx's `on_grayordinates` | a CIFTI file names the cortex' surfaces by names no structure of the format has | rule A: the format's |
 | PIPE-110 | sMRIPrep `init_ds_surface_masks_wf` | larmorprepx's `Derivatives.cortex` | the cortex mask's `Sources` are absolute paths of the computer that ran the pipeline | rule A: BIDS addresses |
+| PIPE-111 | niworkflows `medial_wall_to_nan` | larmorprepx's `on_surface` (`--medial-surface-nan`) | the option leaves the middle wall's values as they are | rule A: NaN there |
+| PIPE-112 | fMRIPrep `init_bold_wf` | larmorprepx's `process_run` (`--output-spaces onavg:den-10k`) | the functional images on other templates' surfaces are left out in silence without `--cifti-output` | rule A: written |
 | HDF-01 | HDF5 1.12 | `lx.transforms.read`, `-t x.h5` (non-native floating-point parameters) | conversion state carried from one element to the next (denormals) | each element converted on its own ([transforms-hdf5.md](transforms-hdf5.md)) |
 | SCI-03 | SciPy `ndimage` | `lx.ndimage.*`, `resample_series(mode=...)` | SciPy up to 1.17: the spline prefilter's reflect boundary (modes `reflect`, `grid-mirror`, `nearest`) read a coefficient it had already updated, so its splines missed the samples on short axes | SciPy 1.18's exact half-sample-symmetric initialisation, in both modes (no notice since 2026-10-29) |
 | SCI-09 | SciPy `rank_filter`, `median_filter`, `percentile_filter` | `lx.ndimage.rank_filter`, `median_filter`, `percentile_filter` | on a 1-D input the running rank takes the footprint's whole window, its false elements included | rule A: the n-dimensional filter, with a warning |
@@ -484,6 +486,8 @@ nothing. Where one touched the result, the notice says so and promises no other 
 | FS-2326 | FreeSurfer `mri_ca_register` | `larmorx freesurfer mri_ca_register` | an output whose name is no morph's: the whole registration runs, nothing is written, status 0 | refused at once |
 | FS-2327 | FreeSurfer `mri_ca_register` | `larmorx freesurfer mri_ca_register` | `-LIKELIHOOD`: near a first face of the image a node takes another place's slope, near a last face none | the slope at the node |
 | FS-2328 | FreeSurfer `mri_ca_register` | `larmorx freesurfer mri_ca_register` | an atlas that holds the image's derivatives: they are not made, the first image alone counts; a crash with several images | refused with a message |
+| FS-343 | FreeSurfer `mri_ca_register` | `larmorx freesurfer mri_ca_register` | `-GSMOOTH` with `-INSERT`: where the inserted label is new to a point of the smoothed atlas the program writes past that point's classes and aborts | the label inserted |
+| FS-2465 | FreeSurfer `mri_ca_register` | `larmorx freesurfer mri_ca_register` | with an earlier morph (`-L`, `-X`) every unfolding takes the nodes on the grid's six faces for folded ones and draws the border inwards, round after round | the border left where it is |
 | FS-2460 | FreeSurfer `mri_ca_register` | `larmorx freesurfer mri_ca_register` | `-align` (without `-no-re-init`): the nodes are to be drawn to where their structures were found, but those places are lost after the first step, a tenth of the way | the places kept |
 | FS-20 | FreeSurfer `mri_ca_register` | `larmorx freesurfer mri_ca_register` | `-bigventricles`: on a head of whole numbers (every `norm.mgz`) the ventricles' and the caudates' histograms stay empty, so the ventricles are not grown at all | the voxels counted, the ventricles grown |
 | FS-2190 | FreeSurfer `mri_ca_label` | `larmorx freesurfer mri_ca_label` | `-gsmooth`: the atlas's prior points lose their training counts | kept |
@@ -705,6 +709,8 @@ nothing. Where one touched the result, the notice says so and promises no other 
 | FS-1062 | FreeSurfer `mri_robust_register`, `mri_robust_template` | both | `--subsample`: every voxel's place enters the system for the turn, the scale and the shear halved | each voxel's own place: on nine pairs of heads nearer to the registration without subsampling every time |
 | FS-1849 | FreeSurfer `mri_segstats` | `lx.freesurfer.mri_segstats` | `--annot` with a `--segbase` below 0 writes a colour table with negative numbers that it cannot read: a crash or a wrong message | an error, exit status 1 |
 | FS-1850 | FreeSurfer `mri_fill` | `lx.freesurfer.mri_fill` | `-topofix` with intensities of another extent than the fill's: other voxels' values, or a crash | an error, exit status 1 (in both modes) |
+| FS-1851 | FreeSurfer `mri_watershed` | `lx.freesurfer.mri_watershed` | the surfaces' files of an input that has to be conformed first lie off by the volume's centre | the surfaces in the volume's own scanner space |
+| FS-1852 | FreeSurfer `mri_segstats` | `lx.freesurfer.mri_segstats` | `--annot` leaves a colour table in the temporary folder at every call | the file is removed at the end |
 | FS-2194 | FreeSurfer `mri_vol2vol` | `larmorx freesurfer mri_vol2vol` | `--soap` with `--inv` smooths a volume of which it has read the header alone, and crashes | an error, exit status 1 |
 | GIFTI-01 | gifticlib, in FreeSurfer, AFNI and others | everything that reads GIFTI files | a file with its numbers as text: a number may be lost where a piece of the file ends behind a minus sign, and every later one stands one place too early | every number in its own place |
 | FS-2024 | FreeSurfer `mri_segreg` | `lx.freesurfer.mri_segreg` | `--out-reg` with an `.lta` names the two volumes the wrong way round: the image is mirrored by whatever reads it | the right way round |
@@ -1112,6 +1118,17 @@ records' fix passes show each correction where it applies.
 | FS-2082 | `make_upright` where one of its programs fails: `make_upright done`, status 0 | the program's status, noted; `reproduce`: FreeSurfer's end |
 | FS-2084 | `fname2stem` with a file in the root folder: `Division by 0.`; its extensions in small letters only, so that `longmc` stops at `001.MGZ` beside other runs | both are taken, noted; `reproduce`: FreeSurfer's end |
 | FS-2200 | `longmc -conf2hires -no-force-update` where the base's transform is newer: `orig.mgz` is made again, `rawavg.mgz` stays in the old place | both are made again, noted; `reproduce`: FreeSurfer's |
+| FS-1503 | `defect2seg --cortex` without `--s`: no option names the segmentation the cortex's label is made from: the step's usage error after the folders and the log are made | an error before anything is made, noted; `reproduce`: FreeSurfer's |
+| FS-1504 | `defect2seg` and `longmc` tell their minutes as seconds divided by 50 | divided by 60, noted; `reproduce`: by 50 |
+| FS-1505 | `defect2seg` with each file by its name and without `SUBJECTS_DIR` ends at a line of its log | the run goes on, noted; `reproduce`: FreeSurfer's end |
+| FS-1506 | `defect2seg --sd <folder>`: `setenv: Too many arguments.`, status 0, nothing done | the folder is taken, noted; `reproduce`: FreeSurfer's end |
+| FS-1507 | `defect2seg --lh` and `--rh` with fewer than four words ask for three | they ask for four, noted; `reproduce`: three |
+| FS-1508 | `defect2seg --s` takes no notice of `--log` and `--nolog` | both count, noted; `reproduce`: the log in the subject's folder |
+| FS-1976 | `vertexvol` with a `SUBJECTS_DIR` that is not a whole path: from the subject's `surf` folder, where the script has gone, it leads nowhere: the volume's step fails | taken from the folder the script starts in, noted; `reproduce`: FreeSurfer's end |
+| FS-1977 | `vertexvol --no-th3` with `FS_GII=.gii`: the volume is `?h.volume.gii.gii` | `?h.volume.gii`, noted; `reproduce`: FreeSurfer's name |
+| FS-2234 | `fslregister` looks for a left-right reversal in the subject's name, not in the registration: `sub-01` always gives the warning, `Bert` an error of the calculator's | by the registration and the way the volume is stored, noted; `reproduce`: by the name |
+| FS-2235 | `fslregister --bbr-no-mask` has no effect, and a `--bbr` whose refinement fails goes unnoticed | the option counts, a failure is an error, noted; `reproduce`: FreeSurfer's |
+| FS-2236 | `fslregister --betmov` without the user's own FSL goes on with the whole head, and `--betref` ends | larmorx's own BET, noted; `reproduce`: FreeSurfer's |
 | FS-2431 | `mris_volmask` on a small surface with a face without area: FreeSurfer mostly ends with an error about the face | the voxels labelled, in both modes, noted |
 
 <!-- the eighth clean-room chain, relay 2: place these three rows in FreeSurfer's table by their number -->

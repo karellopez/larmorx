@@ -7,7 +7,8 @@ ports no program and has no replica. Why it exists: [MSM's patents](../msm-paten
 its ideas was published: [its provenance](../../crates/larmorx-surface-registration/PROVENANCE.md).
 What was measured, beside FreeSurfer's registration and MSM: [its record](../validation/surface-register.md).
 
-Its status is *experimental*. `larmorprepx` does not run it yet.
+Its status is *experimental*. `larmorprepx` runs it since 2026-12-28, at the *gentle* distortion, for everything it writes on fsLR
+([what it changes there](../larmorprepx/comparison.md), "The way to fsLR"); `--no-msm` leaves it out.
 
 ## What it does
 

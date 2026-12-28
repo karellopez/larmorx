@@ -87,5 +87,6 @@ The command takes every option of FreeSurfer's program, spelled as its own. An a
 What larmorx does about each, and FreeSurfer's behaviour with `upstream_defects="reproduce"`:
 
 - **FS-2023**: FreeSurfer's scripts (bbregister, mri_nu_correct.mni, vertexvol, pctsurfcon, seg2cc and others) and mri_vol2vol, mri_surf2surf and mri_label2label end at once where FREESURFER_HOME is not set (mri_vol2vol and mri_label2vol also without SUBJECTS_DIR), or the folder holds no sources.csh, although most calls read nothing there; larmorx asks for a folder only where it reads one of its files by default, without a notice (reproduce: FreeSurfer's messages and status 1).
+- **FS-1852**: mri_segstats --annot writes the regions' colours into a new file tmp.XXXXXX.ctab of the temporary folder and leaves it there, one for every call (recon-all's pctsurfcon makes two); larmorx removes it at its end by default (rule A), not noted, as no result changes; reproduce: it stays.
 
 Those of FreeSurfer's library that every program shares are in [the register](../findings/upstream-defects.md).

@@ -92,7 +92,9 @@ On a branch, as any change:
    A changed `Cargo.lock` needs `third_party.py --write`. The golden tests do not depend on the
    version (the harnesses write it as `<version>`), so a version change re-records nothing:
    `pytest tests/golden` and the companions' golden tests pass unchanged.
-4. Merge it into `main` the usual way; CI must pass on all six platforms.
+4. **The files from outside** that programs fetch: `python -P scripts/release/check_assets.py` asks every address whether it still
+   gives a file of the expected size (about five minutes; by hand, never in CI).
+5. Merge it into `main` the usual way; CI must pass on all six platforms.
 
 ## 2. The dry run
 

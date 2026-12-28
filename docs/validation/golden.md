@@ -126,7 +126,7 @@ catch-up, relay 8; the parity smoke tier passing: 2,786 tests; the cases took 12
 stand-in standard images in the directory `LARMORX_FSL_DATA` names, written by the case from `anat2`
 (an ellipsoid as the dilated brain mask, two boxes as the eyes), never FSL's data;
 `cli.mri.hmc.cog`: a series with a volume of zeros, mcflirt's COG warning counted;
-`cli.fetch`: `larmorx fetch fsl-standard` refusing a file that is not FSL's package, and its usage;
+`cli.fetch`: `larmorx fetch` without a network: FSL's package refused, the list, a family, the check, a wrong word, the usage (since 2026-12-28; `py.assets` the same from Python);
 `cli.fsl.fslroi`, `cli.fsl.standard_space_roi`, `py.fsl.fslroi`, `py.fsl.standard_space_roi`, the
 clean-room originals'), and 20 re-recorded on purpose, exactly the catch-up's: topup's 6
 (`cli.fsl.topup`, `.options`, `cli.fsl.applytopup`, `.vb`, `py.fsl.topup`, `py.fsl.applytopup`: §4.5's

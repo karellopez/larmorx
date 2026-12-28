@@ -30,7 +30,6 @@ pub(crate) struct Work<'a> {
     /// The one defect to be corrected, by its place from 1; below 1 all are.
     pub only: i32,
     pub brain: &'a Mri,
-    pub wm: &'a Mri,
 }
 
 /// The surface as it is corrected.
@@ -112,7 +111,6 @@ impl Body {
 
 /// The corrected surface: its faces and its vertices' places.
 pub(crate) fn correct(p: &mut Process, w: &Work, mut s: Shape) -> Result<(Mesh, Vec<Four>), Stop> {
-    let _ = w.wm;
     let mut known = known::learn(p, w.o, &mut s, w.all, w.brain)?;
     let faces = s.mesh.faces().to_vec();
     let mut b = Body {
@@ -487,7 +485,7 @@ impl Run<'_> {
             .as_ref()
             .filter(|v| v.size.iter().all(|n| *n >= 5))
         {
-            f.volume = v.term(s).0;
+            f.volume = v.term(s);
             f.whole = self.o.volume * f.volume;
         }
         if self.o.curvature != 0.0 {
@@ -507,7 +505,9 @@ impl Run<'_> {
         best: &mut Option<(Sheet, Fitness)>,
         how: &str,
     ) -> Result<(), Stop> {
-        if best.as_ref().is_some_and(|(_, b)| !(f.whole > b.whole)) {
+        if best.as_ref().is_some_and(|(_, b)| {
+            f.whole.partial_cmp(&b.whole) != Some(std::cmp::Ordering::Greater)
+        }) {
             return Ok(());
         }
         let (s, _) = best.insert((s, f));

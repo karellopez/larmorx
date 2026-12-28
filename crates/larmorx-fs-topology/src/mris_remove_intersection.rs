@@ -368,7 +368,7 @@ fn notches(p: &mut Process, values: &Values) -> Result<i32, Stop> {
         .filter(|n| {
             n.members >= i64::from(least)
                 && !(most > 0 && n.members > i64::from(most))
-                && !(f64::from(n.spread) < spread)
+                && f64::from(n.spread).partial_cmp(&spread) != Some(std::cmp::Ordering::Less)
         })
         .collect();
     let mut set = PointSet {

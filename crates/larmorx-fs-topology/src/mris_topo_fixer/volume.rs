@@ -82,13 +82,7 @@ pub(crate) struct Volume {
 fn angle(q: &[Point; 3], k: usize) -> f32 {
     let (a, b) = (less(q[(k + 1) % 3], q[k]), less(q[(k + 2) % 3], q[k]));
     let cosine = (dot(a, b) / dot(a, a).sqrt()) / dot(b, b).sqrt();
-    math::acosf_glibc(if cosine >= 1.0 {
-        1.0
-    } else if cosine <= 0.0 {
-        0.0
-    } else {
-        cosine
-    })
+    math::acosf_glibc(cosine.clamp(0.0, 1.0))
 }
 
 fn weighed(n: Point, a: f32) -> Point {
@@ -371,6 +365,7 @@ impl Volume {
                     let key = [a.min(b), a.max(b)];
                     self.beyond.iter().find(|e| e.0 == key).map(|e| e.1)
                 });
+                // (there always is one: only closed surfaces get so far, so FS-1546 cannot come up)
                 plus(n, other.unwrap_or(n))
             });
             self.measure(
@@ -485,12 +480,11 @@ impl Volume {
         self.first = self.sides(s);
     }
 
-    /// The volume term of a patch, and the part of it that is told.
-    pub fn term(&self, s: &Sheet) -> (f64, f64) {
+    /// The volume term of a patch.
+    pub fn term(&self, s: &Sheet) -> f64 {
         let d = self.sides(s);
         let [w, h, deep] = self.size;
         let mut e = 0f64;
-        let mut changed = [0.0001f64; 2];
         for z in 1..deep - 1 {
             for y in 1..h - 1 {
                 for x in 1..w - 1 {
@@ -501,13 +495,9 @@ impl Volume {
                     }
                     let by = f64::from(b) - f64::from(a);
                     e += by / 2.0 * f64::from(self.white[i] - self.gray[i]);
-                    changed[usize::from(b <= a)] += by.abs() / 2.0;
                 }
             }
         }
-        (
-            -(e * (1.0 / 27.0)),
-            e * (1.0 / 27.0) / (changed[0] + changed[1]),
-        )
+        -(e * (1.0 / 27.0))
     }
 }

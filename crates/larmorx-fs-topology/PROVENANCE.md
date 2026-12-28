@@ -31,6 +31,7 @@ models), nor other agents' scratch folders. The inputs were:
 | `mris_euler_number` | `specs/mris_euler_number.md`; `specs/freesurfer-surfio.md` §124.1, §144.1, §144.2 | 3 |
 | `mris_defects_pointset` | `specs/mris_defects_pointset.md` | 3 |
 | `mris_remove_intersection`, with the crossing faces followed as vertices move, `crossed.rs`, `listed.rs`; groups of vertices and holes, `groups.rs`; the folds at a surface's edges, `folds.rs`; vertices drawn to their neighbours' middle, `bubble.rs` | `specs/mris_remove_intersection.md`; `specs/freesurfer-surfio.md` §99, §115, §120.4, §128.4, §130.1, §132, §136, §146.1, §154.6; `specs/freesurfer-io.md` §69, §81 | 4 |
+| `mris_topo_fixer`, `mris_topo_fixer/`: the defects made simply connected, `enclosed.rs`; the loops of faces, `loops.rs`; the cuts and the four disks that close them, `cut.rs`, `cloth.rs`; the patches, `sheet.rs`; what is learned of the image and the surface, `known.rs`; the volume term, `volume.rs`; the search, `correct.rs` | `specs/mris_topo_fixer.md`; `specs/mris_fix_topology.md` §3, §4; `specs/freesurfer-surfio.md` §82, §136, §144.4; runs of the official program on made subjects (the disks' triangles, what the races leave to the front, the order of the sums) | 4 |
 
 Where the specs leave a rounding, an order or a tie open, the official program's runs decided it: one term of the fitness at a time, one
 defect at a time, and the surfaces `-save` leaves (`validation/investigations/freesurfer-cleanroom-topology/`).

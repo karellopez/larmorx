@@ -156,7 +156,11 @@ impl Crossings {
         if !at.iter().any(far) {
             return Ok(());
         }
-        let nowhere = |q: &Four| q[..3].iter().any(|c| !(c.abs() < 2_147_482_000.0));
+        let nowhere = |q: &Four| {
+            q[..3]
+                .iter()
+                .any(|c| c.is_nan() || c.abs() >= 2_147_482_000.0)
+        };
         if at.iter().any(nowhere) {
             const WHY: &str =
                 "a vertex that lies nowhere (a coordinate that is none, or beyond every voxel)";

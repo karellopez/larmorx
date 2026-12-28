@@ -2,13 +2,14 @@
 """Parity of ``mris_topo_fixer``'s clean room (crate larmorx-fs-topology, written from ``specs/mris_topo_fixer.md``) with FreeSurfer 8.2.0's
 program, which is run, never opened.
 
-Each line runs in a folder of small made subjects (:func:`made`); recon-all's call is made on
-the recorded heads. Options of
-debugging (``-V``, ``-verbose``, ``-verbose_low``) stand in no line: FreeSurfer's program is never asked for them, so they are compared with nothing.
+Each line runs in a folder of small made subjects (:func:`made`); recon-all's call with ``-use-new-fixer`` is made on hemispheres of recorded
+heads (:func:`run_head`). Options of debugging (``-V``, ``-verbose``, ``-verbose_low``) stand in no line: FreeSurfer's program is never asked
+for them, so they are compared with nothing.
 """
 
 from __future__ import annotations
 
+import difflib
 import gzip
 import re
 import shutil
@@ -16,13 +17,16 @@ from pathlib import Path
 
 import numpy as np
 
+from larmorx_validation.parity.freesurfer_file_names import available, official
 from larmorx_validation.parity.freesurfer_fix_topology import (
     ball,
     make,
     write_surface,
     write_volume,
 )
-from larmorx_validation.parity.freesurfer_lines import Lines
+from larmorx_validation.parity.freesurfer_lines import Lines, folder, larmorx, undated
+from larmorx_validation.parity.freesurfer_mri_info import recorded
+from larmorx_validation.parity.harness import SKIPPED, Case, CheckList, Outcome, Suite
 
 SUITE = "freesurfer-topo-fixer"
 PROGRAM = "mris_topo_fixer"
@@ -201,4 +205,114 @@ def draw(rng: np.random.Generator, where: Path) -> str:
 
 #: Seeded lines of each tier: their count and seed.
 RANDOM = {"smoke": (8, 1), "standard": (120, 2)}
-OF_LINES = Lines(PROGRAM, fill, LINES, RANDOM, draw, {"mask": mask, "memory": ("FS-1541", "FS-1542")})
+OF_LINES = Lines(
+    PROGRAM, fill, LINES, RANDOM, draw, {"mask": mask, "memory": ("FS-1541", "FS-1542")}
+)
+
+
+#: The hemispheres of recorded heads the whole call is made on, and the one defect of the first that the smoke tier looks at.
+HEADS = (("ds005454-sub-16-classic", "lh"), ("ds005454-sub-16-classic", "rh"), ("ds000005-sub-01-classic", "lh"))  # fmt: skip
+QUICK = "6"
+#: How far a corrected vertex may lie from FreeSurfer's, mm: two last digits of a single-precision number.
+APART = 1e-5
+CALL = "-orig_name orig.nofix -out_name new -mgz -seed 1234"
+
+
+def copy_head(head: Path, side: str, to: Path) -> None:
+    for kind in ("surf", "mri"):
+        (to / kind).mkdir(parents=True)
+    shutil.copyfile(head / f"surf/{side}.orig.nofix", to / f"surf/{side}.orig.nofix")
+    shutil.copyfile(head / f"surf/{side}.qsphere.nofix", to / f"surf/{side}.qsphere")
+    for name in ("brain.mgz", "wm.mgz"):
+        shutil.copyfile(head / "mri" / name, to / "mri" / name)
+
+
+#: The numbers of patches that cut themselves.
+CROSSED = re.compile(r"\((\d+) self-intersecting\)")
+
+
+def run_head(name: str, side: str, defect: str, checks: CheckList) -> None:
+    """recon-all's call with ``-use-new-fixer`` on a hemisphere of a recorded head (one defect of it alone with ``defect``)."""
+    head = next((h for h in recorded() if h.parent.parent.name == name), None)
+    if head is None:
+        raise Outcome(SKIPPED, f"the recorded head {name} was not found")
+    words = [*CALL.split(), "s", side, *([defect] if defect else [])]
+    env = {"SUBJECTS_DIR": "."}
+    with folder(lambda where: copy_head(head, side, where / "s")) as at:
+        code, out, err = official(PROGRAM, words, at.where, env, 3000)
+        theirs = at.written()
+        for threads, mode in (("1", "reproduce"), ("4", "fix")):
+            (ours, our_out, our_err), _ = larmorx(PROGRAM, words, at.where, {**env, "OMP_NUM_THREADS": threads}, mode)  # fmt: skip
+            files, what = at.written(), f"{mode}, {threads} thread{'s' * (threads != '1')}"
+            checks(f"{what}: exit status, standard output", (ours, our_out) == (code, out), detail=f"{ours} / {code}")  # fmt: skip
+            a, b = (mask(CROSSED.sub("(* self-intersecting)", e)) for e in (err, our_err))
+            lines = [x for x in difflib.unified_diff(a.split("\n"), b.split("\n"), n=0, lineterm="") if x[:3] not in ("---", "+++", "@@ ")]  # fmt: skip
+            checks(f"{what}: every line on standard error but the counts of patches that cut themselves", not lines, metric="lines", value=len(lines), threshold=0, detail="; ".join(lines[:6])[:600])  # fmt: skip
+            counts = [[int(n) for n in CROSSED.findall(e)] for e in (err, our_err)]
+            apart = sum(abs(x - y) for x, y in zip(*counts, strict=False))
+            checks(f"{what}: those counts", len(counts[0]) == len(counts[1]) and apart <= 0.002 * sum(counts[0]) + 1, metric="patches", value=apart, threshold="2 in 1,000 patches", detail=f"{sum(counts[0])} patches cut themselves")  # fmt: skip
+            new = f"s/surf/{side}.new"
+            others = [k for k in {*theirs, *files} - {new} if theirs.get(k) != files.get(k)]
+            checks(f"{what}: the other files", not others, detail=", ".join(others))
+            if new not in theirs or new not in files:
+                checks(f"{what}: the surface", False, detail="not written")
+                continue
+            same = undated(theirs[new]) == undated(files[new])
+            far = 0.0 if same else apart_of(theirs[new], files[new], at.where)
+            checks(f"{what}: the surface: its faces the same, its vertices within {APART} mm", far <= APART, metric="mm", value=far, threshold=APART, detail="the same file" if same else "")  # fmt: skip
+
+
+def apart_of(a: bytes, b: bytes, where: Path) -> float:
+    """How far the vertices of two surface files lie apart (endless where the surfaces differ otherwise)."""
+    both = []
+    for content in (a, b):
+        (where / "one").write_bytes(content)
+        both.append(read_surface(where / "one"))
+    (where / "one").unlink()
+    (at, faces), (at2, faces2) = both
+    if faces != faces2 or at.shape != at2.shape:
+        return float("inf")
+    return float(np.abs(at.astype(float) - at2).max())
+
+
+def run_case(case: Case, checks: CheckList) -> None:
+    if why := available():
+        raise Outcome(SKIPPED, why)
+    if case.payload[0] == "head":
+        run_head(*case.payload[1:], checks)
+    else:
+        OF_LINES.run(case.payload[1], checks)
+
+
+def cases(tier: str) -> list[Case]:
+    if available():
+        return []
+    out = [Case(f"lines-{c.id}", c.category, c.description, ("lines", c)) for c in OF_LINES.cases(tier)]  # fmt: skip
+    if tier == "smoke":
+        name, side = HEADS[0]
+        what = f"defect {QUICK} of a recorded head's {side} surface"
+        return [*out, Case(f"defect-{name}-{side}-{QUICK}", "recorded", what, ("head", name, side, QUICK))]  # fmt: skip
+    what = "recon-all's call with -use-new-fixer on a recorded head's {} surface"
+    return out + [Case(f"head-{n}-{s}", "recorded", what.format(s), ("head", n, s, "")) for n, s in HEADS]  # fmt: skip
+
+
+def suite() -> Suite:
+    return Suite(
+        name=SUITE,
+        title="FreeSurfer's mris_topo_fixer: the clean room",
+        tool="larmorx freesurfer mris_topo_fixer (the clean room, crates/larmorx-fs-topology)",
+        reference="FreeSurfer 8.2.0's mris_topo_fixer, run beside larmorx in a folder made for the case",
+        thresholds=[
+            ("made subjects: exit status, standard output, standard error, every file", "identical with `reproduce`; by default identical, or the specification's answer with the defect named"),
+            ("recorded heads: every line and file but the corrected surface, whose faces too", "identical"),
+            ("recorded heads: the corrected surface's vertices", f"within {APART} mm (two last digits)"),
+            ("recorded heads: how many of the patches that were tried cut themselves", "2 in 1,000 patches"),
+        ],
+        cases=cases,
+        run_case=run_case,
+        notes="The clean room was written from `specs/mris_topo_fixer.md`, the library's texts and runs of FreeSurfer's program; what the specification left open was found from outside. "
+        "The minutes in the line `topology fixing took` are hidden. `-V`, `-verbose` and `-verbose_low` are options of debugging, by which FreeSurfer's programs may print their licence file: they are compared with nothing.",
+        highlights=lambda results: [
+            f"**Compared:** {sum(len(v) for _, v in LINES.values())} chosen lines and seeded ones of every option on small made subjects; the whole call on three hemispheres of recorded heads, on one and on four threads.",
+        ],
+    )  # fmt: skip

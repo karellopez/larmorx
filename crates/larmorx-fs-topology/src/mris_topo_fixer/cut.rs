@@ -5,7 +5,7 @@
 use larmorx_fs_core::Process;
 use larmorx_fs_surf::mesh::Corner;
 
-use super::cloth::{Cloth, NONE, corner};
+use super::cloth::{Cloth, corner};
 
 /// A disk: how many vertices it has, its triangles, and the vertices around it.
 struct Disk {
@@ -112,8 +112,8 @@ impl Cut {
         }
     }
 
-    /// One of the loop's faces cut in three; its four points.
-    fn open(&mut self, f: usize, inside: &[bool]) -> Option<[u32; 4]> {
+    /// One of the loop's faces cut in three: the corner alone on its side, and the other two.
+    fn open(&mut self, f: usize, inside: &[bool]) -> Option<[u32; 3]> {
         let t = self.c.faces[f];
         let k = (0..3).find(|&k| {
             let (b, c) = (t[k], t[(k + 1) % 3]);
@@ -124,7 +124,7 @@ impl Cut {
                 .next()
                 .is_none_or(|g| g >= inside.len() || !inside[g])
         })?;
-        Some([t[(k + 2) % 3], t[k], t[(k + 1) % 3], k as u32])
+        Some([t[(k + 2) % 3], t[k], t[(k + 1) % 3]])
     }
 
     /// The points of one side of the cut one after the other, from two of them.
@@ -227,15 +227,14 @@ pub(crate) fn along(p: &mut Process, cloth: &Cloth, list: &[u32], small: bool) -
         points: Vec::with_capacity(2 * list.len()),
     };
     // which way each face of the loop is cut, before any is
-    let ways: Vec<[u32; 4]> = list
+    let ways: Vec<[u32; 3]> = list
         .iter()
         .filter_map(|&f| cut.open(f as usize, &inside))
         .collect();
     let mut sides = Vec::with_capacity(2);
     let mut replaced = Vec::with_capacity(4 * list.len());
-    for (&f, &[a, b, c, k]) in list.iter().zip(&ways) {
+    for (&f, &[a, b, c]) in list.iter().zip(&ways) {
         let f = f as usize;
-        let k = k as usize;
         let p1 = cut.point(a, b);
         let p2 = cut.point(a, c);
         let p3 = cut.point(b, a);
@@ -246,7 +245,6 @@ pub(crate) fn along(p: &mut Process, cloth: &Cloth, list: &[u32], small: bool) -
         cut.link(p1, p2);
         cut.link(p3, p4);
         cut.link(p3, c);
-        let _ = k;
         cut.c.faces[f] = [a, p1, p2];
         let g = cut.face([b, c, p3]);
         let h = cut.face([c, p4, p3]);
@@ -275,6 +273,5 @@ pub(crate) fn along(p: &mut Process, cloth: &Cloth, list: &[u32], small: bool) -
         cut.knit(&ring, disk);
     }
     cut.smooth();
-    let _ = NONE;
     Some(Cloth::new(cut.c.at, cut.c.faces))
 }

@@ -15229,6 +15229,60 @@ def _(ctx: Context) -> dict[str, Any]:
     return out
 
 
+@case("cli.freesurfer.mris_topo_fixer", covers=("cli:freesurfer mris_topo_fixer",))
+def _(ctx: Context) -> dict[str, Any]:
+    """``larmorx freesurfer mris_topo_fixer``: a handle cut open along loops of its faces, in both modes; one loop alone, no matching, each
+    of the two terms alone, no try at all, the patches written, the surface as text, two pieces, messages."""
+    out: dict[str, Any] = {}
+    lines = [
+        "-int -seed 1234 -pct .1 -nmin 2 -errors s lh", "!-int -seed 1234 -pct .1 -nmin 2 -errors s lh", "-int -minimal -seed 7 -errors s lh", "-seed 5 -pct .03 -nmin 1 -warnings s lh", "-int -seed 5 -pct .05 -nmin 1 -match 0 -asc s lh",
+        "-int -seed 5 -pct .05 -curv 0 -usual_contrast s lh", "-int -seed 5 -pct .05 -unmri 0 -inverted_contrast s lh", "-int -seed 5 -pct .03 -nmin 1 -match 0 -smooth 2 -write s lh 1", "-int -seed 5 s lh 7", "-int -seed 5 -pct .03 -nmin 1 two lh",
+        "-pct", "!-pct", "-seed 5 none lh", "-u",
+    ]  # fmt: skip
+    with _fs_files(ctx) as masked:
+        _topology_subject(ctx.dir, 9, 3)
+        (ctx.dir / "s/surf/lh.qsphere.nofix").rename(ctx.dir / "s/surf/lh.qsphere")
+        shutil.copytree(ctx.dir / "s", ctx.dir / "two")
+        # (a second piece: a pyramid beside the ball)
+        for name, far in (("qsphere", 0.0), ("orig.nofix", 13.0)):
+            path = ctx.dir / f"two/surf/lh.{name}"
+            b = path.read_bytes()
+            at = b.index(b"\n\n") + 2
+            n, f = (int(v) for v in np.frombuffer(b, ">i4", 2, at))
+            points = np.frombuffer(b, ">f4", 3 * n, at + 8).reshape(-1, 3)
+            faces = np.frombuffer(b, ">i4", 3 * f, at + 8 + 12 * n).reshape(-1, 3)
+            more = np.array([[0, 0, 100], [96, 0, -28], [-48, 80, -28], [-48, -80, -28]]) * (0.01 if far else 1) + far  # fmt: skip
+            points = np.concatenate([points, more.astype(">f4")])
+            faces = np.concatenate([faces, n + np.array([[0, 1, 2], [0, 2, 3], [0, 3, 1], [1, 3, 2]])])  # fmt: skip
+            head = b[:at] + struct.pack(">2i", len(points), len(faces))
+            path.write_bytes(head + points.astype(">f4").tobytes() + faces.astype(">i4").tobytes())
+        os.environ["SUBJECTS_DIR"] = "."
+        given = {p for p in ctx.dir.rglob("*") if p.is_file()}
+        for k, line in enumerate(lines):
+            globals_ = ["--n-threads", "3", *(["--upstream-defects", "reproduce"] if line[:1] == "!" else [])]  # fmt: skip
+            words = ["-orig_name", "orig.nofix", "-out_name", "new", *line.lstrip("!").split()]
+            code, *streams = _core.cli_main(["larmorx", *globals_, "freesurfer", "mris_topo_fixer", *words], [], "clean-room")  # fmt: skip
+            streams = [re.sub(r"(topology fixing took) .*", r"\1", masked(s)) for s in streams]
+            out.update(_status_outputs(f"{k}", (code, *streams)))
+            for path in sorted(p for p in ctx.dir.rglob("*") if p.is_file() and p not in given):
+                out[f"{k}:{path.name}"] = _surface_numbers(path)
+                path.unlink()
+    return out
+
+
+@case("py.freesurfer.mris_topo_fixer", covers=("lx.freesurfer.mris_topo_fixer",))
+def _(ctx: Context) -> dict[str, Any]:
+    """``lx.freesurfer.mris_topo_fixer`` of a subject's folder: the corrected surface."""
+    _topology_subject(ctx.dir, 8, 4)
+    (ctx.dir / "s/surf/lh.qsphere.nofix").rename(ctx.dir / "s/surf/lh.qsphere")
+    r = lx.freesurfer.mris_topo_fixer(
+        "s", "lh", seed=1234, orig_name="orig.nofix", out_name="new", pct=0.05, nmin=2, keep_intersections=True,
+        subjects_dir=ctx.dir, implementation="clean-room", n_threads=2,
+    )  # fmt: skip
+    new = lx.freesurfer.read_surface(r.output)
+    return {"vertices": new.vertices, "faces": new.faces}
+
+
 @case("py.freesurfer.mris_fix_topology", covers=("lx.freesurfer.mris_fix_topology",))
 def _(ctx: Context) -> dict[str, Any]:
     """``lx.freesurfer.mris_fix_topology`` of a subject's folder: the corrected surface, the defects each vertex belongs to."""

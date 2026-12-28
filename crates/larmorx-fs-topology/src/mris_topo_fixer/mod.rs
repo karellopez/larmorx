@@ -261,7 +261,6 @@ impl Job<'_> {
             all: &all,
             only: self.only,
             brain: &read[0],
-            wm: &read[1],
         };
         let (mesh, at) = correct::correct(p, &work, s)?;
         self.end(p, surface, Arc::new(mesh), at)

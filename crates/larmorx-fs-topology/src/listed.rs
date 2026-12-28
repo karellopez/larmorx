@@ -80,15 +80,14 @@ fn walk(t: &Triangle, mut add: impl FnMut(Voxel)) {
 
 /// The voxels in the box of a face.
 fn room(t: &Triangle) -> f64 {
-    let mut n = 1.0;
-    for k in 0..3 {
+    let along = |k: usize| {
         let (low, high) = (
             t[0][k].min(t[1][k]).min(t[2][k]),
             t[0][k].max(t[1][k]).max(t[2][k]),
         );
-        n *= high.floor() - low.floor() + 1.0;
-    }
-    n
+        high.floor() - low.floor() + 1.0
+    };
+    along(0) * along(1) * along(2)
 }
 
 /// Whether a face's box holds more voxels than a list.

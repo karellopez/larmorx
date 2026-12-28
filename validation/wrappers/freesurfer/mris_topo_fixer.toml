@@ -49,3 +49,14 @@ output = { is = "surface: The corrected surface.", path = "{subjects_dir}/{subje
 "-mgz" = "read, and without an effect on anything"
 "-no_intersection" = "what it does without `keep_intersections`"
 "-verbose, -verbose_low, -warnings, -errors, -write, -V" = "for looking at its work"
+
+[clean_room]
+crate = "larmorx-fs-topology"
+record = "freesurfer-topo-fixer"
+about = """
+With `upstream_defects="reproduce"` it finds FreeSurfer's loops, cuts and corrected surface: on small made subjects every byte and every printed line, on whole
+heads the same faces, the vertices within two last digits. By default the same but for options without a value (FS-1541), a folder's name of 1,024 bytes
+or more (FS-1543), a defect inside another one (FS-1545) and two cases of the search no head reached (FS-1547, FS-1548). FS-1546 cannot come up: only closed surfaces get so far.
+
+**Speed**, first estimates on a busy machine: the hemispheres of recorded heads 7 to 24 s on four threads and 20 s on one, where FreeSurfer takes 166 to 366 s:
+a cut is held against the image only near its faces, the surface around it is measured once, and the tries of a batch are judged side by side."""

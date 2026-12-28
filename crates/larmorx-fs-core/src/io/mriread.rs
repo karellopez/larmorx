@@ -38,9 +38,8 @@ impl Process {
         if has_folder(name) {
             return name.to_vec();
         }
-        let mut full = std::env::current_dir()
-            .map(|d| d.to_string_lossy().into_owned().into_bytes())
-            .unwrap_or_default();
+        let folder = crate::system::working_folder();
+        let mut full = folder.to_string_lossy().into_owned().into_bytes();
         full.push(b'/');
         full.extend_from_slice(name);
         full

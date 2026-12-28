@@ -79,7 +79,7 @@ LINES: dict[str, tuple[str, list[str]]] = {
         *on("lh.cube", "--edge-len 0.6 --iters 2", "--edge-len 1.7", "--edge-len nan", "--edge-len 30"), *on("lh.dent", "--edge-len -1 --iters 1"), *on("lh.rough", "--edge-len 0.9")]),
     "messages": ("the command line, and files that are not there or cannot be written", [
         "", "-h", "--help", "--version", "--all-info", "--remesh -i lh.cube", "--remesh -o lh.o", *on("lh.cube", "--remesh --nvert 5", "", "--remesh --iters two", "--remesh -zz", "--edge-len", "--nvert 1.5"), "--remesh -i lh.none -o lh.o",
-        "--remesh --iters 1 -i lh.cube -o lh.o.asc", "--remesh --iters 1 -i lh.cube -o lh.o.gii", "--remesh --iters 1 -i lh.cube -o no/lh.o", "--remesh --iters 1 --input lh.cube --output lh.o more"]),
+        "--remesh --iters 1 -i lh.cube -o lh.o.asc", *(f"{x} -i lh.rough -o lh.o.{e}" for x in ("--remesh --iters 1", "--nvert 119 --iters 2") for e in ("gii", "geo")), "--remesh --iters 1 -i lh.cube -o no/lh.o", "--remesh --iters 1 --input lh.cube --output lh.o more"]),
 }  # fmt: skip
 #: Seeded surfaces of each tier, each with one call: their count and seed.
 RANDOM = {"smoke": (12, 1), "standard": (300, 2)}

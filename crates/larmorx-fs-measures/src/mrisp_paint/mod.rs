@@ -345,6 +345,9 @@ fn placed(p: &mut Process, s: &mut Shape, what: &str) -> Result<(), Stop> {
     Err(Stop::Exit(1))
 }
 
+/// `EDOM`.
+const EDOM: i32 = 33;
+
 /// A frame at the surface's vertices; `normalized`: over the root of the next one, a variance.
 fn painted(
     p: &mut Process,
@@ -372,6 +375,10 @@ fn painted(
         let spread = sample(&mut quiet.process, s, &next, 0);
         for (v, d) in values.iter_mut().zip(spread) {
             let d = if d.abs() < f32::EPSILON { 0.00001 } else { d };
+            if d < 0.0 {
+                // (the C library's root says so, and an error told later names it)
+                p.errno = EDOM;
+            }
             *v = div32(*v, sqrt32(d));
         }
     }

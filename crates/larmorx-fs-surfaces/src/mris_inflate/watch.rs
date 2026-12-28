@@ -4,6 +4,7 @@
 
 use larmorx_core::defects::FS_1309;
 use larmorx_fs_core::clib::atoi;
+use larmorx_fs_core::files::path_of;
 use larmorx_fs_core::sse::{add32, add64, div32, mul32, mul64, sqrt32, sub32};
 use larmorx_fs_core::{Process, Stop};
 use larmorx_fs_surf::Shape;
@@ -353,7 +354,7 @@ impl Watch {
 
 /// A file about the vertex, in the current folder (FS-1309: FreeSurfer crashes when it cannot be made).
 fn lay(p: &mut Process, name: &str, content: &str) -> Result<(), Stop> {
-    if std::fs::write(name, content).is_ok() {
+    if std::fs::write(path_of(name.as_bytes()), content).is_ok() {
         return Ok(());
     }
     if p.mode().reproduce() {

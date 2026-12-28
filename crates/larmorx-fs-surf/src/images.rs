@@ -1,10 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
 //! A picture file with its pixels (`specs/freesurfer-io.md` §122, §146, §148): TIFF with every page, JPEG, SGI's `.rgb`, MATLAB's matrix, and
-//! what FreeSurfer says of the kinds that it knows by name alone. The maps on a sphere are such files.
+//! what FreeSurfer says of the kinds that it knows by name alone. The maps on a sphere are such files. A `#<n>` at a name's end asks for
+//! the pages from `n` on.
 
 use larmorx_core::cfmt::Streams;
-use larmorx_core::defects::{FS_718, FS_719, FS_721, FS_868, FS_869, FS_870, FS_872, Notices};
+use larmorx_core::defects::{
+    FS_718, FS_719, FS_721, FS_864, FS_868, FS_869, FS_870, FS_872, Notices,
+};
 use larmorx_core::libtiff::TiffMessages;
+use larmorx_fs_core::clib::scan_d;
 use larmorx_fs_core::files::path_of;
 use larmorx_fs_core::process::{Process, Stop, codes};
 use larmorx_io::jpeg;
@@ -73,14 +77,25 @@ impl Streams for Out<'_> {
     }
 }
 
-/// The picture of a file, every frame of it, by the name's extension; none after the reader's messages.
+/// A picture's name as FreeSurfer takes it apart: the file, the page a `#` asks for (-1: none), the ending in capitals, which says what the
+/// file is (after the name's last point, wherever it is).
+fn parts(name: &[u8]) -> (&[u8], i32, Vec<u8>) {
+    let after = |c: u8| name.iter().rposition(|&b| b == c);
+    let hash = after(b'#');
+    let file = &name[..hash.unwrap_or(name.len())];
+    let page = hash.and_then(|i| scan_d(&name[i + 1..]).1).unwrap_or(-1);
+    let kind = after(b'.').map_or(&[][..], |dot| {
+        file.get(dot + 1..).unwrap_or(&name[dot + 1..])
+    });
+    (file, page, kind.to_ascii_uppercase())
+}
+
+/// The picture of a file by the name's ending, every frame of it or those from the page that a `#` asks for on; none after the reader's
+/// messages. What only HIPS's reader could read, which FreeSurfer no longer has, is a picture without pixels.
 pub fn read(p: &mut Process, name: &[u8]) -> Result<Option<Picture>, Stop> {
-    let kind = name
-        .iter()
-        .rposition(|&b| b == b'.')
-        .map_or(Vec::new(), |k| name[k + 1..].to_ascii_uppercase());
+    let (name, page, kind) = parts(name);
     match &kind[..] {
-        b"TIF" | b"TIFF" | b"SVS" => pages(p, name),
+        b"TIF" | b"TIFF" | b"SVS" => pages(p, name, page.max(0) as u32),
         b"JPG" | b"JPEG" => photograph(p, name),
         b"RGB" => sgi(p, name),
         b"MAT" => matrix(p, name),
@@ -90,14 +105,26 @@ pub fn read(p: &mut Process, name: &[u8]) -> Result<Option<Picture>, Stop> {
             Ok(None)
         }
         _ => {
-            // (HIPS's reader is gone: what it leaves is a picture without pixels)
             if let Err(e) = std::fs::File::open(path_of(name)) {
                 p.errno = e.raw_os_error().unwrap_or(2);
-                let t = [b"ImageRead(", name, b", -1) failed\n"].concat();
+                let t = [
+                    b"ImageRead(",
+                    name,
+                    format!(", {page}) failed\n").as_bytes(),
+                ]
+                .concat();
                 p.error_printf(codes::NO_FILE, &t);
                 return Ok(None);
             }
             p.put_err(b"error: hips is not supported\nerror: hips is not supported\n");
+            if page >= 0 {
+                let what = format!(", {page}) - frame out of bounds");
+                p.error_printf(
+                    codes::BAD_FILE,
+                    &[b"ImageFRead(", name, what.as_bytes()].concat(),
+                );
+                return Ok(None);
+            }
             Ok(Some(Picture::new(0, 0, 0, Pixel::Byte)))
         }
     }
@@ -362,15 +389,51 @@ fn unknown_planes(p: &mut Process) -> Option<Picture> {
     None
 }
 
-/// The pages of a TIFF file, one frame each.
-fn pages(p: &mut Process, name: &[u8]) -> Result<Option<Picture>, Stop> {
+/// Pages asked for that a TIFF file does not have (FS-864).
+fn no_page(
+    p: &mut Process,
+    name: &[u8],
+    [cols, rows]: [usize; 2],
+    [first, count]: [u32; 2],
+) -> Result<Option<Picture>, Stop> {
+    const NO_MEMORY: i32 = 12;
+    if !p.mode().reproduce() {
+        p.note(&FS_864, "refused");
+        let last = i64::from(count) - 1;
+        let what = format!("): frames {first} to {last} asked of a file of {count} pages");
+        p.error_printf(
+            codes::BAD_PARM,
+            &[b"TiffReadImage(", name, what.as_bytes()].concat(),
+        );
+        return Ok(None);
+    }
+    if first == count {
+        p.note(&FS_864, "an image of no page");
+        return Ok(Some(Picture::new(cols, rows, 0, Pixel::Float)));
+    }
+    p.note(
+        &FS_864,
+        "the program's end where it has no memory for fewer than no pages",
+    );
+    p.errno = NO_MEMORY;
+    let t = format!("ImageAlloc: could not allocate {rows}x{cols} buffer\n");
+    p.error_exit(codes::NONE, t.as_bytes())?;
+    Err(Stop::Exit(0))
+}
+
+/// The pages of a TIFF file from page `first` on, one frame each.
+fn pages(p: &mut Process, name: &[u8], first: u32) -> Result<Option<Picture>, Stop> {
     let file = String::from_utf8_lossy(name).into_owned();
     let options = tiff::Options {
         upstream_defects: p.mode(),
         max_alloc: None,
         messages: TiffMessages::default(),
     };
-    let open = |s: &mut Out| Tiff::open(&file, "r", options, s).ok().flatten();
+    let place = path_of(name).to_string_lossy().into_owned();
+    let open = |s: &mut Out| {
+        let t = Tiff::open_named(&place, &file, "r", options, s);
+        t.ok().flatten()
+    };
     // (the pages are followed twice and the file opened once more before a page is read: what the library says of a page it says each time)
     let mut s = Out(p);
     let Some(mut t) = open(&mut s) else {
@@ -392,13 +455,18 @@ fn pages(p: &mut Process, name: &[u8]) -> Result<Option<Picture>, Stop> {
         }
         t.close(&mut s);
     }
-    if let Some(t) = open(&mut s) {
+    if let Some(mut t) = open(&mut s) {
+        let shape = (first >= count.into()).then(|| page(&mut t, &mut s));
         t.close(&mut s);
+        if let Some([w, h, ..]) = shape {
+            return no_page(p, name, [w as usize, h as usize], [first, count.into()]);
+        }
     }
+    let first = first as u16;
     let mut shapes: Vec<Page> = Vec::new();
     let mut out: Option<Picture> = None;
     let mut place = 0;
-    for k in 0..count {
+    for k in first..count {
         let mut s = Out(p);
         let Some(mut t) = open(&mut s) else {
             break;
@@ -458,14 +526,17 @@ fn pages(p: &mut Process, name: &[u8]) -> Result<Option<Picture>, Stop> {
                     }
                     s.0.note(&FS_872, "the rows as they come");
                 }
-                out.insert(Picture::new(w as usize, h as usize, count.into(), pixel))
+                {
+                    let frames = usize::from(count - first);
+                    out.insert(Picture::new(w as usize, h as usize, frames, pixel))
+                }
             }
         };
         let size = picture.cols * picture.rows * picture.pixel.bytes();
         let at = if s.0.mode().reproduce() {
             place
         } else {
-            size * usize::from(k)
+            size * usize::from(k - first)
         };
         place += (w * h * samples * (bits / 8)) as usize;
         let shape = [w, h, samples, bits, shapes[0][4]];

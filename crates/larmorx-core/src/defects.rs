@@ -5335,6 +5335,8 @@ defects! {
         "mris_register -nonmax with a label (-keep-label) of which no two vertices are neighbours crashes (status 139): the mean distance between neighbours, by which it looks for a curvature's peaks, is then 0 divided by 0; larmorx goes on by default, as with any other label (rule A), noted; reproduce: a crash's status";
     FS_2341 = "FS-2341", "FreeSurfer", true,
         "mris_remesh moves each point along the plane its triangles' normals give; where these cancel out (their sum has no length) the point gets no place (NaN), its neighbours after it, and the program crashes on the surface it has made; larmorx leaves such a point where it is by default (reproduce: status 139)";
+    FS_2342 = "FS-2342", "FreeSurfer", true,
+        "mris_register with a template of fewer frames than the features it compares need (three a feature: eight are read of an atlas's nine; a volume of fewer slices, a TIFF's name with #n) reads memory past the map: a message about a delta that is not finite, an abort, or a sphere from whatever lay there; larmorx ends with an error that names the template, its frames and those needed, status 1, in both modes (rule B)";
     FS_1940 = "FS-1940", "FreeSurfer", true,
         "mris_label2annot aborts (checked buffers) for a file's name of 1,000 bytes or more, a hemisphere's name of 15 or more and a line of its report of 1,024 or more (a vertex of some 200 labels), skips a label file found through the colour table whose name is that long, and prints no working folder of 2,000 bytes or more; larmorx keeps the whole text by default (reproduce: the aborts)";
     FS_1941 = "FS-1941", "FreeSurfer", true,

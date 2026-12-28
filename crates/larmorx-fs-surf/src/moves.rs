@@ -3,6 +3,7 @@
 //! (§25, §26, §28).
 
 use larmorx_core::defects::{FS_113, FS_114, FS_115};
+use larmorx_core::wide::{self, Kernel};
 use larmorx_fs_core::process::{Process, Stop, codes};
 
 use crate::distance::along_sphere;
@@ -12,6 +13,48 @@ use crate::shape::{Four, Shape, failed, form, set};
 type E = Exact;
 
 const METRIC: &str = "mrisurf_metricProperties.cpp";
+
+/// The centres a search for the best one tries at once.
+const TRIES: usize = 8;
+
+/// For each of some centres: how far the squares of the points' distances from it are from their mean, squared and added up, every sum in
+/// the points' order. A result that is no number stands for any (its bits are the processor's own).
+fn energies(points: &[[f64; 3]], centres: [[f64; 3]; TRIES]) -> [f64; TRIES] {
+    struct Sums<'a>(&'a [[f64; 3]], [[f64; TRIES]; 3]);
+    impl Kernel for Sums<'_> {
+        type Out = [f64; TRIES];
+
+        #[inline(always)]
+        fn run<const BYTES: usize>(self) -> [f64; TRIES] {
+            let Sums(points, c) = self;
+            let squares = |q: &[f64; 3], i: usize| -> [f64; 3] {
+                std::array::from_fn(|k| {
+                    let d = q[k] - c[k][i];
+                    d * d
+                })
+            };
+            let mut s = [0f64; TRIES];
+            for q in points {
+                for (i, s) in s.iter_mut().enumerate() {
+                    let [x, y, z] = squares(q, i);
+                    *s += x + y + z;
+                }
+            }
+            let r2 = s.map(|s| s / points.len() as f64);
+            let mut s = [0f64; TRIES];
+            for q in points {
+                for (i, s) in s.iter_mut().enumerate() {
+                    let [x, y, z] = squares(q, i);
+                    let e = y + x + z - r2[i];
+                    *s += e * e;
+                }
+            }
+            s
+        }
+    }
+    let of = |k: usize| centres.map(|c| c[k]);
+    wide::run(Sums(points, [of(0), of(1), of(2)]))
+}
 
 /// The mean distance of positions from the centre of their box (§26, §90), in the order of the file.
 fn mean_radius(order: impl Iterator<Item = usize>, at: &[Four]) -> f64 {
@@ -401,10 +444,21 @@ impl Shape {
             }
             let mut step = 2.0;
             let mut to = c;
+            let at = |by: f64| -> [f64; 3] {
+                std::array::from_fn(|k| E::add64(E::mul64(g[k], by), c[k]))
+            };
+            // (the next tries hang on nothing they find: eight at once, taken in their order)
+            let mut tried = [f64::NAN; TRIES].into_iter();
             while e >= last {
                 step = E::mul64(step, 0.5);
-                to = std::array::from_fn(|k| E::add64(E::mul64(g[k], step), c[k]));
-                e = energy(to, square(to));
+                to = at(step);
+                e = tried.next().filter(|e| !e.is_nan()).unwrap_or_else(|| {
+                    let steps: [f64; TRIES] = std::array::from_fn(|k| step * 0.5f64.powi(k as i32));
+                    tried = energies(&points, steps.map(at)).into_iter();
+                    let first = tried.next().filter(|e| !e.is_nan());
+                    // (a number that is none has x86-64's bits)
+                    first.unwrap_or_else(|| energy(to, square(to)))
+                });
                 if E::mul64(step, size(g)) < 1e-11 {
                     break;
                 }

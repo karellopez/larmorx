@@ -62,9 +62,19 @@ def hide(text: str) -> str:
 def one_order(text: str) -> str:
     """The log of a script that takes both streams of ``fscalc`` from one pipe. ``fscalc`` passes its steps' standard output on through `tee` and their
     standard error past it, so FreeSurfer's own log has `mris_calc`'s line on standard error in one of several places (three in eight runs of one
-    call): it is put behind the command here."""
-    step = r"(?m)(^mris_calc -o .*\n)((?:(?!-{22}$).*\n)*?)( *Saving result to '.*\n)"
-    return re.sub(step, r"\1\3\2", text)
+    call), or cut in two by the others: it is put behind the command here."""
+
+    def step(m: re.Match[str]) -> str:
+        said = m[2]
+        begins = re.search(r" *Saving result to '.*?\(type = \w+ *\)", said)
+        ends = re.search(r" +\[ ok \]\n", said[begins.end() :]) if begins else None
+        if not begins or not ends:
+            return m[0]
+        a, b = begins.end() + ends.start(), begins.end() + ends.end()
+        rest = said[: begins.start()] + said[begins.end() : a] + said[b:]
+        return m[1] + begins[0] + ends[0] + rest
+
+    return re.sub(r"(?m)(^mris_calc -o .*\n)((?:(?!-{22}$).*\n)*)", step, text)
 
 
 def lines(*texts: str) -> list[str]:

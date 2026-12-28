@@ -34,6 +34,10 @@ scripts/orchestration/boxed.sh 6 python -P validation/investigations/freesurfer-
 What it showed: after a program has written its output out, what follows is held again (`mri_cor2label`: "Loading surf" comes after "SUCCESSFULLY"), as the C library does it; larmorx had passed it on line by
 line from then on. Three programs write at the end of every line (`LINE_BY_LINE` in `crates/larmorx-fs-scripts/src/steps.rs`). What still differs: a seed from the clock, and calls where FreeSurfer reads memory.
 
+`mris_register` is the one program left with the earlier rule (`OFTEN` there): FreeSurfer's writes its output out before every line of its loop that removes negative triangles, which the clean room does not do
+yet. In the log of recon-all's `rca-surfreg` (ds000005, 2,204 lines) three groups of lines a hemisphere stand a few lines away from their place; with the flush in that loop and the rule of the others every
+line would be in FreeSurfer's place. The suite compares those lines without their order.
+
 One line has no fixed place in FreeSurfer's own logs: `fscalc` passes its steps' standard output on through `tee` and their standard error past it, so in `label-cortex --fix-ga`'s log the line
 "Saving result to" of `mris_calc` stood in three places in eight runs of one call. The suites put it in one place (`one_order` in `freesurfer_fscalc.py`).
 

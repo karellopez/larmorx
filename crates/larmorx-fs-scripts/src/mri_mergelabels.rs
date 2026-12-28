@@ -17,7 +17,7 @@ const VERSION: &[u8] = b"mri_mergelabels 8.2.0";
 pub(crate) fn program(p: &mut Process, argv: &[Vec<u8>]) -> Result<i32, Stop> {
     let args = argv.get(1..).unwrap_or_default();
     if p.mode().reproduce() && !on_the_path(p, "getpwdcmd") {
-        p.note(&FS_1972, "the message");
+        p.note(&FS_1972, "the message of every run");
         p.put_err(b"getpwdcmd: Command not found.\n");
     }
     if args.is_empty() {

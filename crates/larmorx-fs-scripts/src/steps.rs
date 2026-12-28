@@ -37,6 +37,10 @@ const LINE_BY_LINE: [&str; 3] = [
     "mri_robust_template",
 ];
 
+/// The program that writes its output out again and again in its loops, where its clean room does not do so yet: once it has, what follows is
+/// passed on as it comes (held instead, its last lines would stand far from where FreeSurfer's log has them).
+const OFTEN: &str = "mris_register";
+
 /// The clean rooms a script can run.
 fn body(name: &[u8]) -> Option<Body> {
     if let Some(body) = STAND_INS.get().and_then(|find| find(name)) {
@@ -125,8 +129,9 @@ impl Pipe {
 /// Standard output into a pipe.
 struct Held {
     pipe: Pipe,
-    /// The program is one of [`LINE_BY_LINE`]: nothing is held.
+    /// Nothing is held: the program is one of [`LINE_BY_LINE`], or [`OFTEN`] after the first time.
     free: bool,
+    often: bool,
 }
 
 impl Write for Held {
@@ -142,6 +147,7 @@ impl Write for Held {
 
     fn flush(&mut self) -> std::io::Result<()> {
         self.pipe.pass(b"", |n| n);
+        self.free |= self.often;
         Ok(())
     }
 }
@@ -192,8 +198,9 @@ pub(crate) fn launch_called(
                 names: names.into(),
             };
             let told = Told(pipe.clone());
-            let lines = LINE_BY_LINE.iter().any(|n| n.as_bytes() == argv[0]);
-            let out = Held { pipe, free: lines };
+            let free = LINE_BY_LINE.iter().any(|n| n.as_bytes() == argv[0]);
+            let often = OFTEN.as_bytes() == &argv[0][..];
+            let out = Held { pipe, free, often };
             let mut p = Process::new(env.clone(), mode, Box::new(out), Box::new(told));
             p.progname = argv[0].clone();
             p.set_io_threads(thread_count(p.env.get("OMP_NUM_THREADS")));

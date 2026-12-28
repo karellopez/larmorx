@@ -102,5 +102,6 @@ pub fn run(
     let notices = process.take_notices();
     notices.print(process.err());
     process.flush();
-    Some(status)
+    // (as the system tells it: a writer's answer may be a number below 0)
+    Some(status & 255)
 }

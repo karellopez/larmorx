@@ -163,7 +163,7 @@ mod tests {
                 p.put_out(format!("file {k}\n").as_bytes());
                 if k == 1 {
                     p.put_err(b"no such file\n");
-                    return end.clone();
+                    return end;
                 }
                 Ok(Some(k))
             };

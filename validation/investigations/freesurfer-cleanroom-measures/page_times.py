@@ -47,10 +47,15 @@ STEPS = (
     ("mri_brainvol_stats", "a head", ADULT, "mri_brainvol_stats:1"),
     ("mri_concatenate_lta", "a transform turned round", BASE, "mri_concatenate_lta:1"),
     ("talairach_afd", "a head", ADULT, "talairach_afd:1"),
-    ("mri_fuse_segmentations", "two sessions", LONG, "mri_fuse_segmentations:1"),
 )
 HEAD = ("mri/nu.mgz", "mri/norm.mgz", "mri/aseg.mgz", "mri/aseg.auto.mgz", "mri/aseg.auto_noCCseg.mgz", "mri/brain.mgz", "mri/wm.mgz", "mri/brainmask.mgz", "mri/brainmask.auto.mgz", "mri/brain.finalsurfs.mgz",
         "mri/transforms/talairach.m3z", "mri/transforms/talairach.xfm", "surf/lh.white", "surf/lh.pial", "surf/lh.thickness")  # fmt: skip
+#: The exit status that is an answer: mri_diff's for volumes whose values differ.
+ANSWER = {("mri_diff", "two volumes, sums and the difference"): 106}
+#: Two sessions of one person, their way to the template and the first one in its space.
+SESSIONS = {f"{k}/{n}.mgz": f"{run}/subjects/sub-01_ses-{s}/mri/{n}.mgz" for k, s, run in (("one", "test", "ds000114-sub-01-classic-tp1"), ("two", "retest", "ds000114-sub-01-classic-tp2")) for n in ("aseg.presurf", "aseg.auto_noCCseg", "norm")}  # fmt: skip
+SESSIONS |= {f"{k}/way.lta": f"{BASE}/subjects/sub-01_base/mri/transforms/sub-01_ses-{s}_to_sub-01_base.lta" for k, s in (("one", "test"), ("two", "retest"))}  # fmt: skip
+SESSIONS |= {"norm.mgz": f"{LONG}/subjects/sub-01_ses-test.long.sub-01_base/mri/norm.mgz"}
 #: Calls that recon-all does not make on that head, in a folder that holds it as ``h``.
 CALLS = (
     ("mri_diff", "a volume with itself", "h/mri/norm.mgz h/mri/norm.mgz"),
@@ -58,6 +63,8 @@ CALLS = (
     ("mri_diff", "two morphs", "h/mri/transforms/talairach.m3z h/mri/transforms/talairach.m3z"),
     ("mri_seg_diff", "two segmentations", "--seg1 h/mri/aseg.auto_noCCseg.mgz --seg2 h/mri/aseg.auto.mgz --diff s.mgh"),
     ("mri_compile_edits", "a head", "h e.mgh"),
+    ("mri_fuse_segmentations", "two sessions", "-a one/aseg.presurf.mgz two/aseg.presurf.mgz -c one/aseg.auto_noCCseg.mgz two/aseg.auto_noCCseg.mgz -n one/norm.mgz two/norm.mgz -t one/way.lta two/way.lta norm.mgz fused.mgz"),
+    ("mri_map_cpdat", "three points", "-in points.dat -out mapped.dat -lta one/way.lta"),
     ("mri_matrix_multiply", "two transforms", "-im h/mri/transforms/talairach.xfm -iim h/mri/transforms/talairach.xfm -om p.xfm"),
     ("mris_convert", "a surface to GIFTI", "--to-scanner h/surf/lh.white lh.white.gii"),
     ("mris_convert", "the thickness to GIFTI", "-c h/surf/lh.thickness h/surf/lh.white lh.thickness.gii"),
@@ -66,10 +73,14 @@ CALLS = (
 )  # fmt: skip
 
 
-def seconds(argv: list[str], cwd: Path, env: dict[str, str], threads: int) -> float:
+def seconds(argv: list[str], cwd: Path, env: dict[str, str], threads: int) -> tuple[float, int]:
     began = time.perf_counter()
-    subprocess.run(argv, cwd=cwd, env={**env, "OMP_NUM_THREADS": str(threads), "FS_OMP_NUM_THREADS": str(threads)}, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)  # fmt: skip
-    return time.perf_counter() - began
+    done = subprocess.run(argv, cwd=cwd, env={**env, "OMP_NUM_THREADS": str(threads), "FS_OMP_NUM_THREADS": str(threads)}, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)  # fmt: skip
+    return time.perf_counter() - began, done.returncode
+
+
+def files(folder: Path) -> set[Path]:
+    return {Path(at) / name for at, _, names in os.walk(folder) for name in names}
 
 
 def main() -> None:
@@ -97,24 +108,32 @@ def main() -> None:
     data["calls"] = [c for c in data["calls"] if c["program"] != args.only]
     load = [os.getloadavg()[0]]
 
-    def timed(name: str, label: str, words: list[str], cwd: Path, env: dict[str, str]) -> None:
+    def timed(
+        name: str, label: str, words: list[str], cwd: Path, env: dict[str, str], folder: Path
+    ) -> None:
         refuse(words, env)
         row: dict = {"program": name, "label": label, "seconds": {}}
+        there = files(folder)
+
+        def once(argv: list[str], n: int) -> float:
+            """A run's time; what it wrote is taken away (some programs refuse a file that is there)."""
+            took, status = seconds(argv, cwd, env, n)
+            for new in files(folder) - there:
+                new.unlink()
+            if status != ANSWER.get((name, label), 0):
+                raise SystemExit(f"{name}, {label}: status {status}: {shlex.join(argv)}")
+            return took
+
         for n in args.threads:
             swapped = [
                 str(n) if k and words[k - 1] == "--threads" else w for k, w in enumerate(words)
             ]
+            official, own = [str(program / name), *swapped], [args.candidate, name, *swapped]
             best = {"original": float("inf"), "clean-room": float("inf")}
-            for _ in range(args.rounds):
-                best["original"] = min(
-                    best["original"], seconds([str(program / name), *swapped], cwd, env, n)
-                )
-                best["clean-room"] = min(
-                    best["clean-room"], seconds([args.candidate, name, *swapped], cwd, env, n)
-                )
-                if best["original"] > 30:
-                    best["clean-room"] = min(best["clean-room"], *(seconds([args.candidate, name, *swapped], cwd, env, n) for _ in range(args.rounds - 1)))  # fmt: skip
-                    break
+            for k in range(args.rounds):
+                if k == 0 or best["original"] < 30:
+                    best["original"] = min(best["original"], once(official, n))
+                best["clean-room"] = min(best["clean-room"], once(own, n))
             row["seconds"][str(n)] = {k: round(v, 3) for k, v in best.items()}
         load.append(os.getloadavg()[0])
         data["calls"].append(row)
@@ -141,9 +160,20 @@ def main() -> None:
     for name in HEAD:
         (folder / "h" / name).parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(source / name, folder / "h" / name)
+    for name, file in SESSIONS.items():
+        (folder / name).parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(RUNS / file, folder / name)
+    (folder / "points.dat").write_text("-31.5 -12.25 40\n22 -35.5 18.75\n-8.5 44 12\ninfo\nnumpoints 3\nuseRealRAS 0\n", encoding="utf-8")  # fmt: skip
     for name, label, words in CALLS:
         if not args.only or name == args.only:
-            timed(name, label, shlex.split(words), folder, {**home, "SUBJECTS_DIR": str(folder)})
+            timed(
+                name,
+                label,
+                shlex.split(words),
+                folder,
+                {**home, "SUBJECTS_DIR": str(folder)},
+                folder,
+            )
     shutil.rmtree(folder)
     data |= {"date": datetime.date.today().isoformat(), "rounds": args.rounds, "quiet": args.quiet, "load": f"{min(load):.0f} to {max(load):.0f}", "threads": args.threads}  # fmt: skip
     out.write_text(json.dumps(data, indent=1) + "\n", encoding="utf-8")

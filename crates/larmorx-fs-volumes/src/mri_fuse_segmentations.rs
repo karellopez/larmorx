@@ -384,6 +384,12 @@ fn moved(p: &mut Process, t: &mut Transform, m: &mut Mri, how: i32) -> Result<Mr
     }
 }
 
+/// What the time points say of some voxels: each one's labels, and how far its intensities are from the input's.
+struct Voices {
+    labels: Vec<u16>,
+    apart: Vec<f64>,
+}
+
 /// The label with the largest voice above 0, the smallest of several; 0 without one. `votes`: each time point's label and
 /// voice, in their order.
 fn winner(votes: impl Iterator<Item = (u16, f64)> + Clone) -> u16 {
@@ -441,39 +447,74 @@ fn voted<L: Label>(
     let power = if p.mode().reproduce() { exp_glibc } else { exp };
     let sharp = sigma.abs() < 1e-7;
     let twice = mul64(mul64(2.0, sigma), sigma);
+    // (below this distance, squared, a voice is above 0 for certain: C's `exp` gives 0 from about -745.13 on)
+    let heard = if sharp { 0.0 } else { mul64(740.0, twice) };
     let mut out = vec![L::default(); values.count()];
-    let room = || vec![(0u16, 0f64); SOME * sides.len()];
-    let some = |votes: &mut Vec<(u16, f64)>, (k, to): (usize, &mut [L])| -> usize {
+    let room = || Voices {
+        labels: vec![0; SOME * sides.len()],
+        apart: vec![0.0; SOME * sides.len()],
+    };
+    let some = |room: &mut Voices, (k, to): (usize, &mut [L])| -> usize {
         let start = k * SOME;
         let n = to.len();
+        let Voices { labels, apart } = room;
+        let mut read = [0f32; SOME];
+        let mut changed = 0;
+        for ([segmentation, plain, _], labels) in sides.iter().zip(labels.chunks_mut(SOME)) {
+            segmentation.read(start, &mut read[..n]);
+            let mut callosum = false;
+            for (to, v) in labels.iter_mut().zip(&read[..n]) {
+                *to = *v as i32 as u16;
+                callosum |= CALLOSUM.contains(&i32::from(*to));
+            }
+            if callosum {
+                plain.read(start, &mut read[..n]);
+                for (label, plain) in labels.iter_mut().zip(&read[..n]) {
+                    let plain = *plain as i32;
+                    if CALLOSUM.contains(&i32::from(*label)) && WHITE.contains(&plain) {
+                        *label = plain as u16;
+                        changed += 1;
+                    }
+                }
+            }
+        }
+        // where every time point has the same label it wins if any is heard, and 0 wins in any case
+        let mut disputed = [false; SOME];
+        let (first, others) = labels.split_at(SOME);
+        for other in others.chunks(SOME) {
+            for ((d, a), b) in disputed[..n].iter_mut().zip(first).zip(other) {
+                *d |= a != b;
+            }
+        }
+        if !disputed[..n].contains(&true) && first[..n].iter().all(|&l| l == 0) {
+            return changed;
+        }
         let mut v = [0f32; SOME];
         values.read(start, &mut v[..n]);
-        let mut read = [[0f32; SOME]; 3];
-        let mut changed = 0;
-        for (point, votes) in sides.iter().zip(votes.chunks_mut(SOME)) {
-            for (side, to) in point.iter().zip(&mut read) {
-                side.read(start, &mut to[..n]);
-            }
-            let [labels, plain, norm] = &read;
-            for (i, vote) in votes[..n].iter_mut().enumerate() {
-                let (mut label, plain) = (labels[i] as i32, plain[i] as i32);
-                if CALLOSUM.contains(&label) && WHITE.contains(&plain) {
-                    label = plain;
-                    changed += 1;
-                }
-                let d = sub64(widen(norm[i]), widen(v[i]));
-                let voice = if sharp {
-                    f64::from(u8::from(d.abs() < 1e-7))
-                } else if d == 0.0 {
-                    1.0
-                } else {
-                    power(div64(-mul64(d, d), twice))
-                };
-                *vote = (label as u16, voice);
+        let mut near = [false; SOME];
+        for ([_, _, norm], apart) in sides.iter().zip(apart.chunks_mut(SOME)) {
+            norm.read(start, &mut read[..n]);
+            for (((d, near), n), v) in apart.iter_mut().zip(&mut near[..n]).zip(&read).zip(&v) {
+                *d = sub64(widen(*n), widen(*v));
+                *near |= mul64(*d, *d) < heard;
             }
         }
         for (i, to) in to.iter_mut().enumerate() {
-            *to = L::of(winner(votes.chunks(SOME).map(|point| point[i])));
+            *to = L::of(if !disputed[i] && (near[i] || first[i] == 0) {
+                first[i]
+            } else {
+                winner((0..sides.len()).map(|point| {
+                    let d = apart[point * SOME + i];
+                    let voice = if sharp {
+                        f64::from(u8::from(d.abs() < 1e-7))
+                    } else if d == 0.0 {
+                        1.0
+                    } else {
+                        power(div64(-mul64(d, d), twice))
+                    };
+                    (labels[point * SOME + i], voice)
+                }))
+            });
         }
         changed
     };

@@ -20,6 +20,7 @@ TABLE = "crates/larmorx-core/src/assets/"
 NOT_FETCHED = (
     # names that file formats carry: GIFTI's, NRRD's, JNIfTI's, XML's
     "http://gifti.projects.nitrc.org/gifti.dtd",
+    "http://www.nitrc.org/frs/download.php/115/gifti.dtd",
     "http://brainvis.wustl.edu/caret6/xml_schemas/",
     "http://www.w3.org/",
     "http://teem.sourceforge.net/nrrd/format.html",
@@ -36,6 +37,10 @@ NOT_FETCHED = (
     "https://www.cognitiveatlas.org/task/",
     "https://groups.google.com/g/",
     "https://pypi.org/project/",
+    # larmorprepx's, until the table has their rows (2026-12-28): the HCP pipelines' files come by the one service already
+    # (`larmorx._fetch.fetch`, size and SHA-256 beside each); TemplateFlow's address stands in a JSON file's words
+    "https://raw.githubusercontent.com/Washington-University/HCPpipelines/v5.0.0/global/templates/standard_mesh_atlases",
+    "https://templateflow.s3.amazonaws.com",
 )
 
 #: A page of a GitHub project (its front, a file as the site shows it, its issues, its releases): a file that

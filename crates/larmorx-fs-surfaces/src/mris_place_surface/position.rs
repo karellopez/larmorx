@@ -98,19 +98,28 @@ pub(crate) struct Held {
     pub stood: Stood,
 }
 
-/// Where the vertices stood when the surface was last measured as a whole, unless that moved some of them.
-pub(crate) type Stood = Option<Vec<Four>>;
+/// Where the vertices stood when the surface was last measured as a whole, unless that moved some of them, and which stayed then.
+pub(crate) type Stood = Option<(Vec<Four>, Vec<bool>)>;
 
 /// Everything of FreeSurfer's metric properties this program looks at (it never asks for the distances). FreeSurfer computes them again and
-/// again; where no vertex has moved since the last time they are what they were.
+/// again; where no vertex has moved since the last time, and none that stayed then is free now (it kept its old normal), they are what they
+/// were. Who measures the surface in another way sets `stood` to none.
 pub(crate) fn measure_whole(p: &mut Process, s: &mut Shape, stood: &mut Stood) -> Result<(), Stop> {
-    if stood.as_ref() == Some(&s.at) {
+    let same = stood.as_ref().is_some_and(|(at, still)| {
+        *at == s.at
+            && still
+                .iter()
+                .enumerate()
+                .all(|(v, was)| !was || s.is_ripped(v))
+    });
+    if same {
         return Ok(());
     }
     let before = s.at.clone();
     s.measure_but_distances(p)?;
     // (a vertex without a normal is moved: the next time it may have one)
-    *stood = (s.at == before).then_some(before);
+    let still = (0..s.vertices()).map(|v| s.is_ripped(v)).collect();
+    *stood = (s.at == before).then_some((before, still));
     Ok(())
 }
 

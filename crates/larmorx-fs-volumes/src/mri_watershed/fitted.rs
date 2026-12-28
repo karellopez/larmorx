@@ -122,7 +122,7 @@ pub fn fitted(p: &mut Process, s: &Subject, size: Size) -> Result<Vec<u8>, Stop>
         white: found.white,
     };
     let labels = surfaces::save(p, o, &fine, &head, drawn.as_deref_mut())?;
-    Ok(labels.or(drawn).unwrap_or(within))
+    Ok(drawn.or(labels).unwrap_or(within))
 }
 
 /// §5.1: the coarse sphere around the brain's basins; the brain's radius.

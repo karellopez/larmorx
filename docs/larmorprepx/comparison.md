@@ -107,8 +107,8 @@ Three participants were recorded with FreeSurfer 7.3.2 and `--cifti-output 91k` 
 
 - **On fMRIPrep's input every step measured is exact**, with the replicas and with the clean rooms: the way between FreeSurfer's head and the T1w (the same text), the refined brain mask, the segmentations on the T1w's grid, every surface and every measure on it, the ribbon, the
   cortex' vertices, the way to fsLR, surfaces and maps there, a run's registration by `bbregister` (the same text), and all 91,282 courses of a run in its CIFTI file.
-- **Two things these numbers do not show.** The surfaces are written by `mris_convert`, which has no clean room yet: its replica ran in both. And the surface in the middle of the cortex was read from the reconstruction, which has it; where one does not, larmorprepx makes it with `mris_expand` as fMRIPrep does,
-  which is tested on made-up spheres and has not been compared on a head.
+- **No package but larmorx is needed for them**, since 2026-12-28: `mris_convert`, which writes the surfaces, and `mris_expand`, which makes the surface in the middle of the cortex where the reconstruction has none, have clean rooms. With them every surface and every measure of the three heads is
+  the same to the last bit, the middle surface included, made anew from the outer and the inner one (85 to 176 s a head on one thread).
 - **The defaults differ where an error is corrected**: 637 voxels more in the mask of the child whose head reaches the image's border (PIPE-107), and a run's way to the T1w by 0.0004 to 0.08 mm, whose two halves fMRIPrep multiplies in the wrong order (PIPE-108;
   [the findings](../findings/fmriprep-surfaces.md)). The files' metadata name neither the computer nor its user (PIPE-106).
 - **A CIFTI file of larmorprepx is not, vertex by vertex, fMRIPrep's**: the way to fsLR is laid by another method than MSM ("The way to fsLR", below). For the steps above and the runs below, the steps after it were given fMRIPrep's own sphere.
@@ -213,7 +213,7 @@ python -m larmorx_validation prep --list                                      # 
 
 <!-- tables -->
 
-larmorx 08ea2002f7a4, 23676e910fc7, 330c76dc8bfe, 342d60eb1d1b, 38c84febbfc6, 397b9f4525b2, 4fb272464d30, 54c166bb69c0, 59b77e7535fd, 807a94af7ca9, 84a451c585f5, 84ef26ca8ec1, 927ac57fbff8, 9346c96772a4, ac858f98d891, beeab2e83308, bfa98f90fd48, c5721e3ca69f, c5fe5c6fe65b, d0d520191a08, d202f9f6c71d, e4e875353c07, f857ef3b60ee, ffce5e81925e; fMRIPrep 25.2.6's recorded runs.
+larmorx 08ea2002f7a4, 23676e910fc7, 330c76dc8bfe, 342d60eb1d1b, 38c84febbfc6, 397b9f4525b2, 4fb272464d30, 54c166bb69c0, 59b77e7535fd, 807a94af7ca9, 84a451c585f5, 84ef26ca8ec1, 8a5564403bd2, 927ac57fbff8, 9346c96772a4, ac858f98d891, beeab2e83308, bfa98f90fd48, c5721e3ca69f, c5fe5c6fe65b, d0d520191a08, d202f9f6c71d, e4e875353c07, f857ef3b60ee, ffce5e81925e; fMRIPrep 25.2.6's recorded runs.
 
 ### Every recorded run, each step of the anatomy on fMRIPrep's input
 
@@ -341,6 +341,7 @@ Each participant recorded four or five times with the same images and seed (one 
 | thickness | 6 | 6 |  |
 | sulc | 6 | 6 |  |
 | curvature | 6 | 6 |  |
+| midthickness, made here (`mris_expand`) | 6 | 6 |  |
 | ribbon mask | 3 | 3 |  |
 | cortex | 6 | 6 |  |
 | fsLR sphere | 6 | 6 |  |

@@ -6,7 +6,7 @@ sMRIPrep or sdcflows at run time. A step is a Python function; a workflow is a f
 
 The reference is fMRIPrep 25.2.6 (sMRIPrep 0.19.2, niworkflows 1.15.2), whose runs are on record
 ([oracle-runs](../validation/oracle-runs.md)). This page covers the volume part (anatomy, functional images, field maps, confounds) and the surface
-part from FreeSurfer's finished reconstruction on; `recon-all` itself, the report and larmorprepx's own ways come after it.
+part, `recon-all` included; the report and larmorprepx's own ways come after it.
 
 ## The rules
 
@@ -29,7 +29,9 @@ part from FreeSurfer's finished reconstruction on; `recon-all` itself, the repor
 | `Brain` | the bias-corrected T1w, the mask, the brain, the bias field, Atropos' labels | `extract_brain` | tissues, normalisation, coregistration |
 | `Tissues` | the segmentation (1 GM, 2 WM, 3 CSF) and the three probability maps | `segment_tissues` | coregistration (WM), confounds |
 | `Normalization` | the template's name, the transform to it and back, which settings worked | `normalize` | every output in a standard space |
-| `Reconstruction` | FreeSurfer's folder of a participant and the files read in it | `reconstruction` | the surface part, the functional runs' registration |
+| `Reconstruction` | FreeSurfer's folder of a participant and the files read in it | `reconstruct` (`recon-all`), or `reconstruction` for a finished one | the surface part, the functional runs' registration |
+| `ToMake` | where FreeSurfer's folder of a participant is to be, when it is not there | the command | `obtain` |
+| `SecondContrast` | the participant's T2w image on the T1w's grid | `second_contrast` | the derivatives |
 | `HeadWay`, `BrainMask`, `Surfaces` | the way between FreeSurfer's head and the T1w; the mask refined by FreeSurfer's brain; the surfaces in the T1w's space and the measures on them | the stages of `surfaces.py` | what follows |
 | `FsLR` | the files of fsLR, the surface both hemispheres share | `Templates.fslr` | the stages on it |
 | `FoldsWay` | the participant's sphere on fsLR, laid there by the folds, and the numbers that say how well | `refine_by_folds` | what is resampled to fsLR, the report |
@@ -86,13 +88,15 @@ one-thread result; fMRIPrep ran ANTs on 4 to 8 threads, where ANTs' own result c
 
 ## The surface part, step by step
 
-With `--fs-subjects-dir FOLDER` the participants' finished FreeSurfer reconstructions (`FOLDER/sub-01`, ...) are used. The brain mask is then refined by FreeSurfer's before the tissues and the normalisation
-read it, and every functional run is registered on the cortex' boundary. A participant whose reconstruction is missing or not finished is left out, with the files that are missing named. "Exact" as above; the numbers are in
+With `--fs-reconall` larmorprepx reconstructs the cortex itself; with `--fs-subjects-dir FOLDER` the participants' finished FreeSurfer reconstructions (`FOLDER/sub-01`, ...) are used; with both, those that are missing there are
+made ("`recon-all` inside larmorprepx", below). The brain mask is then refined by FreeSurfer's before the tissues and the normalisation
+read it, and every functional run is registered on the cortex' boundary. Without `--fs-reconall` a participant whose reconstruction is missing or not finished is left out, with the files that are missing named. "Exact" as above; the numbers are in
 [comparison.md](comparison.md).
 
 | Step (fMRIPrep's node) | Its programs and settings | larmorprepx runs | Against fMRIPrep |
 |---|---|---|---|
-| The cortex reconstructed (`surface_recon_wf`): five calls of `recon-all`, its brain mask replaced by the pipeline's between them | `recon-all` 7.3.2's classic stream | not yet: a finished reconstruction is read | |
+| The cortex reconstructed (`surface_recon_wf`): nine calls of `recon-all`, its brain mask replaced by the pipeline's after the first | `recon-all` 7.3.2's classic stream | `reconstruct`: `recon-all` 8.2.0's classic stream, larmorx's own | the first half and the brain given to the second: every voxel the same; the rest: see there |
+| The outer surface by the T2w or FLAIR image | `-T2pial`, `-FLAIRpial`, when its voxels are under 1.2 mm | `reconstruct` | on no record |
 | FreeSurfer's head and the T1w (`fsnative2t1w_xfm`) | `mri_robust_register --satit --iscale` | `register_reconstruction` | exact |
 | The refined brain mask (`refinement_wf`, `applyrefined`) | `mri_vol2vol --interp nearest`, niworkflows' `grow_mask`, `fslmaths -mas` | `refine_brain_mask` | exact |
 | The segmentations on the T1w's grid (`segs_to_native_wf`) | `mri_vol2vol --interp nearest` | `segmentation_on_t1w` | exact |
@@ -104,13 +108,12 @@ read it, and every functional run is registered on the cortex' boundary. A parti
 | The same refined by the folds (`msm_sulc_wf`; left out with `--no-msm`) | `msm` | `refine_by_folds`: larmorx's own registration, [`lx.surface.register`](../api/surface-register.md), at its *gentle* distortion | another method: a vertex lies about half as far from MSM's place as without it ([comparison.md](comparison.md), "The way to fsLR") |
 | Surfaces on fsLR (`resample_surfaces_wf`) | `-surface-resample ... BARYCENTRIC` | `surfaces_on_fslr` | exact |
 | Curvature, depth and thickness there (`hcp_morphometrics_wf`, `morph_grayords_wf`) | `-metric-dilate 10 -nearest`, `-metric-resample ... ADAP_BARY_AREA` | `maps_on_fslr` | exact |
-| A functional run's way to the T1w (`bbreg_wf`, in place of `flirt`) | `mri_coreg`, `bbregister --t2`; the first kept when the second goes astray | `register_to_cortex` | exact |
+| The T2w on the T1w (stage 7: `t2w_template_wf`, `bbreg`, `t2w_resample`) | as the T1w's reference; `bbregister --t2 --init-coreg --gm-proj-abs 2 --wm-proj-abs 1`; Lanczos | `anatomical_reference`, `second_contrast` | on no record; the two ways multiplied in the right order (PIPE-114) |
+| A functional run's way to the T1w (`bbreg_wf`, in place of `flirt`) | `mri_coreg` (on FreeSurfer's T2 when it has one: `--bold2anat-init`), `bbregister --t2`; the first kept when the second goes astray | `register_to_cortex` | exact |
 | A run on the cortex and below it (`bold_fsLR_resampling_wf`, `bold_MNI6_wf`, `bold_grayords_wf`) | `-volume-to-surface-mapping -ribbon-constrained`, `-metric-dilate`, `-metric-mask`, `-metric-resample`; `GenerateCifti` | `on_grayordinates`, `series_in_space` | exact |
 | A run on the participant's own surface and on fsaverage (`bold_surf_wf`: `--output-spaces fsnative fsaverage5`) | `mri_vol2surf --projfrac-avg 0 1 0.2 --interp trilinear --trgsubject` | `on_surface` | exact (on no record: against fMRIPrep's own workflow in its image); `--medial-surface-nan` works (PIPE-111) |
 | A run on another template's surface (`init_wb_vol_surf_wf`, `init_wb_surf_surf_wf`: `--output-spaces onavg:den-10k fsLR:den-32k`) | as for the CIFTI file, without the cortex' mask | `on_template` | exact (on no record: against fMRIPrep's own workflows in its image); written without `--cifti-output` too (PIPE-112) |
 | Voxels with an unsteady signal left out of it (`--project-goodvoxels`, `goodvoxels_bold_mask_wf`) | `fslmaths`, `fslstats` | `good_voxels` | exact (on no record: against fMRIPrep's own workflow in its image) |
-
-Not there yet: `recon-all` itself (how it will be: below), and a T2w or FLAIR image for the outer surface.
 
 **The way to fsLR.** Curvature, depth, thickness and every run reach fsLR by one sphere, the participant's, laid on fsLR's. fMRIPrep takes FreeSurfer's registration to fsaverage, carries it on to fsLR, and starts MSM from there, which lays the folds
 anew on the average person's. larmorprepx has the first two steps and larmorx's own registration in MSM's place. It starts from the sphere before any registration, finds the best rotation itself, and then moves the cortex until its folds
@@ -126,8 +129,8 @@ The clean rooms, on every computer, whatever is installed (the user, 2026-12-24)
 
 A program that has no clean room yet runs its replica and says so once. Without its package the pipeline stops before anything starts, and the
 message names what to install and which images ask for it. **The volume part has none left** since 2026-12-25: `mri_robust_template` (a
-participant with several T1w images) and `mri_coreg` (every BOLD run) have their clean rooms. The surface part has two (2026-12-28): `mris_convert`, and `mris_expand` for a reconstruction without a middle surface; their clean rooms come with the
-next version of larmorx's main branch, and nothing changes here when they do.
+participant with several T1w images) and `mri_coreg` (every BOLD run) have their clean rooms. **Neither has the surface part from a finished reconstruction on**, since 2026-12-28 (`mris_convert`, `mris_expand`): the whole command runs, CIFTI files included, with no other package
+installed. `recon-all` itself still runs as its replica (`larmorx-freesurfer`), until its clean room is there.
 
 `--releases` is another choice: where fMRIPrep's own steps changed between releases, the newest is followed, and with `--upstream-defects reproduce` those inside fMRIPrep 25.2.6. `--releases fmriprep-25.2.6` follows
 these with the errors corrected. The one difference that is seen in the results is the field map from images of opposite phase encoding (sdcflows 2.17.1 and 2.15.1: [comparison.md](comparison.md)).
@@ -142,7 +145,7 @@ every input file, every parameter and the settings that can change a result (nev
 - changing `--output-spaces` runs only the new normalisation;
 - two participants, or two runs with other options, never meet in one folder.
 
-A stage works in a folder with a temporary name and renames it when it is complete, so an interrupted stage leaves nothing that looks finished. The
+A stage works in a folder with a temporary name and renames it when it is complete, so an interrupted stage leaves nothing that looks finished. (One stage takes too long to begin anew, `recon-all`: it goes on where it stopped, see there.) The
 result is `result.json` beside the files: no pickles. A stage's version is a number in its code, raised when its result changes. Names are
 short, for Windows' limit on paths.
 
@@ -161,18 +164,19 @@ fMRIPrep's words where the meaning is the same:
 ```
 larmorprepx BIDS_DIR OUTPUT_DIR participant [--participant-label 01 02] [--session-label ...] [--bids-filter-file F] [--task-id rest]
             [-w WORK] [--anat-only] [--output-spaces MNI152NLin2009cAsym:res-2 T1w func] [--level minimal|resampling|full]
-            [--ignore fieldmaps slicetiming sbref fmap-jacobian] [--force bbr|no-bbr syn-sdc fmap-jacobian] [--use-syn-sdc [warn]]
-            [--dummy-scans N] [--slice-time-ref 0.5] [--bold2anat-dof 6|9|12] [--fallback-total-readout-time 0.05|estimated]
+            [--ignore fieldmaps slicetiming sbref t2w flair fmap-jacobian] [--force bbr|no-bbr syn-sdc fmap-jacobian] [--use-syn-sdc [warn]]
+            [--dummy-scans N] [--slice-time-ref 0.5] [--bold2anat-dof 6|9|12] [--bold2anat-init auto|t1w|t2w|header] [--fallback-total-readout-time 0.05|estimated]
             [--echo-idx N] [--me-t2s-fit-method curvefit|loglin] [--me-output-echos]
             [--return-all-components] [--fd-spike-threshold 0.5] [--dvars-spike-threshold 1.5]
             [--subject-anatomical-reference first-lex|unbiased|sessionwise]
-            [--fs-subjects-dir FOLDER] [--fs-no-reconall] [--cifti-output 91k|170k] [--project-goodvoxels] [--no-msm] [--fslr-distortion gentle|moderate] [--medial-surface-nan]
+            [--fs-reconall] [--fs-subjects-dir FOLDER] [--fs-no-reconall] [--no-submm-recon] [--cifti-output 91k|170k] [--project-goodvoxels] [--no-msm] [--fslr-distortion gentle|moderate] [--medial-surface-nan]
             [--skull-strip-t1w force|skip|auto] [--skull-strip-template OASIS30ANTs] [--random-seed N] [--sloppy]
             [--n-threads N] [--mem 16G] [--templates FOLDER] [--stop-on-first-crash] [-v]
             [--implementation clean-room|replica] [--upstream-defects fix|reproduce] [--releases newest|fmriprep-25.2.6]
 ```
 
-Without `--fs-subjects-dir` every run is what fMRIPrep's is with `--fs-no-reconall`, the volume alone, as larmorprepx does not run `recon-all` yet; `--cifti-output` needs the folder, and the surfaces among
+Without `--fs-reconall` and `--fs-subjects-dir` every run is what fMRIPrep's is with `--fs-no-reconall`, the volume alone. (fMRIPrep runs `recon-all` unless it is told not to; larmorprepx will too, once `recon-all` runs without a package of another licence and without a
+FreeSurfer folder for its atlases.) `--cifti-output` needs the surfaces, and those among
 `--output-spaces` (`fsnative`, `fsaverage`, `fsaverage6`, `fsaverage5`, `fsaverage4`, `onavg:den-10k`, `fsLR:den-32k`) are left out without it, with a message. `--nprocs`, `--nthreads` and `--n-cpus` are `--n-threads`; `--omp-nthreads` is the most one tool may take.
 Options of fMRIPrep's that make no sense here (`--notrack`, `--fs-license-file`, `--use-plugin`) are accepted and named in one line, so an
 existing command line runs. What does not exist yet (`--derivatives`, `--reports-only`, `--config-file`) is refused.

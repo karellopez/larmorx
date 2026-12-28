@@ -246,6 +246,7 @@ def _surfaces(rows: Sequence[Mapping[str, Any]]) -> list[str]:
             if row["mode"] == mode:
                 name = row["result"].split(": ")[-1].removesuffix(" L").removesuffix(" R")
                 name = f"FreeSurfer's head {name}" if row["step"] == "fs-way" else name
+                name = f"{name}, made here (`mris_expand`)" if row["step"] == "middle" else name
                 found.setdefault(name, {})[f"{row['run']} {row['result']}"] = row
         if found:
             lines += [title, "", *_furthest(found), ""]

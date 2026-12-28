@@ -20,12 +20,13 @@ use super::forms::Forms;
 use crate::ca::map;
 use crate::careg::start::percent;
 use crate::descent::{RegSettings, blur_input};
-use crate::em::cli::f;
+use crate::em::affine::single;
+use crate::em::cli::{Rows, f};
 use crate::em::program::{End, file_name, line};
 use crate::gca::{Atlas, c_int};
 use crate::image::Image;
 use crate::program::Run;
-use crate::reg::{D3, Reg, Weights};
+use crate::reg::{D3, P3, Reg, Weights};
 use crate::renorm;
 
 /// The labels whose nodes are drawn, and those that have an estimate of their own.
@@ -41,6 +42,7 @@ const AVERAGES: i32 = 16384;
 const L_LIKELIHOOD: f64 = 0.05;
 /// The half widths the two growths start from.
 const REACH: [usize; 2] = [3, 4];
+static SEARCHED: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
 /// The share of a histogram's peak its fit goes down to.
 const SHARE: f64 = 0.1;
 /// The size FreeSurfer asks its last histogram for when no voxel is left.
@@ -88,52 +90,97 @@ fn spread(p: &mut Process, atlas: &Atlas, weights: &[f32], sides: [u16; 2]) -> S
     }
 }
 
-/// Where the image's voxels lie in the atlas: the prior point ([`renorm::NONE`] outside its grid) and the point of the
-/// classes' grid (held inside it).
-struct Back {
-    prior: Vec<u32>,
-    node: Vec<u32>,
+/// The way from the image to the prior grid.
+enum Way {
+    /// The affine's map, which FreeSurfer keeps from the morph's making on (FS-1482, §4.9 "The map").
+    Affine { affine: Rows, spacing: f32 },
+    /// The inverse of an earlier morph: the three coordinates of every voxel.
+    Morph(Box<[Image; 3]>),
 }
 
-impl Back {
-    fn new(reg: &Reg<'_>, atlas: &Atlas) -> Back {
+impl Way {
+    fn new(run: &Run<'_>, reg: &Reg<'_>, atlas: &Atlas) -> Way {
+        if !run.given {
+            return Way::Affine {
+                affine: *run.affine,
+                spacing: atlas.prior_spacing,
+            };
+        }
         let nodes = map::Nodes {
             pos: &reg.pos,
             orig: &reg.orig,
             dims: reg.dims,
         };
-        let index = map::indices(&nodes, reg.image.dims);
+        let (dims, sizes) = (reg.image.dims, reg.image.sizes);
+        let index = map::indices(&nodes, dims);
+        Way::Morph(Box::new(index.map(|v| Image::new(dims, sizes, v))))
+    }
+
+    /// Where the voxel `o` = `v` lies.
+    fn voxel(&self, o: usize, v: [usize; 3]) -> [f32; 3] {
+        match self {
+            Way::Affine { affine, spacing } => {
+                single::place(affine, v.map(|v| v as f32)).map(|v| v / spacing)
+            }
+            Way::Morph(index) => [0, 1, 2].map(|a| index[a].data[o]),
+        }
+    }
+
+    /// Where any place of the image lies.
+    fn place(&self, at: P3) -> [f32; 3] {
+        match self {
+            Way::Affine { affine, spacing } => {
+                single::place(affine, at.map(|v| v as f32)).map(|v| v / spacing)
+            }
+            Way::Morph(index) => [0, 1, 2].map(|a| index[a].sample(at) as f32),
+        }
+    }
+}
+
+/// Where the image's voxels lie in the atlas: the prior point ([`renorm::NONE`] outside its grid) and the point of the
+/// classes' grid (held inside it).
+struct Back {
+    way: Way,
+    prior: Vec<u32>,
+    node: Vec<u32>,
+}
+
+/// The nearest whole number, halves up.
+fn nearest(v: f32) -> f64 {
+    (f64::from(v) + 0.5).floor()
+}
+
+impl Back {
+    fn new(run: &Run<'_>, reg: &Reg<'_>, atlas: &Atlas) -> Back {
         let share = f64::from(atlas.prior_spacing) / f64::from(atlas.node_spacing);
-        let grid = atlas.prior_dims;
-        let at = |o: usize| [index[0][o], index[1][o], index[2][o]];
-        let voxels = 0..index[0].len();
-        let prior = voxels
-            .clone()
+        let (grid, [w, h, _]) = (atlas.prior_dims, reg.image.dims);
+        let way = Way::new(run, reg, atlas);
+        let (prior, node) = (0..reg.image.data.len())
             .into_par_iter()
             .with_min_len(4096)
             .map(|o| {
-                let q = at(o).map(|v| (f64::from(v) + 0.5).floor());
-                if (0..3).all(|a| q[a] >= 0.0 && q[a] < grid[a] as f64) {
+                let q = way.voxel(o, [o % w, o / w % h, o / (w * h)]).map(nearest);
+                let prior = if (0..3).all(|a| q[a] >= 0.0 && q[a] < grid[a] as f64) {
                     atlas.prior_index(q[0] as usize, q[1] as usize, q[2] as usize) as u32
                 } else {
                     renorm::NONE
-                }
-            })
-            .collect();
-        let node = voxels
-            .into_par_iter()
-            .with_min_len(4096)
-            .map(|o| {
-                let v = at(o);
-                let q: [usize; 3] = std::array::from_fn(|a| {
-                    // (the point that holds the voxel's own prior point)
-                    let k = ((f64::from(v[a]) + 0.5).floor() * share).floor().max(0.0) as usize;
-                    k.min(atlas.node_dims[a] - 1)
+                };
+                // (the point that holds the voxel's own prior point)
+                let k: [usize; 3] = std::array::from_fn(|a| {
+                    ((q[a] * share).floor().max(0.0) as usize).min(atlas.node_dims[a] - 1)
                 });
-                atlas.node_index(q[0], q[1], q[2]) as u32
+                (prior, atlas.node_index(k[0], k[1], k[2]) as u32)
             })
-            .collect();
-        Back { prior, node }
+            .unzip();
+        Back { way, prior, node }
+    }
+
+    /// The prior point nearest to a place of the image.
+    fn point(&self, atlas: &Atlas, at: P3) -> usize {
+        let q = self.way.place(at).map(nearest);
+        let k: [usize; 3] =
+            std::array::from_fn(|a| (q[a].max(0.0) as usize).min(atlas.prior_dims[a] - 1));
+        atlas.prior_index(k[0], k[1], k[2])
     }
 }
 
@@ -158,7 +205,12 @@ fn number(v: f64) -> String {
 }
 
 impl<'a> Shared<'a> {
-    fn new(p: &mut Process, reg: &Reg<'_>, atlas: &'a Atlas) -> Result<Shared<'a>, End> {
+    fn new(
+        p: &mut Process,
+        run: &Run<'_>,
+        reg: &Reg<'_>,
+        atlas: &'a Atlas,
+    ) -> Result<Shared<'a>, End> {
         let weights = renorm::class_priors(atlas);
         let ventricle = spread(p, atlas, &weights, LATERAL);
         let caudate = spread(p, atlas, &weights, CAUDATES);
@@ -166,7 +218,7 @@ impl<'a> Shared<'a> {
         let mut s = Shared {
             atlas,
             forms: Forms::new(atlas),
-            back: Back::new(reg, atlas),
+            back: Back::new(run, reg, atlas),
             ventricle,
             caudate,
             outwards: outwards(p, reg, atlas)?,
@@ -229,10 +281,12 @@ impl<'a> Shared<'a> {
             .map_init(Vec::new, |v, o| of(o, v).map(|k| (o as u32, k as u8)))
             .flatten_iter()
             .collect();
-        p.note(
+        if found.iter().any(|&(o, _)| image[o as usize].fract() == 0.0) {
+            p.note(
             &FS_20,
             "-bigventricles: the voxels whose value is a bin's own count in the ventricles' and the caudates' histograms (in FreeSurfer's they do not: those of a whole-numbered image stay empty)",
         );
+        }
         let mut fits = [Spread { mean: 0.0, sd: 0.0 }; 2];
         for (k, fit) in fits.iter_mut().enumerate() {
             let Returned::New(mut h) = p.histo_init(None, bins, 0.0, f64::from(bins - 1))? else {
@@ -304,13 +358,24 @@ impl<'a> Shared<'a> {
                 (node / atlas.node_dims[2]) % atlas.node_dims[1],
                 node % atlas.node_dims[2],
             ];
+            // the node's own labels, each with its prior where the node lies now: the own point until the nodes move
+            let there = self.back.point(atlas, reg.pos[i]);
+            let listed = atlas.prior_start[there] as usize..atlas.prior_start[there + 1] as usize;
+            let absent = (0.01 / f64::from(atlas.prior_total[there].max(1))) as f32;
             let mut best = (-1.0f32, 0u16);
             for e in atlas.prior_start[i] as usize..atlas.prior_start[i + 1] as usize {
                 let label = atlas.prior_label[e];
-                let class = (atlas.class_of(node, label))
-                    .or_else(|| crate::model::nearest_class(atlas, grid, label));
-                let d = class.map_or(0.0, |c| self.forms.density(c, v) as f32);
-                let q = atlas.prior_value[e] * d;
+                let q = match listed.clone().find(|&e| atlas.prior_label[e] == label) {
+                    // (one that is not listed there counts so much whatever the image's value is)
+                    None => absent,
+                    Some(e) => {
+                        // (a class that no training subject had there is none)
+                        let class = crate::model::trained_class(atlas, node, label)
+                            .or_else(|| crate::model::nearest_class(atlas, grid, label));
+                        let d = class.map_or(0.0, |c| self.forms.density(c, v) as f32);
+                        atlas.prior_value[e] * d
+                    }
+                };
                 if q > best.0 {
                     best = (q, label);
                 }
@@ -565,8 +630,9 @@ pub(crate) fn register(
     s: &RegSettings,
 ) -> Result<(), End> {
     line(p, "registering ventricular system...");
-    let shared = Shared::new(p, reg, atlas)?;
+    let shared = Shared::new(p, run, reg, atlas)?;
     let mut dt = s.dt;
+    let every_size = std::mem::replace(&mut reg.every_size, true);
     for _ in 0..TIMES {
         let held = shared.ventricles(p, run, reg)?;
         let held = Image::new(
@@ -579,6 +645,7 @@ pub(crate) fn register(
         dt = descend(p, reg, &shared, &held, s, dt);
         line(p, "ventricular registration complete");
     }
+    reg.every_size = every_size;
     line(
         p,
         "!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!! resetting metric properties !!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!",
@@ -624,7 +691,7 @@ fn descend(
         l_label: 0.0,
         exp_k: s.exp_k,
         max_grad: s.max_grad,
-        extra: Default::default(),
+        extra: s.extra,
     };
     // (measured with the whole weight of the smoothness)
     let start = rms_at(reg, &weights(1.0));
@@ -652,12 +719,28 @@ fn descend(
                 });
             reg.pulled = std::mem::take(&mut pulled);
             // (the grid's faces keep their own direction: at these averages its corners weigh most)
-            let g = reg.gradient_inside(&w, averages);
+            // (the terms recon-all gives no weight count in the energy alone)
+            let to = Weights {
+                extra: Default::default(),
+                ..w
+            };
+            let g = reg.gradient_inside(&to, averages);
             pulled = std::mem::take(&mut reg.pulled);
             let centre = factor * base;
             let mut size = centre;
             if !fixed {
                 size = reg.searched_step(&g, &w, centre, averages, 0, None).0;
+                // (a diagnostic: LARMORX_CAREG_VENT_SIZE=<step>:<size>,...: that searched step's size given)
+                if let Some(v) = crate::diag::text("LARMORX_CAREG_VENT_SIZE") {
+                    let n = SEARCHED.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                    for w in v.split(',') {
+                        if let Some((k, q)) = w.split_once(':')
+                            && k.parse() == Ok(n)
+                        {
+                            size = q.parse().unwrap_or(size);
+                        }
+                    }
+                }
                 if size < f64::from(f32::EPSILON) {
                     (size, fixed) = (centre, true);
                 }
@@ -683,6 +766,11 @@ fn descend(
             dt = size;
             let rms = rms_at(reg, &w);
             let c = percent(last_rms, rms);
+            if crate::diag::on("LARMORX_CAREG_TRACE") {
+                eprintln!(
+                    "trace ventricles averages {averages} size {size:.9e} fixed {fixed} rms {last_rms:.12} to {rms:.12} change {c:.6e}"
+                );
+            }
             if c < 0.0 {
                 line(
                     p,

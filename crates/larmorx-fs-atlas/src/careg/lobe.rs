@@ -9,12 +9,19 @@ use larmorx_core::defects::FS_2323;
 use larmorx_fs_core::Process;
 
 use crate::em::program::{End, line};
+use crate::image::Image;
 use crate::program::{Run, initial_morph, settings};
 use crate::reg::{Gaussians, P3, Reg};
 use crate::{descent, morph};
 
 /// Registers it, and returns where its nodes ended.
-pub(crate) fn register(p: &mut Process, run: &Run<'_>, name: &[u8]) -> Result<Vec<P3>, End> {
+pub(crate) fn register(
+    p: &mut Process,
+    run: &Run<'_>,
+    name: &[u8],
+    more: &[Image],
+    kept: Option<Vec<u8>>,
+) -> Result<Vec<P3>, End> {
     let atlas = super::atlas::read(p, name, &run.opts.place, |_| {
         [b"mri_ca_register: could not temporal lobe gca ", name].concat()
     })?;
@@ -33,6 +40,17 @@ pub(crate) fn register(p: &mut Process, run: &Run<'_>, name: &[u8]) -> Result<Ve
         run.image,
     );
     let mut rs = settings(run, &atlas);
+    if let Some(invalid) = kept {
+        // (an earlier morph's nodes without a volume)
+        reg.given(reg.pos.clone(), None, invalid);
+        reg.faces_in_mask = p.mode().reproduce();
+    }
+    reg.every_size = true;
+    if !more.is_empty() {
+        reg.with_more(more.to_vec(), &atlas);
+    } else if run.s.extra.map != 0.0 {
+        reg.forms = Some(super::forms::Forms::new(&atlas));
+    }
     reg.atlas = Some(atlas);
     if run.s.averages <= run.s.relabel_averages {
         reg.labels_of_the_image(p);

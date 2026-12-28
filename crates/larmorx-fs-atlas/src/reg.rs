@@ -116,6 +116,8 @@ pub struct Reg<'a> {
     pub orig: Vec<P3>,
     /// The original parallelepipeds' volumes (`NaN`: the node has none).
     pub a1o: Vec<f64>,
+    /// The nodes' mean volumes when the morph was made, where `-align`'s start has moved the ones above.
+    pub(crate) area_start: Vec<f64>,
     pub a2o: Vec<f64>,
     /// The grid the morph was made with, and what the barrier measures against (from the two above).
     start: Start,
@@ -160,6 +162,13 @@ pub struct Reg<'a> {
     pub(crate) drawn_to: Vec<[f32; 3]>,
     /// What pulls at the nodes besides the terms while `-bigventricles` registers the ventricles (empty: nothing).
     pub(crate) pulled: Vec<D3>,
+    /// A step's search tries every size: the RMS along its line can have more than one minimum.
+    pub(crate) every_size: bool,
+    /// Folds or squeezed nodes are being undone: `-MAP`'s direction follows the image itself and leaves the label nodes
+    /// out.
+    pub(crate) mending: bool,
+    /// With an earlier morph: an unfolding's mask holds the nodes on the grid's faces (FS-2465).
+    pub(crate) faces_in_mask: bool,
     /// Whether the nodes have other labels than the atlas's own.
     pub(crate) relabelled: bool,
     /// `-TWM`'s points, and the positions of the last gradient that read them.
@@ -349,6 +358,7 @@ impl<'a> Reg<'a> {
             orig: pos.clone(),
             pos,
             a1o: vec![f64::NAN; n],
+            area_start: Vec::new(),
             a2o: vec![f64::NAN; n],
             label,
             class,
@@ -372,6 +382,9 @@ impl<'a> Reg<'a> {
             failed: None,
             drawn_to: Vec::new(),
             pulled: Vec::new(),
+            every_size: false,
+            faces_in_mask: false,
+            mending: false,
             relabelled: false,
             temporal: None,
             temporal_at: Vec::new(),
@@ -512,6 +525,12 @@ impl<'a> Reg<'a> {
     /// The nodes' present positions as those they started from, the barrier's original volumes made anew at them
     /// (`-align`'s new start alone does this, §4.13).
     pub(crate) fn start_here(&mut self) {
+        if self.area_start.is_empty() {
+            let both = self.a1o.iter().zip(&self.a2o);
+            self.area_start = both
+                .map(|(&a, &b)| crate::careg::terms::mean_volume(a, b))
+                .collect();
+        }
         self.reset_metric();
         self.start = Start::of(&self.orig, self.dims);
         self.original_volumes();

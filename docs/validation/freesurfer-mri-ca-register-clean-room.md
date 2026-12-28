@@ -1,12 +1,12 @@
 # Parity: FreeSurfer mri_ca_register: the clean room
 
-**All cases agree.** 163 cases on the `standard` tier: 125 pass, 0 rejected by both, 38 expected divergences, 0 failures.
+**All cases agree.** 194 cases on the `standard` tier: 142 pass, 1 rejected by both, 51 expected divergences, 0 failures.
 
 - **Validated:** larmorx freesurfer mri_ca_register (the clean room, crates/larmorx-fs-atlas)
 - **Reference:** FreeSurfer 8.2.0's mri_ca_register, on the same input (oracle cache)
 - **Test data:** larmorx-testdata `c9e326c56e38`, tier `standard`
-- **Generated:** 2026-12-27 on Linux x86_64, with `python -m larmorx_validation parity freesurfer-mri-ca-register-clean-room --tier standard`
-- **Original programs:** 147 runs: 140 from the oracle cache, 7 run; cache `<workspace>/oracles/cache`, mode `use`
+- **Generated:** 2026-12-28 on Linux x86_64, with `python -m larmorx_validation parity freesurfer-mri-ca-register-clean-room --tier standard`
+- **Original programs:** 165 runs: 158 from the oracle cache, 7 run; cache `<workspace>/oracles/cache`, mode `use`
 
 **The trial** (tag r45, the program at commit 506ad8317): each head's seven runs against FreeSurfer's runs on the same inputs, the means over the seven; in brackets the limit from FreeSurfer's own spread (how far its morphs move when the input's voxels change by one unit, at 95 %). The last column counts the structures whose overlap or volume is outside that spread on this head: the rule allows eleven on a head, because so many checks at 95 % miss now and then by chance, and none on four heads or more:
 
@@ -40,10 +40,11 @@
 | Category | Cases | Pass | Both reject | Expected divergence | Fail |
 |---|---|---|---|---|---|
 | command | 22 | 10 | 0 | 12 | 0 |
+| difftest | 13 | 8 | 1 | 4 | 0 |
 | inverse | 3 | 3 | 0 | 0 | 0 |
 | path | 11 | 11 | 0 | 0 | 0 |
 | program | 1 | 1 | 0 | 0 | 0 |
-| small | 111 | 85 | 0 | 26 | 0 |
+| small | 129 | 94 | 0 | 35 | 0 |
 | steps | 6 | 6 | 0 | 0 | 0 |
 | threads | 1 | 1 | 0 | 0 | 0 |
 | trial | 8 | 8 | 0 | 0 | 0 |
@@ -67,7 +68,11 @@
 | `small-t2-mask` | FS-615: the exterior's voxels are removed; FreeSurfer crashes where a voxel is left |
 | `small-t2-mask-missing` | FS-2320: a missing T2 volume is named; FreeSurfer says (null) |
 | `small-temporal-lobe-earlier` | FS-2323: the earlier morph is kept; FreeSurfer starts from the temporal lobe's |
+| `small-temporal-lobe-earlier-map` | FS-2323: the earlier morph is kept; FreeSurfer starts from the temporal lobe's |
+| `small-temporal-lobe-earlier-two` | FS-2323: the earlier morph is kept; FreeSurfer starts from the temporal lobe's |
+| `small-temporal-lobe-barrier` | FS-2323: the earlier morph is kept; FreeSurfer starts from the temporal lobe's |
 | `small-subjects-histograms` | FS-1354, FS-1355: a label the list has not keeps its means, the first subject counts |
+| `small-subjects-histograms-dark` | FS-1354, FS-1355: a label the list has not keeps its means, the first subject counts |
 | `small-sequence` | FS-1352: every label of the atlas is looked at; FreeSurfer crashes without a label above 100 |
 | `small-sequence-new-given` | FS-2321: the voxels are sorted by the earlier morph; FreeSurfer finds none and scales by 1 |
 | `small-map-means` | FS-1352: every label of the atlas is looked at; FreeSurfer crashes without a label above 100 |
@@ -75,11 +80,15 @@
 | `small-aligned-start` | FS-2460: the nodes are drawn to where their structures were found; FreeSurfer loses those places after one step |
 | `small-aligned-start-float` | FS-2460: the nodes are drawn to where their structures were found; FreeSurfer loses those places after one step |
 | `small-aligned-start-loose` | FS-2460: the nodes are drawn to where their structures were found; FreeSurfer loses those places after one step |
+| `small-aligned-start-terms` | FS-2460: the nodes are drawn to where their structures were found; FreeSurfer loses those places after one step |
 | `small-ventricles` | FS-20: the voxels of whole numbers count, so that the ventricles grow; FreeSurfer's histograms stay empty |
 | `small-ventricles-none` | FS-20: the voxels of whole numbers count, so that the ventricles grow; FreeSurfer's histograms stay empty |
+| `small-ventricles-placed` | FS-20: the voxels of whole numbers count, so that the ventricles grow; FreeSurfer's histograms stay empty |
+| `small-ventricles-given` | FS-20: the voxels of whole numbers count, so that the ventricles grow; FreeSurfer's histograms stay empty |
 | `small-terms-together` | FS-2327: near the image's faces the slope at the node itself; FreeSurfer takes another place's, or none |
 | `small-likelihood` | FS-2327: near the image's faces the slope at the node itself; FreeSurfer takes another place's, or none |
 | `small-likelihood-alone` | FS-2327: near the image's faces the slope at the node itself; FreeSurfer takes another place's, or none |
+| `small-folds-given` | FS-2465: the border of an earlier morph's grid stays; FreeSurfer draws it inwards when it undoes folds |
 | `small-two-aligned` | FS-279: every input's means are fitted by their own histograms; FS-341: the second input's structures are found in images of bytes too |
 | `small-two-aligned-before` | FS-279: every input's means are fitted by their own histograms; FS-341: the second input's structures are found in images of bytes too |
 | `small-derivative` | FS-2328: an atlas of derivatives is refused; FreeSurfer goes on with the first image alone, or crashes |
@@ -87,15 +96,26 @@
 | `small-derivative-aligned` | FS-2328: an atlas of derivatives is refused; FreeSurfer goes on with the first image alone, or crashes |
 | `small-derivatives-of-two` | FS-2328: an atlas of derivatives is refused; FreeSurfer goes on with the first image alone, or crashes |
 | `small-two-inserted` | FS-2325: the structure's inputs vary by themselves; FreeSurfer's covariance has no inverse |
+| `small-two-inserted-aligned` | FS-2325: the structure's inputs vary by themselves; FreeSurfer's covariance has no inverse |
 | `small-another-ending` | FS-2326: a name that is no morph's is refused at once; FreeSurfer registers, writes nothing and ends with status 0 |
 | `small-no-folder-volume` | FS-856: a volume that cannot be written gives its status; FreeSurfer's is 0 |
 | `small-inverse-another-ending` | FS-2326: a name that is no morph's is refused at once; FreeSurfer registers, writes nothing and ends with status 0 |
+| `difftest/inserted-two-aligned` | corrected: FS-2325, FS-2460, FS-279, FS-341 |
+| `difftest/lobe-barrier-earlier-morph` | corrected: FS-2323 |
+| `difftest/lobe-map-earlier-morph` | corrected: FS-2323 |
+| `difftest/subjects-no-resemblance` | corrected: FS-1354, FS-1355 |
+
+## Rejected by both
+
+| Case | What it tests | Errors |
+|---|---|---|
+| `difftest/likelihoods-and-points` | -LIKELIHOOD of two images ends the program after -TWM's points are written | exit 253: error: vector-based likelihood not written yet |
 
 ## Environment
 
 | Component | Version |
 |---|---|
-| larmorx | 0.1.0rc1 (9418fb5c9c08) |
+| larmorx | 0.1.0rc1 (bb31c74fb578) |
 | larmorx-testdata | c9e326c56e38 |
 | Python | 3.12.16 |
 | Platform | Linux x86_64 (Linux-6.8.0-138-generic-x86_64-with-glibc2.35) |
@@ -182,9 +202,14 @@ A program-level clean room: it is judged on the whole program's outputs, not bit
 | `small-white-matter-first` | pass | 2/2 | -levels 1 -N 2 -FIXED -VF v.txt -WM -T h.lta h.mgh a.gca o.m3z |
 | `small-temporal-lobe` | pass | 2/2 | -levels 1 -N 2 -FIXED -VF v.txt -TL a.gca -T h.lta h.mgh a.gca o.m3z |
 | `small-temporal-lobe-earlier` | expected-divergence | 3/3 | -levels 1 -N 2 -FIXED -VF v.txt -TL a.gca -L h.m3z identity.nofile h.mgh a.gca o.m3z |
+| `small-temporal-lobe-map` | pass | 2/2 | -levels 1 -N 2 -FIXED -VF v.txt -MAP .5 -TL a.gca -T h.lta h.mgh a.gca o.m3z |
+| `small-temporal-lobe-earlier-map` | expected-divergence | 3/3 | -levels 1 -N 2 -FIXED -MAP .5 -TL a.gca -L h.m3z h.lta h.mgh a.gca o.m3z |
+| `small-temporal-lobe-earlier-two` | expected-divergence | 3/3 | -levels 1 -N 2 -FIXED -TL two.gca -X h.m3z h.mgh h2.mgh two.gca o.m3z |
+| `small-temporal-lobe-barrier` | expected-divergence | 3/3 | -levels 1 -N 2 -FIXED -LL 0 -LABEL 0 -TL a.gca -X h.m3z h.mgh a.gca o.m3z |
 | `small-smooth-atlas` | pass | 2/2 | -levels 1 -N 2 -FIXED -VF v.txt -GSMOOTH 4 -T h.lta h.mgh a.gca o.m3z |
 | `small-left-smooth` | pass | 2/2 | -levels 1 -N 2 -FIXED -VF v.txt -LH -NOCEREBELLUM -GSMOOTH 3 -T h.lta h.mgh a.gca o.m3z |
 | `small-right` | pass | 2/2 | -levels 1 -N 2 -FIXED -VF v.txt -RH -T h.lta h.mgh a.gca o.m3z |
+| `small-right-given` | pass | 2/2 | -levels 1 -N 2 -FIXED -VF v.txt -RH -INSERT 17 100 20 30 30 2 -X h.m3z h.mgh a.gca o.m3z |
 | `small-own-variances` | pass | 2/2 | -levels 1 -N 2 -FIXED -VF v.txt -USEVAR -T h.lta h.mgh a.gca o.m3z |
 | `small-regular` | pass | 2/2 | -levels 1 -N 2 -FIXED -VF v.txt -REGULARIZE .3 -REGULARIZE_MEAN .4 -T h.lta h.mgh a.gca o.m3z |
 | `small-intensities` | pass | 2/2 | -levels 1 -N 2 -FIXED -VF v.txt -RENORM r.txt -T h.lta h.mgh a.gca o.m3z |
@@ -193,6 +218,7 @@ A program-level clean room: it is judged on the whole program's outputs, not bit
 | `small-flash` | pass | 2/2 | -levels 1 -N 2 -FIXED -VF v.txt -FLASH -T h.lta t.mgh pd.gca o.m3z |
 | `small-insert` | pass | 2/2 | -levels 1 -N 2 -FIXED -VF v.txt -INSERT 17 100 20 30 30 2 -T h.lta h.mgh a.gca o.m3z |
 | `small-subjects-histograms` | expected-divergence | 3/3 | -levels 1 -N 2 -FIXED -VF v.txt -histo-norm -T h.lta h.mgh a.gca o.m3z |
+| `small-subjects-histograms-dark` | expected-divergence | 3/3 | -levels 1 -N 2 -FIXED -histo-norm -mask m.mgh -T h.lta h.mgh a.gca o.m3z |
 | `small-scales` | pass | 2/2 | -levels 1 -N 2 -FIXED -VF v.txt -ri i.txt -ri j.txt -T h.lta h.mgh a.gca o.m3z |
 | `small-sequence` | expected-divergence | 3/3 | -levels 1 -N 2 -FIXED -VF v.txt -cross-sequence -T h.lta h.mgh a.gca o.m3z |
 | `small-sequence-new` | pass | 2/2 | -levels 1 -N 2 -FIXED -VF v.txt -cross-sequence-new -T h.lta h.mgh a.gca o.m3z |
@@ -211,6 +237,7 @@ A program-level clean room: it is judged on the whole program's outputs, not bit
 | `small-aligned-start` | expected-divergence | 3/3 | -levels 1 -N 2 -FIXED -VF v.txt -align -T h.lta g.mgh a.gca o.m3z |
 | `small-aligned-start-float` | expected-divergence | 3/3 | -levels 2 -N 1 -FIXED -A 16 -VF v.txt -align -T h.lta f.mgh a.gca o.m3z |
 | `small-aligned-start-loose` | expected-divergence | 3/3 | -levels 2 -N 1 -FIXED -tol 1 -align -write_gca q.gca -T h.lta g.mgh a.gca o.m3z |
+| `small-aligned-start-terms` | expected-divergence | 3/3 | -levels 1 -N 2 -FIXED -VF v.txt -align -DIST 1 -area 1 -T h.lta g.mgh a.gca o.m3z |
 | `small-uncompress` | pass | 2/2 | -levels 1 -N 2 -FIXED -VF v.txt -uncompress -X q.m3z h.mgh a.gca o.m3z |
 | `small-uncompress-searched` | pass | 2/2 | -levels 2 -N 40 -uncompress -VF v.txt -X q.m3z h.mgh a.gca o.m3z |
 | `small-uncompress-nothing` | pass | 2/2 | -levels 1 -N 2 -FIXED -VF v.txt -uncompress -rthresh .7 -T h.lta h.mgh a.gca o.m3z |
@@ -218,6 +245,10 @@ A program-level clean room: it is judged on the whole program's outputs, not bit
 | `small-ventricles-first-level` | pass | 2/2 | -levels 1 -N 0 -VF v.txt -bigventricles -MIN_AVGS 16384 wf.mgh w.gca o.m3z |
 | `small-ventricles-then-all` | pass | 2/2 | -levels 1 -N 2 -FIXED -VF v.txt -bigventricles -MIN_AVGS 16384 wf.mgh w.gca o.m3z |
 | `small-ventricles-none` | expected-divergence | 3/3 | -levels 1 -N 0 -VF v.txt -bigventricles -T h.lta h.mgh a.gca o.m3z |
+| `small-ventricles-placed` | expected-divergence | 3/3 | -levels 1 -N 0 -VF v.txt -bigventricles -MIN_AVGS 4096 -T h.lta w.mgh p.gca o.m3z |
+| `small-ventricles-placed-float` | pass | 2/2 | -levels 1 -N 0 -VF v.txt -bigventricles -MIN_AVGS 4096 -T h.lta wf.mgh p.gca o.m3z |
+| `small-ventricles-given` | expected-divergence | 3/3 | -levels 1 -N 0 -VF v.txt -bigventricles -MIN_AVGS 4096 -L h.m3z h.lta w.mgh p.gca o.m3z |
+| `small-ventricles-likelihood` | pass | 2/2 | -levels 1 -N 0 -VF v.txt -bigventricles -MIN_AVGS 16384 -LIKELIHOOD .5 wf.mgh w.gca o.m3z |
 | `small-map` | pass | 2/2 | -levels 1 -N 2 -FIXED -VF v.txt -MAP .5 -T h.lta h.mgh a.gca o.m3z |
 | `small-distance` | pass | 2/2 | -levels 1 -N 2 -FIXED -VF v.txt -DIST 1 -T h.lta h.mgh a.gca o.m3z |
 | `small-area` | pass | 2/2 | -levels 1 -N 2 -FIXED -VF v.txt -area 1 -T h.lta h.mgh a.gca o.m3z |
@@ -228,13 +259,19 @@ A program-level clean room: it is judged on the whole program's outputs, not bit
 | `small-likelihood` | expected-divergence | 3/3 | -levels 1 -N 2 -FIXED -VF v.txt -LIKELIHOOD .5 -T h.lta h.mgh a.gca o.m3z |
 | `small-likelihood-alone` | expected-divergence | 3/3 | -levels 2 -N 2 -FIXED -VF v.txt -LL 0 -LIKELIHOOD .5 -T h.lta h.mgh a.gca o.m3z |
 | `small-two-likelihoods` | pass | 2/2 | -levels 1 -N 2 -FIXED -LIKELIHOOD .5 -T h.lta h.mgh h2.mgh two.gca o.m3z |
+| `small-two-likelihoods-control-points` | pass | 2/2 | -levels 1 -N 2 -FIXED -LIKELIHOOD .5 -TWM points.dat -T h.lta h.mgh h2.mgh two.gca o.m3z |
 | `small-control-points` | pass | 2/2 | -levels 1 -N 2 -FIXED -VF v.txt -TWM points.dat -T h.lta h.mgh a.gca o.m3z |
+| `small-control-points-blurred` | pass | 2/2 | -levels 1 -N 2 -FIXED -VF v.txt -B 1 -TWM points.dat -T h.lta dim.mgh a.gca o.m3z |
+| `small-control-points-tissue` | pass | 2/2 | -levels 1 -N 2 -FIXED -VF v.txt -FLASH_PARMS fp.txt -TR 20 -TE 3 -ALPHA 30 -TWM points.dat -T h.lta h.mgh a.gca o.m3z |
 | `small-relabelled` | pass | 2/2 | -levels 2 -N 2 -FIXED -RELABEL 1 -VF v.txt -T h.lta h.mgh a.gca o.m3z |
 | `small-relabelled-later` | pass | 2/2 | -levels 2 -N 2 -FIXED -RELABEL_AVGS 64 -VF v.txt -T h.lta h.mgh a.gca o.m3z |
 | `small-reset` | pass | 2/2 | -levels 2 -N 1 -FIXED -RESET -RESET_AVGS 64 -VF v.txt -T h.lta h.mgh a.gca o.m3z |
 | `small-two-passes` | pass | 2/2 | -levels 2 -N 1 -FIXED -scale_smoothness 1 -VF v.txt -T h.lta h.mgh a.gca o.m3z |
+| `small-two-passes-ended` | pass | 2/2 | -levels 2 -N 1 -FIXED -scale_smoothness 1 -MIN_AVGS 100 -VF v.txt -T h.lta h.mgh a.gca o.m3z |
+| `small-levels-ended` | pass | 2/2 | -levels 4 -N 1 -FIXED -MIN_AVGS 16 -VF v.txt -T h.lta h.mgh a.gca o.m3z |
 | `small-unscaled` | pass | 2/2 | -levels 2 -N 1 -FIXED -scale_smoothness 0 -VF v.txt -T h.lta h.mgh a.gca o.m3z |
 | `small-folds-allowed` | pass | 2/2 | -levels 1 -N 2 -FIXED -VF v.txt -NEG 1 -T h.lta h.mgh a.gca o.m3z |
+| `small-folds-given` | expected-divergence | 3/3 | -levels 1 -N 2 -FIXED -VF v.txt -NEG 1 -X turned.m3z h.mgh a.gca o.m3z |
 | `small-zero-nodes` | pass | 2/2 | -levels 1 -N 2 -FIXED -VF v.txt -Z 0 -T h.lta h.mgh a.gca o.m3z |
 | `small-no-blur` | pass | 2/2 | -levels 1 -N 2 -FIXED -VF v.txt -S 0 -T h.lta h.mgh a.gca o.m3z |
 | `small-two` | pass | 2/2 | -levels 1 -N 2 -FIXED -VF v.txt -T h.lta h.mgh h2.mgh two.gca o.m3z |
@@ -253,6 +290,7 @@ A program-level clean room: it is judged on the whole program's outputs, not bit
 | `small-two-flash` | pass | 2/2 | -levels 1 -N 2 -FIXED -VF v.txt -FLASH -T h.lta t.mgh t.mgh pd.gca o.m3z |
 | `small-two-for-one` | pass | 2/2 | -levels 1 -N 2 -FIXED -T h.lta h.mgh h2.mgh a.gca o.m3z |
 | `small-two-inserted` | expected-divergence | 3/3 | -levels 1 -N 2 -FIXED -INSERT 17 100 20 30 30 2 -T h.lta h.mgh h2.mgh two.gca o.m3z |
+| `small-two-inserted-aligned` | expected-divergence | 3/3 | -levels 1 -N 2 -FIXED -align -INSERT 17 100 20 30 30 2 -write_gca q.gca -T h.lta h.mgh h2.mgh two.gca o.m3z |
 | `small-two-intensities` | pass | 2/2 | -levels 1 -N 2 -FIXED -RENORM r.txt -T h.lta h.mgh h2.mgh two.gca o.m3z |
 | `small-one-of-two` | pass | 2/2 | -levels 1 -N 2 -FIXED -T h.lta h.mgh two.gca o.m3z |
 | `small-plain-file` | pass | 2/2 | -levels 1 -N 2 -FIXED -T h.lta h.mgh a.gca o.m3d |
@@ -274,3 +312,16 @@ A program-level clean room: it is judged on the whole program's outputs, not bit
 | `inverse-past-the-faces` | pass | 4/4 | the same spread out: a third of its nodes past the volume's faces |
 | `inverse-compressed` | pass | 4/4 | the same, written compressed |
 | `threads` | pass | 6/6 | 1, 2, 3 and 8 threads; the Python function |
+| `difftest/inserted-two-aligned` | expected-divergence | 1/1 | -INSERT with two images: the first image's mean and variance alone; -align's context judged on the first image |
+| `difftest/likelihoods-and-points` | both-error | 1/1 | -LIKELIHOOD of two images ends the program after -TWM's points are written |
+| `difftest/lobe-barrier-earlier-morph` | expected-divergence | 1/1 | -TL with an earlier morph: the grid's border has no volumes in either registration |
+| `difftest/lobe-map-earlier-morph` | expected-divergence | 1/1 | -TL with an earlier morph: the whole brain keeps -MAP's densities |
+| `difftest/map-at-label-nodes` | pass | 1/1 | -MAP's energy leaves the label nodes out, so the steps end where FreeSurfer's do |
+| `difftest/points-before-the-tissue-file` | pass | 1/1 | -TWM's voxels are set from the atlas before -FLASH_PARMS |
+| `difftest/points-blurred` | pass | 1/1 | -B blurs the voxels that -TWM sets |
+| `difftest/relief-taken-back` | pass | 1/1 | -uncompress: a step whose relief took its last round back is tried again |
+| `difftest/right-every-size` | pass | 1/1 | -RH: the energy along a step has two minima, every size is tried |
+| `difftest/right-with-a-morph` | pass | 1/1 | -RH's line with an earlier morph: after the morph is read, through its inverse |
+| `difftest/subjects-no-resemblance` | expected-divergence | 1/1 | -histo-norm on an image whose values no subject has: a likeness of 0, not a NaN |
+| `difftest/tissue-means` | pass | 1/1 | -cross-sequence-new: the scale between two tissues in double precision |
+| `difftest/ventricles-likelihood` | pass | 1/1 | -LIKELIHOOD counts in the ventricles' registration too, and its search tries every size |

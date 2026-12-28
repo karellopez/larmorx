@@ -52,8 +52,9 @@ impl Reg<'_> {
             .count()
     }
 
-    /// The relief of the squeezed nodes, with its lines, where there are any: whether it did anything. `g` and `last`
-    /// become its last direction and its last move, as they stand in the nodes for what follows.
+    /// The relief of the squeezed nodes, with its lines, where there are any: the folded nodes its last round found (also
+    /// where that round was taken back for them), `None` where it did nothing. `g` and `last` become its last direction
+    /// and its last move, as they stand in the nodes for what follows.
     pub(crate) fn relieve(
         &mut self,
         p: &mut Process,
@@ -61,20 +62,23 @@ impl Reg<'_> {
         s: &RegSettings,
         g: &mut Vec<D3>,
         last: &mut Vec<D3>,
-    ) -> bool {
-        let Some(q) = s.uncompress else {
-            return false;
-        };
+    ) -> Option<usize> {
+        let q = s.uncompress?;
         let mut count = self.squeezed(q);
         if count == 0 {
-            return false;
+            return None;
         }
         let alone = Weights {
             l_ll: 0.0,
             l_jacobian: 1.0,
             l_smoothness: 0.0,
             l_label: 0.0,
-            extra: Extra::default(),
+            // (`-MAP` and `-LIKELIHOOD` keep their weights in the relief, `-DIST` and `-area` do not)
+            extra: Extra {
+                distance: 0.0,
+                area: 0.0,
+                ..w.extra
+            },
             ..*w
         };
         let rms_at = |reg: &mut Self| {
@@ -96,8 +100,11 @@ impl Reg<'_> {
         let found = self.search_from;
         last.resize(self.pos.len(), [0.0; 3]);
         let (mut searched, mut fixed, mut small, mut good) = (true, 0, 0, false);
+        let mut found_folded = negative;
         for round in 1..=ROUNDS {
+            self.mending = true;
             let now = self.gradient(&alone, 0);
+            self.mending = false;
             self.recycle(std::mem::replace(g, now));
             let dt = if searched {
                 let centre = (0.1 * s.voxel).min(0.01 * s.voxel / longest(g));
@@ -121,6 +128,7 @@ impl Reg<'_> {
                 });
             let mut now = self.squeezed(q);
             let (mut new_rms, folded) = rms_at(self);
+            found_folded = folded;
             if no_folds && folded > 0 {
                 self.pos
                     .par_iter_mut()
@@ -151,16 +159,19 @@ impl Reg<'_> {
             fixed += usize::from(was_fixed);
             let mut ends = false;
             if change < s.tol && fewer <= 0 {
-                if was_fixed {
-                    small += 1;
-                    ends = small >= SMALL_ROUNDS && !good;
-                    line(p, "switching integration type to optimal");
-                } else {
+                if !was_fixed {
                     line(p, "switching integration type to fixed");
-                    fixed = 0;
+                    // (whether a round was good is asked since the last change to searched steps)
+                    (searched, fixed) = (false, 0);
+                } else {
+                    // (the third small round in a row, and every one after it, goes back to searched steps)
+                    small += 1;
+                    if small >= SMALL_ROUNDS {
+                        ends = !good;
+                        line(p, "switching integration type to optimal");
+                        (searched, good) = (true, false);
+                    }
                 }
-                searched = was_fixed;
-                good = false;
             } else {
                 (good, small) = (true, 0);
             }
@@ -173,6 +184,6 @@ impl Reg<'_> {
             }
         }
         self.search_from = found;
-        true
+        Some(found_folded)
     }
 }

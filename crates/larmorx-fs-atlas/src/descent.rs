@@ -126,10 +126,12 @@ impl Reg<'_> {
         let mut big = fac * centre * 25600.0;
         let close = |a: f64, b: f64| (a - b).abs() < 1e-15;
         let mut round = 0;
-        // FREE (relay 37): a round stops at its first candidate whose RMS is above the one before it
-        // (the RMS along the line rises past its minimum; LARMORX_CAREG_X=FULLSEARCH tries every
-        // candidate up to `B` as before)
-        let stop_at_rise = !experiment("FULLSEARCH");
+        // FREE (relay 37): a round stops at its first candidate whose RMS is above the one before it:
+        // the RMS along the line rises past its minimum. So it is with the options recon-all uses
+        // (432 of 432 searches); with others, and along the ventricles' pull, it can rise first and fall
+        // later, or have two minima, and every candidate up to `B` is tried (`every_size`, relay 49;
+        // LARMORX_CAREG_X=FULLSEARCH: always).
+        let stop_at_rise = !self.every_size && !experiment("FULLSEARCH");
         // FREE (relay 39): the first round's best is looked for from the previous search's on, one
         // candidate up or down at a time, instead of from the smallest candidate: along the line the
         // RMS falls to one minimum and rises, so both find the same one (432 of 432 searches of two whole
@@ -269,7 +271,12 @@ impl Reg<'_> {
             l_label: 0.0,
             exp_k: w.exp_k,
             max_grad: w.max_grad,
-            extra: Extra::default(),
+            // (`-MAP` and `-LIKELIHOOD` keep their weights here too)
+            extra: Extra {
+                distance: 0.0,
+                area: 0.0,
+                ..w.extra
+            },
         };
         let mut neg = self.negative_count(&self.pos);
         let rms_at = |reg: &mut Self| {
@@ -291,7 +298,9 @@ impl Reg<'_> {
             if neg == 0 {
                 break;
             }
+            self.mending = true;
             let g = self.gradient(&wj, 0);
+            self.mending = false;
             let centre = if round == 1 {
                 0.1
             } else if fold_dt == 0.0 {
@@ -421,7 +430,7 @@ impl Reg<'_> {
         // a relief's last move stands for the last step's (§4.12)
         let mut have_last = {
             let mut g = Vec::new();
-            let did = self.relieve(p, w, s, &mut g, &mut last);
+            let did = self.relieve(p, w, s, &mut g, &mut last).is_some();
             if did {
                 self.recycle(g);
             }
@@ -495,7 +504,9 @@ impl Reg<'_> {
             );
             crate::prof::add(7, pt);
             // (a retry of the step then follows the relief's last direction, §4.12)
-            if self.relieve(p, w, s, &mut g, &mut delta) {
+            // (and the step's first look for folds takes the relief's last count, that of a round taken back too)
+            let relief = self.relieve(p, w, s, &mut g, &mut delta);
+            if relief.is_some() {
                 there = None;
             }
             let pt = crate::prof::start();
@@ -507,7 +518,7 @@ impl Reg<'_> {
                 None => self.energy(&pos, w),
             };
             self.pos = pos;
-            let mut after = (e.negative == 0 || s.noneg < 0).then_some(e);
+            let mut after = (relief.unwrap_or(e.negative) == 0 || s.noneg < 0).then_some(e);
             crate::prof::add(9, pt);
             let pt = crate::prof::start();
             let mut retries = -1i32;
@@ -662,7 +673,7 @@ impl Reg<'_> {
                             good = false;
                             small = 0;
                             have_last = false;
-                            if searched && self.relieve(p, w, s, &mut g, &mut last) {
+                            if searched && self.relieve(p, w, s, &mut g, &mut last).is_some() {
                                 known = None;
                             }
                         }
@@ -1010,9 +1021,12 @@ pub fn register(reg: &mut Reg, p: &mut Process, image: &Image, s: &mut RegSettin
         if pass == 0 {
             line(p, "enabling zero nodes");
         }
-        register_pass(reg, p, image, s, pass, base, scaled);
+        let ended = register_pass(reg, p, image, s, pass, base, scaled);
         if reg.failed.is_some() {
             return;
+        }
+        if ended {
+            break;
         }
         if !scaled && pass + 1 < npasses {
             // the smoothness weight for this registration alone; FS-1484: the distance's by 16 for all that
@@ -1031,7 +1045,8 @@ pub fn register(reg: &mut Reg, p: &mut Process, image: &Image, s: &mut RegSettin
     crate::prof::add(12, pr);
 }
 
-/// One pass of a registration (spec §4.5's schedule): the levels, their sub-levels and descents.
+/// One pass of a registration (spec §4.5's schedule): the levels, their sub-levels and descents. Whether
+/// `-MIN_AVGS` ended it (the registration's other pass is then left out too).
 fn register_pass(
     reg: &mut Reg,
     p: &mut Process,
@@ -1040,7 +1055,7 @@ fn register_pass(
     pass: i32,
     base: f64,
     scaled: bool,
-) {
+) -> bool {
     let mut a = s.averages;
     for level in (0..s.levels).rev() {
         if a == s.reset_averages {
@@ -1151,11 +1166,11 @@ fn register_pass(
                 std::process::exit(0);
             }
             if reg.stops_at_a_singular_class(p) {
-                return;
+                return true;
             }
             reg.descent(p, s, &w, a);
             if reg.failed.is_some() {
-                return;
+                return true;
             }
             sigma /= 4.0;
             sub += 1;
@@ -1164,11 +1179,12 @@ fn register_pass(
                 break;
             }
         }
-        if a < s.min_averages {
-            break;
-        }
         a /= 4;
+        if a < s.min_averages {
+            return true;
+        }
     }
+    false
 }
 
 #[cfg(test)]

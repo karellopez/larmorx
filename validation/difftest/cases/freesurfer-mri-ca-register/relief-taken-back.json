@@ -1,0 +1,210 @@
+{
+ "defect": null,
+ "description": "-uncompress: a step whose relief took its last round back is tried again",
+ "expect": "pass",
+ "found": {
+  "detail": "reproduce: FreeSurfer's: output: @@ -33,2 +33,2 @@\n      -  iter 1, O dt=1.036652: new compressed 356, old_compressed 6764, delta 6408, rms=0.12259\n      -  iter 2, O dt=1.299875: new compressed 61, o",
+  "n": 110,
+  "seed": "20261229",
+  "shrink_moves": [],
+  "signature": [
+   "reproduce: FreeSurfer's"
+  ]
+ },
+ "id": "relief-taken-back",
+ "implementations": [
+  "clean-room"
+ ],
+ "reason": "",
+ "recipe": {
+  "extra": {
+   "head": {
+    "dtype": "int32",
+    "fall": 12,
+    "gain": 112,
+    "kind": "one",
+    "larger": 7,
+    "noise": 4,
+    "seed": 1792293635,
+    "spots": 30
+   }
+  },
+  "features": {
+   "area": 0.5,
+   "atlas sigma": 4,
+   "averages": 4,
+   "blur": 0.5,
+   "distance": 0.5,
+   "dt": 0.3,
+   "dtype": "int32",
+   "exp_k": 5,
+   "extreme": false,
+   "fall": 12,
+   "folds": 0,
+   "gain": 112,
+   "head": "one",
+   "intensities": "j.txt",
+   "jacobian": 3,
+   "label": 0,
+   "larger ventricles": 7,
+   "levels": 2,
+   "likelihood": 1,
+   "longest": 0.6,
+   "map": 0.5,
+   "momentum": 0.5,
+   "noise": 4,
+   "option -A": false,
+   "option -B": false,
+   "option -DIST": false,
+   "option -DT": false,
+   "option -GSMOOTH": false,
+   "option -J": true,
+   "option -K": true,
+   "option -LIKELIHOOD": false,
+   "option -LL": true,
+   "option -L_LABEL": false,
+   "option -M": false,
+   "option -MAP": false,
+   "option -MAX_GRAD": false,
+   "option -NEG": false,
+   "option -NOCEREBELLUM": false,
+   "option -REGULARIZE": false,
+   "option -REGULARIZE_MEAN": false,
+   "option -RELABEL": false,
+   "option -RENORM": false,
+   "option -RESET": false,
+   "option -S": false,
+   "option -SMOOTHNESS": false,
+   "option -TWM": false,
+   "option -USEVAR": false,
+   "option -WM": false,
+   "option -area": false,
+   "option -mask": false,
+   "option -no-re-init": false,
+   "option -ri": false,
+   "option -scale_smoothness": false,
+   "option -secondpassrenorm": false,
+   "option -side": false,
+   "option -uncompress": true,
+   "option -write_gca": false,
+   "option way": false,
+   "own likelihood": 0.2,
+   "ratio": true,
+   "regular means": 0.2,
+   "regular variances": 0.1,
+   "scaled": 1,
+   "searched steps": false,
+   "side": "-RH",
+   "sigma": 3,
+   "smoothness": 0,
+   "spots": 30,
+   "start": "-L",
+   "steps": 6,
+   "way": "-align-after"
+  },
+  "groups": [
+   {
+    "args": [
+     "-levels",
+     "2"
+    ],
+    "name": "-levels",
+    "optional": false
+   },
+   {
+    "args": [
+     "-N",
+     "6"
+    ],
+    "name": "-N",
+    "optional": false
+   },
+   {
+    "args": [
+     "-FIXED"
+    ],
+    "name": "-FIXED",
+    "optional": false
+   },
+   {
+    "args": [
+     "-VF",
+     "v.txt"
+    ],
+    "name": "-VF",
+    "optional": true
+   },
+   {
+    "args": [
+     "-K",
+     "5"
+    ],
+    "name": "-K",
+    "optional": true
+   },
+   {
+    "args": [
+     "-J",
+     "3"
+    ],
+    "name": "-J",
+    "optional": true
+   },
+   {
+    "args": [
+     "-LL",
+     "1"
+    ],
+    "name": "-LL",
+    "optional": true
+   },
+   {
+    "args": [
+     "-uncompress",
+     "-rthresh",
+     "0.7"
+    ],
+    "name": "-uncompress",
+    "optional": true
+   },
+   {
+    "args": [
+     "-L",
+     "h.m3z",
+     "h.lta"
+    ],
+    "name": "start",
+    "optional": false
+   },
+   {
+    "args": [
+     "h.mgh",
+     "a.gca",
+     "o.m3z"
+    ],
+    "name": "files",
+    "optional": false
+   }
+  ],
+  "inputs": {},
+  "n": 110,
+  "options": [
+   "-FIXED",
+   "-J",
+   "-K",
+   "-LL",
+   "-N",
+   "-VF",
+   "-levels",
+   "-uncompress",
+   "start"
+  ],
+  "seed": "20261229",
+  "tool": "freesurfer-mri-ca-register"
+ },
+ "rule": null,
+ "status": "fixed",
+ "suite": "freesurfer-mri-ca-register-clean-room",
+ "tier": "smoke",
+ "tool": "freesurfer-mri-ca-register"
+}

@@ -125,7 +125,7 @@ pub fn at_once<T: Send, const N: usize>(
 
 #[cfg(test)]
 mod tests {
-    use larmorx_fs_core::process::Environment;
+    use larmorx_fs_core::env::Environment;
 
     use super::*;
 

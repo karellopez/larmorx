@@ -164,6 +164,11 @@ pub struct Reg<'a> {
     pub(crate) pulled: Vec<D3>,
     /// A step's search tries every size: the RMS along its line can have more than one minimum.
     pub(crate) every_size: bool,
+    /// Folds or squeezed nodes are being undone: `-MAP`'s direction follows the image itself and leaves the label nodes
+    /// out.
+    pub(crate) mending: bool,
+    /// With an earlier morph: an unfolding's mask holds the nodes on the grid's faces (FS-2465).
+    pub(crate) faces_in_mask: bool,
     /// Whether the nodes have other labels than the atlas's own.
     pub(crate) relabelled: bool,
     /// `-TWM`'s points, and the positions of the last gradient that read them.
@@ -378,6 +383,8 @@ impl<'a> Reg<'a> {
             drawn_to: Vec::new(),
             pulled: Vec::new(),
             every_size: false,
+            faces_in_mask: false,
+            mending: false,
             relabelled: false,
             temporal: None,
             temporal_at: Vec::new(),

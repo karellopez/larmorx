@@ -109,9 +109,8 @@ impl Reg<'_> {
 
     /// Adds `w` times each input's part of `pull` along its own slope at `p`, a slope of length 1.
     pub(crate) fn along_slopes(&self, p: P3, w: f64, pull: &[f64], g: &mut P3) {
-        let slopes = std::iter::once(&self.blurred).chain(&self.blurred_more);
-        for (blurred, &e) in slopes.zip(pull) {
-            let mut u = blurred.gradient(p);
+        let mut add = |image: &Image, e: f64| {
+            let mut u = image.gradient(p);
             let n = dot(u, u).sqrt();
             if n >= f64::from(f32::EPSILON) {
                 u = u.map(|c| c / n);
@@ -119,6 +118,13 @@ impl Reg<'_> {
             for a in 0..3 {
                 g[a] += w * e * u[a];
             }
+        };
+        if self.mending {
+            let images = std::iter::once(self.image).chain(&self.more);
+            images.zip(pull).for_each(|(image, &e)| add(image, e));
+        } else {
+            let images = std::iter::once(&self.blurred).chain(&self.blurred_more);
+            images.zip(pull).for_each(|(image, &e)| add(image, e));
         }
     }
 

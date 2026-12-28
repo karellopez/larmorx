@@ -102,7 +102,9 @@ impl Reg<'_> {
         last.resize(self.pos.len(), [0.0; 3]);
         let (mut searched, mut fixed, mut small, mut good) = (true, 0, 0, false);
         for round in 1..=ROUNDS {
+            self.mending = true;
             let now = self.gradient(&alone, 0);
+            self.mending = false;
             self.recycle(std::mem::replace(g, now));
             let dt = if searched {
                 let centre = (0.1 * s.voxel).min(0.01 * s.voxel / longest(g));

@@ -267,7 +267,7 @@ fn register(
         }
         None => initial_morph(&atlas, &morph::invert4(&l), s.exp_k as f32),
     };
-    careg::atlas::insert(p, s, &mut atlas, &volume, &affine, given.is_some());
+    careg::atlas::insert(p, s, &mut atlas, &volume, &affine, given.is_some())?;
     if !s.insertions.is_empty() {
         // (the inserted classes stand among the others)
         (morph.label, morph.class) = model::labels_and_classes_of(&atlas, morph.dims);
@@ -301,8 +301,10 @@ fn register(
         );
         reg.every_size = !s.usual;
         if let Some(g) = &mut given {
-            let (orig, invalid) = (std::mem::take(&mut g.orig), std::mem::take(&mut g.invalid));
+            let orig = std::mem::take(&mut g.orig);
+            let invalid = g.invalid.clone();
             reg.given(orig, g.volume, invalid);
+            reg.faces_in_mask = p.mode().reproduce();
         }
         reg.temporal = temporal;
         let run = Run {
@@ -326,7 +328,9 @@ fn register(
             careg::relabel::told(p, 0, reg.pos.len());
         }
         if let Some(name) = &s.temporal_lobe {
-            let ended = careg::lobe::register(p, &run, name)?;
+            // (FreeSurfer keeps the earlier morph's nodes without a volume in both registrations)
+            let kept = given.as_ref().map(|g| g.invalid.clone());
+            let ended = careg::lobe::register(p, &run, name, kept.clone())?;
             if given.is_some() && p.mode().reproduce() {
                 // (FS-2323: the earlier morph is lost, the temporal lobe's taken)
                 given = None;
@@ -340,6 +344,10 @@ fn register(
                 reg = Reg::new(morph.dims, pos, label, class, gauss, &image);
                 reg.every_size = true;
                 reg.atlas = Some(atlas.clone());
+                if let Some(invalid) = kept {
+                    reg.given(reg.pos.clone(), None, invalid);
+                    reg.faces_in_mask = true;
+                }
                 if ended.len() == reg.pos.len() {
                     reg.pos = ended;
                 }

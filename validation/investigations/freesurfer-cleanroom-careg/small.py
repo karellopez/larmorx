@@ -59,6 +59,7 @@ POINTS = "8 2 2\n-8 2 2\n6 6 -8\ninfo\nnumpoints 3\nuseRealRAS 0\n"
 OWN = {
     "points.dat": lambda: POINTS.encode(),
     "q.m3z": lambda: made.squeezed(label_small),
+    "turned.m3z": lambda: made.squeezed(label_small, share=1.3),
     "w.gca": made.atlas,
     "p.gca": lambda: made.atlas(True),
     "w.mgh": lambda: made.head(label_small, 5.0, True),
@@ -100,6 +101,8 @@ CASES = {
     "white-matter-first": f"{V} -WM {END}",
     "temporal-lobe": f"{V} -TL a.gca {END}",
     "temporal-lobe-earlier": f"{V} -TL a.gca -L h.m3z identity.nofile {GIVEN}",
+    "temporal-lobe-map": f"{V} -MAP .5 -TL a.gca {END}",
+    "temporal-lobe-barrier": f"{F} -LL 0 -LABEL 0 -TL a.gca -X h.m3z {GIVEN}",
     # the atlas
     "smooth-atlas": f"{V} -GSMOOTH 4 {END}",
     "left-smooth": f"{V} -LH -NOCEREBELLUM -GSMOOTH 3 {END}",
@@ -133,6 +136,7 @@ CASES = {
     "aligned-start": f"{V} -align -T h.lta g.mgh a.gca o.m3z",
     "aligned-start-float": "-levels 2 -N 1 -FIXED -A 16 -VF v.txt -align -T h.lta f.mgh a.gca o.m3z",
     "aligned-start-loose": "-levels 2 -N 1 -FIXED -tol 1 -align -write_gca q.gca -T h.lta g.mgh a.gca o.m3z",
+    "aligned-start-terms": f"{V} -align -DIST 1 -area 1 -T h.lta g.mgh a.gca o.m3z",
     # squeezed nodes relieved
     "uncompress": f"{V} -uncompress -X q.m3z {GIVEN}",
     "uncompress-searched": f"-levels 2 -N 40 -uncompress -VF v.txt -X q.m3z {GIVEN}",
@@ -160,6 +164,7 @@ CASES = {
     "two-likelihoods-control-points": f"{F} -LIKELIHOOD .5 -TWM points.dat {TWO}",
     "control-points": f"{V} -TWM points.dat {END}",
     "control-points-blurred": f"{V} -B 1 -TWM points.dat -T h.lta dim.mgh a.gca o.m3z",
+    "control-points-tissue": f"{V} -FLASH_PARMS fp.txt -TR 20 -TE 3 -ALPHA 30 -TWM points.dat {END}",
     "relabelled": f"-levels 2 -N 2 -FIXED -RELABEL 1 -VF v.txt {END}",
     "relabelled-later": f"-levels 2 -N 2 -FIXED -RELABEL_AVGS 64 -VF v.txt {END}",
     # the schedule
@@ -169,6 +174,7 @@ CASES = {
     "levels-ended": f"-levels 4 -N 1 -FIXED -MIN_AVGS 16 -VF v.txt {END}",
     "unscaled": f"-levels 2 -N 1 -FIXED -scale_smoothness 0 -VF v.txt {END}",
     "folds-allowed": f"{V} -NEG 1 {END}",
+    "folds-given": f"{V} -NEG 1 -X turned.m3z {GIVEN}",
     "zero-nodes": f"{V} -Z 0 {END}",
     "no-blur": f"{V} -S 0 {END}",
     # several images

@@ -1813,6 +1813,8 @@ defects! {
         "renormalising an atlas of several inputs by structure alignment (mri_ca_label -align) with images of bytes: the structures of the second input and of the later ones are eroded away whole (the erosion of a volume of bytes writes its first frame alone), so none of their labels is ever fitted to the image";
     FS_342 = "FS-342", "FreeSurfer", true,
         "an atlas of several images with their derivatives (its flags 2, 4 and 8) crashes mri_ca_label where the derivatives are made (one image's derivatives are)";
+    FS_343 = "FS-343", "FreeSurfer", true,
+        "mri_ca_register -GSMOOTH with -INSERT: where the inserted label is new to a point of the smoothed atlas FreeSurfer writes past the point's classes and aborts ('corrupted size vs. prev_size in fastbins', 'free(): invalid size'; status 134); larmorx inserts it by default (reproduce: the status), noted";
     FS_167 = "FS-167", "FreeSurfer", true,
         "the binary readers of one number (fread1, fread2, freadLong, freadFloat, and znzread1, znzreadShort, znzreadInt, znzreadLong, znzreadFloat, znzreadDouble) at the end of a file return a number whose missing bytes are memory contents; freadLong, znzreadInt, znzreadFloat, znzreadLong and znzreadDouble keep there, within one reading function, bytes of the numbers read just before them, as freadInt does (FS-49): a tag's length cut by the end of a C stream or of a compressed or plain volume file, a binary colour table's numbers in such a file, and the numbers of the tags after a volume's data";
     FS_168 = "FS-168", "FreeSurfer", true,
@@ -5271,6 +5273,8 @@ defects! {
         "mri_ca_register with an atlas that holds the image's derivatives does not make them: it registers with the first image's values alone, or crashes with several images";
     FS_2460 = "FS-2460", "FreeSurfer", true,
         "mri_ca_register -align (without -no-re-init) draws the nodes to where their structures' affines put them, but loses those places after its first linear step: a tenth of one affine is all the new start makes; larmorx keeps them by default (reproduce: loses them)";
+    FS_2465 = "FS-2465", "FreeSurfer", true,
+        "mri_ca_register with an earlier morph (-L, -X): the nodes on the grid's six faces have no volume but an original one, so every unfolding takes them for folded and draws the border inwards round after round; larmorx leaves them where they are by default (reproduce: draws them in), noted";
     FS_2335 = "FS-2335", "FreeSurfer", true,
         "mris_register -sreg with a file that cannot be read ends without a message of its own, writes no surface and ends with status 0; larmorx names the file and ends with status 1 by default (reproduce: status 0)";
     FS_2336 = "FS-2336", "FreeSurfer", true,

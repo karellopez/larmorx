@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The atlas before the registration, with every option that changes it, in FreeSurfer's order (its lines show it).
 
-use larmorx_core::defects::{FS_1411, FS_2321, FS_2324, FS_2325, FS_2328};
+use larmorx_core::defects::{FS_343, FS_1411, FS_2321, FS_2324, FS_2325, FS_2328};
 use larmorx_fs_core::Process;
 use larmorx_fs_core::mri::Mri;
 use larmorx_fs_core::process::codes;
@@ -164,6 +164,13 @@ pub(crate) fn change(
     if let Some([t1, seg]) = &s.example {
         change::example(p, atlas, (t1, seg), place)?;
     }
+    let points = match &s.temporal_points {
+        Some(name) => {
+            let aligned = s.transform.is_some();
+            Some(super::temporal::read(p, name, input, aligned, place)?)
+        }
+        None => None,
+    };
     if let Some(name) = &s.tissue_file {
         let [tr, _, angle] = s.sequence;
         let of = (
@@ -173,18 +180,10 @@ pub(crate) fn change(
         );
         change::tissue_file(p, atlas, name, of, place)?;
     }
-    let points = match &s.temporal_points {
-        Some(name) => Some(super::temporal::read(
-            p,
-            name,
-            input,
-            atlas,
-            (l, s.transform.is_some()),
-            place,
-        )?),
-        None => None,
-    };
-    // (the voxels that `-TWM` sets are blurred with the others)
+    // (from the atlas as it stands now; blurred with the other voxels)
+    if let Some(points) = &points {
+        super::temporal::fill(points, input, atlas, l);
+    }
     if let Some(sigma) = s.blur {
         super::inputs::blur(p, input, sigma);
     }
@@ -205,7 +204,7 @@ pub(crate) fn insert(
     input: &Mri,
     l: &Rows,
     given: bool,
-) {
+) -> Result<(), End> {
     if s.rh {
         let wide = if given {
             [[0.0; 4]; 4]
@@ -218,6 +217,16 @@ pub(crate) fn insert(
     let classes = atlas.class_label.len();
     for one in &s.insertions {
         change::insert(p, atlas, one, l, extent);
+    }
+    if s.smooth_atlas.is_some() && atlas.class_label.len() > classes {
+        p.note(
+            &FS_343,
+            "-INSERT after -GSMOOTH: a label that a point of the smoothed atlas has not",
+        );
+        if p.mode().reproduce() {
+            p.flush();
+            return Err(End::Status(134));
+        }
     }
     let (n, k) = (atlas.ninputs, atlas.ncov());
     if n > 1 && atlas.class_label.len() > classes {
@@ -240,6 +249,7 @@ pub(crate) fn insert(
             }
         }
     }
+    Ok(())
 }
 
 /// `-histo-norm`, then the atlas scaled by the input's histograms (`-cross-sequence-new`, or `-cross-sequence` and

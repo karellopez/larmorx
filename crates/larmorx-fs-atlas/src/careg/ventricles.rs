@@ -719,7 +719,12 @@ fn descend(
                 });
             reg.pulled = std::mem::take(&mut pulled);
             // (the grid's faces keep their own direction: at these averages its corners weigh most)
-            let g = reg.gradient_inside(&w, averages);
+            // (the terms recon-all gives no weight count in the energy alone)
+            let to = Weights {
+                extra: Default::default(),
+                ..w
+            };
+            let g = reg.gradient_inside(&to, averages);
             pulled = std::mem::take(&mut reg.pulled);
             let centre = factor * base;
             let mut size = centre;

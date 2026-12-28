@@ -214,9 +214,13 @@ def _run(case, checks) -> None:
     small = suite._options()
     recipe = case.payload["recipe"]
     words = arguments(recipe)
-    # (the ventricles' own registration and a squeezed node's relief always search)
+    # (the ventricles' own registration, a squeezed node's relief and `-align`'s new start always search)
     given = {g["name"] for g in recipe["groups"]}
-    searched = "-FIXED" not in given or bool(given & {"-bigventricles", "-uncompress"})
+    searched = (
+        "-FIXED" not in given
+        or bool(given & {"-bigventricles", "-uncompress"})
+        or "-align" in words
+    )
     with tempfile.TemporaryDirectory(prefix="careg-") as tmp:
         folder = Path(tmp) / "s"
 

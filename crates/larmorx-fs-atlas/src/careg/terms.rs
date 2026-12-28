@@ -209,7 +209,9 @@ impl Reg<'_> {
                 if self.several() && weights.l_ll != 0.0 {
                     self.several_direction(i, weights.l_ll, of, g);
                 }
-                if let Some(atlas) = atlas.filter(|_| w.map != 0.0) {
+                if let Some(atlas) =
+                    atlas.filter(|_| w.map != 0.0 && !(self.mending && self.label_node[i]))
+                {
                     self.values(p[i], &mut of.v);
                     self.mixture(atlas, i, of);
                     self.along_slopes(p[i], w.map, &of.pull, g);

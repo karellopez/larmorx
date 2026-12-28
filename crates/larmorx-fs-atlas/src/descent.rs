@@ -271,7 +271,12 @@ impl Reg<'_> {
             l_label: 0.0,
             exp_k: w.exp_k,
             max_grad: w.max_grad,
-            extra: Extra::default(),
+            // (`-MAP` and `-LIKELIHOOD` keep their weights here too)
+            extra: Extra {
+                distance: 0.0,
+                area: 0.0,
+                ..w.extra
+            },
         };
         let mut neg = self.negative_count(&self.pos);
         let rms_at = |reg: &mut Self| {
@@ -293,7 +298,9 @@ impl Reg<'_> {
             if neg == 0 {
                 break;
             }
+            self.mending = true;
             let g = self.gradient(&wj, 0);
+            self.mending = false;
             let centre = if round == 1 {
                 0.1
             } else if fold_dt == 0.0 {

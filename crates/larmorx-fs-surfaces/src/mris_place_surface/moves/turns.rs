@@ -19,8 +19,7 @@ use std::sync::atomic::{
 use larmorx_core::wide::{self, Kernel};
 use larmorx_fs_surf::closeby::{Bounds, Pair};
 use larmorx_fs_surf::crossing::{
-    Plane, TINY, Triangle, VERGE, around, is_tiny, share_a_corner, triangle_meets,
-    whole_voxels_as_wide,
+    Plane, Triangle, around, is_tiny, share_a_corner, triangle_meets, whole_voxels_as_wide,
 };
 use larmorx_fs_surf::lanes::{LANES, Many, Number, Triple, cross, less};
 use larmorx_fs_surf::shape::Four;
@@ -206,7 +205,7 @@ struct Pairs {
 /// planes meet at an angle this moves what is compared along their line: the two points found at one place of it lie no further apart than
 /// 5.5 times `NEAR` times the longer normal over the length of the normals' cross product. So two triangles further apart than that and
 /// [`CLEAR`] do not meet in the test. It takes them for two in one plane only when that cross product is below 40 times `NEAR` times their
-/// longest side: then, and where the angle is lost in the rounding, only triangles of ordinary size are told apart, by [`VERGE`].
+/// longest side: then, and where the angle is lost in the rounding, the test itself is asked.
 struct Apart<'a> {
     pairs: &'a Pairs,
     /// Where the vertex would go: the origin.
@@ -265,7 +264,6 @@ impl Kernel for Apart<'_> {
         let on_n = [dot(&n, &u), dot(&n, &v), dot(&n, &w)];
         let far = dot(&m, &u);
         let on_m = [far, far.sub(dot(&m, &a)), far.sub(dot(&m, &b))];
-        const LEAST: f32 = (4.0 * TINY * TINY) as f32;
         let ab = less(b, a);
         let square = |t: &Triple<Many>| dot(t, t).0;
         let (far_a, far_b) = (square(&a), square(&b));
@@ -323,8 +321,6 @@ impl Kernel for Apart<'_> {
             let one_plane = 100.0 * NEAR * away[l];
             let told = (by * sides[l] < 1.0) & (slant[l] > one_plane * one_plane);
             let r = if told { CLEAR + by } else { f32::INFINITY };
-            let plain = (n > LEAST) & (m > LEAST) & (r > VERGE);
-            let r = if plain { VERGE } else { r };
             room[l] = r * r;
         }
         // (the vertex itself is the origin: the own face's first corner)
@@ -763,5 +759,69 @@ impl<'a> Turns<'a> {
             }
             _ => End::Stays,
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A pair that the lanes hold for told apart is one FreeSurfer's test says "no" to: triangles of every size and shape, slivers among them,
+    /// at any angle and nearly in one plane, near each other and touching.
+    #[test]
+    fn what_is_apart_does_not_meet() {
+        let mut state = 41u32;
+        let mut draw = || {
+            state = state.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+            (state >> 8) as f32 / (1 << 24) as f32
+        };
+        let (mut told, mut met, mut left) = (0, 0, 0);
+        for round in 0..20_000 {
+            let mut pairs = Pairs {
+                own: [[[0.0; 4]; LANES]; 2],
+                other: [[[0.0; 4]; LANES]; 3],
+                who: [[0; 2]; LANES],
+                count: LANES,
+            };
+            let from = [80.0 * draw() - 40.0, 100.0 * draw() - 50.0, 90.0 * draw()];
+            // how flat both lie, how thin the second is, how far apart they are
+            let flat = [1.0, 0.1, 1e-3, 1e-5][round % 4];
+            let thin = [1.0, 0.1, 0.01, 1e-3][round / 4 % 4];
+            let away = [0.0, 0.02, 0.3][round / 16 % 3];
+            for l in 0..LANES {
+                let mut point = |centre: [f32; 3], thin: f32| {
+                    let d = [draw() - 0.5, (draw() - 0.5) * thin, (draw() - 0.5) * flat];
+                    [0, 1, 2].map(|k| from[k] + centre[k] + d[k])
+                };
+                let four = |p: [f32; 3]| [p[0], p[1], p[2], 0.0];
+                pairs.own[0][l] = four(point([0.4, 0.0, 0.0], 1.0));
+                pairs.own[1][l] = four(point([0.0, 0.4, 0.0], 1.0));
+                let centre = [0.5, 0.3, away * flat];
+                for c in 0..3 {
+                    pairs.other[c][l] = four(point(centre, thin));
+                }
+            }
+            let apart = wide::run(Apart {
+                pairs: &pairs,
+                at: from,
+            });
+            for l in 0..LANES {
+                let place = |p: &Four| [p[0], p[1], p[2]].map(f64::from);
+                let t = [
+                    from.map(f64::from),
+                    place(&pairs.own[0][l]),
+                    place(&pairs.own[1][l]),
+                ];
+                let u = [0, 1, 2].map(|c| place(&pairs.other[c][l]));
+                let meet = triangle_meets(&t, &Plane::of(&t), &u);
+                let is_apart = apart >> l & 1 == 1;
+                assert!(!(is_apart && meet), "round {round}, lane {l}: {t:?} {u:?}");
+                told += usize::from(is_apart);
+                met += usize::from(meet);
+                left += usize::from(!is_apart && !meet);
+            }
+        }
+        // (half of these lie in one plane but for the last digits, which only the test itself can tell)
+        assert!(met > 20_000 && told > left, "{told} {met} {left}");
     }
 }

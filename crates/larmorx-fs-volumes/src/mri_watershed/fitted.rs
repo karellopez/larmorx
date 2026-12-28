@@ -87,6 +87,15 @@ pub fn fitted(
     }
     if o.template == Template::First {
         let within = held_by(p, &coarse, input, geometry);
+        let head = surfaces::Head {
+            input,
+            geometry,
+            radius,
+            middle: [0.0; 3],
+            tissue: None,
+            white: found.white,
+        };
+        surfaces::save(p, o, &coarse, &head, drawn.as_deref_mut())?;
         return Ok(drawn.unwrap_or(within));
     }
     let split = guide.filter(|_| o.regions);
@@ -131,7 +140,7 @@ pub fn fitted(
         geometry,
         radius,
         middle,
-        tissue: tissues[0].with_grey(whole.grey),
+        tissue: Some(tissues[0].with_grey(whole.grey)),
         white: found.white,
     };
     let labels = surfaces::save(p, o, &fine, &head, drawn.as_deref_mut())?;

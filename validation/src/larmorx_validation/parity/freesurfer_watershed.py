@@ -130,7 +130,8 @@ LINES: dict[str, tuple[str, list[str]]] = {
     "basins": ("the watershed alone, and what the masks and edits do to its brain", [
         *(f"-wat {o} {IO}" for o in ("", "-T1", "-noT1", "-n", "-h 40", "-h 300", "-t 20", "-r 60", "-c 120 125 130", "-s 128 120 128 -s 100 120 128", "-s 1 1 1", "-xthresh 100.5", "-xmask x.mgz", "-xmask small.mgz", "-mask float.mgz m.mgz -mask scan.mgz n.mgz", "-mask missing.mgz m.mgz", "-keep pre.mgz post.mgz k.mgz")), "-wat T1.mgz no/o.mgz", "-wat scan.mgz o.mgz", "-wat float.mgz o.mgz", "-wat -noT1 centre.mgz o.nii"]),
     "made": ("heads made for the test through to the end", [
-        f"{IO}", f"-surf ./s {IO}", f"-less -brainsurf ./s {IO}", f"-more -shk_br_surf 2 ./s {IO}", f"-LABEL -useSRAS {IO}", f"-first_temp -dark 0 {IO}", f"-wat+temp {IO}", f"-man 30 45 60 -dark 3 {IO}", f"-surf_debug -brainsurf ./s {IO}", "-surf ./s scanc.mgz o.mgz", "-LABEL centre.mgz o.mgz", "float.mgz o.mgz", f"-atlas {IO}", f"OMP_NUM_THREADS=4 -r 75 {IO}"]),
+        f"{IO}", f"-surf ./s {IO}", f"-less -brainsurf ./s {IO}", f"-more -shk_br_surf 2 ./s {IO}", f"-LABEL -useSRAS {IO}", f"-first_temp -dark 0 {IO}", f"-wat+temp {IO}", f"-man 30 45 60 -dark 3 {IO}", f"-surf_debug -brainsurf ./s {IO}", "-surf ./s scanc.mgz o.mgz", "-LABEL centre.mgz o.mgz", "float.mgz o.mgz", f"-atlas {IO}", f"OMP_NUM_THREADS=4 -r 75 {IO}",
+        *(f"-wat+temp {o} {IO}" for o in ("-brainsurf ./s", "-surf ./s", "-shk_br_surf 2 ./s -surf_debug", "-LABEL"))]),
     "real": ("a real head with the atlas: every way that the atlas is used", [
         *(f"{o} {A} real.mgz o.mgz" for o in ("-T1", "-T1 -less -surf ./s", "-T1 -more -LABEL -surf ./s", "-T1 -atlas", "-T1 -b 0.5 -w 0.6", "-T1 -no_ta", "-T1 -no_seedpt", "-T1 -no_wta", "-T1 -wat -s 100 120 128", "OMP_NUM_THREADS=4 -T1 -first_temp", "-T1 -wat+temp")), f"{A} realnu.mgz o.mgz", f"{A} realscan.mgz o.mgz", "realscan.mgz o.mgz", f"-T1 -brain_atlas {_HOME}/{GCA} ras.lta real.mgz o.mgz"]),
 }  # fmt: skip
@@ -145,6 +146,8 @@ LINES = {
 SMOKE = ("messages", "values", "files")
 #: Heads of each tier made with a seed, each with one line: their count and seed.
 RANDOM = {"smoke": (3, 1), "standard": (40, 2)}
+#: Further heads of the standard tier: the 38th's last fit ends on the first pass whose measure is not 0.999 but 1.0004.
+FURTHER = (46, 77)
 
 
 def draw(rng: np.random.Generator, where: Path) -> str:
@@ -191,6 +194,8 @@ def cases(tier: str) -> list[Case]:
     lines = [
         c for c in LINES_OF.cases(tier) if not smoke or c.id in SMOKE or c.id == "random-smoke"
     ]
+    if tier == "standard":
+        lines.append(Case("random-further", "random", "further heads made with a seed", ("random", FURTHER)))  # fmt: skip
     return [
         *lines,
         *(

@@ -332,15 +332,15 @@ impl Balloon {
                     });
                 }
             });
-            let (mut far, mut error) = (0f32, 0f64);
+            let (mut far, mut error) = (0f64, 0f64);
             for (at, w) in self.shape.at.iter_mut().zip(&walks) {
                 (0..3).for_each(|a| at[a] += w.step[a]);
-                far += w.far;
+                far += f64::from(w.far);
                 error += w.error;
             }
             self.normals(p);
             after(state, self, p, i)?;
-            lengths[i as usize % 10] = f64::from(far / n as f32);
+            lengths[i as usize % 10] = far / n as f64;
             errors[i as usize % 10] = error / n as f64;
             let spread = |t: &[f64; 10]| {
                 let mean = t.iter().fold(0.0, |s, v| s + v / 10.0);

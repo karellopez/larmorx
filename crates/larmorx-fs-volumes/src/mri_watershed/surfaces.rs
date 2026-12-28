@@ -9,6 +9,7 @@ use larmorx_fs_surf::shape::columns;
 use larmorx_fs_surf::write::mris_write;
 
 use super::balloon::{Around, Balloon, Grid, Until, pulled, three};
+use super::error;
 use super::fitted::Samples;
 use super::options::Options;
 use super::template::smoothed;
@@ -62,7 +63,8 @@ pub struct Head<'a> {
     pub radius: i32,
     /// The brain's middle in the surface's coordinates.
     pub middle: [f64; 3],
-    pub tissue: Tissue,
+    /// What the second fit measures: nothing where the first was the only one.
+    pub tissue: Option<Tissue>,
     pub white: White,
 }
 
@@ -117,14 +119,19 @@ pub fn save(
     moved(p, &mut b, 0, 3.0);
     moved(p, &mut b, 5, 0.0);
     done(p, &b, 2)?;
-    let mut skin = skin(p, brain, head)?;
+    // (without the second fit FreeSurfer has neither a place nor values for the skin's sphere, and always fails)
+    let Some(tissue) = head.tissue else {
+        p.put_out(MATCHING);
+        return Err(error(p, "\n Problem in find normal "));
+    };
+    let mut skin = skin(p, brain, head, &tissue)?;
     moved(p, &mut skin, 3, 0.0);
     done(p, &skin, 0)?;
     moved(p, &mut skin, 3, -3.0);
     moved(p, &mut skin, 5, 0.0);
     done(p, &skin, 1)?;
     if o.labels {
-        return labels(p, o, brain, head, name).map(Some);
+        return labels(p, o, brain, head, &tissue, name).map(Some);
     }
     Ok(None)
 }
@@ -151,6 +158,7 @@ fn labels(
     o: &Options,
     brain: &Balloon,
     head: &Head,
+    t: &Tissue,
     name: &[u8],
 ) -> Result<Vec<u8>, Stop> {
     p.put_out(b"\n      tissue label process");
@@ -197,7 +205,6 @@ fn labels(
             ));
         }
     }
-    let t = &head.tissue;
     let dark = (2 * t.max + t.transition) / 3;
     let bright = (t.grey + head.white.min - 10) / 2;
     for (to, &v) in to.iter_mut().zip(head.input) {
@@ -212,14 +219,16 @@ fn labels(
     Ok(to)
 }
 
+const MATCHING: &[u8] = b"\n      outer skin surface matching...";
+
 /// A sphere fitted to the skin.
-fn skin(p: &mut Process, brain: &Balloon, head: &Head) -> Result<Balloon, Stop> {
+fn skin(p: &mut Process, brain: &Balloon, head: &Head, tissue: &Tissue) -> Result<Balloon, Stop> {
     let mut b = Balloon::read(p, "ic5.tri", brain.grid.clone(), brain.threads)?;
     let scale = f64::from((1.8 * f64::from(head.radius)) as f32);
     b.place([scale; 3], head.middle);
-    p.put_out(b"\n      outer skin surface matching...");
-    let bone = (head.white.value / 3).min(head.tissue.max);
-    let transition = head.tissue.transition;
+    p.put_out(MATCHING);
+    let bone = (head.white.value / 3).min(tissue.max);
+    let transition = tissue.transition;
     let until = Until {
         measure: 1.0,
         least: 20,

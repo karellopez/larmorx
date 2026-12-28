@@ -10,3 +10,5 @@ The calls stand in `CALLS`. What it does not see: the commands the script runs w
 Behaviour only: the script is run, never read; open to the clean rooms.
 
 **2026-12-29** (relay 60 of the specifications' author): 34 calls, 3,375 commands, 1,525 heads: every one is in the text, none before its turn. `check.py never` lists the text's lines that no call has met: messages, and the commands a dry run does not show. (Before, the text said "the same with ..." in some places, which the check cannot read: they are written out now.)
+
+`refusals.py` makes 21 calls that `recon-all` refuses and writes what it says, word for word: the text's §9 is its output (`refusals.py check` compares them).

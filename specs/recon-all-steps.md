@@ -161,7 +161,7 @@ A program's options stand in up to three files: FreeSurfer 8's (with `-v8`), the
 (`T1PialSurf` of FreeSurfer 8's own file is asked for by nobody: the step's name is `PlaceT1PialSurf`.)
 `-expert <f>`: `fsr-checkxopts` first (a failure: the error exit), the file's full name; copied to `scripts/expert-options`. The rules when one is there already: §4a.
 
-## 4a. The checks, in this order, with their words
+## 4a. The checks, in this order, with their words (the long ones whole in §9)
 
 Status 1 unless "error exit" stands there (§7; before the log exists its lines still go to standard output).
 
@@ -173,12 +173,12 @@ Status 1 unless "error exit" stands there (§7; before the log exists its lines 
    talairach, tal-check, careg off. The atlases of `-no-emreg-...` (§3).
 6. `ERROR: do not use T2 or FLAIR when creating the longitudinal base image.`
 7. `-long`: a time point named with `.long.` (18 lines from `ERROR: Detected \'.long.\' in a subject id!`), one that is not there (`ERROR: Cross sectional tpNid: <S>/<tp>`, `       does not exist!`), a base's name with `.long.` (8 lines from `ERROR: The <templateid> may not contain .long. (reserved for`), `ERROR: cannot find base/template dir: <b>`, `ERROR: file <b>/base-tps does not exist!`,
-   `ERROR: <tp> is not in <b>/base-tps` (not with `-addtp`), `ERROR: Template/base ID cannot be the same as a time point ID` (6 lines). Without `-long`: a subject named with `.long.` and not `xhemi` (12 lines from `ERROR: Are you trying to run or re-run a longitudinal time point?`). (These texts begin and end with an empty line; their exact lines: run the official script, every one shows on an empty subjects folder.)
+   `ERROR: <tp> is not in <b>/base-tps` (not with `-addtp`), `ERROR: Template/base ID cannot be the same as a time point ID` (6 lines). Without `-long`: a subject named with `.long.` and not `xhemi` (12 lines from `ERROR: Are you trying to run or re-run a longitudinal time point?`). (Whole: §9.)
 8. A subject with a `base-tps`, without `-base`: `ERROR: It appears that this subject ID is an existing` and 11 lines; a `-base` that is a finished subject: `ERROR: It appears that the -base templateID that you passed:` and 9 lines; `ERROR: must specify subjects for base subject using -base-tp`.
 9. Without `-i` (and not `-base`; with `-long` the folder is made): `ERROR: cannot find <d>`, `ERROR: you do not have write permission to <d>`. With `-i` and a folder that is there: `ERROR: You are trying to re-run an existing subject with (possibly)` and 4 lines; else `<d>` is made.
 10. The version (not for a new base): the line `fs-check-version --s <s> --o <temporary file>`, that program's own lines; not allowed: `recon-all: version check failed`, the line again, an empty line. `fs-check-os --check`: a failure: `fs-check-os --v --check`'s lines.
 11. `ERROR: environment variable FREESURFER_HOME not set.`, `ERROR: FREESURFER_HOME <F> does not exist.`, `ERROR: cannot find <atlas>`; the atlas with skull (for skullstrip or skull-lta); for each hemisphere `ERROR: cannot find <the folding atlas>.`, `ERROR: cannot find <the parcellation atlas>.` (`cortparc2`'s and `cortparc3`'s are not looked for).
-12. `ERROR: cannot specify both -xopts-clean and -xopts-use` (FS-1811), `ERROR: cannot specify both -mprage and -washu_mprage` (FS-1810). An options file of an earlier call and `-expert`, without `-xopts-overwrite`: 5 lines from `ERROR: there is a pre-existing expert options file and`; else the old one is used, or replaced. The folder's file: `fsr-checkxopts` (error exit), copied to `scripts/global-expert-options.copy`.
+12. `ERROR: cannot specify both -xopts-clean and -xopts-use` (FS-1811), `ERROR: cannot specify both -mprage and -washu_mprage` (FS-1810). An options file of an earlier call and `-expert`, without `-xopts-overwrite`: 5 lines from `ERROR: there is a pre-existing expert options file and` (the "existing file" they name is the one given now); else the old one is used, or replaced. The folder's file: `fsr-checkxopts` (error exit), copied to `scripts/global-expert-options.copy`.
 13. `-conf2hires`: `scripts/DoConf2Hires` made. `-notify`'s file removed, its folder made; `-waitfor`'s folder made; both names full.
 14. `fill` with `-no-allow-filled-edit` and a `filled.auto.mgz`: `ERROR: <it> exists but option is not turned on for this run`, 7 lines and an empty one.
 15. `-no-fix-...`: that fix off (`-no-fix-ento-wm`: `-fix-ga` too). `ERROR: --fix-ento-wm is necessary with --fix-ga`. `-skip-nu-intensity-cor`: nuintensitycor off. `-ants-n3`: N4 off.
@@ -423,3 +423,235 @@ A command whose output goes to the log through a second program has failed when 
 Every step's command lines, heads, folders, sources and touch files were read off the script by the specifications' author; the start, the records and the end were held against a run of the official script (`-no-v8 -s x -normalization -careg -dontrun`). `validation/investigations/recon-all-steps-check/` runs the official script with `-dontrun` on made subjects and holds every command and head it shows against §5 and §6, in their order (its README): 34 calls (all of it, each part, one hemisphere, both side by side, second images, the rarer steps, edited subjects, GIFTI, FreeSurfer 8's stream, a base, three longitudinal ones), 3,375 commands and 1,525 heads, all of them in the text. A dry run does not show the commands marked `silent`, `rca-surfreg`, `mri_log_likelihood`, `mris_reposition_surface`, `mris_euler_number` and `mri_mask -oval 1`: these
 stand here from the script alone (`defect2seg`, `rca-surfreg` and `mris_euler_number` seen in the recorded heads' logs too). The recorded heads' `scripts/recon-all.cmd` hold the classic stream's lines with every
 file there.
+
+## 9. The long refusals, word for word
+
+Each on standard output, with its status (`refusals.py` of the check's folder writes this section from the official script's own runs; `<S>` the subjects folder).
+
+**A time point's name with `.long.`** (`-long s.long.b b -all`): status 1
+
+```
+
+ERROR: Detected \'.long.\' in a subject id!
+
+       If you are trying to run or re-run a longitudinal time point
+       please specify the following parameters:
+
+       \' -long <tpNid> <templateid> \'
+
+       where <tpNid> is the time point id (SAME as cross sectional
+       ID) and <templateid> is the ID created in the -base run.
+       The directory <tpNid>.long.<templateid> will be created
+       automatically or used for output, if it already exists.
+
+       If you are running a \'-base\' please specify a different name.
+       Usage of \'.long.\' is reserved for the automatically created
+       longitudinal output.
+```
+
+**A time point that is not there** (`-long nobody b -all`): status 1
+
+```
+
+ERROR: Cross sectional tpNid: <S>/nobody
+       does not exist!
+```
+
+**A base's name with `.long.`** (`-long s b.long.c -all`): status 1
+
+```
+
+ERROR: The <templateid> may not contain .long. (reserved for
+       automatic output of a longitudinal time point).
+       Specify the <templateid> for this subject template 
+       (created during the -base run):
+
+       \' -long  <tpNid> <templateid> \'
+```
+
+**A base that is not there** (`-long s nobase -all`): status 1
+
+```
+ERROR: cannot find base/template dir: <S>/nobase
+```
+
+**A base without its list** (`-long s other -all`): status 1
+
+```
+ERROR: file <S>/other/base-tps does not exist!
+```
+
+**A time point the list does not have** (`-long other b -all`): status 1
+
+```
+ERROR: other is not in <S>/b/base-tps
+```
+
+**A base that is one of its time points** (`-long s own -all`): status 1
+
+```
+ERROR: Template/base ID cannot be the same as a time point ID
+       (in <S>/own/base-tps)
+
+       Find more info at:
+       http://surfer.nmr.mgh.harvard.edu/fswiki/LongitudinalProcessing
+```
+
+**A subject's name with `.long.`** (`-s s.long.b -all`): status 1
+
+```
+
+ERROR: Are you trying to run or re-run a longitudinal time point?
+       If so, please specify the following parameters:
+
+       \' -long <tpNid> <templateid> \'
+
+       where <tpNid> is the time point id (SAME as cross sectional
+       ID) and <templateid> is the ID created in the -base run.
+       The directory <tpNid>.long.<templateid> will be created
+       automatically or used for output, if it already exists.
+```
+
+**A base taken as a subject** (`-s b -all`): status 1
+
+```
+
+ERROR: It appears that this subject ID is an existing
+       base/template from longitudinal processing (-base):
+       b
+       If you are trying to re-run a -base template you
+       need to pass the -base and all -tp flags: 
+
+       \' -base <templateid> -tp <tpNid> ... -all \'
+
+       (Instead of -all you can pass other flags, such
+       as -autorecon2 -autorecon3 to run only parts.)
+```
+
+**A finished subject taken as a base** (`-base s -tp other -all`): status 1
+
+```
+
+ERROR: It appears that the -base templateID that you passed:
+       -base s
+       is an existing regular (cross sectional) run!
+       Please make sure you pass a new name (not one of
+       the time points) for the template with -base.
+       For example, if you are trying to create a -base:
+
+       \' -base BertTemplate -tp Bert1 -tp Bert2 ... \'
+```
+
+**A base without time points** (`-base new -all`): status 1
+
+```
+ERROR: must specify subjects for base subject using -base-tp
+```
+
+**A base that is its own time point** (`-base new -tp new -all`): status 1
+
+```
+ERROR: you need to specify a new ID for the base/template. 
+It cannot be one of the time points.
+Find more info at:
+http://surfer.nmr.mgh.harvard.edu/fswiki/LongitudinalProcessing
+```
+
+**`-i` with a subject that is there** (`-s s -i image.mgz -all`): status 1
+
+```
+ERROR: You are trying to re-run an existing subject with (possibly)
+ new input data (-i). If this is truly new input data, you should delete
+ the subject folder and re-run, or specify a different subject name.
+ If you are just continuing an analysis of an existing subject, then 
+ omit all -i flags.
+```
+
+**No such subject** (`-s nobody -all`): status 1
+
+```
+ERROR: cannot find <S>/nobody
+```
+
+**`-conf2hires` once and not now** (`-s high -all`): status 1
+
+```
+ERROR: previous calls to recon-all included -conf2hires but this one does not.
+If you want to run without conf2hires, delete file <S>/high/scripts/DoConf2Hires
+```
+
+**An options file there and another given** (`-s expert -expert more.txt -all`): status 1
+
+```
+ERROR: there is a pre-existing expert options file and
+you have specified an expert options file on the command-line.
+If you want to use the file specified on the command-line,
+you must run with -xopts-overwrite, or you may edit the 
+existing file <S>/more.txt (and not use the -expert option).
+```
+
+**The filled volume's edits, once and not now** (`-s filled -no-allow-filled-edit -fill`): status 1
+
+```
+ERROR: <S>/filled/mri/filled.auto.mgz exists but option is not turned on for this run
+This probably means that you ran with the option turned on at some point
+If you do not want to use this option, then delete the auto file with
+  rm -f <S>/filled/mri/filled.auto.mgz
+  Note that if you have made edits to filled.mgz, they will be lost when you re-run
+If you want to run with this option, then add -allow-filled-edit or run
+  setenv FS_ALLOW_FILLED_EDIT 1
+```
+
+**Nothing to do** (`-s s`): status 1
+
+```
+ERROR: nothing to do. You must specify an operation to perform by adding
+flags. Eg, -all, -autorecon1, -autorecon2, -autorecon3, etc.
+```
+
+**A run that goes on** (`-s running -all`): status 1
+
+```
+
+ERROR: it appears that recon-all is already running
+for running based on the presence of <S>/running/scripts/IsRunning.lh+rh. It could
+also be that recon-all was running at one point but
+died in an unexpected way. If it is the case that there
+is a process running, you can kill it and start over or
+just let it run. If the process has died, you should type:
+
+ rm <S>/running/scripts/IsRunning.lh+rh
+
+and re-run. Or you can add -no-isrunning to the recon-all
+command-line. The contents of this file are:
+----------------------------------------------------------
+SUBJECT running
+----------------------------------------------------------
+```
+
+**`-hippocampal-subfields-T1`** (`-s s -hippocampal-subfields-T1`): status 1
+
+```
+ 
+ERROR: the hippocampal subfield module is now in separate scripts:
+  segmentHA_T1.sh
+  segmentHA_T2.sh
+  segmentHA_T1_long.sh
+ 
+For help, please execute the corresponding script  with the flag --help: 
+ 
+     segmentHA_T1.sh --help
+     segmentHA_T2.sh --help
+     segmentHA_T1_long.sh --help
+ 
+or visit the following page: 
+ 
+https://surfer.nmr.mgh.harvard.edu/fswiki/HippocampalSubfieldsAndNucleiOfAmygdala
+ 
+```
+
+**`-make`** (`-s s -make all`): status 1
+
+```
+ERROR: -make is no longer supported
+```

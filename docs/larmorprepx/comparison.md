@@ -119,6 +119,26 @@ Three participants were recorded with FreeSurfer 7.3.2 and `--cifti-output 91k` 
 - **On FreeSurfer's surfaces** (`--output-spaces fsnative fsaverage5 fsaverage`), which no recorded run asked for either, every value is fMRIPrep's bit for bit, against its own workflow run in its image on ds002422-sub-02's `task-rest` (ten volumes, both hemispheres), with the replica and with the
   clean room, and without any file of FreeSurfer's fsaverage. `--medial-surface-nan`, which does nothing in fMRIPrep 25.2.6 (PIPE-111), empties the middle wall. The same for the surfaces of other templates (`onavg:den-10k`, `fsLR:den-32k`): bit for bit (`surface_series_check.py`).
 
+### The reconstruction itself
+
+`recon-all` as larmorprepx runs it (`--fs-reconall`: the replica, two halves with the pipeline's brain between them, 16 calls after it; [design.md](design.md)), given what fMRIPrep gave FreeSurfer 7.3.2 in the three recorded runs with surfaces: the T1w reference and the brain. FreeSurfer 8.2.0's own `recon-all -no-v8`, whose programs larmorx
+ports, was run on the same images in fMRIPrep's calls, to tell what FreeSurfer changed from what larmorprepx does (`validation/investigations/larmorprepx-recon-all`; the first head is done, two run).
+
+| | larmorprepx against fMRIPrep's FreeSurfer 7.3.2 | against FreeSurfer 8.2.0 itself |
+|---|---|---|
+| Heads | ds000005-sub-01, ds002422-sub-02, ds000228-sub-pixar008 (3.5 years) | ds000005-sub-01 |
+| The first half (`orig`, `nu`, `T1`), the brain, `norm`, `brain`, `wm`, `filled` | every voxel the same, 3 of 3 | every voxel the same |
+| `aseg`, `aparc+aseg`, `wmparc`, the ribbon | every voxel the same, 3 of 3 | every voxel the same |
+| Every surface, from `orig.nofix` to `pial` and `sphere.reg`, the middle one too | every vertex and triangle the same, 3 of 3 | the same |
+| Thickness, depth, curvature, area; the three sets of parcels | the same, 3 of 3 | the same |
+| The parcels' tables | the same but for `GrayVol`, 2 % apart (median; 7 % at most): FreeSurfer 8.2.0's `recon-all` asks for another formula than 7.3.2's (`-no-th3`, `-th3`) | the same |
+| `talairach.xfm`, and with it `eTIV` | at most 0.03 mm on a head's outside, 0.003 to 0.006 %: `talairach_avi` is a clean room (Washington University's program has no replica) | the same distance |
+
+So with `--fs-reconall` the surfaces, and all that follows from them, are fMRIPrep's own when the pipeline's T1w reference and brain are. In the whole chain they are not quite: the brain comes from ANTs' registration, which moves with its threads ("The anatomy").
+
+- **Time**: 39 to 50 minutes a head on 2 threads, 25 to 32 of them `mri_ca_register`'s (a first estimate, beside other work; FreeSurfer 8.2.0 took 1 h 41 on 4 threads at the same time, fMRIPrep's image about 1 h 30 on 8). **Memory**: 4.4 GB at the peak (FreeSurfer's largest program: 2.1; the replica of `recon-all` keeps its programs' memory until a call ends).
+- **After a stop** (@@STOP@@).
+
 ### The way to fsLR
 
 Everything on fsLR (the CIFTI files, the maps of curvature, depth and thickness) goes there by one sphere. fMRIPrep lays it with FreeSurfer's registration and refines it by the folds with MSM. larmorx does not have MSM ([why](../msm-patents.md)); since 2026-12-28 larmorprepx refines it with larmorx's own

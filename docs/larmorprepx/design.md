@@ -95,7 +95,7 @@ read it, and every functional run is registered on the cortex' boundary. Without
 
 | Step (fMRIPrep's node) | Its programs and settings | larmorprepx runs | Against fMRIPrep |
 |---|---|---|---|
-| The cortex reconstructed (`surface_recon_wf`): nine calls of `recon-all`, its brain mask replaced by the pipeline's after the first | `recon-all` 7.3.2's classic stream | `reconstruct`: `recon-all` 8.2.0's classic stream, larmorx's own | the first half and the brain given to the second: every voxel the same; the rest: see there |
+| The cortex reconstructed (`surface_recon_wf`): nine calls of `recon-all`, its brain mask replaced by the pipeline's after the first | `recon-all` 7.3.2's classic stream | `reconstruct`: `recon-all` 8.2.0's classic stream, larmorx's own | exact: every voxel, vertex, map and parcel, 3 heads of 3 (but `talairach.xfm`, 0.03 mm, and the parcels' `GrayVol`, FreeSurfer 8's own change) |
 | The outer surface by the T2w or FLAIR image | `-T2pial`, `-FLAIRpial`, when its voxels are under 1.2 mm | `reconstruct` | on no record |
 | FreeSurfer's head and the T1w (`fsnative2t1w_xfm`) | `mri_robust_register --satit --iscale` | `register_reconstruction` | exact |
 | The refined brain mask (`refinement_wf`, `applyrefined`) | `mri_vol2vol --interp nearest`, niworkflows' `grow_mask`, `fslmaths -mas` | `refine_brain_mask` | exact |
@@ -219,7 +219,7 @@ measured before another is offered.
 ## `recon-all` inside larmorprepx
 
 fMRIPrep's surfaces come from FreeSurfer's `recon-all`, some three hours of one participant's work on 4 threads, with the brain mask of the pipeline in the place of FreeSurfer's own. larmorprepx does the same with larmorx's programs since 2026-12-28 (`--fs-reconall`,
-[`reconall.py`](../../python/larmorx/pipelines/larmorprepx/reconall.py)). What comes out is, voxel by voxel and vertex by vertex, what FreeSurfer makes of the same images ([comparison.md](comparison.md), "The reconstruction itself").
+[`reconall.py`](../../python/larmorx/pipelines/larmorprepx/reconall.py)). What comes out is, voxel by voxel and vertex by vertex, what FreeSurfer makes of the same images, 7.3.2 and 8.2.0 alike, in three heads of three ([comparison.md](comparison.md), "The reconstruction itself").
 
 **One `recon-all`, the library's.** A person who wants the reconstruction alone runs `larmorx freesurfer recon-all` (or `lx.freesurfer.recon_all`); larmorprepx runs the same program. What the pipeline adds is small: the T1w reference as input, its brain mask,
 the place of the folder, the threads, going on after a stop. The program is there as a replica (its script, with every option); its clean room is being written.

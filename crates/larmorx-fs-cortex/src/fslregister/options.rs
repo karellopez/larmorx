@@ -99,11 +99,7 @@ pub(super) fn parse(p: &mut Process, args: &[Vec<u8>]) -> Result<Options, Stop> 
             b"--fsvol" => {
                 let name = given(p)?;
                 let without = |e: &&str| name.strip_suffix(e.as_bytes()).filter(|s| !s.is_empty());
-                o.reference = ENDINGS
-                    .iter()
-                    .find_map(without)
-                    .unwrap_or(&name)
-                    .to_vec();
+                o.reference = ENDINGS.iter().find_map(without).unwrap_or(&name).to_vec();
             }
             b"--frame" => o.frame = given(p)?,
             b"--mid-frame" => o.middle = true,

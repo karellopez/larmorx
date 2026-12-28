@@ -42,7 +42,7 @@ def ribbon(
     ex = clean.volumes(
         ctx, ex_id=ex_id, tool=TOOL, program=VOLMASK, entry=entry, sides=SIDES, head=head, base=BASE, layers=[], out="ribbon.mgz", title=title, summary=summary, shows=shows,
         command="mris_volmask --aseg_name aseg.presurf --label_left_white 2 --label_left_ribbon 3 --label_right_white 41 --label_right_ribbon 42 --save_ribbon --parallel <subject>",
-        view=view, plane="coronal", caption=caption, unit="", colors=CORTEX, at=lambda a: clean.most(np.isin(a["fs"], (3, 42)), "coronal"),
+        view=view, plane="coronal", caption=caption, unit="", colors=CORTEX, at=lambda a: clean.most(np.isin(a["fs"], (3, 42)), "coronal", 0.55),
         facts=[{"label": "The ribbon", "text": f"cortex {n[3]:,} voxels on the left and {n[42]:,} on the right; white matter {n[2]:,} and {n[41]:,}; the two hemispheres' own volumes (`lh.ribbon.mgz`, `rh.ribbon.mgz`) are FreeSurfer's too"}],
     )  # fmt: skip
     return ex, entry
@@ -80,13 +80,13 @@ def export(ctx: core.Context) -> dict:
                 title="The regions of the cortex in the volume: aparc+aseg.mgz", caption="the crosshair in the cortex, whose one label becomes a region's.",
                 summary="Before the call the cortex has one label on each side. The regions are known on the surface, vertex by vertex. Each voxel of the cortex gets the region of the vertex it belongs to. fMRIPrep reads this volume.",
                 shows="{changed} voxels get another label, all of them the ones FreeSurfer gives.", command=f"{SEG} --o aparc+aseg.mgz --label-cortex --i aseg.mgz --threads 4 {HEMIS}",
-                at=lambda a: clean.most((a["fs"] != a["before"]) & (a["fs"] > 1000), "coronal")),
+                at=lambda a: clean.most((a["fs"] != a["before"]) & (a["fs"] > 1000), "coronal", 0.55)),
         regions(ctx, "wmparc-ds005003", "ds005003-sub-RS001-classic", 5, "wmparc.mgz", "aparc+aseg.mgz", view="slices", plane="axial", sides=SIDES,
                 title="The white matter below each region, in the brain with a glioma: wmparc.mgz", caption="the crosshair in white matter that takes the name of the nearest region.",
                 summary="The last of recon-all's calls: white matter within 5 mm of the cortex takes the name of the region it lies below.",
                 shows="{changed} voxels get another label, all of them the ones FreeSurfer gives.",
                 command=f"{SEG} --o wmparc.mgz --label-wm --i aparc+aseg.mgz --threads 4 --lh-annot lh.aparc.annot 3000 --lh-cortex-mask lh.cortex.label --lh-white lh.white --lh-pial lh.pial --rh-annot rh.aparc.annot 4000 --rh-cortex-mask rh.cortex.label --rh-white rh.white --rh-pial rh.pial",
-                at=lambda a: clean.most((a["fs"] != a["before"]) & (a["fs"] > 3000), "axial")),
+                at=lambda a: clean.most((a["fs"] != a["before"]) & (a["fs"] > 3000), "axial", 0.6)),
     ]  # fmt: skip
     shown = {
         VOLMASK: {"calls-ds000005-sub-01-classic": "ribbon-ds000005", "calls-ds005003-sub-RS001-classic": "ribbon-ds005003"},

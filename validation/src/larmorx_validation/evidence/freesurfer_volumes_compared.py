@@ -47,7 +47,7 @@ def difference(ctx: core.Context) -> tuple[dict, object]:
     return clean.volumes(
         ctx, ex_id="diff-ds000005", tool=TOOL, program=DIFF, entry=entry, sides=CALLED, head=HEAD, base=Layer("norm", "norm.mgz", "an input: norm.mgz", "the brightness evened with the atlas"),
         layers=[Layer("nu", "nu.mgz", "the other input: nu.mgz", "the head before that")], out="difference.mgz", labels=False, unit="", view="slices", plane="coronal", region=clean.read(entry.dir / "in" / "brain.mgz") > 0,
-        title="Two volumes of one head: what evening the brightness changed", caption="the difference is largest where the image was darkest.",
+        title="Two volumes of one head: what evening the brightness changed", caption="the difference is brighter where more was changed.",
         summary="`nu.mgz` is a head after the first correction of its brightness, `norm.mgz` the same head after the second, with the atlas. The program tells whether two volumes differ, counts, adds up, and writes the difference as a volume.",
         shows="The clean room's difference volume is FreeSurfer's, every voxel, and so are its lines and its exit status (106: the values differ).",
         command=f"{DIFF} nu.mgz norm.mgz --pix-only --ssd --rms --diff difference.mgz", facts=[], tables=[table],

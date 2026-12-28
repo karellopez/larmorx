@@ -155,7 +155,7 @@ def regions(ctx: core.Context, m: clean.Mesh) -> tuple[dict, object]:
     )
     m.fold(sf)
     return example(
-        ctx, m, e, sf, ex_id="regions-ds000005", runs=runs, out=cortex.Out("value", out, "value", "Region", "", "its region's number in each program's file", "The two numbers' difference, A − B"),
+        ctx, m, e, sf, ex_id="regions-ds000005", runs=runs, out=cortex.Out("value", out, "value", "Region", "", "its region's number in each program's file", "The two numbers' difference, A − B", {str(k): c[3] for k, c in used.items()}),
         source=("an input: lh.white", "the surface; the other input is lh.aparc.annot", {}, "inflated"), title="The regions of the cortex in a GIFTI file", shape="inflated", paint="value", vertex=clean.facing(m, own == 24 if (own == 24).any() else own > 0),
         summary="recon-all writes the regions of the cortex as an annotation, FreeSurfer's own format. As a GIFTI file they can be opened by other viewers, with the same names and colours.",
         shows="Every vertex has FreeSurfer's region, and the table of names and colours is FreeSurfer's, word for word.", command=f"{PROGRAM} --annot lh.aparc.annot lh.white lh.aparc.gii", caption="The left hemisphere, inflated, from its outer side.",

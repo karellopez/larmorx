@@ -37,10 +37,8 @@ def matrix(path: Path) -> list[str]:
     """The numbers of a transform's file as they stand in it, a row each: an .xfm's three, any other's four."""
     text = path.read_text(encoding="utf-8")
     parts = re.split(r"^\d+ 4 4\s*$|^Linear_Transform = ?$", text, flags=re.M)
-    after = parts[-1] if len(parts) > 1 else text
-    return [" ".join(x.rstrip(" ;").split()) for x in after.splitlines() if x.strip()][
-        : 4 if "4 4" in text else 3
-    ]
+    lines = [" ".join(x.rstrip(" ;").split()) for x in parts[-1].splitlines() if x.strip()]
+    return lines[: 3 if "Linear_Transform" in text else 4]
 
 
 def told(path: Path) -> list[str]:

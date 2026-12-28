@@ -84,6 +84,7 @@ def example(ctx: core.Context, ex_id: str, run: str, hemi: str, program: str, wh
             "",
             "its value in each program's file",
             "The two values' difference, A − B",
+            {str(k): c[3] for k, c in colors.items()} if colors else None,
         )
     ]
     own = read["fs"]

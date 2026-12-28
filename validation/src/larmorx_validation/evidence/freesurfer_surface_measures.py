@@ -121,7 +121,7 @@ def painted(
     ex = cortex.example(
         ctx, ex_id=ex_id, program=PAINT, tool=TOOL, entry=entry, sides=WITH_MATHS, head=run.split("-classic")[0], hemi=hemi, faces=m.faces, sf=sf, source=(f"the head: {hemi}.inflated", "this brain's own folds", {}, "inflated"),
         outs=[cortex.Out("value", f"surf/{out}", "value", "Average folding", "", "its value in each program's file", "The two values' difference, A − B")], runs=runs, effect=None, shape="inflated", paint="value",
-        vertex=clean.facing(m, own > np.percentile(own, 95)), title=title, summary=summary, names=names, tune=tune(PAINT), judge=judge, where=clean.step_facts({}, "") | {"text": "recon-all's own, on its files; FreeSurfer's file is the one recon-all wrote, every bit"}, times=clean.seconds(PAINT, WITH_MATHS, entry.info()),
+        vertex=clean.facing(m, own > np.percentile(own, 95)), title=title, summary=summary, names=names, shown=(["fs-cr"], ["clean-fix-fs-cr"]), tune=tune(PAINT), judge=judge, where=clean.step_facts({}, "") | {"text": "recon-all's own, on its files; FreeSurfer's file is the one recon-all wrote, every bit"}, times=clean.seconds(PAINT, WITH_MATHS, entry.info()),
         shows="With `reproduce` every value is FreeSurfer's. The default differs from it in the last digits, by some millionths, and is what FreeSurfer's program gives when the C library rounds its angles correctly.",
         command=f"{PAINT} -a 5 {atlas}#6 {hemi}.sphere.reg {out}", note="Δ is A − B over the vertices of the hemisphere. The record's threshold: every value FreeSurfer's with `reproduce`.",
         caption=f"The {cortex.side_name(hemi)} hemisphere, inflated, from its outer side.", facts=[],
@@ -211,7 +211,7 @@ def bent(
     ex = cortex.example(
         ctx, ex_id=ex_id, program=CURV, tool=TOOL, entry=entry, sides=WITH_MATHS, head=run.split("-classic")[0], hemi=hemi, faces=m.faces, sf=sf, source=(f"the input: {hemi}.smoothwm", "drawn inflated", {}, "inflated"),
         outs=[cortex.Out(k, f"{k}.crv", "value", name, unit, f"its {name.lower()} in each program's file", "The two values' difference, A − B") for k, (name, unit, _w) in MAPS.items()], runs=runs, effect=None, shape="inflated", paint="C",
-        vertex=clean.facing(m, runs["fs"]["C"] > np.percentile(runs["fs"]["C"], 97)), title=title, summary=summary, names=names, tune=tune(CURV), judge=judge, tables=[table],
+        vertex=clean.facing(m, runs["fs"]["C"] > np.percentile(runs["fs"]["C"], 97)), title=title, summary=summary, names=names, shown=(["fs-cr"], ["clean-fix-fs-cr"]), tune=tune(CURV), judge=judge, tables=[table],
         where=clean.step_facts({}, "") | {"text": "recon-all's own, on its files; FreeSurfer's files are the ones recon-all wrote, every bit"}, times=clean.seconds(CURV, WITH_MATHS, entry.info()),
         shows="With `reproduce` every value of the eight maps and every line of the table is FreeSurfer's. The default differs in last digits, and is what FreeSurfer's program gives when the C library rounds its angles correctly.",
         command=f"{CURV} -m --writeCurvatureFiles -G -o ../stats/{hemi}.curv.stats -F smoothwm <subject> {hemi} curv sulc", note="Δ is A − B over the vertices of the hemisphere. The record's threshold: every value FreeSurfer's with `reproduce`.",

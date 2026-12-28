@@ -42,6 +42,7 @@ class Out:
     unit: str
     where: str  # the line above a vertex's numbers
     map_note: str = ""  # what the comparisons' maps show
+    names: dict[str, str] | None = None  # a value's name (a region's)
 
     @property
     def base(self) -> str:
@@ -102,11 +103,11 @@ def example(ctx: core.Context, *, ex_id: str, program: str, tool: str, entry, si
             shape: str, paint: str, title: str, summary: str, shows: str | Callable[[dict], str], command: str, note: str, caption: str,
             facts: list[dict], side: str = "lateral", zoom: float = 1.0, vertex: int | None = None, lines: dict | None = None,
             tables: list | None = None, tune: Callable[[list[dict]], list[dict]] | None = None, judge: Callable[[dict], dict | None] | None = None,
-            where: dict | None = None, times: str = "", names: dict[str, tuple[str, str]] | None = None) -> dict:  # fmt: skip
+            where: dict | None = None, times: str = "", names: dict[str, tuple[str, str]] | None = None, shown: tuple[list[str], list[str]] = ([], [])) -> dict:  # fmt: skip
     """The example's JSON. ``source``: the input panel's name, its line, its arrays and the shape it is drawn on; ``runs``:
     a run's arrays (its outputs and its own paints); ``shows``: the sentence, or a function of the comparisons. ``tune`` and ``judge``:
     see :func:`comparisons`; ``where`` and ``times``: the facts on the call and its seconds when it is no recorded step; ``names``: a run's
-    own name and second line."""
+    own name and second line; ``shown``: further runs and comparisons that the page shows at first."""
     info = entry.info()
     name, sub, arrays, on = source
     sf.add("in", "input", name, sub, arrays, shape=on)
@@ -121,8 +122,8 @@ def example(ctx: core.Context, *, ex_id: str, program: str, tool: str, entry, si
         towards = surface.normals(runs["fs"]["position"].reshape(-1, 3), faces) @ surface.camera(hemi, side)[2]  # fmt: skip
         d = np.linalg.norm((runs["fs"]["position"].astype(np.float64) - arrays["position"]).reshape(-1, 3), axis=1)  # fmt: skip
         vertex = int(np.argmax(np.where(towards > 0.8, d, -1.0)))
-    default = {"output": first.id, "shape": shape, "paint": paint, "side": side, "vertex": vertex, "zoom": zoom, "panels": ["in", "fs", *ports],
-               "diffs": [*(["fs-in"] if effect else []), *(f"{p}-fs" for p in ports)], "compare": {"a": "in" if effect else "fs", "b": "fs" if effect else ports[-1]}}  # fmt: skip
+    default = {"output": first.id, "shape": shape, "paint": paint, "side": side, "vertex": vertex, "zoom": zoom, "panels": ["in", "fs", *shown[0], *ports],
+               "diffs": [*(["fs-in"] if effect else []), *(f"{p}-fs" for p in ports), *shown[1]], "compare": {"a": "in" if effect else "fs", "b": "fs" if effect else ports[-1]}}  # fmt: skip
     rot = surface.camera(hemi, side)
     near = {"zoom": zoom, "at": vertex}
     post_p = {
@@ -158,7 +159,7 @@ def example(ctx: core.Context, *, ex_id: str, program: str, tool: str, entry, si
             {"label": "Programs", "text": "; ".join(info["versions"].values())},
         ],
         "surface": sf.describe(),
-        "outputs": [{"id": o.id, "kind": o.kind, "name": o.name, "label": f"{o.base}: {o.name.lower()}", "unit": o.unit, "windows": [], "where": o.where, "map_note": o.map_note} for o in outs],
+        "outputs": [{"id": o.id, "kind": o.kind, "name": o.name, "label": f"{o.base}: {o.name.lower()}", "unit": o.unit, "windows": [], "where": o.where, "map_note": o.map_note, **({"names": o.names} if o.names else {})} for o in outs],
         "panels": sf.panels, "diffs": diffs, "default": default,
         "poster": {"aspect": 1, "panels": post_p, "diffs": post_d, "ranges": ranges, "caption": caption},
         "chain": None, "metrics_note": note,

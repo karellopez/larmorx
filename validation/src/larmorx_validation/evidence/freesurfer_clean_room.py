@@ -186,6 +186,27 @@ def corrected(entry, side: str = "clean-fix") -> list[str]:
     )
 
 
+def judged(table: dict) -> dict:
+    """A table whose rows' verdicts can be read: in the last cell before its words ("the same" says no more than the verdict does), or
+    in a column of their own behind a number. A row without a head goes on with the row above and does not repeat its verdict."""
+    if table.get("judged") or not any(r.get("verdict") for r in table["rows"]):
+        return table
+    table["judged"] = True
+    behind = bool(table["columns"][-1].get("num"))
+    if behind:
+        table["columns"].append({"label": "Verdict"})
+    last = None
+    for r in table["rows"]:
+        verdict, r["head"] = r.get("verdict"), r["head"] or ""
+        words = "" if behind else r["cells"].pop().get("text", "")
+        if verdict and (r["head"] or verdict != last):
+            r["cells"].append({"verdict": verdict, **({} if words in ("", "the same") else {"text": words})})  # fmt: skip
+        else:
+            r["cells"].append({"text": words})
+        last = verdict
+    return table
+
+
 def seconds(program: str, sides: list[Side], info: dict) -> str:
     sec = fs.seconds(info)
     own = [
@@ -346,14 +367,18 @@ def volumes(ctx: core.Context, *, ex_id: str, tool: str, program: str, entry, si
     }  # fmt: skip
 
 
-def most(mask: np.ndarray, plane: str) -> list[int]:
-    """In the slice of ``plane`` with the most of ``mask``, its voxel farthest from the mask's edge."""
+def most(mask: np.ndarray, plane: str, middle: float | None = None) -> list[int]:
+    """In the slice of ``plane`` with the most of ``mask`` (``middle``: in the slice at that part of the way through the brain), the mask's voxel farthest
+    from its edge."""
     from scipy import ndimage
 
     from larmorx_validation.evidence.example import PLANE_AXES
 
     s = PLANE_AXES[plane][0]
-    k = int(np.argmax(mask.sum(axis=tuple(i for i in range(3) if i != s))))
+    if middle is None:
+        k = int(np.argmax(mask.sum(axis=tuple(i for i in range(3) if i != s))))
+    else:
+        k = round(middle * (mask.shape[s] - 1))
     depth = ndimage.distance_transform_edt(np.take(mask, k, axis=s))
     at = [int(v) for v in np.unravel_index(int(np.argmax(depth)), depth.shape)]
     at.insert(s, k)
@@ -451,6 +476,8 @@ def document(ctx: core.Context, tool: str, title: str, programs: list[Program], 
         if p.record not in seen:
             seen.add(p.record)
             records += page.source(ctx, p.record, page.load(ctx, p.record))
+    for t in (*tables, *(t for e in examples for t in e.get("tables") or [])):
+        judged(t)
     timed = ctx.repo / TIMES
     return {
         "schema": 1, "tool": tool, "title": title,

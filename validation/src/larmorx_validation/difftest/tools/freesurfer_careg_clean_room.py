@@ -103,17 +103,28 @@ def draw(d: gen.Draw) -> dict:
         group("-no-re-init", "-no-re-init"),
         group("-secondpassrenorm", "-secondpassrenorm"),
         group("-write_gca", "-write_gca", "q.gca"),
+        group("-MIN_AVGS", "-MIN_AVGS", number("last level", 1, 16, 64, 100)),
+        group("-TOL", "-TOL", number("tolerance", 0.01, 0.2, 1)),
+        group("-NSMALL", "-NSMALL", number("small steps", 2, 3)),
+        group("-LABEL_DIST", "-LABEL_DIST", number("label distance", 3, 20)),
+        group("-T2MASK", "-T2MASK", "h2.mgh", number("bright", 60, 100)),
+        group("-EXAMPLE", "-EXAMPLE", "h.mgh", "seg.mgh"),
+        group("-INSERT", "-INSERT", "17", "100", "20", "30", "30", "2"),
+        group("-FLASH_PARMS", "-FLASH_PARMS", "fp.txt", "-TR", "20", "-TE", "3", "-ALPHA", "30"),
+        group("-histo-norm", "-histo-norm"),
+        group("-TL", "-TL", "a.gca"),
     ]  # fmt: skip
-    share = 0.09
+    share = 0.08
     options = [g for g in pool if d.chance(f"option {g['name']}", share)]
     start = d.choice("start", ("-T", "-X", "-L", "none"), (0.75, 0.1, 0.1, 0.05))
     start = {"-T": ["-T", "h.lta"], "-X": ["-X", "h.m3z"], "-L": ["-L", "h.m3z", "h.lta"], "none": []}[start]  # fmt: skip
     files = ["h.mgh", "a.gca", "o.m3z"]
     if kind == "two":
+        options = [g for g in options if g["name"] not in ("-EXAMPLE", "-TL", "-FLASH_PARMS")]
         start, files = ["-T", "h.lta"], ["h.mgh", "h2.mgh", "two.gca", "o.m3z"]
     if kind == "ventricles":
         start, files = [], ["h.mgh", "w.gca", "o.m3z"]
-        options = [g for g in options if g["name"] not in ("-RENORM", "-ri", "-mask", "-TWM", "way", "-uncompress", "-side")]  # fmt: skip
+        options = [g for g in options if g["name"] not in ("-RENORM", "-ri", "-mask", "-TWM", "way", "-uncompress", "-side", "-MIN_AVGS", "-T2MASK", "-EXAMPLE", "-FLASH_PARMS", "-histo-norm", "-TL")]  # fmt: skip
         options.append(group("-bigventricles", "-bigventricles", "-MIN_AVGS", number("last averages", 1024, 4096, 16384)))  # fmt: skip
     groups = [
         *schedule,

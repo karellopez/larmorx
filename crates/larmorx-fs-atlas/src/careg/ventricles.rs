@@ -95,7 +95,7 @@ enum Way {
     /// The affine's map, which FreeSurfer keeps from the morph's making on (FS-1482, §4.9 "The map").
     Affine { affine: Rows, spacing: f32 },
     /// The inverse of an earlier morph: the three coordinates of every voxel.
-    Morph([Image; 3]),
+    Morph(Box<[Image; 3]>),
 }
 
 impl Way {
@@ -112,7 +112,8 @@ impl Way {
             dims: reg.dims,
         };
         let (dims, sizes) = (reg.image.dims, reg.image.sizes);
-        Way::Morph(map::indices(&nodes, dims).map(|v| Image::new(dims, sizes, v)))
+        let index = map::indices(&nodes, dims);
+        Way::Morph(Box::new(index.map(|v| Image::new(dims, sizes, v))))
     }
 
     /// Where the voxel `o` = `v` lies.

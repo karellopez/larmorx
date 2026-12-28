@@ -1012,9 +1012,12 @@ pub fn register(reg: &mut Reg, p: &mut Process, image: &Image, s: &mut RegSettin
         if pass == 0 {
             line(p, "enabling zero nodes");
         }
-        register_pass(reg, p, image, s, pass, base, scaled);
+        let ended = register_pass(reg, p, image, s, pass, base, scaled);
         if reg.failed.is_some() {
             return;
+        }
+        if ended {
+            break;
         }
         if !scaled && pass + 1 < npasses {
             // the smoothness weight for this registration alone; FS-1484: the distance's by 16 for all that
@@ -1033,7 +1036,8 @@ pub fn register(reg: &mut Reg, p: &mut Process, image: &Image, s: &mut RegSettin
     crate::prof::add(12, pr);
 }
 
-/// One pass of a registration (spec §4.5's schedule): the levels, their sub-levels and descents.
+/// One pass of a registration (spec §4.5's schedule): the levels, their sub-levels and descents. Whether
+/// `-MIN_AVGS` ended it (the registration's other pass is then left out too).
 fn register_pass(
     reg: &mut Reg,
     p: &mut Process,
@@ -1042,7 +1046,7 @@ fn register_pass(
     pass: i32,
     base: f64,
     scaled: bool,
-) {
+) -> bool {
     let mut a = s.averages;
     for level in (0..s.levels).rev() {
         if a == s.reset_averages {
@@ -1153,11 +1157,11 @@ fn register_pass(
                 std::process::exit(0);
             }
             if reg.stops_at_a_singular_class(p) {
-                return;
+                return true;
             }
             reg.descent(p, s, &w, a);
             if reg.failed.is_some() {
-                return;
+                return true;
             }
             sigma /= 4.0;
             sub += 1;
@@ -1166,11 +1170,12 @@ fn register_pass(
                 break;
             }
         }
-        if a < s.min_averages {
-            break;
-        }
         a /= 4;
+        if a < s.min_averages {
+            return true;
+        }
     }
+    false
 }
 
 #[cfg(test)]

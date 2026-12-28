@@ -611,8 +611,8 @@ fn rare_options_golden_and_threads() {
         assert_eq!(three.1, one.1, "{options}: 3 threads tell other lines");
     }
     let _ = std::fs::remove_dir_all(&dir);
-    // recorded on Linux x64 (relay 47)
-    let want = "06416cac3c0bbcaa430da2ee0a713ad07be58e9b33995b84dcba9d724265ee99 6d0423c6a1ea7043955d05d6ef598d83d26dd08739e44fd9474a1e147e133db5 47dd2212aecc3a37e1e7379797242ce6c93a91891942d15da034131d09a92eea 3af59a7d5bc8df0b6f5d931ca46793f49c2c8a86b100a2ae645bde2a9b6eb5bb";
+    // recorded on Linux x64 (relay 49)
+    let want = "6523dccb60b47fe3aff6c11b53d4de4e91defb4233497d7e6c20feaef025b7d9 6d0423c6a1ea7043955d05d6ef598d83d26dd08739e44fd9474a1e147e133db5 cd4b13c8f332c8793b122f95dc49f32e6a381338afe50741d09be9d2471e29a6 3af59a7d5bc8df0b6f5d931ca46793f49c2c8a86b100a2ae645bde2a9b6eb5bb";
     assert_eq!(hashes.join(" "), want);
 }
 

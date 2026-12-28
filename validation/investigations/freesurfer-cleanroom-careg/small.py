@@ -165,6 +165,8 @@ CASES = {
     # the schedule
     "reset": f"-levels 2 -N 1 -FIXED -RESET -RESET_AVGS 64 -VF v.txt {END}",
     "two-passes": f"-levels 2 -N 1 -FIXED -scale_smoothness 1 -VF v.txt {END}",
+    "two-passes-ended": f"-levels 2 -N 1 -FIXED -scale_smoothness 1 -MIN_AVGS 100 -VF v.txt {END}",
+    "levels-ended": f"-levels 4 -N 1 -FIXED -MIN_AVGS 16 -VF v.txt {END}",
     "unscaled": f"-levels 2 -N 1 -FIXED -scale_smoothness 0 -VF v.txt {END}",
     "folds-allowed": f"{V} -NEG 1 {END}",
     "zero-nodes": f"{V} -Z 0 {END}",

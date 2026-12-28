@@ -92,7 +92,7 @@ def example(ctx: core.Context, ex_id: str, run: str, hemi: str, program: str, wh
     ex = cortex.example(
         ctx, ex_id=ex_id, program=program, tool=TOOL, entry=entry, sides=SIDES, head=head, hemi=hemi, faces=m.faces, sf=sf,
         source=(f"the input: {hemi}.{source}", "the hemisphere, inflated", {}, "inflated"), outs=outs, runs={k: {"value": v} for k, v in read.items()}, effect=None, shape="inflated", paint="value",
-        vertex=clean.facing(m, own if kind == "value" else marked, side), side=side, title=title, summary=summary, shows=shows.format(inside=f"{int(marked.sum()):,}", n=f"{n:,}"), command=command,
+        vertex=clean.facing(m, own if kind == "value" else marked, side), side=side, times=clean.seconds(program, SIDES, entry.info()), title=title, summary=summary, shows=shows.format(inside=f"{int(marked.sum()):,}", n=f"{n:,}"), command=command,
         note=f"Δ is A − B over the {n:,} vertices of the hemisphere. The record's threshold: every line of the file FreeSurfer's.",
         caption=f"The {cortex.side_name(hemi)} hemisphere, inflated, from its {'outer' if side == 'lateral' else 'inner'} side.",
         facts=[*(facts or []), {"label": "The file", "text": f"`{out}`: {int(marked.sum()):,} of {n:,} vertices" + (f" in {len(colors)} regions; the colour table inside is the same too" if kind == "annotation" else ", each with its coordinates; every line of the text is the same")}],

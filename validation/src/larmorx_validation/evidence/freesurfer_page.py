@@ -21,6 +21,8 @@ HEADS = {
     "ds000228-sub-pixar008": "a child of three and a half years",
     "ds000256-sub-CTS203": "a child, with a T2-weighted image",
     "ds000114-sub-01": "an adult scanned twice",
+    "ds002422-sub-02": "an adult, 1.5 T",
+    "ds005454-sub-16": "an adult, multiband",
 }
 
 

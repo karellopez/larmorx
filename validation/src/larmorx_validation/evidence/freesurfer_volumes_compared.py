@@ -121,7 +121,7 @@ def edits(ctx: core.Context) -> tuple[dict, object]:
         layers=[], out="edits.mgz", unit="", view="slices", plane="sagittal", colors={str(k): [*COLOURS[k], KINDS[k]] for k in KINDS if n[k]}, at=lambda a: clean.most(a["fs"] == 5, "sagittal"),
         title="Every edit made by hand, in one volume", caption="the crosshair where a piece of the brain mask was rubbed out.",
         summary="Where recon-all goes wrong a person rubs voxels out or paints them in, in one of five volumes. The program looks through all five and gathers the edits, each kind with its own number. Nobody edited this head: for this page a ball was rubbed out of the brain mask at the top of the head, another out of the white matter at the front, and one painted into it beside the left hippocampus. "
-        "The labels that recon-all's own later steps changed count as edits too.",
+        "An edit is known only by its value, or by a difference between two volumes: voxels that are 1 in `brain.mgz` by themselves, and labels that recon-all's own later steps changed, count too.",
         shows="The clean room finds the same voxels with the same numbers, and writes the same table of colours.", command=f"{EDITS} <subject> edits.mgz", tables=[table],
         facts=[{"label": "The edits", "text": "; ".join(f"{KINDS[k]}: {v:,}" for k, v in n.items() if v) + " voxels"}],
     ), entry  # fmt: skip

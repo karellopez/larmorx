@@ -85,7 +85,7 @@ def stretched(
     ex = cortex.example(
         ctx, ex_id=ex_id, program=JACOBIAN, tool=TOOL, entry=entry, sides=SIDES, head=run.split("-classic")[0], hemi=hemi, faces=m.faces, sf=sf, source=(f"an input: {hemi}.white.preaparc", "the hemisphere, inflated", {}, "inflated"),
         outs=[cortex.Out("value", f"surf/{out}", "value", "Area ratio", "", "its area ratio in each program's file", "The two values' difference, A − B")], runs=runs, effect=None, shape="inflated", paint="value",
-        vertex=clean.facing(m, own > np.percentile(own, 97)), title=title, summary=summary, shows=f"All {len(own):,} values are FreeSurfer's, every bit, in both modes.",
+        vertex=clean.facing(m, own > np.percentile(own, 97)), times=clean.seconds(JACOBIAN, SIDES, entry.info()), title=title, summary=summary, shows=f"All {len(own):,} values are FreeSurfer's, every bit, in both modes.",
         command=f"{JACOBIAN} ../surf/{hemi}.white.preaparc ../surf/{hemi}.sphere.reg ../surf/{out}", note="Δ is A − B over the vertices of the hemisphere. The record's threshold: every value FreeSurfer's with `reproduce`.",
         caption=f"The {cortex.side_name(hemi)} hemisphere, inflated, from its outer side: deeper apricot where the sphere stretches it more.",
         facts=[{"label": "The ratio", "text": f"half of the vertices are above {mid:.2f}; 9 of 10 lie between {lo:.2f} and {hi:.2f}"}],

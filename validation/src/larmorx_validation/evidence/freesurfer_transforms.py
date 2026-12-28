@@ -34,9 +34,10 @@ SESSIONS = {
 
 
 def matrix(path: Path) -> list[str]:
-    """The numbers of a transform's file as they stand in it, a row each: an LTA's four, an .xfm's three."""
+    """The numbers of a transform's file as they stand in it, a row each: an .xfm's three, any other's four."""
     text = path.read_text(encoding="utf-8")
-    after = re.split(r"^\d+ 4 4\s*$|^Linear_Transform = ?$", text, flags=re.M)[1]
+    parts = re.split(r"^\d+ 4 4\s*$|^Linear_Transform = ?$", text, flags=re.M)
+    after = parts[-1] if len(parts) > 1 else text
     return [" ".join(x.rstrip(" ;").split()) for x in after.splitlines() if x.strip()][
         : 4 if "4 4" in text else 3
     ]
@@ -78,8 +79,21 @@ def concatenated(ctx: core.Context) -> tuple[dict, list]:
 
 
 def multiplied(ctx: core.Context) -> tuple[dict, list]:
-    files = {f"{h}.xfm": clean.recorded_file(run, "mri/transforms/talairach.xfm") for h, run in (("one", "ds000114-sub-01-classic-tp1"), ("two", "ds000114-sub-01-classic-tp2"))}  # fmt: skip
-    product = clean.calls(ctx, TOOL, "product", f"{MULTIPLY} on the Talairach transforms of ds000114's two sessions: FreeSurfer 8.2.0's program and LARMORX's clean room", Call((MULTIPLY, "-im", "one.xfm", "-iim", "two.xfm", "-om", "product.xfm"), files, {"product.xfm": "product.xfm"}))  # fmt: skip
+    ways = {
+        f"{k}.lta": clean.recorded_file(BASE, f"{FOLDER}/sub-01_ses-{s}_to_sub-01_base.lta")
+        for k, s in (("one", "test"), ("two", "retest"))
+    }
+
+    def plain(where: Path) -> None:
+        """The two transforms as FSL keeps one: four rows of numbers."""
+        for k in ("one", "two"):
+            (where / f"{k}.mat").write_text(
+                "\n".join(matrix(where / f"{k}.lta")) + "\n", encoding="utf-8"
+            )
+
+    product = clean.calls(ctx, TOOL, "product", f"{MULTIPLY} on the ways of ds000114's two sessions to their template: FreeSurfer 8.2.0's program and LARMORX's clean room", Call((MULTIPLY, "-fsl", "-im", "one.mat", "-iim", "two.mat", "-om", "product.mat"), ways, {"product.mat": "product.mat"}, prepare=plain))  # fmt: skip
+    talairach = {f"{h}.xfm": clean.recorded_file(run, "mri/transforms/talairach.xfm") for h, run in (("one", RUNS[1]), ("two", RUNS[2]))}  # fmt: skip
+    lost = clean.calls(ctx, TOOL, "lost-row", f"{MULTIPLY} on two .xfm files: FreeSurfer 8.2.0's program and LARMORX's clean room", Call((MULTIPLY, "-im", "one.xfm", "-im", "two.xfm", "-om", "product.xfm"), talairach, {"product.xfm": "product.xfm"}))  # fmt: skip
     base = {"vox2vox.txt": clean.recorded_file("ds000005-sub-01-classic", "mri/transforms/talsrcimg_to_711-2C_as_mni_average_305_t4_vox2vox.txt"), "orig_nu.mgz": clean.recorded_file("ds000005-sub-01-classic", "mri/orig_nu.mgz")}  # fmt: skip
     average = clean.installation() / "average"
     name = "711-2C_as_mni_average_305.4dfp"
@@ -89,27 +103,42 @@ def multiplied(ctx: core.Context) -> tuple[dict, list]:
         if (average / f"{name}.{x}").is_file()
     }
     avi = clean.calls(ctx, TOOL, "avi2talxfm", f"{AVI} on ds000005's head: FreeSurfer 8.2.0's program and LARMORX's clean room", Call((AVI, "orig_nu.mgz", f"{name}.img", "vox2vox.txt", "talairach.xfm"), {**base, **target}, {"talairach.xfm": "talairach.xfm"}))  # fmt: skip
-    return transform_table("products", f"Matrices multiplied and rewritten, clean room against the original: FreeSurfer `{MULTIPLY}` and `{AVI}` 8.2.0",
-                           [(f"`{MULTIPLY} -im one.xfm -iim two.xfm -om product.xfm`: how far two sessions' ways to Talairach space differ", product, CALLED, "product.xfm"), (f"`{AVI} orig_nu.mgz <average head> vox2vox.txt talairach.xfm`: a transform between voxels made one in millimetres", avi, CALLED, "talairach.xfm")],
-                           "The first from ds000114's two sessions: near the identity, as it should be for one head. The second from ds000005, with the file that recon-all's registration to the average head left."), [product, avi]  # fmt: skip
+    table = transform_table("products", f"Matrices multiplied and rewritten, clean room against the original: FreeSurfer `{MULTIPLY}` and `{AVI}` 8.2.0",
+                            [(f"`{MULTIPLY} -fsl -im one.mat -iim two.mat -om product.mat`: from one session to the other, near the identity", product, CALLED, "product.mat"), (f"`{AVI} orig_nu.mgz <average head> vox2vox.txt talairach.xfm`: a transform between voxels made one in millimetres", avi, CALLED, "talairach.xfm")],
+                            "The first from ds000114's two sessions and their template, the second from ds000005, with the file that recon-all's registration to the average head left. The third is where the clean room corrects FreeSurfer.")  # fmt: skip
+    if told(lost.dir / "clean" / "product.xfm") != told(lost.dir / "fs" / "product.xfm"):
+        raise ValueError("the product of two .xfm files")
+    for k, (a, b) in enumerate(
+        zip(
+            matrix(lost.dir / "fs" / "product.xfm"),
+            matrix(lost.dir / "clean-fix" / "product.xfm"),
+            strict=True,
+        )
+    ):
+        table["rows"].append({"head": f"`{MULTIPLY} -im one.xfm -im two.xfm -om product.xfm`: the same with files of three rows (FS-1675)" if k == 0 else "", "sub": f"row {k + 1}", "cells": [{"text": f"`{a}`"}, {"text": f"`reproduce`: the same; `fix`: `{b}`" if a != b else "the same"}], "verdict": "d13" if a != b else "bit-identical"})  # fmt: skip
+    return table, [product, lost, avi]
 
 
 def checked(ctx: core.Context) -> tuple[dict, list]:
     """talairach_afd's answer on every recorded head, and on one whose transform is wrong."""
 
-    def squeezed(where: Path) -> None:
-        """A transform that nobody's head needs: a half of the size from left to right."""
+    def turned(where: Path) -> None:
+        """A transform that nobody's head needs: the head upside down."""
         path = where / "talairach.xfm"
         lines = path.read_text(encoding="utf-8").splitlines(keepends=True)
         at = next(i for i, x in enumerate(lines) if x.startswith("Linear_Transform")) + 1
-        first = [float(v) for v in lines[at].split()]
-        lines[at] = " ".join(f"{v / 2:.6f}" for v in first) + "\n"
+        for k in (at + 1, at + 2):
+            lines[k] = (
+                " ".join(f"{-float(v.rstrip(';')):.6f}" for v in lines[k].split())
+                + (";" if ";" in lines[k] else "")
+                + "\n"
+            )
         path.write_text("".join(lines), encoding="utf-8")
 
     out, entries = [], []
-    for run in (*RUNS, "wrong"):
-        source = RUNS[0] if run == "wrong" else run
-        e = clean.calls(ctx, TOOL, f"afd-{run}", f"{AFD} on {source}'s transform: FreeSurfer 8.2.0's program and LARMORX's clean room", Call((AFD, "-T", "0.005", "-xfm", "talairach.xfm"), {"talairach.xfm": clean.recorded_file(source, "mri/transforms/talairach.xfm")}, {}, status=(0, 1), prepare=squeezed if run == "wrong" else None))  # fmt: skip
+    for run in (*RUNS, "upside-down"):
+        source = RUNS[0] if run == "upside-down" else run
+        e = clean.calls(ctx, TOOL, f"afd-{run}", f"{AFD} on {source}'s transform: FreeSurfer 8.2.0's program and LARMORX's clean room", Call((AFD, "-T", "0.005", "-xfm", "talairach.xfm"), {"talairach.xfm": clean.recorded_file(source, "mri/transforms/talairach.xfm")}, {}, status=(0, 1), prepare=turned if run == "upside-down" else None))  # fmt: skip
         entries.append(e)
         runs = {r["label"]: r for r in e.info()["runs"]}
         answer = [x for x in clean.said(e, "fs").splitlines() if x.strip()]
@@ -120,8 +149,8 @@ def checked(ctx: core.Context) -> tuple[dict, list]:
         )
         head = page.head_of(source)
         sub = (
-            "its transform squeezed to half the width for this page"
-            if run == "wrong"
+            "its transform turned upside down for this page"
+            if run == "upside-down"
             else page.HEADS.get(head, "")
             + next((t for end, t in SESSIONS.items() if run.endswith(end)), "")
         )

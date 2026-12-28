@@ -124,7 +124,7 @@ def calls(
         for s in sides:
             where = (
                 Path(os.environ.get("LARMORX_EVIDENCE_WORK") or e.dir / "work")
-                / f"{case}-{s.label}"
+                / case  # (the same name for every side: a program may print it)
             )
             shutil.rmtree(where, ignore_errors=True)
             for name, src in call.files.items():
@@ -133,7 +133,10 @@ def calls(
             if call.prepare:
                 call.prepare(where)
             if s.who == "original":
-                argv, own = [str(home / "bin" / call.argv[0]), *call.argv[1:]], {}
+                argv, own = (
+                    list(call.argv),
+                    {},
+                )  # (by its name alone, found on the PATH: some write it into their files)
             else:
                 argv, own = fs.command(repo, s, list(call.argv))
             env = {"PATH": f"{home}/bin:/usr/bin:/bin", "FREESURFER_HOME": str(home), "FS_LICENSE": "/usr/local/freesurfer/license.txt",
@@ -167,7 +170,20 @@ def calls(
 
 
 def said(entry, side: str) -> str:
-    return (entry.dir / side / "stdout").read_text(encoding="utf-8")
+    """What a side wrote on standard output, without what differs between any two runs: the folder before the program's own name
+    and the made-up end of a temporary file's."""
+    text = (entry.dir / side / "stdout").read_text(encoding="utf-8")
+    text = re.sub(r"\S*/freesurfer/8\.2\.0/bin/", "", text)
+    return re.sub(r"(/tmp/\w+\.\w+\.)\w{6}\b", r"\1*", text)
+
+
+def corrected(entry, side: str = "clean-fix") -> list[str]:
+    """The defects a side of the clean room says it corrected (``FS-...``)."""
+    from larmorx_validation.parity.freesurfer_words import told
+
+    return told(
+        (entry.dir / f"{side}.log").read_text(encoding="utf-8").split("\n--- stderr\n", 1)[1]
+    )
 
 
 def seconds(program: str, sides: list[Side], info: dict) -> str:
@@ -175,7 +191,7 @@ def seconds(program: str, sides: list[Side], info: dict) -> str:
     own = [
         f"{sec[s.label]:.1f} s on {fs.threads(s.threads)}"
         for s in sides
-        if s.who == "original" and sec.get(s.label)
+        if s.who == "original" and s.label != ROUNDED.label and sec.get(s.label)
     ]
     if not own:
         return "Both programs beside each other: [speed](#speed)"
@@ -230,10 +246,10 @@ class Layer:
 def volumes(ctx: core.Context, *, ex_id: str, tool: str, program: str, entry, sides: list[Side], head: str, base: Layer, layers: list[Layer], out: str,
             title: str, summary: str, shows: str, command: str, view: str, plane: str, caption: str, facts: list[dict], unit: str, labels: bool = True,
             at: Callable | None = None, region: np.ndarray | None = None, first: str = "", colors: dict | None = None, zoom: float = 0,
-            verdict: Callable | None = None, tables: list | None = None, plain: int = 0) -> dict:  # fmt: skip
+            verdict: Callable | None = None, tables: list | None = None, plain: int = 0, where: dict | None = None) -> dict:  # fmt: skip
     """An example whose output is a volume (of labels, drawn over ``base`` in FreeSurfer's colours; else of numbers). ``at``: the crosshair, from
     the shown arrays (``fs``, the inputs' ids); ``verdict``: the reasons where a comparison is not the same, else every one must be;
-    ``plain``: the label that says of a voxel that nothing is the matter with it."""
+    ``plain``: the label that says of a voxel that nothing is the matter with it; ``where``: the facts' line on the call."""
     import nibabel as nib
     from scipy import ndimage
 
@@ -313,7 +329,7 @@ def volumes(ctx: core.Context, *, ex_id: str, tool: str, program: str, entry, si
         "id": ex_id, "title": title, "summary": summary,
         "facts": [
             {"label": "Data", "text": f"{ds['dataset']}, {ds['subject']} ({ds['licence']}): {page.HEADS[head]}; shown inside the brain"},
-            step_facts(info, head),
+            where or step_facts(info, head),
             {"label": "Command", "text": f"`{command}`"},
             *facts,
             {"label": "Seconds", "text": seconds(program, sides, info)},
@@ -396,7 +412,7 @@ def cases_of(ctx: core.Context, p: Program, shown: dict[str, str]) -> list[dict]
 def implementation(cases: list[dict], p: Program) -> dict:
     return common.implementation(
         cases, p.id, f"clean room against the original: {fs.original_name(p.name)} (standard comparison)", f"clean room: {p.name}", f"docs/validation/{p.record}.md",
-        "experimental", title=f"Agreement, clean room against the original: FreeSurfer `{p.name}` {fs.VERSION}", comparison="standard comparison", port="clean-room",
+        "experimental", title=f"Agreement, clean room against the original: FreeSurfer `{p.name}` {fs.VERSION}", comparison="standard comparison", port="clean-room", program=p.name,
     )  # fmt: skip
 
 

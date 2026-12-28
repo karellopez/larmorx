@@ -8,8 +8,8 @@ use larmorx_fs_core::volume::ltaread::RegisterRead;
 use larmorx_fs_core::{Process, Stop};
 use larmorx_fs_volumes::transform;
 
-use super::steps::known;
 use super::{Name, line, refuse};
+use crate::steps::known;
 
 /// The ways to a first registration, by the names their options have.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

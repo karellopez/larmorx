@@ -4,7 +4,7 @@
  "status": "experimental",
  "queue": "3.4-17 (mris_sphere: complete)",
  "commit": "16d98d04cb92",
- "date": "2026-12-25",
+ "date": "2026-12-27",
  "platform": "Linux x86_64",
  "check_probe": {
   "same": 87,
@@ -599,15 +599,15 @@
    "threads": {
     "1": {
      "runs": 2,
-     "official_s": 167.63,
-     "port_s": 49.34,
-     "clean_s": 4.36
+     "official_s": 148.21,
+     "port_s": 43.92,
+     "clean_s": 7.26
     },
     "4": {
      "runs": 2,
-     "official_s": 110.3,
-     "port_s": 44.75,
-     "clean_s": 4.37
+     "official_s": 91.88,
+     "port_s": 40.47,
+     "clean_s": 4.95
     }
    },
    "clean_room": true,
@@ -619,22 +619,22 @@
    "threads": {
     "1": {
      "runs": 1,
-     "official_s": 1120.15,
-     "port_s": 131.5,
-     "clean_s": 18.15
+     "official_s": 861.92,
+     "port_s": 131.22,
+     "clean_s": 21.34
     },
     "4": {
      "runs": 1,
-     "official_s": 502.43,
-     "port_s": 55.42,
-     "clean_s": 8.12
+     "official_s": 664.96,
+     "port_s": 54.05,
+     "clean_s": 8.23
     }
    },
    "clean_room": true,
    "label": "the full call, left, ds000005-sub-01"
   }
  ],
- "speed_note": "First estimates: other agents' work ran beside them (loads of 32 to 46), ds000005 sub-01's recorded steps, the quick call twice and the full one once, the default (`fix`) of both ports; the clean room's program built from its own branch (0ea01b13b). The final times come from a quiet machine.",
+ "speed_note": "First estimates beside other work (loads of 32 to 47): FreeSurfer, the replica (commit ad03b32ca) and the clean room (commit ddca90a5c) in turns on ds000005 sub-01's recorded steps, the default (`fix`) of both ports, the quick call twice and the full one once. On a quiet machine (2026-12-26, two rounds of the clean room alone) the quick call took 2.0, 0.85 and 0.60 s on 1, 4 and 8 threads and the full one 9.6, 3.3 and 2.1 s; FreeSurfer's own run of recon-all took 90 and 54 s, and 655 and 392 s, on 1 and 4.",
  "cases": [
   {
    "id": "ds000005-sub-01-classic/0035-mris_sphere",
@@ -2087,5 +2087,5 @@
    "reason": "not a call to compare: a diagnostic option (compared with FreeSurfer's library by the open tool of the specification), a run without a seed, or one that FreeSurfer runs for 2^31 steps"
   }
  ],
- "memory_speed_measured": "first estimates, other agents' work beside them (loads of 32 to 46); the clean room's program (0ea01b13b) in the same rounds"
+ "memory_speed_measured": "the times: first estimates beside other work (loads of 32 to 47), the replica of ad03b32ca and the clean room of ddca90a5c in the same rounds"
 }

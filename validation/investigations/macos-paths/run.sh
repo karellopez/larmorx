@@ -17,6 +17,7 @@ assert lib.statx(0, None, 0, 0x7FF, None) == -1 and ctypes.get_errno() == errno.
 lib.realpath.restype = ctypes.c_char_p; assert lib.realpath(b".", None)
 PY
 cargo test --locked --no-run "$@"
-B=$(mktemp -d); trap 'rm -rf -- "$B"' EXIT; mkdir -p "$B/private$B/T"; ln -s "$B/private$B/T" "$B/T"
+# (not mktemp's own name, tmp.XXXX: label-cortex's golden test takes a line with "/tmp." for one that names FreeSurfer's own temporary file)
+B=$(mktemp -d "${TMPDIR:-/tmp}/mac-XXXXXX"); trap 'rm -rf -- "$B"' EXIT; mkdir -p "$B/private$B/T"; ln -s "$B/private$B/T" "$B/T"
 case $(realpath "$B/T") in *"$B/T") ;; *) echo "run.sh: the temporary folder's real name does not hold its name" >&2; exit 3;; esac
 CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_RUNNER="env LD_PRELOAD=$L TMPDIR=$B/T" cargo test --locked --no-fail-fast "$@"

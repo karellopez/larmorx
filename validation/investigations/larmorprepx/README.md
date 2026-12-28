@@ -29,3 +29,17 @@ apptainer exec --cleanenv --contain --env OPENBLAS_CORETYPE=Haswell -B FOLDER:/e
   between the two, the corrected one by 0.16; they lie 6.43 mm apart.
 - `functional_causes.py`: why the bias field and the template's brain of some functional runs differ from fMRIPrep's: ANTs' own programs with fMRIPrep's recorded words, on 1 and 6 threads, and with exactly rounded maths. ds002422-sub-02
   `task_arithm_run_01`, 2026-12-25: N4 as built gives the record, with exactly rounded maths larmorx's result; `antsAI` gives the record on 6 threads and another start on one.
+- `thread_spread.py`: how far fMRIPrep's own anatomy lies from itself when only the number of its threads changes (the recordings of 2026-12-25: four participants with 8, 2 and 1 threads), and where larmorprepx's kept chains
+  lie beside that.
+- `functional_wiring.py`: PIPE-103 and PIPE-104 shown with fMRIPrep's own functions in its image.
+- `n4_shrink.py`: PIPE-97 measured: the functional reference's bias field fitted on an image shrunk by 2 (what niworkflows meant) and by 4 (what it does), over every recorded run.
+- `one_thread.py`: fMRIPrep's two registrations of the anatomy, recorded with one thread, run again by ANTs as built, by ANTs with exactly rounded maths, and by larmorx. ds000228-sub-pixar008, 2026-12-27, the brain extraction's: ANTs as built gives the
+  record's file, ANTs with exact maths larmorx's, bit for bit; 0.084 mm between the two.
+- `recorded_starts.py`: the affine part of a participant's normalisation in each recording, and in kept chains.
+- `fieldmap_fit.py`: a run's way to its field map, fMRIPrep's and larmorprepx's default one, judged by the registration's own measure.
+- `opposed_images.py`: a field map from two images of opposite phase encoding by sdcflows 2.15.1 and 2.17.1: how far the two images lie apart along each axis, and what each release makes of it; with `--positions`, how far
+  each way moves a run's brain from where the scanner put it.
+- `t1w_fit.py`: how well a functional run lies on the T1w, fMRIPrep's and larmorprepx's kept whole runs, the same voxels for all.
+- `goodvoxels_check.py`: `--project-goodvoxels`, which no recorded run used, against fMRIPrep's own workflow in its image. ds002422-sub-02's `task-rest`, 2026-12-27: the same 42,475 voxels of 95,940, with the replicas and with the defaults.
+- `acompcor_masks.py`: PIPE-79 measured: the masks aCompCor's components come from, made fMRIPrep's way with FreeSurfer and its way without, on the seven recorded functional runs with surfaces.
+- `without_msm.py`: what MSM alone changes on fsLR, and what is left between the `larmorprepx` command's CIFTI files and fMRIPrep's without it. ds002422-sub-02, 2026-12-27: all of the difference is MSM's.

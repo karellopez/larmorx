@@ -315,7 +315,7 @@ LINES = Lines(
     GROUPS,
     {"smoke": (40, 1), "standard": (600, 2)},
     draw,
-    {"mask": mask, "memory": ("FS-1992", "FS-2358", "FS-1989", "FS-441")},
+    {"mask": mask, "memory": ("FS-1992", "FS-2358", "FS-1989", "FS-441"), "before": True},
 )
 
 # ---------------------------------------------------------------- fMRIPrep's and recon-all's calls on real heads

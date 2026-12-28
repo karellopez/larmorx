@@ -7,6 +7,7 @@ from __future__ import annotations
 import dataclasses
 import json
 import logging
+import shutil
 import warnings
 from pathlib import Path
 
@@ -257,6 +258,11 @@ def _head(shift=(0.0, 0.0, 0.0), scale=1.0, seed=0) -> tuple[np.ndarray, np.ndar
     return (image + noise).astype(np.float32), inside, white
 
 
+def _functional(head, inside, white) -> np.ndarray:
+    """The same head as a functional image: the brain bright, white matter darker than grey."""
+    return np.where(white, 500, np.where(inside, 700, head / 4)).astype(np.float32)
+
+
 HEAD_AFFINE = _affine((ZOOM,) * 3, [-(SIZE - 1) / 2 * ZOOM] * 3)
 
 
@@ -276,6 +282,8 @@ def templates(tmp_path_factory):
             "res-01_desc-brain_mask": inside.astype(np.uint8),
             "res-02_T1w": head,
             "res-02_desc-brain_mask": inside.astype(np.uint8),
+            "res-02_desc-fMRIPrep_boldref": _functional(head, inside, white),
+            "res-01_label-brain_probseg": inside.astype(np.float32),
         },
     }
     for name, images in files.items():
@@ -503,6 +511,127 @@ def test_the_command(tmp_path, templates, capsys):
     assert "normalization: there already" in said and "ITK-50" in said
     assert "Changing" not in said  # the data sink's own words
     assert {p: p.read_bytes() for p in (out / "sub-01" / "anat").iterdir()} == before
+
+
+def test_the_command_with_functional_images(tmp_path, templates, capsys):
+    """The same with a functional run; a participant without one is left out."""
+    raw = tmp_path / "data" / "raw"
+    head, inside, white = _head(shift=(0.6, -0.8, 0.4), scale=1.04, seed=7)
+    noise = np.random.default_rng(3).random((*head.shape, 8)) * 20
+    bold = _functional(head, inside, white)[..., None] + noise.astype(np.float32)
+    for name in ("01", "02"):
+        path = raw / f"sub-{name}" / "anat" / f"sub-{name}_T1w.nii.gz"
+        path.parent.mkdir(parents=True)
+        _save(path, head, HEAD_AFFINE)
+    func = raw / "sub-01" / "func"
+    func.mkdir()
+    for task, data in (("rest", bold), ("more", bold[..., ::-1])):
+        _save(func / f"sub-01_task-{task}_bold.nii.gz", data, HEAD_AFFINE)
+        about = {"RepetitionTime": 2.0, "TaskName": task, "ImageComments": "x"}
+        (func / f"sub-01_task-{task}_bold.json").write_text(json.dumps(about))
+    (raw / "dataset_description.json").write_text('{"Name": "x", "BIDSVersion": "1.9.0"}')
+    out, work = tmp_path / "elsewhere" / "out", tmp_path / "work"
+    line = [str(raw), str(out), "participant", "--sloppy", "--n-threads", "4", "-w", str(work)]
+    line += [
+        "--templates",
+        str(templates.folder),
+        "--output-spaces",
+        "MNI152NLin2009cAsym:res-2",
+        "func",
+    ]
+    assert cli.main(line) == 1
+    said = capsys.readouterr().err
+    assert "no surfaces: the volume alone" in said and "task-rest: no field map" in said
+    assert "sub-02 is left out: no functional run to process" in said and "1 of 2 done" in said
+    assert "2 functional runs, 0 field maps; output spaces: " in said
+    assert "task-more: confounds: " in said
+    # the raw dataset lies neither beside the output nor around it
+    assert "add DatasetLinks.raw" in said
+    names = {p.name for p in (out / "sub-01" / "func").glob("*_task-rest_*")}
+    names = {n.removeprefix("sub-01_task-rest_") for n in names}
+    names = {n for n in names if not n.endswith(".json")}
+    space = "space-MNI152NLin2009cAsym_res-2_"
+    assert names == {
+        "desc-hmc_boldref.nii.gz", "desc-coreg_boldref.nii.gz", "desc-brain_mask.nii.gz",
+        "desc-preproc_bold.nii.gz", f"{space}desc-preproc_bold.nii.gz", f"{space}boldref.nii.gz",
+        f"{space}desc-brain_mask.nii.gz", "desc-confounds_timeseries.tsv",
+        "from-orig_to-boldref_mode-image_desc-hmc_xfm.txt",
+        "from-boldref_to-T1w_mode-image_desc-coreg_xfm.txt",
+    }  # fmt: skip
+    (log,) = (out / "sub-01" / "log").iterdir()
+    record = json.loads((log / "larmorprepx.json").read_text())
+    stages = ["reference", "brain", "tissues", "normalization", "standard", "boldref", "motion"]
+    stages += ["boldmask", "coreg", "native", "space", "confounds"]
+    assert [s["Name"] for s in record["Stages"]] == [*stages, *stages[5:]] and record[
+        "Error"
+    ] is None
+    assert record["Inputs"]["bold"] == [
+        f"sub-01/func/sub-01_task-{t}_bold.nii.gz" for t in ("more", "rest")
+    ]
+    for text in [*log.iterdir(), *(out / "sub-01" / "func").glob("*.json")]:
+        assert str(tmp_path) not in text.read_text(encoding="utf-8"), text
+    # the brain in the template's space is where the template has it (with a rim of this thin skull)
+    laid = np.asarray(
+        lx.load(out / f"sub-01/func/sub-01_task-rest_{space}desc-brain_mask.nii.gz").data
+    )
+    assert _dice(laid > 0, _head(seed=5)[1]) > 0.7
+    # one processor, one run after the other: the same, but for what the anatomy has already
+    again = tmp_path / "again"
+    words = [w if w != str(out) else str(again) for w in line]
+    words[words.index("4")] = "1"
+    for made in (
+        work.glob("sub-01/bold*"),
+        work.glob("sub-01/space*"),
+        work.glob("sub-01/confounds*"),
+    ):
+        for folder in made:
+            shutil.rmtree(folder)
+    assert cli.main([*words, "--participant-label", "01"]) == 0
+    assert "at a time" not in capsys.readouterr().err
+    for path in (out / "sub-01" / "func").iterdir():
+        other = again / path.relative_to(out)
+        if path.name.endswith(".nii.gz"):
+            np.testing.assert_array_equal(*(np.asarray(lx.load(p).data) for p in (path, other)))
+        else:
+            assert path.read_bytes() == other.read_bytes(), path.name
+
+
+def test_participants_side_by_side(tmp_path, templates, capsys):
+    """Two anatomies at once, each in a process of its own: the same files as one after the other, each participant's messages in its
+    own log, and a third whose T1w is no image does not stop them."""
+    raw = tmp_path / "raw"
+    for i, name in enumerate(("01", "02", "03")):
+        anat = raw / f"sub-{name}" / "anat"
+        anat.mkdir(parents=True)
+        _save(
+            anat / f"sub-{name}_T1w.nii.gz",
+            _head(seed=i)[0].astype(np.int16),
+            _affine((3, 3, 3), (-50, -50, -50)),
+        )
+    (raw / "sub-03" / "anat" / "sub-03_T1w.nii.gz").write_bytes(b"no image")
+    (raw / "dataset_description.json").write_text('{"Name": "x", "BIDSVersion": "1.9.0"}')
+
+    def command(name: str, threads: int, *words: str) -> tuple[int, str]:
+        line = [str(raw), str(tmp_path / name), "participant", "--sloppy", "--anat-only", *words]
+        line += ["--n-threads", str(threads), "-w", str(tmp_path / f"work {name}")]
+        code = cli.main([*line, "--templates", str(templates.folder)])
+        return code, capsys.readouterr().err
+
+    code, said = command("both", 8)
+    assert code == 1 and "2 of 3 done" in said and "sub-03 failed" in said
+    assert "sub-01: reference ..." in said and "sub-02: reference ..." in said
+    code, _ = command("one", 1, "--participant-label", "02")
+    assert code == 0
+    anat = tmp_path / "both" / "sub-02" / "anat"
+    for path in anat.iterdir():
+        assert path.read_bytes() == (tmp_path / "one" / "sub-02" / "anat" / path.name).read_bytes()
+    for name, other in (("01", "02"), ("02", "01")):
+        (log,) = (tmp_path / "both" / f"sub-{name}" / "log").iterdir()
+        text = (log / "larmorprepx.log").read_text("utf-8")
+        assert f"sub-{name}: done, " in text and f"sub-{other}" not in text
+        assert json.loads((log / "larmorprepx.json").read_text("utf-8"))["Error"] is None
+    (log,) = (tmp_path / "both" / "sub-03" / "log").iterdir()
+    assert (log / "crash.txt").is_file()
 
 
 def test_image_without_its_skull(tmp_path):

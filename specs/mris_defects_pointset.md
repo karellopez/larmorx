@@ -61,7 +61,7 @@ All messages of this section on standard output, each followed by a flush:
    (`v`, 0, 0), frame 0, as a `float`.
 3. The volume's width must equal the surface's vertex count; otherwise the error `error: defect
    overlay (<width> points) does not match surface (<n> vertices)` (the word `error:` twice).
-4. With `--label`: `Reading in label <label>`, the label read (unreadable: the reader's messages,
+4. With `--label`: `Reading in label <label>`, the label read (unreadable: the reader's messages, for a file that is not there `No such file or directory`, then `error: Invalid argument`, then `error: no name: could not open label file <name>`;
    then the error `could not read label`). Every vertex the label does not hold gets the value 0. A
    label point whose vertex number is the surface's vertex count or more: the mask's message
    `ERROR: MRISlabel2Mask(): label vertex <v> is >= nvertices <n>` on standard output (flushed),

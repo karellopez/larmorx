@@ -407,12 +407,12 @@ Kept and documented (rule C): `_binary_union`'s truncation (a fraction below 1 i
 while niworkflows' morphology takes every non-zero value as inside); the second mask's affine and the
 WM and CSF maps' affines are never compared with the first's (all fMRIPrep's inputs share a grid).
 
-**A finding for the workflow (PIPE-79, rule D: measured on fMRIPrep runs with FreeSurfer, its wiring kept meanwhile):** fMRIPrep passes
+**A finding for the workflow (PIPE-79, rule C: measured on fMRIPrep's runs with FreeSurfer, no gain in changing it):** fMRIPrep passes
 `is_aseg=freesurfer` (`run_reconall`, true by default), but its `t1w_tpms` are FAST's partial-volume
 maps in every case (smriprep's `fast2bids`), so with FreeSurfer the segmentation path smooths partial
 volumes again (`mask2vf`) and takes as grey matter only the voxels whose GM fraction is exactly 1
 (`uint8` truncation), dilated by `ball(3)`: WM and CSF voxels partly in grey matter stay in the aCompCor
-masks. No reference run reaches it (all are `--fs-no-reconall`); the check runs the path on FAST-like maps.
+masks. The three runs recorded with surfaces (2026-12-26) reach it; the check runs the path on FAST-like maps.
 
 **Validation** (`validation/investigations/confounds/check_masks.py`, in numpy 2.5.4 with SciPy 1.18.1,
 scikit-image 0.26.0 and niworkflows 1.15.4, numpy 2.3.5 with SciPy 1.15.3 and niworkflows 1.15.3, and
@@ -575,12 +575,12 @@ Kept as fMRIPrep does it (documented, no switch):
   `dropped_<k>`; fMRIPrep's documentation describes it ("Entries that are not saved in the data file
   for denoising are still stored in metadata with the `dropped` prefix", `docs/outputs.rst`), so
   users may read them.
-- **PIPE-79 (rule D, open)**: `acc_masks` takes `is_aseg=freesurfer`, but the tissue maps are always
+- **PIPE-79 (rule C)**: `acc_masks` takes `is_aseg=freesurfer`, but the tissue maps are always
   FAST's partial-volume maps, so with FreeSurfer the segmentation path smooths them again and keeps as
   grey matter only the voxels of fraction exactly 1 (measured on fMRIPrep's reference runs' own maps: ds005454's
-  CSF mask 243,706 voxels without FreeSurfer, 33,031 with; its WM 156,468 and 182,036). Whether
-  correcting it helps is measured on fMRIPrep runs with FreeSurfer (none of fMRIPrep's reference runs has it);
-  until then larmorx keeps fMRIPrep's wiring in both modes.
+  CSF mask 243,706 voxels without FreeSurfer, 33,031 with; its WM 156,468 and 182,036). On the seven functional runs recorded
+  with FreeSurfer (2026-12-27) the masks hold as little grey matter either way and no way's components are
+  clearly the better ones ([the finding](../findings/fmriprep-surfaces.md)): larmorx keeps fMRIPrep's wiring in both modes.
 
 **Validation** (`validation/investigations/confounds/check_workflow.py`, in numpy 2.5.4 / pandas
 3.0.6 and numpy 2.3.5 / pandas 3.0.6 with nipype 1.12.0 and fMRIPrep 25.2.7's tag): **`graph`**,

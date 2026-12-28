@@ -1,16 +1,16 @@
 # Validation: FreeSurfer's `mri_ca_normalize` (replica)
 
-Status `experimental`. Generated 2026-12-15 on Linux x86_64 from commit `ec789413a129` with `validation/probes/fs-canorm/record.py` (queue item 3.3-14: the whole program, every option, with a voxel-to-voxel transform or a nonlinear morph).
+Status `experimental`. Generated 2026-12-27 on Linux x86_64 from commit `754498a462bc` with `validation/probes/fs-canorm/record.py` (queue item 3.3-14: the whole program, every option, with a voxel-to-voxel transform or a nonlinear morph).
 
 - **Replica:** crates-freesurfer/larmorx-freesurfer-atlas (src/mri_ca_normalize/) on the atlas functions of larmorx-freesurfer-gca (normchan.rs and track C's samples, outliers, ranking, histogram scaling and FLASH mapping), the volume and filter functions of larmorx-freesurfer-volume and -filter, the larmorx-freesurfer program (`larmorx-freesurfer [--upstream-defects reproduce|fix] freesurfer mri_ca_normalize ...`).
-- **Reference:** FreeSurfer 8.2.0's official program ($FREESURFER_HOME/bin/mri_ca_normalize) and recon-all's recorded calls on the six FreeSurfer reference heads.
+- **Reference:** FreeSurfer 8.2.0's official program ($FREESURFER_HOME/bin/mri_ca_normalize) and recon-all's recorded calls on the FreeSurfer reference heads.
 
 ## recon-all's recorded steps
 
-The replay tool (`larmorx_validation freesurfer-replay`): recon-all's `mri_ca_normalize` call (`-c ctrl_pts.mgz -mask brainmask.mgz nu.mgz RB_all_2020-01-02.gca transforms/talairach.lta norm.mgz`, both streams), replayed with the port at one thread; `norm.mgz`, `ctrl_pts.mgz` (their provenance aside) and the exit status compared:
+The replay tool (`larmorx_validation freesurfer-replay`): recon-all's `mri_ca_normalize` call (`-c ctrl_pts.mgz -mask brainmask.mgz nu.mgz RB_all_2020-01-02.gca transforms/talairach.lta norm.mgz`, both streams), replayed with the port at 4 threads; `norm.mgz`, `ctrl_pts.mgz` (their provenance aside) and the exit status compared:
 
-- `reproduce`: 12 of 12 steps reproduced on 12 runs.
-- `fix`: 0 of 12 steps reproduced on 12 runs (the other 12 differ where the defects the default corrects change them: FS-1461, GLIBC-07).
+- `reproduce`: 17 of 17 steps reproduced on 17 runs.
+- `fix`: 1 of 17 steps reproduced on 17 runs (the other 16 differ where the defects the default corrects change them: FS-1461, GLIBC-07).
 
 ## The whole program against the official one
 
@@ -21,7 +21,7 @@ The replay tool (`larmorx_validation freesurfer-replay`): recon-all's `mri_ca_no
 
 ## A nonlinear morph
 
-The open probe `validation/investigations/freesurfer-mri-ca-normalize-probe/compare.py --heads` (cases 1007 to 1016): recon-all's call with each classic head's `transforms/talairach.m3z` in place of the linear transform on the six reference heads, and on ds000005 `-n 2`, `-fsamples`, `-nsamples` and `-debug_voxel`; the official program through the oracle-output cache: 10 cases, `reproduce` 10 identical, 0 different; `fix` 2 identical, 8 different with a notice, 0 without.
+The open probe `validation/investigations/freesurfer-mri-ca-normalize-probe/compare.py --heads` (cases 1007 to 1015): recon-all's call with each classic head's `transforms/talairach.m3z` in place of the linear transform on the six reference heads, and on ds000005 `-n 2`, `-fsamples` and `-nsamples` (case 1016, `-debug_voxel`, was the same on 2026-12-15 and is not run again: no official program is started with an option of debugging any more); the official program through the oracle-output cache: 9 cases, `reproduce` 9 identical, 0 different; `fix` 1 identical, 8 different with a notice, 0 without.
 
 ## Golden cases
 
@@ -29,19 +29,18 @@ The open probe `validation/investigations/freesurfer-mri-ca-normalize-probe/comp
 
 ## Memory
 
-`tests/parity/test_memory_peak.py` (`MRI_CA_NORMALIZE_CASES`: recon-all's call on ds000005, and the same with its nonlinear morph, one thread; the rule: at most 10 % above FreeSurfer's peak plus 8 MiB); the linear call's speed at 8c01fe39 (relay 63), the morph's speed, the memory, the replays and the probes with the replica built from 1afe3fe2 (the program's code as at this commit):
+`tests/parity/test_memory_peak.py` (`MRI_CA_NORMALIZE_CASES`: recon-all's call on ds000005, and the same with its nonlinear morph, one thread; the rule: at most 10 % above FreeSurfer's peak plus 8 MiB):
 
-- `recon-all` (reproduce): larmorx 587.8 MiB, FreeSurfer 688.2 MiB.
-- `recon-all` (fix): larmorx 587.4 MiB, FreeSurfer 688.2 MiB.
-- `morph` (reproduce): larmorx 1347.5 MiB, FreeSurfer 1417.1 MiB.
-- `morph` (fix): larmorx 1347.1 MiB, FreeSurfer 1417.1 MiB.
+- `recon-all` (reproduce): larmorx 588.0 MiB, FreeSurfer 688.2 MiB.
+- `recon-all` (fix): larmorx 587.3 MiB, FreeSurfer 688.2 MiB.
+- `morph` (reproduce): larmorx 1388.8 MiB, FreeSurfer 1417.1 MiB.
+- `morph` (fix): larmorx 1388.3 MiB, FreeSurfer 1417.1 MiB.
 
 ## Speed
 
-`validation/probes/fs-speed/time_ca_normalize.sh`: recon-all's call (with `XFORM=talairach.m3z` the head's nonlinear morph), both programs alternating in one memory box, the same thread count on both sides (FreeSurfer's `OMP_NUM_THREADS`), medians in seconds (other agents ran beside them); the linear call's speed at 8c01fe39 (relay 63), the morph's speed, the memory, the replays and the probes with the replica built from 1afe3fe2 (the program's code as at this commit):
+`validation/probes/fs-speed/time_steps.py`: recon-all's call, FreeSurfer, the replica and the clean room, the same thread count for all. First estimates (loads of 28 to 40): FreeSurfer, the replica (commit 754498a46) and the clean room (commit ddca90a5c) in turns, five rounds each, beside other work.
 
-- ds000005-sub-01-classic: 1 thread: FreeSurfer 32.8 s, larmorx 16.5 s (3 runs); 4 threads: FreeSurfer 33.2 s, larmorx 16.3 s (3 runs); 8 threads: FreeSurfer 31.9 s, larmorx 15.2 s (3 runs).
-- ds000005-sub-01-classic through its morph (talairach.m3z): 1 thread: FreeSurfer 55.0 s, larmorx 33.5 s (3 runs); 4 threads: FreeSurfer 52.2 s, larmorx 30.1 s (3 runs); 8 threads: FreeSurfer 51.5 s, larmorx 29.7 s (3 runs).
+- recon-all's call, ds000005-sub-01: 1 thread: FreeSurfer 52.38 s, larmorx 20.54 s, the clean room 5.09 s (5 runs each); 4 threads: FreeSurfer 42.99 s, larmorx 18.42 s, the clean room 1.88 s (5 runs each).
 
 ## Defects
 

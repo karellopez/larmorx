@@ -326,6 +326,9 @@ struct Equations<'a, T, const L: usize> {
     /// Columns and rows of the grid; the slice's number.
     grid: [usize; 2],
     z: usize,
+    /// Every second voxel: where the grid's voxels lie in the image. None: in every voxel, or as FreeSurfer has them
+    /// (FS-1062: at half their places).
+    places: Option<&'a Grid>,
     model: Model,
     intensity: bool,
     to: &'a mut Vec<[T; L]>,
@@ -370,7 +373,9 @@ impl<T: Real, const L: usize> Equations<'_, T, L> {
                 for i in 0..side {
                     let k = at + i;
                     let to = &mut made[i * h + counts[i]];
-                    let place = [(from + i) as f32, y as f32, self.z as f32];
+                    let at = [from + i, y, self.z];
+                    let at = self.places.map_or(at, |grid| grid.sampled(at));
+                    let place = at.map(|v| v as f32);
                     let of = numbers([fx[k], fy[k], fz[k]], place);
                     for (to, v) in to.iter_mut().zip(of) {
                         *to = T::of(v.into());
@@ -440,6 +445,8 @@ impl<T: Real, const L: usize> Kernel for Equations<'_, T, L> {
 struct Grid {
     extent: [usize; 3],
     halved: bool,
+    /// Halved, and the equations take the places in the image.
+    whole: bool,
     flat: bool,
 }
 
@@ -545,6 +552,7 @@ fn system<T: Real, const L: usize>(
                 kinds: &mut kinds,
                 grid: [gw, gh],
                 z,
+                places: grid.whole.then_some(grid),
                 model: s.model,
                 intensity: s.intensity,
                 to: &mut rows,
@@ -653,10 +661,16 @@ fn in_precision<T: Kept, const L: usize>(
             [w, h, d]
         },
         halved,
+        whole: halved && !p.mode().reproduce(),
         flat,
     };
     if halved && s.model.shape != Shape::Translation && s.model.shape != Shape::Nothing {
-        p.note(&FS_1062, "kept, the subsampled grid's places in both modes");
+        let how = if grid.whole {
+            "the voxels' places in the image"
+        } else {
+            "half their places"
+        };
+        p.note(&FS_1062, how);
     }
     let pair = Pair {
         images: [Reading::of(p, from, 0)?, Reading::of(p, to, 0)?],

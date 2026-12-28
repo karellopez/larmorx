@@ -13,9 +13,20 @@ It is in `main` and comes with the next release: 0.1.0rc1 does not have it.
 ## Ports
 
 It has **a replica**, FreeSurfer's program translated to Rust, in the package `larmorx-freesurfer` (FreeSurfer's licence: research
-use only; [licensing](../licensing.md)), which larmorx runs as a program of its own. Without that package the function raises
-`larmorx.ReplicaNotFoundError` and the command ends with status 127; both say how to install it. A clean room is to be written from
-[`specs/mris_remesh.md`](../../specs/mris_remesh.md). How the replica was compared with FreeSurfer's program: [the record](../validation/freesurfer-mris-remesh.md).
+use only; [licensing](../licensing.md)), which larmorx runs as a program of its own.
+How it was compared with FreeSurfer's program: [the record](../validation/freesurfer-mris-remesh.md).
+
+It has **a clean room** too (`crates/larmorx-fs-surfaces`, Apache-2.0), in `pip install larmorx`, written from
+[`specs/mris_remesh.md`](../../specs/mris_remesh.md) and runs of FreeSurfer's program only
+([PROVENANCE](../../crates/larmorx-fs-surfaces/PROVENANCE.md); [the record](../validation/freesurfer-remesh.md)).
+`implementation="auto"` (the default) takes the replica where its package is installed, and the clean room everywhere else.
+
+It gives FreeSurfer's surface, every coordinate and every triangle, by default and with `upstream_defects="reproduce"`: recon-all's call on 54
+recorded hemispheres, and made surfaces with every option. The two differ only where a defect below is corrected: an open surface, a count of
+vertices that is not reached, an area that asks for no count, an output that cannot be written, a point whose triangles' normals cancel out.
+
+**Speed**, first estimates on a busy machine, recon-all's call on a hemisphere of 79,909 vertices, whole program: 2.3 s on one thread
+(FreeSurfer 23.0 s), 1.6 s on eight. Memory: 102 MiB on one thread, 115 on eight.
 
 ## Python
 
@@ -59,7 +70,7 @@ The command takes every option of FreeSurfer's program, spelled as its own. An a
 | `--iters` | `iters` | How many times over (5; recon-all: 3). |
 | `-h`, `--help` | | FreeSurfer's text. |
 | `--n-threads`, `OMP_NUM_THREADS` | `n_threads` | The threads, 0 every processor; the result does not depend on it. |
-| `--implementation`, `LARMORX_IMPLEMENTATION` | `implementation` | `auto` or `replica`. |
+| `--implementation`, `LARMORX_IMPLEMENTATION` | `implementation` | `auto`, `replica` or `clean-room`. |
 | `--rounding`, `LARMORX_ROUNDING` | `rounding` | `auto`, `exact` or `original`: whose last bits the exponentials, sines and the like have ([architecture](../architecture.md)). |
 | `--upstream-defects`, `LARMORX_UPSTREAM_DEFECTS` | `upstream_defects` | `fix` (default) or `reproduce`. |
 
@@ -71,5 +82,6 @@ What larmorx does about each, and FreeSurfer's behaviour with `upstream_defects=
 - **FS-1520**: mris_remesh aborts (status 134, its output lines not yet written out lost) when one of its remesher's internal checks fails (seen: a --nvert target the edge contractions cannot reach, --nvert with --iters 0); larmorx ends with status 1 after the same message by default (reproduce: the abort).
 - **FS-1521**: mris_remesh --desired-face-area with an area of 0, a negative zero, NaN or one so small that the vertex count it asks for is outside the int range converts that count without a defined result (x86-64 gives INT_MIN, so the remesher stops with its message about the target vertex count, status 1); larmorx gives a clear error by default (reproduce: FreeSurfer's message).
 - **FS-1522**: mris_remesh ends with status 0 and mris_remesh done when its output surface cannot be written; larmorx ends with status 1 after the write's message by default (reproduce: status 0).
+- **FS-2341**: mris_remesh moves each point along the plane its triangles' normals give; where these cancel out (their sum has no length) the point gets no place (NaN), its neighbours after it, and the program crashes on the surface it has made; larmorx leaves such a point where it is by default (reproduce: status 139).
 
 Those of FreeSurfer's library that every program shares are in [the register](../findings/upstream-defects.md).

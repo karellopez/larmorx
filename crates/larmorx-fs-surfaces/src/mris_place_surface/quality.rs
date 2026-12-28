@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The four lines about a surface's triangles, their corners, edges and folds (`specs/freesurfer-surfio.md` §115, §116).
 
+use larmorx_core::defects::FS_535;
 use larmorx_core::math;
 use larmorx_core::x87::F80;
 use larmorx_fs_core::numbers::ListStats;
-use larmorx_fs_core::{Process, sse};
+use larmorx_fs_core::{Process, Stop, sse};
 use larmorx_fs_surf::shape::{Four, Shape};
 use larmorx_fs_surf::threads::{each, pieces};
 
@@ -28,6 +29,44 @@ fn less(a: &Four, b: &Four) -> [F80; 3] {
 
 fn degrees(dot: f64) -> f64 {
     math::acos(dot) * 180.0 / std::f64::consts::PI
+}
+
+/// Whether every edge has two faces. The first that has not ends FreeSurfer's table of the edges, whose measures then crash (FS-535); by
+/// default the two errors are told, and there are no lines.
+pub(crate) fn has_edges(p: &mut Process, s: &Shape) -> Result<bool, Stop> {
+    let faces = s.mesh.faces();
+    let shared = |v: usize, w: u32| {
+        let of = s.mesh.corners().of(v).iter().map(|c| c.face());
+        of.filter(|&f| faces[f].contains(&w)).count()
+    };
+    let odd = (0..s.vertices()).find_map(|v| {
+        let later = s.rings.within(v, 1).iter().filter(|&&w| w as usize >= v);
+        let mut later = later.map(|&w| (w, shared(v, w)));
+        later.find(|e| e.1 != 2).map(|(w, n)| (v, w, n))
+    });
+    let Some((v, w, n)) = odd else {
+        return Ok(true);
+    };
+    if p.mode().reproduce() {
+        p.note(&FS_535, "FreeSurfer's crash");
+        return Err(Stop::Exit(139));
+    }
+    p.note(
+        &FS_535,
+        "no line about the triangles, corners, edges and folds (FreeSurfer crashes)",
+    );
+    let what = if n < 2 {
+        format!("not enough faces {v} {w} k={n}")
+    } else {
+        format!("too many faces: {v} {w} of {n}")
+    };
+    p.put_out(
+        format!(
+            "ERROR: MRISedges(): {what}\nERROR: MRIScorners(): the surface's edges are not built (MRISedges failed): no corners\n"
+        )
+        .as_bytes(),
+    );
+    Ok(false)
 }
 
 /// The lines, for a surface whose faces are measured. The corners and the folds are those of the vertices at `before`, where they

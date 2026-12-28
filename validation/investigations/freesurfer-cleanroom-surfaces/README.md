@@ -10,7 +10,9 @@
 - `golden.py`: the golden cases of `crates/larmorx-fs-surfaces/tests/inflate.rs` beside FreeSurfer's program: 8 of 8 the same (every coordinate, face, depth and line).
   `golden.py --told`: the cases of `tests/inflate_told.rs` (`-v`, `-w`) beside a prebuilt program that makes the same calls of FreeSurfer's library: 6 of 6 the same.
   `golden.py --sphere`: the cases of `tests/sphere_literal.rs` beside FreeSurfer's `mris_sphere`: 16 of the 16 with `reproduce` the same: status, lines, every energy, every coordinate. `tests/sphere_told.rs` holds `-v`, `-w`, `-debug` and `-expand`: FreeSurfer's own program is never run with them (`sphere.py diagnostics`, below).
-  `golden.py --register`: the same for `tests/register.rs` and `mris_register`: 30 of the 30 with `reproduce`.
+  `golden.py --register`: the same for `tests/register.rs` and `mris_register`: 32 of the 32 with `reproduce`.
+  `golden.py --remesh`: the same for `tests/remesh.rs` and `mris_remesh`: 12 of the 12 with `reproduce`.
+- `one_log.py`: both streams of a program in one pipe, FreeSurfer's order of lines beside larmorx's (`mris_register`).
 - `same_spheres.py`: whether another build of the program gives the spheres of a judged trial, every coordinate and face.
 - `sphere_energies.py`: two things FreeSurfer's `mris_sphere` does that no text said, found from the energies it prints (below).
 - `kernels/`: the loops tried for the pass over the neighbours, side by side, on data made up (below).
@@ -171,6 +173,12 @@ field is there too, asked for by FreeSurfer's variable `FREESURFER_MRISrigidBody
 **Several fields at once** (`-addframe`, `-overlay`, `-distance`, `-init`; `fields.rs`): FreeSurfer's sphere bit for bit on 40 forms, with ripped vertices, two fields at one place, a template of one subject and every kind of overlay file. FreeSurfer's program ends with an error there unless `-dist 0` is given (FS-1763): by default larmorx keeps the original surface's distances.
 What no text said was found by letting three vertices move and one field weigh a million times more, so that the energy shows single roundings: the squares under the root of a sample's angle are floats, their difference a double.
 
+**The vertices a label leaves out** (`-keep-label`). When the last folds are taken out, a vertex that was left out and was once a corner of a folded face keeps its mark to the end, and once the marks are widened by a ring its neighbours are
+smoothed at every step after that (`specs/freesurfer-surfio.md` §99.2: ripped vertices keep their marks). Found on a recorded head with dents beside its medial wall (102 of 172,151 vertices up to 1.5 mm off; 0 now, and 0 of 170 seeded spheres with a label).
+
+**One log for both streams.** `one_log.py` runs FreeSurfer's program and the candidate with both streams in one pipe and compares the order of the lines: 33 forms of call, every one in FreeSurfer's order. FreeSurfer flushes standard output after the
+settings, before a file's format is looked for by its content, before the warning about a sphere off its centre, and after the registration.
+
 ### Speed and memory (first estimates: a busy machine, load 45)
 
 | | one thread | FreeSurfer, one thread |
@@ -223,3 +231,23 @@ A hemisphere of 119,000 vertices, whole program, first estimates on a busy machi
 - With `-log` and several regions FreeSurfer aborts, crashes or goes on, as its memory falls; larmorx writes a line for each region.
 
 A subject without `stats/brainvol.stats` gets it (`larmorx_fs_surf::brain`): the volumes inside the four surfaces and one pass over the segmentation, the ribbon and the mask, counted as whole numbers.
+
+## `mris_remesh`: a surface's triangles made even
+
+recon-all runs it once a hemisphere, some 20 to 35 s each in FreeSurfer. What comes out hangs on the order of everything: edges are numbered as the triangles name them, equal lengths go by those numbers, and a point that was moved is what
+the next one sees. So the steps are FreeSurfer's, one after the other, and the surface is FreeSurfer's to the last bit, by default too. What makes it fast:
+
+- the tables are made again only when something changed, and then by numbering the edges anew in one sweep: while edges are split and contracted each triangle keeps knowing its own (looking for every pair of points again is needed at the start alone);
+- the queues hold the edges past the limit alone, sorted once, not all of them in a heap (`queue.rs`; its test compares the two orders, equal lengths and edges that come again among them);
+- the lists of triangles and neighbours stand in one block of memory, used again and again;
+- lengths, normals and qualities are measured on threads; splitting, contracting and moving are not (each looks at what the one before left).
+
+A hemisphere of 79,909 vertices, whole program, first estimates on a busy machine (load 30): 2.3 s on one thread, 1.6 s on eight; FreeSurfer 23.0 s. Two thirds are the 160,000 contractions, some 5 µs each, most of it waiting for memory. 102 MiB.
+
+**Compared** (the suite `freesurfer-remesh`): recon-all's call on every recorded head (54 hemispheres: every coordinate and face), every option and failure on cubes in quarter steps, and seeded rough cubes. What the runs showed beside the text:
+
+- With a count of vertices the quality told at the end is that of the last tables, before the points moved for the last time.
+- On an open surface FreeSurfer always crashes at the lines about the triangles (FS-535), and what it had not flushed is lost: `Remeshed surface quality stats` is not seen.
+- A point whose triangles' normals cancel out gets no place, its neighbours after it, and the program crashes on the surface it made (FS-2341, new: one seeded cube of 150). By default the point stays where it is.
+- Two faces nearly in one plane can count as cutting each other though they lie apart (0.09 mm; one random case of 1,450, on a cube's flat side): the test takes a corner within 1e-6 of the other's plane for one on it. `larmorx_fs_surf::crossing` now looks at a face that lies flat
+  with a neighbour as FreeSurfer does, with every face of its voxels; two such faces without a flat neighbour would still be missed. No recorded head has any.

@@ -78,6 +78,7 @@ pub mod values;
 pub mod write;
 
 pub use columns::Columns;
+pub use forms::gifti::parts as gifti_parts;
 pub use mesh::Mesh;
 pub use rings::Rings;
 pub use shape::Shape;

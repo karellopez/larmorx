@@ -70,6 +70,7 @@ MASKS = [
     (r"fs-check-version-test-\d+", "fs-check-version-test-<n>"),
     (r"/tmp/tmp\.\w{6}(\.dat)?", r"/tmp/tmp.<6>\1"),
     (r"fs_temp_file\.\w+", "fs_temp_file.<n>"),
+    (r"/\S+(/utils/\w+\.cpp:\d+ width:)", r"<build root>\1"),
 ]
 
 

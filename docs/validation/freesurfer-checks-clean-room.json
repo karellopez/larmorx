@@ -1,0 +1,124 @@
+{
+ "environment": {
+  "cpu": "AMD Ryzen 9 7945HX with Radeon Graphics",
+  "larmorx": "0.1.0rc1",
+  "larmorx_commit": "9167a69bb5b3",
+  "larmorx_testdata_commit": "c9e326c56e38",
+  "logical_cpus": 32,
+  "os": "Linux-6.8.0-138-generic-x86_64-with-glibc2.35",
+  "packages": {
+   "numpy": "2.3.5"
+  },
+  "platform": "Linux x86_64",
+  "python": "3.12.16"
+ },
+ "oracle_cache": {
+  "differences": 0,
+  "fresh": {
+   "never cached: the key does not hold the folder's files": 477
+  },
+  "location": "<workspace>/oracles/cache",
+  "mode": "use",
+  "ran": 477,
+  "saved_seconds": 0.0,
+  "served": 0
+ },
+ "reference": "FreeSurfer 8.2.0's scripts, run beside larmorx in a folder made for the case",
+ "results": [
+  {
+   "case": "UpdateNeeded",
+   "category": "lines",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "measured": {
+    "UpdateNeeded: 17 lines": 0
+   },
+   "reason": "",
+   "reported": {
+    "UpdateNeeded: how they compare": 17
+   },
+   "seconds": 0.634,
+   "status": "pass"
+  },
+  {
+   "case": "fsr-checkxopts",
+   "category": "lines",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "measured": {
+    "fsr-checkxopts: 15 lines": 0
+   },
+   "reason": "",
+   "reported": {
+    "fsr-checkxopts: how they compare": 13
+   },
+   "seconds": 0.797,
+   "status": "pass"
+  },
+  {
+   "case": "fs-check-os",
+   "category": "lines",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "measured": {
+    "fs-check-os: 33 lines": 0
+   },
+   "reason": "",
+   "reported": {
+    "fs-check-os: how they compare": 14
+   },
+   "seconds": 1.351,
+   "status": "pass"
+  },
+  {
+   "case": "fs-check-version",
+   "category": "lines",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "measured": {
+    "fs-check-version: 182 lines": 0
+   },
+   "reason": "",
+   "reported": {
+    "fs-check-version: how they compare": 181
+   },
+   "seconds": 35.496,
+   "status": "pass"
+  },
+  {
+   "case": "random-standard",
+   "category": "random",
+   "checks_passed": 8,
+   "checks_total": 8,
+   "failed_checks": [],
+   "measured": {
+    "UpdateNeeded: 63 lines": 0,
+    "fs-check-os: 73 lines": 0,
+    "fs-check-version: 84 lines": 0,
+    "fsr-checkxopts: 80 lines": 0
+   },
+   "reason": "",
+   "reported": {
+    "UpdateNeeded: how they compare": 63,
+    "fs-check-os: how they compare": 21,
+    "fs-check-version: how they compare": 84,
+    "fsr-checkxopts: how they compare": 63
+   },
+   "seconds": 24.42,
+   "status": "pass"
+  }
+ ],
+ "suite": "freesurfer-checks-clean-room",
+ "summary": {
+  "both-error": 0,
+  "expected-divergence": 0,
+  "fail": 0,
+  "pass": 5,
+  "skipped": 0
+ },
+ "tier": "standard"
+}

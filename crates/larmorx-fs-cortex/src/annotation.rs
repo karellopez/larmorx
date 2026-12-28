@@ -2,16 +2,19 @@
 //! A parcellation: each vertex's region, in a file of its own, a volume of one voxel a vertex or a GIFTI file
 //! (`specs/freesurfer-surfio.md` §81, §124.8 to §124.11).
 
-use larmorx_core::defects::FS_355;
+use larmorx_core::defects::{FS_49, FS_53, FS_355};
 use larmorx_fs_core::files::{file_exists, has_folder};
 use larmorx_fs_core::io::ctabbin::Stream;
+use larmorx_fs_core::io::slots::Slots;
 use larmorx_fs_core::io::{CFile, errno, ftype};
 use larmorx_fs_core::labels::ctabops::find_annotation;
-use larmorx_fs_core::mri::{ColorTable, types};
+use larmorx_fs_core::mri::{ColorTable, Mri, types};
 use larmorx_fs_core::process::codes;
 use larmorx_fs_core::{Process, Stop};
 use larmorx_fs_surf::{Hemisphere, Surface, names, values};
 use larmorx_fs_volumes::formats::AnyFormat;
+
+use crate::speech::say;
 
 /// The regions of a surface's vertices, by their colour's number.
 #[derive(Clone, Debug, Default)]
@@ -84,6 +87,78 @@ impl Annotation {
     }
 }
 
+/// An annotation file as a volume of its regions' numbers in its colour table, a voxel a vertex (`ReadAnnotAsMRISeg`;
+/// `specs/freesurfer-io.md` §119); none after its message.
+pub(crate) fn as_volume(p: &mut Process, name: &[u8]) -> Result<Option<Mri>, Stop> {
+    /// The intent of a volume of labels.
+    const LABEL: i32 = 1;
+    let mut file = match CFile::open_whole(name) {
+        Ok(f) => f,
+        Err(e) => {
+            p.errno = e;
+            say(p, &[b"ERROR: could not read ", name]);
+            return Ok(None);
+        }
+    };
+    let mut slots = Slots::new();
+    let n = p.fread_int_in(&mut file, &mut slots, &FS_49);
+    let mut m = p.mri_alloc(n, 1, 1, types::INT, 1, true)?;
+    (m.intent, m.version) = (LABEL, (LABEL << 8) | 1);
+    let mut of = vec![0i32; n.max(0) as usize];
+    for _ in 0..n.max(0) {
+        let v = p.fread_int_in(&mut file, &mut slots, &FS_49);
+        let region = p.fread_int_in(&mut file, &mut slots, &FS_49);
+        if v >= n {
+            let text = format!("ERROR: ReadAnnotAsMRISeg(): vno = {v} >= num = {n}");
+            say(p, &[text.as_bytes()]);
+            return Ok(None);
+        }
+        match usize::try_from(v).ok().and_then(|v| of.get_mut(v)) {
+            // (kept as a `float` on the way)
+            Some(to) => *to = region as f32 as i32,
+            None => p.note(&FS_53, "a vertex below 0 left out"),
+        }
+    }
+    let mut tag = [0u8; 4];
+    if file.read_bytes(&mut tag).0 != 4 {
+        say(
+            p,
+            &[
+                b"ERROR: ReadAnnotAsMRISeg(): no color table found in ",
+                name,
+            ],
+        );
+        return Ok(None);
+    }
+    if i32::from_be_bytes(tag) == TABLE {
+        m.ct = p.ctab_read_from_binary(Some(Stream::C(&mut file)));
+        if let Some(ct) = &m.ct {
+            let head = format!(
+                "colortable with {} entries read (originally ",
+                ct.entries.len()
+            );
+            say(p, &[head.as_bytes(), &ct.fname, b")"]);
+        }
+    }
+    if let Some(ct) = &m.ct {
+        let hits = of.iter().filter(|v| **v != 0).count();
+        let mut last = None;
+        for v in &mut of {
+            // (neighbours are mostly of one region)
+            let to = match last {
+                Some((colour, entry)) if colour == *v => entry,
+                _ => find_annotation(ct, *v).max(0),
+            };
+            last = Some((*v, to));
+            *v = to;
+        }
+        let text = format!("ReadAnnotAsMRISeg(): nhits = {hits}");
+        say(p, &[text.as_bytes()]);
+    }
+    m.voxels = Some(of.iter().flat_map(|v| v.to_le_bytes()).collect());
+    Ok(Some(m))
+}
+
 /// A name without a folder: in the surface's subject's `label` folder, after the hemisphere, unless `begins` says it has it.
 fn in_labels(s: &Surface, name: &[u8], begins: impl Fn(&[u8], &[u8]) -> bool) -> Vec<u8> {
     let last = names::last_part(name);
@@ -107,6 +182,8 @@ fn completed(p: &mut Process, mut file: Vec<u8>) -> (Vec<u8>, i32) {
     }
     if !file.ends_with(b".annot") {
         file.extend_from_slice(b".annot");
+        // (FreeSurfer's programs write out here what they have said)
+        p.flush();
     }
     (file, ANNOT)
 }

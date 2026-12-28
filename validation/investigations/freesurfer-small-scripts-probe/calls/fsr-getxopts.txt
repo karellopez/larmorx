@@ -1,0 +1,116 @@
+fsr-getxopts: FreeSurfer 8.2.0's answers (compare.py --program fsr-getxopts --table)
+
+## none
+$ fsr-getxopts
+status 0
+
+## key-only
+$ fsr-getxopts mri_fill
+status 0
+
+## missing
+$ fsr-getxopts mri_fill x
+status 1
+| ERROR: cannot find x
+
+## missing-second
+$ fsr-getxopts mri_fill x y
+status 1
+| ERROR: cannot find y
+
+## empty
+$ fsr-getxopts mri_fill x
+status 0
+|
+
+## twice
+$ fsr-getxopts mri_fill x
+status 0
+| -a 1 mri_fill -d '2 3'
+
+## blanks-and-tabs
+$ fsr-getxopts mri_segment x
+status 0
+| -wlo 3 -whi 4
+
+## no-options
+$ fsr-getxopts mris_smooth x
+status 0
+|
+
+## not-there
+$ fsr-getxopts mri_nothing x
+status 0
+|
+
+## part-of-a-name
+$ fsr-getxopts mri_fil x
+status 0
+|
+
+## number
+$ fsr-getxopts 1 x
+status 0
+| -g
+
+## number-with-a-point
+$ fsr-getxopts 1.0 x
+status 0
+| -g
+
+## two-files
+$ fsr-getxopts mri_fill x y
+status 0
+| -a 1 mri_fill -d '2 3' -z
+
+## two-files-second-only
+$ fsr-getxopts other x y
+status 0
+| -y
+
+## no-new-line
+$ fsr-getxopts a x
+status 0
+| -b
+
+## carriage-returns
+$ fsr-getxopts a x
+status 0
+| -b
+|  a -c
+
+## folder
+$ fsr-getxopts a d x
+status 0
+| -c
+standard error:
+| cat: d: Is a directory
+
+## only-n
+$ fsr-getxopts a x
+status 0
+
+## n-and-a-value
+$ fsr-getxopts a x
+status 0
+| -n 3
+
+## backslashes
+$ fsr-getxopts a x
+status 0
+| -b 	 \ c\101
+
+## pattern
+$ fsr-getxopts a x
+status 0
+| -b *
+
+## braces
+$ fsr-getxopts a x
+status 0
+| -b p1q p2q
+
+## quotes
+$ fsr-getxopts a x
+status 0
+| -b "c d" 'e f'

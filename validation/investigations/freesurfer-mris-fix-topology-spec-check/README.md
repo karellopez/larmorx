@@ -43,3 +43,7 @@ scripts/orchestration/boxed.sh 4 python -P $D/firstpatch.py --program $W/patch -
 for each of the three `P <its position> C <its place on the sphere>` (`%a`) on standard error; run with `-ga -niters 0 -patches 1000 -correct_defect 11 -seed 3` on ds005454-sub-16's left hemisphere and `15 -seed 6` on ds002422-sub-02's.
 
 **Results**: 4 such faces in the two runs, all 4 as the rule gives them; two of them are the clean room's patches 938 and 266, whose fitness differed.
+
+## A normal of nothing but rounding (relay 58, 2026-12-27)
+
+`remainder.py <first statistics.txt> <surface>`: §40's vertex normals in single precision on the topology clean room's small ball x281, whose vertex 76 has six faces lying on each other in pairs: 0 of 198 normals differ from FreeSurfer's, that vertex's among them (its sum is 6e-8 long and becomes the normal (0, 1, 0)). The text file is what a printing copy of FreeSurfer's program wrote (in the clean room's folder `from-spec-writer/`, outside the repository).

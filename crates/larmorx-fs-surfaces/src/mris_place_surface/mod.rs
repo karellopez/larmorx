@@ -45,7 +45,7 @@ mod position;
 mod prepare;
 mod profile;
 pub(crate) mod pull;
-mod quality;
+pub(crate) mod quality;
 mod refine;
 mod shrink;
 mod spread;

@@ -2,8 +2,8 @@
  "environment": {
   "cpu": "AMD Ryzen 9 7945HX with Radeon Graphics",
   "larmorx": "0.1.0rc1",
-  "larmorx_commit": "8eb5062cfc97",
-  "larmorx_testdata_commit": "52e371aab0ac",
+  "larmorx_commit": "25d4316f39f5",
+  "larmorx_testdata_commit": "c9e326c56e38",
   "logical_cpus": 32,
   "os": "Linux-6.8.0-138-generic-x86_64-with-glibc2.35",
   "packages": {
@@ -15,11 +15,11 @@
  "oracle_cache": {
   "differences": 0,
   "fresh": {
-   "never cached: the key does not hold the folder's files": 2242
+   "never cached: the key does not hold the folder's files": 2300
   },
   "location": "<workspace>/oracles/cache",
   "mode": "use",
-  "ran": 2242,
+  "ran": 2300,
   "saved_seconds": 0.0,
   "served": 0
  },
@@ -36,9 +36,9 @@
    },
    "reason": "",
    "reported": {
-    "how they compare": 92
+    "how they compare": 90
    },
-   "seconds": 3.591,
+   "seconds": 4.4,
    "status": "pass"
   },
   {
@@ -54,7 +54,7 @@
    "reported": {
     "how they compare": 83
    },
-   "seconds": 4.503,
+   "seconds": 5.179,
    "status": "pass"
   },
   {
@@ -68,9 +68,9 @@
    },
    "reason": "",
    "reported": {
-    "how they compare": 47
+    "how they compare": 44
    },
-   "seconds": 2.28,
+   "seconds": 2.552,
    "status": "pass"
   },
   {
@@ -86,7 +86,7 @@
    "reported": {
     "how they compare": 70
    },
-   "seconds": 3.909,
+   "seconds": 4.319,
    "status": "pass"
   },
   {
@@ -102,7 +102,7 @@
    "reported": {
     "how they compare": 25
    },
-   "seconds": 1.869,
+   "seconds": 2.132,
    "status": "pass"
   },
   {
@@ -118,7 +118,7 @@
    "reported": {
     "how they compare": 67
    },
-   "seconds": 16.969,
+   "seconds": 14.467,
    "status": "pass"
   },
   {
@@ -132,9 +132,9 @@
    },
    "reason": "",
    "reported": {
-    "how they compare": 62
+    "how they compare": 58
    },
-   "seconds": 3.031,
+   "seconds": 2.76,
    "status": "pass"
   },
   {
@@ -150,7 +150,7 @@
    "reported": {
     "how they compare": 29
    },
-   "seconds": 13.572,
+   "seconds": 12.167,
    "status": "pass"
   },
   {
@@ -166,7 +166,7 @@
    "reported": {
     "how they compare": 8
    },
-   "seconds": 1.573,
+   "seconds": 1.408,
    "status": "pass"
   },
   {
@@ -182,7 +182,23 @@
    "reported": {
     "how they compare": 52
    },
-   "seconds": 2.306,
+   "seconds": 2.241,
+   "status": "pass"
+  },
+  {
+   "case": "surfaces",
+   "category": "lines",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "measured": {
+    "65 lines": 0
+   },
+   "reason": "",
+   "reported": {
+    "how they compare": 46
+   },
+   "seconds": 3.208,
    "status": "pass"
   },
   {
@@ -198,7 +214,7 @@
    "reported": {
     "how they compare": 30
    },
-   "seconds": 1.249,
+   "seconds": 1.725,
    "status": "pass"
   },
   {
@@ -214,7 +230,7 @@
    "reported": {
     "how they compare": 37
    },
-   "seconds": 2.411,
+   "seconds": 1.927,
    "status": "pass"
   },
   {
@@ -230,7 +246,7 @@
    "reported": {
     "how they compare": 8
    },
-   "seconds": 0.712,
+   "seconds": 0.617,
    "status": "pass"
   },
   {
@@ -246,7 +262,7 @@
    "reported": {
     "how they compare": 57
    },
-   "seconds": 6.004,
+   "seconds": 6.049,
    "status": "pass"
   },
   {
@@ -262,7 +278,7 @@
    "reported": {
     "how they compare": 1436
    },
-   "seconds": 155.934,
+   "seconds": 201.265,
    "status": "pass"
   },
   {
@@ -278,7 +294,7 @@
     "wmparc.stats, reproduce": 135
    },
    "reason": "",
-   "seconds": 0.987,
+   "seconds": 0.898,
    "status": "pass"
   },
   {
@@ -296,7 +312,71 @@
     "wmparc.stats, reproduce": 136
    },
    "reason": "",
-   "seconds": 2.011,
+   "seconds": 1.224,
+   "status": "pass"
+  },
+  {
+   "case": "tables-ds000114-sub-01-classic-base",
+   "category": "recorded",
+   "checks_passed": 4,
+   "checks_total": 4,
+   "failed_checks": [],
+   "measured": {
+    "aseg.stats, fix": 124,
+    "aseg.stats, reproduce": 124,
+    "wmparc.stats, fix": 135,
+    "wmparc.stats, reproduce": 135
+   },
+   "reason": "",
+   "seconds": 0.87,
+   "status": "pass"
+  },
+  {
+   "case": "tables-ds000114-sub-01-classic-long",
+   "category": "recorded",
+   "checks_passed": 4,
+   "checks_total": 4,
+   "failed_checks": [],
+   "measured": {
+    "aseg.stats, fix": 121,
+    "aseg.stats, reproduce": 121,
+    "wmparc.stats, fix": 135,
+    "wmparc.stats, reproduce": 135
+   },
+   "reason": "",
+   "seconds": 0.943,
+   "status": "pass"
+  },
+  {
+   "case": "tables-ds000114-sub-01-classic-tp1",
+   "category": "recorded",
+   "checks_passed": 4,
+   "checks_total": 4,
+   "failed_checks": [],
+   "measured": {
+    "aseg.stats, fix": 124,
+    "aseg.stats, reproduce": 124,
+    "wmparc.stats, fix": 135,
+    "wmparc.stats, reproduce": 135
+   },
+   "reason": "",
+   "seconds": 0.998,
+   "status": "pass"
+  },
+  {
+   "case": "tables-ds000114-sub-01-classic-tp2",
+   "category": "recorded",
+   "checks_passed": 4,
+   "checks_total": 4,
+   "failed_checks": [],
+   "measured": {
+    "aseg.stats, fix": 124,
+    "aseg.stats, reproduce": 124,
+    "wmparc.stats, fix": 135,
+    "wmparc.stats, reproduce": 135
+   },
+   "reason": "",
+   "seconds": 0.882,
    "status": "pass"
   },
   {
@@ -312,7 +392,7 @@
     "wmparc.stats, reproduce": 135
    },
    "reason": "",
-   "seconds": 1.082,
+   "seconds": 0.886,
    "status": "pass"
   },
   {
@@ -330,7 +410,23 @@
     "wmparc.stats, reproduce": 136
    },
    "reason": "",
-   "seconds": 1.38,
+   "seconds": 1.2,
+   "status": "pass"
+  },
+  {
+   "case": "tables-ds000256-sub-CTS203-classic-t2pial",
+   "category": "recorded",
+   "checks_passed": 4,
+   "checks_total": 4,
+   "failed_checks": [],
+   "measured": {
+    "aseg.stats, fix": 124,
+    "aseg.stats, reproduce": 124,
+    "wmparc.stats, fix": 135,
+    "wmparc.stats, reproduce": 135
+   },
+   "reason": "",
+   "seconds": 0.817,
    "status": "pass"
   },
   {
@@ -346,7 +442,7 @@
     "wmparc.stats, reproduce": 135
    },
    "reason": "",
-   "seconds": 1.089,
+   "seconds": 1.034,
    "status": "pass"
   },
   {
@@ -364,7 +460,7 @@
     "wmparc.stats, reproduce": 136
    },
    "reason": "",
-   "seconds": 1.298,
+   "seconds": 1.638,
    "status": "pass"
   },
   {
@@ -380,7 +476,7 @@
     "wmparc.stats, reproduce": 135
    },
    "reason": "",
-   "seconds": 1.059,
+   "seconds": 1.136,
    "status": "pass"
   },
   {
@@ -398,7 +494,7 @@
     "wmparc.stats, reproduce": 136
    },
    "reason": "",
-   "seconds": 1.334,
+   "seconds": 1.43,
    "status": "pass"
   },
   {
@@ -414,7 +510,7 @@
     "wmparc.stats, reproduce": 135
    },
    "reason": "",
-   "seconds": 1.163,
+   "seconds": 1.239,
    "status": "pass"
   },
   {
@@ -432,7 +528,7 @@
     "wmparc.stats, reproduce": 136
    },
    "reason": "",
-   "seconds": 1.466,
+   "seconds": 1.943,
    "status": "pass"
   },
   {
@@ -448,7 +544,7 @@
     "wmparc.stats, reproduce": 134
    },
    "reason": "",
-   "seconds": 0.811,
+   "seconds": 1.06,
    "status": "pass"
   },
   {
@@ -466,7 +562,7 @@
     "wmparc.stats, reproduce": 136
    },
    "reason": "",
-   "seconds": 1.156,
+   "seconds": 1.408,
    "status": "pass"
   }
  ],
@@ -475,7 +571,7 @@
   "both-error": 0,
   "expected-divergence": 0,
   "fail": 0,
-  "pass": 27,
+  "pass": 33,
   "skipped": 0
  },
  "tier": "standard"

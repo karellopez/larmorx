@@ -181,6 +181,9 @@ def test_the_options_recon_all_leaves_out(head: np.ndarray, atlas: Path, tmp_pat
     )
     assert "2nd pass renormalization" in before.log
     assert "label_intensities" in before.files and before.label_intensities[2].scale > 0
+    # ... and the nodes drawn to where the structures were found
+    drawn = f(image, atlas, align_before=True, levels=1, iterations=1)
+    assert "det of total affine transform updated to be" in drawn.log
     tissues = f(
         image, atlas, renormalize="tissues", white_matter_first=True, levels=1, iterations=1
     )
@@ -209,7 +212,6 @@ def test_what_is_refused(head: np.ndarray, atlas: Path, tmp_path: Path) -> None:
         {"hemisphere": "top"},
         {"atlas_output": "x.gca"},
         {"align_after": True, "align_before": True},
-        {"align_before": True},
         {"previous_transform": "x.lta"},
         {"renormalize": "all"},
         {"output": "x.mgz"},

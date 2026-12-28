@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The subject and the volumes of this crate's tests, made with whole numbers: the same bytes on every machine.
 
+#[allow(dead_code)]
+pub mod values;
+
 use std::io::Write;
 use std::path::Path;
 use std::sync::{Arc, Mutex};

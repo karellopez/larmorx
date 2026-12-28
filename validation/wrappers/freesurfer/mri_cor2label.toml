@@ -35,3 +35,14 @@ r = lx.freesurfer.mri_cor2label("lh.activation.mgz", thresh=3, surface="surf/lh.
 "--m" = "the label as an overlay: `mri_binarize` makes one"
 "--verbose, --synthlabel" = "what the program says, and an option without an effect"
 "--help, --version" = "FreeSurfer's texts"
+
+[clean_room]
+crate = "larmorx-fs-scripts"
+record = "freesurfer-cor2label-clean-room"
+about = """
+The label, the overlay and every line are FreeSurfer's, byte for byte. A surface is measured only where its patches are asked for (`remove_holes_islands`).
+
+**Speed**, a first estimate on a busy machine: the label of a recorded hemisphere's thickness in 0.02 s of the processor's time (FreeSurfer: 1.2 s in all).
+
+`--surf-path` takes its one value wherever it stands (FS-1955), also after `--surf`, whose subject FreeSurfer then loses (FS-2515), and needs no SUBJECTS_DIR (FS-2516); an input that cannot be
+read and a result that cannot be written are errors (FS-1958, FS-1960)."""

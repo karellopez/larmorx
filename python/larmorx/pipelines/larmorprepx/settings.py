@@ -26,10 +26,21 @@ class Versions:
     nilearn: str = "0.14.1"
     numpy: str = "2.5.4"
     scipy: str = "1.18.1"
+    pandas: str = "3.0.6"
+    sdcflows: str = "2.17.1"
+    fmriprep: str = "25.2.7"
 
 
 #: The releases in fMRIPrep 25.2.6's image.
-FMRIPREP_25_2_6 = Versions(niworkflows="1.15.2", nilearn="0.11.1", numpy="2.2.6", scipy="1.15.2")
+FMRIPREP_25_2_6 = Versions(
+    niworkflows="1.15.2",
+    nilearn="0.11.1",
+    numpy="2.2.6",
+    scipy="1.15.2",
+    pandas="2.2.3",
+    sdcflows="2.15.1",
+    fmriprep="25.2.6",
+)
 
 
 def ants_seed(master_seed: int) -> int:
@@ -98,5 +109,13 @@ class Settings:
             "upstream_defects": self.upstream_defects,
             "random_seed": self.random_seed,
             "sloppy": self.sloppy,
-            "versions": [v.niworkflows, v.nilearn, v.numpy, v.scipy],
+            "versions": [
+                v.niworkflows,
+                v.nilearn,
+                v.numpy,
+                v.scipy,
+                v.pandas,
+                v.sdcflows,
+                v.fmriprep,
+            ],
         }

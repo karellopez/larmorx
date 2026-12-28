@@ -10,6 +10,11 @@ probe = "every option, message and failure on a made subject of 642 vertices a s
 golden = "fifteen cases on two hemispheres of a few hundred vertices in a volume of 26 x 22 x 20 voxels, made with exact coordinates"
 threads = "FreeSurfer starts four threads with `--parallel`, whatever `OMP_NUM_THREADS` says, and one without it: its one-thread time is that of the same call without `--parallel`, and it has no more than four, so the 8-thread column compares its four with eight of larmorx's."
 defects = "FS-1698, FS-1699 and FS-1900 to FS-1910"
+[mris_volmask.calls]
+"1" = ["recon-all's call: the cortex and the white matter between the surfaces, voxel by voxel", "mris_volmask --aseg_name aseg.presurf --label_left_white 2 --label_left_ribbon 3 --label_right_white 41 --label_right_ribbon 42 --save_ribbon --parallel sub-01"]
+[mris_volmask.inputs]
+"" = "a small made subject"
+big = "a recorded head"
 
 [mri_surf2surf]
 queue = "3.5-23 (mri_surf2surf, the whole program)"

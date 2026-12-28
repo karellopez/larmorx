@@ -86,12 +86,14 @@ def test_larmorprepx_prints_version():
 
 
 def test_larmorprepx_says_what_it_does_not_do_yet(capsys):
-    """The functional part comes later: the command says so before it does anything."""
+    """recon-all comes later: the command says so before it does anything."""
     assert prep_cli.main([]) == 2
     err = capsys.readouterr().err
-    assert "the anatomy only" in err and "--anat-only" in err and prep_cli.ROADMAP in err
+    assert "does not run recon-all yet" in err and prep_cli.ROADMAP in err
     result = run_process(script("larmorprepx"), "--help")
-    assert result.returncode == 0 and "the anatomy only" in " ".join(result.stdout.split()), result
+    assert result.returncode == 0 and "does not run recon-all yet" in " ".join(
+        result.stdout.split()
+    ), result
 
 
 def test_prep_extra_matches_the_checked_modules():

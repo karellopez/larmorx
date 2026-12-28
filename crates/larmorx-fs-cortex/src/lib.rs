@@ -12,29 +12,37 @@
 //! | `mri_label2vol` | `specs/mri_label2vol.md` | [`mri_label2vol`] |
 //! | `mri_segreg` | `specs/mri_segreg.md` | [`mri_segreg`] |
 //! | `mri_surf2surf` | `specs/mri_surf2surf.md` | [`mri_surf2surf`] |
+//! | `mri_surfcluster` | `specs/mri_surfcluster.md` | [`mri_surfcluster`] |
 //! | `mri_vol2surf` | `specs/mri_vol2surf.md` | [`mri_vol2surf`] |
+//! | `mris_preproc` | `specs/mris_preproc.md` | [`mris_preproc`] |
 //! | `tkregister2_cmdl` | `specs/tkregister2_cmdl.md` | [`tkregister2`] |
 //!
 //! For other programs on surfaces: the vertex nearest to a point ([`nearest`]), values from one registered sphere to another ([`mapping`]),
-//! averages with the neighbours' ([`blur`]), paint files ([`paint`]).
+//! averages with the neighbours' ([`blur`]), clusters ([`clusters`]), paint files ([`paint`]).
 #![forbid(unsafe_code)]
 
 mod annotation;
 mod apart;
 pub mod bbregister;
 pub mod blur;
+pub mod clusters;
 mod files;
 mod gifti;
 pub mod mapping;
 pub mod mri_label2vol;
 pub mod mri_segreg;
 pub mod mri_surf2surf;
+pub mod mri_surfcluster;
 pub mod mri_vol2surf;
+pub mod mris_preproc;
 pub mod nearest;
 pub mod paint;
 mod parts;
 mod patch;
+mod script;
+mod shared;
 mod speech;
+mod steps;
 mod streams;
 pub mod tkregister2;
 
@@ -59,9 +67,14 @@ pub const PROGRAMS: &[(&str, Body)] = &[
     ("mri_label2vol", mri_label2vol::program),
     ("mri_segreg", mri_segreg::program),
     ("mri_surf2surf", mri_surf2surf::program),
+    ("mri_surfcluster", mri_surfcluster::program),
     ("mri_vol2surf", mri_vol2surf::program),
+    ("mris_preproc", mris_preproc::program),
     ("tkregister2_cmdl", tkregister2::program),
 ];
+
+/// Those of them that are scripts in FreeSurfer: what they say is written at once.
+const SCRIPTS: &[&str] = &["bbregister", "mris_preproc"];
 
 /// Runs the program `name` with FreeSurfer's arguments: its exit status, `None` for a program this crate does not have. The
 /// notices of the defects met are written on standard error at the end.
@@ -76,7 +89,14 @@ pub fn run(
     let (_, body) = PROGRAMS.iter().find(|(n, _)| *n == name)?;
     let mut argv = vec![name.as_bytes().to_vec()];
     argv.extend_from_slice(args);
-    let (out, err, pending) = streams::streams(out, err, Holding::default());
+    let holding = Holding {
+        block: Some(match SCRIPTS.contains(&name) {
+            true => 0,
+            false => streams::BLOCK,
+        }),
+        first_line: false,
+    };
+    let (out, err, pending) = streams::streams(out, err, holding);
     let mut process = Process::new(env, mode, Box::new(out), Box::new(err));
     process.progname = argv[0].clone();
     process.set_io_threads(thread_count(process.env.get("OMP_NUM_THREADS")));

@@ -336,6 +336,19 @@ def _run(toks: list[tuple[str, object]], st: State, depth: int) -> Iterator[Simp
     i = 0
     while i < len(toks):
         kind, val = toks[i]
+        if (
+            kind == "op"
+            and val == "("
+            and len(cmd) == 1
+            and cmd[0][0] == "word"
+            and i + 2 < len(toks)
+            and toks[i + 1] == ("op", ")")
+        ):
+            # A function's definition: its body is read once, and what it changes (``cd``) stays in it.
+            body, i = _braces(toks, i + 2)
+            cmd = []
+            yield from _run(body, st.copy(), depth + 1)
+            continue
         if kind == "op" and val == "(":
             yield from finish()
             stack.append(st.copy())
@@ -389,6 +402,23 @@ def _run(toks: list[tuple[str, object]], st: State, depth: int) -> Iterator[Simp
             cmd.append(toks[i])
         i += 1
     yield from finish()
+
+
+def _braces(toks: list[tuple[str, object]], i: int) -> tuple[list[tuple[str, object]], int]:
+    """The tokens of a function's body ``{ ... }`` that begins at or after ``i`` (blank lines aside), and the index after it. A body
+    without braces (``f() ( ... )``) is left where it is: empty, and the index of its first token."""
+    while i < len(toks) and toks[i] == ("op", "\n"):
+        i += 1
+    if i >= len(toks) or toks[i][0] != "word" or toks[i][1].text != "{":  # type: ignore[union-attr]
+        return [], i
+    depth, k = 1, i + 1
+    while k < len(toks):
+        if toks[k][0] == "word" and not toks[k][1].quoted:  # type: ignore[union-attr]
+            depth += {"{": 1, "}": -1}.get(toks[k][1].text, 0)  # type: ignore[union-attr]
+            if depth == 0:
+                return toks[i + 1 : k], k + 1
+        k += 1
+    return toks[i + 1 :], len(toks)
 
 
 def _one(part: list[tuple[str, object]], st: State, depth: int) -> Iterator[Simple]:

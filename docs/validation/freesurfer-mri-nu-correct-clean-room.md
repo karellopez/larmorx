@@ -1,11 +1,11 @@
 # Parity: FreeSurfer mri_nu_correct.mni: the clean room
 
-**All cases agree.** 21 cases on the `standard` tier: 21 pass, 0 rejected by both, 0 expected divergences, 0 failures.
+**All cases agree.** 25 cases on the `standard` tier: 25 pass, 0 rejected by both, 0 expected divergences, 0 failures.
 
 - **Validated:** larmorx freesurfer mri_nu_correct.mni (the clean room, crates/larmorx-fs-volumes)
 - **Reference:** FreeSurfer 8.2.0's mri_nu_correct.mni, run beside larmorx in a folder made for the case; recon-all's recorded volumes
 - **Test data:** larmorx-testdata `c9e326c56e38`, tier `standard`
-- **Generated:** 2026-12-25 on Linux x86_64, with `python -m larmorx_validation parity freesurfer-mri-nu-correct-clean-room --tier standard`
+- **Generated:** 2026-12-27 on Linux x86_64, with `python -m larmorx_validation parity freesurfer-mri-nu-correct-clean-room --tier standard`
 - **Original programs:** 171 runs: 0 from the oracle cache, 171 run (171 never cached: the original varies); cache `<workspace>/oracles/cache`, mode `use`
 
 **Compared:** 99 chosen lines (every option, kind of volume, folder and failure), seeded volumes and options, and recon-all's own calls on the recorded heads: exit status, both streams, the script's log and every file written.
@@ -24,7 +24,7 @@
 |---|---|
 | exit status, standard output, standard error, the log, the files written | identical with `reproduce` |
 | the default | identical but for FS-01's byte 0, or the spec's answer with the defect named, or the C library's last bits as N4 shows them on a few voxels |
-| recon-all's calls | the recorded volumes, every byte of header and voxels, with `reproduce`; by default 1 in 100,000 voxels by 2 at most |
+| recon-all's calls | the recorded volumes, every byte of header and voxels, with `reproduce`; by default 1 in 100,000 voxels by 3 at most: FreeSurfer's own with correctly rounded maths |
 
 ## Results by category
 
@@ -32,13 +32,13 @@
 |---|---|---|---|---|---|
 | lines | 6 | 6 | 0 | 0 | 0 |
 | random | 2 | 2 | 0 | 0 | 0 |
-| recorded | 13 | 13 | 0 | 0 | 0 |
+| recorded | 17 | 17 | 0 | 0 | 0 |
 
 ## Environment
 
 | Component | Version |
 |---|---|
-| larmorx | 0.1.0rc1 (a4c453777ddf) |
+| larmorx | 0.1.0rc1 (9418fb5c9c08) |
 | larmorx-testdata | c9e326c56e38 |
 | Python | 3.12.16 |
 | Platform | Linux x86_64 (Linux-6.8.0-138-generic-x86_64-with-glibc2.35) |
@@ -63,6 +63,10 @@ The clean room was written from `specs/mri_nu_correct.mni.md` and runs of FreeSu
 | `random-standard` | pass | 2/2 | 60 seeded volumes and options |
 | `calls-ds000005-sub-01-classic` | pass | 7/7 | recon-all's calls on a recorded head |
 | `calls-ds000005-sub-01-v8` | pass | 4/4 | recon-all's calls on a recorded head |
+| `calls-ds000114-sub-01-classic-base` | pass | 7/7 | recon-all's calls on a recorded head |
+| `calls-ds000114-sub-01-classic-long` | pass | 7/7 | recon-all's calls on a recorded head |
+| `calls-ds000114-sub-01-classic-tp1` | pass | 7/7 | recon-all's calls on a recorded head |
+| `calls-ds000114-sub-01-classic-tp2` | pass | 7/7 | recon-all's calls on a recorded head |
 | `calls-ds000228-sub-pixar008-classic` | pass | 7/7 | recon-all's calls on a recorded head |
 | `calls-ds000228-sub-pixar008-v8` | pass | 4/4 | recon-all's calls on a recorded head |
 | `calls-ds000256-sub-CTS203-classic-t2pial` | pass | 7/7 | recon-all's calls on a recorded head |

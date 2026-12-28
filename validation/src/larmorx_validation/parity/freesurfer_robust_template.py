@@ -49,7 +49,7 @@ CRASHES = (
     "FS-1095",
 )
 #: Kept by default, and named.
-KEPT = ("FS-1062", "FS-1091", "FS-1097")
+KEPT = ("FS-1091", "FS-1097")
 
 #: Where the head lies in each input.
 MOVES = [np.eye(4), MOVED, np.linalg.inv(MOVED), MOVED @ MOVED]

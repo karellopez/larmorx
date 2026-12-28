@@ -47,7 +47,7 @@ pub(super) struct Options {
     pub center: bool,
     pub reversed: bool,
     pub upsample: Option<[i32; 2]>,
-    pub scale: f32,
+    pub scale: f64,
     pub rescale: bool,
     pub talairach: Option<Vec<u8>>,
     pub no_commands: bool,
@@ -182,7 +182,7 @@ pub(super) fn parse<'a>(
                 Some(b'r') => o.rescale = true,
                 Some(b's') => {
                     let v = later().ok_or_else(|| lacking(p, arg, "a number"))?;
-                    o.scale = atof(&v) as f32;
+                    o.scale = atof(&v);
                 }
                 Some(b'?' | b'u' | b'h') => return Err(help(p)),
                 _ => return Err(unknown(p, arg)),

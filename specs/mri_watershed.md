@@ -639,7 +639,7 @@ its ending.
   order; after the second, `\n\nSkull Size = <n %ld> voxels, voxel volume = <v %2.3f> mm3\n           =
   <%2.0f> mmm3 = <%2.3f> cm3\n`. Then a voxel of 4 whose input is below (2M + t)/3 becomes 3, above (g +
   W)/2 becomes 5; a voxel of 2 above (g + W)/2 becomes 6 (whole numbers, the whole brain's values). The
-  result is this volume. FS-1665: the surfaces' coordinates.
+  result is this volume. **FS-1665**: the files hold scanner coordinates, and reading one back gives tkregister coordinates (`specs/freesurfer-surfio.md`'s reader); FreeSurfer puts **those** through the scanner map (§5.0), so every label lies off by the volume's centre; that is `reproduce`. By default they go through the tkregister map. With `-useSRAS` both are one. (The normals the surfaces are moved along are those of the surface as read back.)
 - `-surf_debug`: the result is the input with the surfaces drawn: after the first fit, after the last
   one, and each of `-surf`'s: 255 at the triangles' points (§5.2), 80 at the vertices' voxels.
 

@@ -397,6 +397,122 @@ PAGES = [
             ("clean room", "freesurfer-volmask", "experimental", None, None),
         ],
     ),
+    (
+        "/evidence/freesurfer-ribbon/",
+        "The cortex and its regions as volumes",
+        "freesurfer",
+        [
+            ("mris_volmask, clean room", "freesurfer-volmask", "experimental", None, None),
+            ("mri_surf2volseg, clean room", "freesurfer-surf2volseg", "experimental", None, None),
+        ],
+    ),
+    (
+        "/evidence/freesurfer-surface-labels/",
+        "Labels on the cortex's surface",
+        "freesurfer",
+        [
+            ("mri_label2label, clean room", "freesurfer-label2label", "experimental", None, None),
+            ("mris_label2annot, clean room", "freesurfer-label2annot", "experimental", None, None),
+        ],
+    ),
+    (
+        "/evidence/freesurfer-surface-measures/",
+        "Measures of the finished surfaces",
+        "freesurfer",
+        [
+            ("mris_jacobian, clean room", "freesurfer-jacobian", "experimental", None, None),
+            ("mrisp_paint, clean room", "freesurfer-paint", "experimental", None, None),
+            (
+                "mris_curvature_stats, clean room",
+                "freesurfer-curvature-stats",
+                "experimental",
+                None,
+                None,
+            ),
+            (
+                "mri_brainvol_stats, clean room",
+                "freesurfer-brainvol-stats",
+                "experimental",
+                None,
+                None,
+            ),
+        ],
+    ),
+    (
+        "/evidence/freesurfer-mris-convert/",
+        "mris_convert",
+        "freesurfer",
+        [
+            ("clean room", "freesurfer-surface-convert", "experimental", None, None),
+        ],
+    ),
+    (
+        "/evidence/freesurfer-volumes-compared/",
+        "Volumes compared and edited",
+        "freesurfer",
+        [
+            ("mri_diff, clean room", "freesurfer-small-volumes", "experimental", None, None),
+            ("mri_seg_diff, clean room", "freesurfer-small-volumes", "experimental", None, None),
+            (
+                "mri_compile_edits, clean room",
+                "freesurfer-small-volumes",
+                "experimental",
+                None,
+                None,
+            ),
+        ],
+    ),
+    (
+        "/evidence/freesurfer-transforms/",
+        "Transforms put together",
+        "freesurfer",
+        [
+            (
+                "mri_concatenate_lta, clean room",
+                "freesurfer-small-transforms",
+                "experimental",
+                None,
+                None,
+            ),
+            (
+                "mri_matrix_multiply, clean room",
+                "freesurfer-small-transforms",
+                "experimental",
+                None,
+                None,
+            ),
+            ("avi2talxfm, clean room", "freesurfer-small-transforms", "experimental", None, None),
+            (
+                "talairach_afd, clean room",
+                "freesurfer-small-transforms",
+                "experimental",
+                None,
+                None,
+            ),
+        ],
+    ),
+    (
+        "/evidence/freesurfer-longitudinal/",
+        "The longitudinal steps",
+        "freesurfer",
+        [
+            (
+                "mri_fuse_segmentations, clean room",
+                "freesurfer-small-volumes",
+                "experimental",
+                None,
+                None,
+            ),
+            (
+                "mri_map_cpdat, clean room",
+                "freesurfer-small-transforms",
+                "experimental",
+                None,
+                None,
+            ),
+            ("mri_add_new_tp, clean room", "freesurfer-small-volumes", "experimental", None, None),
+        ],
+    ),
 ]
 STATE = {
     "identical": "bit-identical",
@@ -458,11 +574,14 @@ def export(ctx: core.Context) -> dict:
             if module is None:
                 tool = page.strip("/").split("/")[-1]
                 doc = json.loads((ctx.out / f"{tool}.json").read_text(encoding="utf-8"))
-                im = next(
+                found = [
                     i
                     for i in doc["implementations"]
                     if record in (i.get("name"), None) or i["record"].endswith(f"/{record}.md")
-                )
+                ]
+                # (a record that holds several programs: the one the label names)
+                own = [i for i in found if label.startswith(f"{i.get('program')}, ")]
+                im = (own or found)[0]
                 counts = dict(im["summary"]["verdicts"])
                 source = "evidence"
             else:

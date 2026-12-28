@@ -192,6 +192,20 @@ colours, each label named under the crosshair (an overlay's `colours` and `names
 page has a table of the clean room's times on a quiet machine (`freesurfer_page.quiet_table`, from
 `validation/probes/fs-speed/quiet-clean-rooms-*.json`).
 
+**A page for a group of FreeSurfer's smaller programs** (2026-12-28; `evidence/freesurfer_clean_room.py`, the model
+`freesurfer_ribbon.py`): each program's clean room beside FreeSurfer's, with an agreement chart and a case explorer of its
+own, also where one record holds several programs. Its pieces serve other pages too:
+
+- *labels in their own colours*: a volume of labels over the image (a panel's `overlay` with `colors`: value -> red, green,
+  blue, name; `plain`: a label that leaves the image as it is), a hemisphere's regions (`Surface.paint` with the palette
+  `regions`); the viewers name the label under the crosshair. FreeSurfer's colours come from its own table (`colour_table`);
+- *a command that no recording holds* (`Call`, `calls`): both programs run on copies of a recorded head's files, what each
+  says kept beside what it writes. The side `ROUNDED` is FreeSurfer's own program with correctly rounded maths, its
+  single-precision angles included (`rounded_angles.c` before CORE-MATH's library): it shows whether a clean room's default
+  differs by rounding alone;
+- *numbers of a dataset that states no licence* (ds000114): tables only, never an image;
+- *first times* (`page_times.py`, written to `page_times.json`), named as such on the page; `--quiet` for the final ones.
+
 ## The verdicts
 
 One taxonomy for the whole site (`larmorx_validation.evidence.core.VERDICTS`; definitions,

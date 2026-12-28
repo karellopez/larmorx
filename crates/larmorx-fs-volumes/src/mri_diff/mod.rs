@@ -354,8 +354,7 @@ fn options(p: &mut Process, args: &[Vec<u8>]) -> Result<Options, Stop> {
 /// `--merge-edits <new> <old> <edited> <out>`: the new volume with what was edited by hand in the old one.
 fn merge(p: &mut Process, names: &[Vec<u8>]) -> Result<i32, Stop> {
     let mut reader = Volumes::default();
-    let mut read = |p: &mut Process, k: usize| reader.need(p, &names[k]);
-    let (new, old, edited) = (read(p, 0)?, read(p, 1)?, read(p, 2)?);
+    let [new, old, edited] = reader.need_all(p, [&names[0], &names[1], &names[2]])?;
     let size = |m: &Mri| [m.geom.width, m.geom.height, m.geom.depth, m.nframes];
     if size(&new) != size(&old) || size(&new) != size(&edited) {
         if p.mode().fix() {
@@ -378,8 +377,7 @@ impl Run<'_> {
     fn volumes(&mut self) -> Result<i32, Stop> {
         let mut reader = Volumes::default();
         let names = self.o.names();
-        let mut read = |p: &mut Process, k: usize| reader.need(p, &names[k]);
-        let (mut a, mut b) = (read(self.p, 0)?, read(self.p, 1)?);
+        let [mut a, mut b] = reader.need_all(self.p, [&names[0], &names[1]])?;
         self.sizes(&a, &b)?;
         let c = self.o.checks;
         if c.voxels {

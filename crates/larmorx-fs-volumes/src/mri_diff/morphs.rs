@@ -8,9 +8,12 @@ use larmorx_fs_core::maths::matrix::Matrix;
 use larmorx_fs_core::mri::VolGeom;
 use larmorx_fs_core::sse::{sub32, sub64, widen};
 use larmorx_fs_core::volume::vgcopy::VG_IS_EQUAL_THRESHOLD;
+use rayon::prelude::*;
 
-use super::{Run, is_morph, status};
+use super::{Options, Run, is_morph, status};
+use crate::apart::at_once;
 use crate::ends::crash;
+use crate::segmentation::parallel;
 use crate::text::doubles;
 
 /// Two morphs: the status.
@@ -43,7 +46,10 @@ pub(super) fn compare(run: &mut Run) -> Result<i32, Stop> {
         ]
         .concat(),
     );
-    let (a, b) = (run.p.gcam_read(one)?, run.p.gcam_read(two)?);
+    let (a, b) = match at_once(run.p, |p, k| p.gcam_read(&names[k])) {
+        Some([a, b]) => (Some(a), Some(b)),
+        None => (run.p.gcam_read(one)?, run.p.gcam_read(two)?),
+    };
     let (Some(a), Some(b)) = (a, b) else {
         return Err(crash(run.p, &FS_2101, &[b"ERROR: a morph cannot be read"]));
     };
@@ -131,72 +137,119 @@ fn affine(run: &mut Run, x: &Matrix, y: &Matrix, det: [f64; 2]) -> Result<(), St
     Ok(())
 }
 
-/// Every node of the grid that both morphs have; whether any differs.
-fn nodes(run: &mut Run, a: &GcaMorph, b: &GcaMorph) -> bool {
-    let (p, q) = (a.grid(), b.grid());
-    let least = [0, 1, 2].map(|k| p[k].min(q[k]).max(0) as usize);
-    let place = |g: [i32; 3], [x, y, z]: [usize; 3]| {
-        (x * g[1].max(0) as usize + y) * g[2].max(0) as usize + z
-    };
-    let verbose = run.o.verbose;
-    let (mut counts, mut most) = ([0usize; 5], [0f64; 3]);
-    let mut out = Vec::new();
-    for x in 0..least[0] {
-        for y in 0..least[1] {
-            for z in 0..least[2] {
-                let (u, v) = (a.node(place(p, [x, y, z])), b.node(place(q, [x, y, z])));
-                let at = format!("differ at ({x:03},{y:03},{z:03}): ");
-                let points = |name: &str, u: [f64; 3], v: [f64; 3]| {
-                    doubles(
-                        &format!("{name} {at}(%.6f %.6f %.6f) vs (%.6f %.6f %.6f)\n"),
-                        &[u, v].concat(),
-                    )
-                };
-                let mut say = |k: usize, line: Vec<u8>| {
-                    counts[k] += 1;
-                    if verbose {
-                        out.extend(line);
+/// What differs between the nodes of one layer: how many of each kind, the largest distances and the lines.
+#[derive(Default)]
+struct Layer {
+    counts: [usize; 5],
+    most: [f64; 3],
+    lines: Vec<u8>,
+}
+
+impl Layer {
+    /// One more node that differs in `k`; its line is only made to be shown.
+    fn say(
+        &mut self,
+        o: &Options,
+        [x, y, z]: [usize; 3],
+        k: usize,
+        line: &dyn Fn(&str) -> Vec<u8>,
+    ) {
+        self.counts[k] += 1;
+        if o.verbose {
+            let at = format!("differ at ({x:03},{y:03},{z:03}): ");
+            self.lines.extend(line(&at));
+        }
+    }
+}
+
+/// The nodes that both morphs have in the layer `x` of the grid.
+fn layer(a: &GcaMorph, b: &GcaMorph, x: usize, [h, d]: [usize; 2], o: &Options) -> Layer {
+    let mut l = Layer::default();
+    let place = |g: [i32; 3], y: usize| (x * g[1].max(0) as usize + y) * g[2].max(0) as usize;
+    for y in 0..h {
+        let (first, second) = (place(a.grid(), y), place(b.grid(), y));
+        for z in 0..d {
+            let (u, v) = (a.node(first + z), b.node(second + z));
+            let apart = [0, 1, 2].map(|k| sub64(u.now[k], v.now[k]).abs());
+            let far = apart.iter().any(|&d| d > o.thresh);
+            let same = !far
+                && u.orig == v.orig
+                && u.coordinates == v.coordinates
+                && u.invalid == v.invalid
+                && u.label == v.label;
+            if same {
+                continue;
+            }
+            let at = [x, y, z];
+            let points = |name: &str, at: &str, u: [f64; 3], v: [f64; 3]| {
+                doubles(
+                    &format!("{name} {at}(%.6f %.6f %.6f) vs (%.6f %.6f %.6f)\n"),
+                    &[u, v].concat(),
+                )
+            };
+            if u.orig != v.orig {
+                l.say(o, at, 0, &|at| {
+                    points("(origx, origy, origz)", at, u.orig, v.orig)
+                });
+            }
+            if far {
+                l.say(o, at, 1, &|at| points("(x, y, z)", at, u.now, v.now));
+                for (m, d) in l.most.iter_mut().zip(apart) {
+                    if d > *m {
+                        *m = d;
                     }
-                };
-                if u.orig != v.orig {
-                    say(0, points("(origx, origy, origz)", u.orig, v.orig));
                 }
-                let d = [0, 1, 2].map(|k| sub64(u.now[k], v.now[k]).abs());
-                if d.iter().any(|&d| d > run.o.thresh) {
-                    say(1, points("(x, y, z)", u.now, v.now));
-                    for (m, d) in most.iter_mut().zip(d) {
-                        if d > *m {
-                            *m = d;
-                        }
-                    }
-                }
-                if u.coordinates != v.coordinates {
+            }
+            if u.coordinates != v.coordinates {
+                l.say(o, at, 2, &|at| {
                     let [f, g] = [u, v].map(|n| n.coordinates.map(|c| c.to_string()).join(" "));
-                    say(2, format!("(xn, yn, zn) {at}({f}) vs ({g})\n").into_bytes());
-                }
-                if u.invalid != v.invalid {
-                    say(
-                        3,
-                        [
-                            b"Invalid ",
-                            at.as_bytes(),
-                            &[u.invalid],
-                            b" vs ",
-                            &[v.invalid],
-                            b"\n",
-                        ]
-                        .concat(),
-                    );
-                }
-                if u.label != v.label {
-                    say(
-                        4,
-                        format!("Labels {at}{} vs {}\n", u.label, v.label).into_bytes(),
-                    );
-                }
+                    format!("(xn, yn, zn) {at}({f}) vs ({g})\n").into_bytes()
+                });
+            }
+            if u.invalid != v.invalid {
+                l.say(o, at, 3, &|at| {
+                    [
+                        b"Invalid ",
+                        at.as_bytes(),
+                        &[u.invalid],
+                        b" vs ",
+                        &[v.invalid],
+                        b"\n",
+                    ]
+                    .concat()
+                });
+            }
+            if u.label != v.label {
+                l.say(o, at, 4, &|at| {
+                    format!("Labels {at}{} vs {}\n", u.label, v.label).into_bytes()
+                });
             }
         }
     }
+    l
+}
+
+/// Every node of the grid that both morphs have; whether any differs.
+fn nodes(run: &mut Run, a: &GcaMorph, b: &GcaMorph) -> bool {
+    let (p, q) = (a.grid(), b.grid());
+    let [w, h, d] = [0, 1, 2].map(|k| p[k].min(q[k]).max(0) as usize);
+    let o = &run.o;
+    let layers: Vec<Layer> = parallel(run.p.io_threads(), || {
+        let all = (0..w).into_par_iter();
+        all.map(|x| layer(a, b, x, [h, d], o)).collect()
+    });
+    let (mut counts, mut most) = ([0usize; 5], [0f64; 3]);
+    let mut out = Vec::new();
+    for l in layers {
+        counts.iter_mut().zip(l.counts).for_each(|(n, k)| *n += k);
+        for (m, d) in most.iter_mut().zip(l.most) {
+            if d > *m {
+                *m = d;
+            }
+        }
+        out.extend(l.lines);
+    }
+    let verbose = run.o.verbose;
     let names = [
         "(origx, origy, origz)",
         "(x, y, z)            ",

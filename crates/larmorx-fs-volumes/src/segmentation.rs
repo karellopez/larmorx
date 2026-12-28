@@ -167,18 +167,23 @@ impl Segmentation {
             bytes.truncate(count);
             let counts = parallel(threads, || {
                 let parts = bytes.par_chunks(PIECE).map(|part| {
-                    let mut n = [0u64; 256];
+                    // (on the heap: a waiting task keeps its counts, and many wait at once)
+                    let mut n = vec![0u64; 256];
                     part.iter().for_each(|&v| n[usize::from(v)] += 1);
                     n
                 });
-                parts.reduce(|| [0; 256], |a, b| std::array::from_fn(|k| a[k] + b[k]))
+                let sum = |mut a: Vec<u64>, b: Vec<u64>| {
+                    a.iter_mut().zip(&b).for_each(|(a, b)| *a += b);
+                    a
+                };
+                parts.reduce(|| vec![0; 256], sum)
             });
             return Ok(Segmentation {
                 size,
                 codes: bytes,
                 width: 1,
                 labels: (0..256).collect(),
-                counts: counts.to_vec(),
+                counts,
             });
         }
         let (kind, reproduce) = (m.kind, p.mode().reproduce());

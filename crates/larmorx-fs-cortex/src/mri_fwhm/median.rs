@@ -42,17 +42,15 @@ impl Window {
     }
 }
 
-/// `width`: the window's, odd. `after`: the slices that lie behind the frame's last one, instead of that one repeated.
-pub(super) fn filter(
-    frame: &[Number],
-    after: &[Number],
-    n: [usize; 3],
-    width: usize,
-    out: &mut [Number],
-    threads: usize,
-) {
+/// Filters every frame of a volume where it is, by a window `width` voxels wide (odd). `on`: behind a frame's last slice lie the next
+/// frame's, instead of the last one repeated (FS-2231).
+///
+/// Some slices at a time are worked out and then put in place; of those before them the ones that the next windows reach are kept as
+/// they were.
+pub(super) fn filter(values: &mut [Number], n: [usize; 3], width: usize, on: bool, threads: usize) {
     let [w, h, d] = n;
-    if frame.is_empty() {
+    let size = w * h;
+    if values.is_empty() || size * d == 0 {
         return;
     }
     let half = width / 2;
@@ -60,6 +58,47 @@ pub(super) fn filter(
         half,
         deep: if d == 1 { 0 } else { half },
     };
+    let together = SLICES * threads.max(1);
+    let mut made = vec![[0u8; 4]; size * together.min(d)];
+    for f in 0..values.len() / (size * d) {
+        let (frame, after) = values[f * size * d..].split_at_mut(size * d);
+        let after = if on { &*after } else { &[] };
+        // (the slices from `from` to the first one that is not done, as they were)
+        let mut kept: Vec<Number> = Vec::new();
+        for first in (0..d).step_by(together) {
+            let last = (first + together).min(d);
+            let from = first - kept.len() / size;
+            let slice = |z: usize| -> &[Number] {
+                // (`z`: counted from as many slices before the frame as the window reaches)
+                let behind = z.checked_sub(window.deep + d);
+                if let Some(slice) = behind.and_then(|k| after.get(k * size..(k + 1) * size)) {
+                    return slice;
+                }
+                match z.saturating_sub(window.deep).min(d - 1) {
+                    z if z < first => &kept[(z - from) * size..][..size],
+                    z => &frame[z * size..][..size],
+                }
+            };
+            let made = &mut made[..(last - first) * size];
+            some_slices(&slice, n, window, first, made, threads);
+            let mut were = std::mem::take(&mut kept);
+            were.extend_from_slice(&frame[first * size..last * size]);
+            let reach = (window.deep * size).min(were.len());
+            kept = were.split_off(were.len() - reach);
+            frame[first * size..last * size].copy_from_slice(made);
+        }
+    }
+}
+
+/// The medians of some slices, the first one's number `first`; `slice` gives a slice's values.
+fn some_slices<'a>(
+    slice: &(impl Fn(usize) -> &'a [Number] + Sync),
+    [w, h, _]: [usize; 3],
+    window: Window,
+    first: usize,
+    out: &mut [Number],
+    threads: usize,
+) {
     let mut jobs = Vec::new();
     for (k, slab) in out.chunks_mut(w * h * SLICES).enumerate() {
         let mut parts: Vec<Vec<&mut [Number]>> =
@@ -69,16 +108,12 @@ pub(super) fn filter(
                 part.push(rows);
             }
         }
-        jobs.extend(
-            parts
-                .into_iter()
-                .enumerate()
-                .map(|(r, p)| (k * SLICES, r * ROWS, p)),
-        );
+        let parts = parts.into_iter().enumerate();
+        jobs.extend(parts.map(|(r, p)| (first + k * SLICES, r * ROWS, p)));
     }
     each(threads, jobs, |(first, row, mut out)| {
         let rows = row..row + out[0].len() / w;
-        let padded = Padded::new(frame, after, n, window, rows, first..first + out.len());
+        let padded = Padded::new(slice, [w, h], window, rows, first..first + out.len());
         let mut places = Vec::new();
         for (z, slice) in out.iter_mut().enumerate() {
             for (y, row) in slice.chunks_mut(w).enumerate() {
@@ -112,10 +147,9 @@ pub(super) fn filter(
 
 impl Padded {
     /// The rows `some` of the slices `slices` and those the window reaches from them.
-    fn new(
-        frame: &[Number],
-        after: &[Number],
-        [w, h, d]: [usize; 3],
+    fn new<'a>(
+        slice: &impl Fn(usize) -> &'a [Number],
+        [w, h]: [usize; 2],
         window: Window,
         some: Range<usize>,
         slices: Range<usize>,
@@ -124,13 +158,7 @@ impl Padded {
         let (row, rows) = (w + 2 * half, some.len() + 2 * half);
         let mut v = Vec::with_capacity(row * rows * (slices.len() + 2 * deep));
         for z in slices.start..slices.end + 2 * deep {
-            let behind = z
-                .checked_sub(deep + d)
-                .filter(|k| (k + 1) * w * h <= after.len());
-            let slice = match behind {
-                Some(k) => &after[k * w * h..][..w * h],
-                None => &frame[z.saturating_sub(deep).min(d - 1) * w * h..][..w * h],
-            };
+            let slice = slice(z);
             for y in some.start..some.end + 2 * half {
                 let own = &slice[y.saturating_sub(half).min(h - 1) * w..][..w];
                 v.extend(std::iter::repeat_n(get(&own[0]), half));
@@ -178,18 +206,19 @@ fn compare(a: f32, b: f32) -> i32 {
 
 /// The middle one of an even window's list (FS-2076): the first `width`³ values of the wider window it goes through (of none: the first
 /// value).
-pub(super) fn even(
-    frame: &[Number],
-    n: [usize; 3],
-    width: usize,
-    out: &mut [Number],
-    threads: usize,
-) {
+pub(super) fn even(values: &mut [Number], n: [usize; 3], width: usize, threads: usize) {
+    let voxels: usize = n.iter().product();
+    for frame in values.chunks_mut(voxels.max(1)) {
+        let own = frame.to_vec();
+        even_frame(&own, n, width, frame, threads);
+    }
+}
+
+fn even_frame(frame: &[Number], n: [usize; 3], width: usize, out: &mut [Number], threads: usize) {
     let [w, h, d] = n;
     let half = (width / 2) as isize;
     let size = if d == 1 { width.pow(2) } else { width.pow(3) };
     if size == 0 {
-        out.copy_from_slice(frame);
         return;
     }
     each(threads, pieces(out, w.max(1)), |(at, row)| {
@@ -438,20 +467,42 @@ mod tests {
             ([5, 9, 4], true),
             ([33, 20, 1], false),
             ([1, 1, 3], true),
+            ([4, 3, 37], true),
         ] {
-            let v = made(n.iter().product(), few);
-            for width in [1, 3, 5, 7, 9] {
+            let v = made(2 * n.iter().product::<usize>(), few);
+            let widths: &[usize] = if n[2] == 37 { &[19] } else { &[1, 3, 5, 7, 9] };
+            for &width in widths {
                 let half = width / 2;
                 let deep = if n[2] == 1 { 0 } else { half };
                 let window = Window { half, deep };
-                let padded = Padded::new(&v, &[], n, window, 0..n[1], 0..n[2]);
-                for threads in [1, 3] {
-                    let mut out = vec![[0; 4]; v.len()];
-                    filter(&v, &[], n, width, &mut out, threads);
-                    for (i, o) in out.iter().enumerate() {
-                        let (y, z) = (i / n[0] % n[1], i / n[0] / n[1]);
-                        let first = z * padded.slice + y * padded.row + i % n[0];
-                        assert_eq!(get(o), padded.sorted(first, window), "{n:?} {width} {i}");
+                // (two frames: the second one's slices behind the first one's last, or that one again)
+                let size = n[0] * n[1];
+                for (on, threads) in [(false, 1), (false, 3), (true, 1), (true, 2)] {
+                    let mut out = v.clone();
+                    filter(&mut out, n, width, on, threads);
+                    for f in 0..2 {
+                        let slice = |z: usize| {
+                            let own = z.saturating_sub(deep);
+                            let last = if on && f == 0 { 2 * n[2] - 1 } else { n[2] - 1 };
+                            // (behind the last frame's last slice: that one)
+                            let own = if on && f == 0 && own > last {
+                                n[2] - 1
+                            } else {
+                                own.min(last)
+                            };
+                            &v[(f * n[2] + own) * size..][..size]
+                        };
+                        let padded = Padded::new(&slice, [n[0], n[1]], window, 0..n[1], 0..n[2]);
+                        for (i, o) in out[f * size * n[2]..][..size * n[2]]
+                            .iter()
+                            .enumerate()
+                            .step_by(width.div_ceil(4))
+                        {
+                            let (y, z) = (i / n[0] % n[1], i / size);
+                            let first = z * padded.slice + y * padded.row + i % n[0];
+                            let own = padded.sorted(first, window);
+                            assert_eq!(get(o), own, "{n:?} {width} {on} {f} {i}");
+                        }
                     }
                 }
             }

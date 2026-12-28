@@ -462,7 +462,7 @@ impl Run<'_> {
         };
         let first = format!("Running median filter {width}\n");
         say(self.p, &[first.as_bytes(), text.as_bytes()]);
-        let (n, voxels) = (self.grid, self.voxels());
+        let n = self.grid;
         let half = width as usize / 2;
         let next_frame = !self.was_float && self.m.nframes > 1 && n[2] > 1 && half > 0;
         let next_frame = next_frame
@@ -473,26 +473,12 @@ impl Run<'_> {
                 "the last slice again",
             );
         let threads = self.threads;
-        let values = numbers(&self.m);
-        let mut filtered = vec![0u8; 4 * values.len()];
-        let out = filtered.as_chunks_mut::<4>().0;
-        let frames: Vec<_> = out.chunks_mut(voxels.max(1)).enumerate().collect();
-        let many = threads.min(frames.len()).max(1);
-        each(many, frames, |(f, out)| {
-            let own = &values[f * voxels..][..voxels];
-            let after = if next_frame {
-                &values[(f + 1) * voxels..]
-            } else {
-                &[]
-            };
-            let inside = threads.div_ceil(many);
-            if even {
-                median::even(own, n, width as usize, out, inside);
-            } else {
-                median::filter(own, after, n, width as usize, out, inside);
-            }
-        });
-        self.m.voxels = Some(filtered);
+        let values = numbers_mut(&mut self.m);
+        if even {
+            median::even(values, n, width as usize, threads);
+        } else {
+            median::filter(values, n, width as usize, next_frame, threads);
+        }
         Ok(())
     }
 

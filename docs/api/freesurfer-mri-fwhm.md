@@ -29,7 +29,8 @@ it, freed of the trend, smoothed inside the box around the mask and measured. A 
 **Speed.** First estimates on a busy machine, both programs on one thread, larmorx on four too, for a functional series of 240 volumes of 64 x 64 x 34 voxels: smoothed to a width of 8 mm
 (`to_fwhm`, eleven trials) 126 s for FreeSurfer's program, 2.4 and 1.2 s here; smoothed by 6 mm 11.3 s against 0.7 and 0.3; measured 1.6 s against 0.5 and 0.2; a median over 3 voxels 31 s against 1.4
 and 0.8; a motion blur 26 s against 2.4 and 1.0. A series of 280 volumes of 160 x 160 x 96 voxels smoothed by 6 mm: 662 s against 31 and 17. An anatomical volume's median over 5 voxels: 65 s against 5.8
-and 2.5. It holds one copy of the series where FreeSurfer holds two to four (145 and 538 MiB for the first call, 2.7 and 8.0 GiB for the largest series measured).
+and 2.5. It holds one copy of the series
+where FreeSurfer holds two to four (145 and 538 MiB for the first call, 2.7 and 8.0 GiB for the largest series measured), for the median too.
 
 **Which mask.** Smoothing within a mask divides by the smoothed mask, and FreeSurfer smooths the mask by the voxel size that the mask's own file says. A mask that was saved with another voxel size than
 the series, a common slip, then gives wrong values everywhere (FS-2492); here the series' own size is taken.

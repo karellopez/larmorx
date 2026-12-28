@@ -44,6 +44,10 @@ One line has no fixed place in FreeSurfer's own logs: `fscalc` passes its steps'
 ## Times (2026-12-28)
 
 `times.py` runs `vertexvol`, `pctsurfcon`, `defect2seg`, `seg2cc` and `fslregister` as recon-all and `bbregister` call them on a copy of a recorded head, and with `--freesurfer-too` FreeSurfer's own beside;
-for `fslregister` it tells how far the two registrations are apart (0.14 mm on average, 0.26 at most). `scripts/orchestration/boxed.sh 8 python -P .../times.py --repeats 3 --freesurfer-too` on a machine that does nothing else.
+for `fslregister` it tells how far the two registrations are apart (0.14 mm on average, 0.26 at most). On a machine that does nothing else:
+
+```bash
+scripts/orchestration/boxed.sh 8 python -P validation/investigations/freesurfer-cleanroom-scripts/times.py --repeats 3 --freesurfer-too
+```
 
 FreeSurfer's scripts are text files: they are run, never opened, and never with an option of debugging. Open to clean-room implementers.

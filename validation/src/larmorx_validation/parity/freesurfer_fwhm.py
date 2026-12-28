@@ -197,6 +197,9 @@ def draw(rng: np.random.Generator, where: Path) -> str:
         chosen = [c for c in chosen if "--detrend" not in c]
     if alone:
         chosen = ["--so", *(c for c in chosen if c != "--X x.mat")]
+    if any("oddm" in c for c in chosen):
+        # (FreeSurfer's reader tells of a value that is no number from several threads at once: which one, and how many)
+        chosen = [c for c in chosen if "--threads" not in c]
     out = one("--o o.mgh", "--o o.mgh", "--o o.nii.gz", "") if not alone else "--o o.mgh"
     return " ".join([f"--i {values}", *chosen, out]).strip()
 

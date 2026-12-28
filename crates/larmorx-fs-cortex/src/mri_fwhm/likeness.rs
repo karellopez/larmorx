@@ -47,6 +47,18 @@ impl Centres {
         }
     }
 
+    /// The centres' numbers in the list with the slices innermost and the columns outermost.
+    pub fn columns_first(&self) -> Vec<usize> {
+        let place = |k: &usize| {
+            let i = self.list[*k] as usize;
+            let (w, h) = (self.n[0], self.n[1]);
+            (i % w, i / w % h, i / w / h)
+        };
+        let mut order: Vec<usize> = (0..self.list.len()).collect();
+        order.sort_unstable_by_key(place);
+        order
+    }
+
     /// The neighbour of a voxel along an axis, before it or after it.
     pub fn neighbour(&self, i: usize, axis: usize, after: bool) -> Option<usize> {
         let step = [1, self.n[0], self.n[0] * self.n[1]][axis];
@@ -138,7 +150,7 @@ impl Sums {
                     let i = i as usize;
                     for (f, to) in six.iter_mut().enumerate() {
                         if let Some(j) = c.neighbour(i, f / 2, f % 2 == 1) {
-                            *to = add64(*to, mul64(widen(v[i]), widen(v[j])));
+                            *to = add64(*to, mul64(widen(v[j]), widen(v[i])));
                         }
                     }
                 }
@@ -219,14 +231,24 @@ impl Sums {
 }
 
 /// The means along each axis over the voxels whose first correlation is not 0.
-pub(super) fn means(six: &[[f32; 6]]) -> [f64; 3] {
+pub(super) fn means(c: &Centres, six: &[[f32; 6]]) -> [f64; 3] {
     let mut sums = [0.0; 6];
     let mut n = 0.0;
-    for six in six.iter().filter(|s| s[0] != 0.0) {
-        n += 1.0;
-        for (sum, &v) in sums.iter_mut().zip(six) {
-            *sum = add64(*sum, widen(v));
+    let mut add = |six: &[f32; 6]| {
+        if six[0] != 0.0 {
+            n += 1.0;
+            for (sum, &v) in sums.iter_mut().zip(six) {
+                *sum = add64(widen(v), *sum);
+            }
         }
+    };
+    if six.iter().flatten().any(|v| v.is_nan()) {
+        // (the last one that is no number gives the sum its sign: FreeSurfer goes along the slices first)
+        for k in c.columns_first() {
+            add(&six[k]);
+        }
+    } else {
+        six.iter().for_each(add);
     }
     std::array::from_fn(|k| div64(add64(sums[2 * k], sums[2 * k + 1]), 2.0 * n))
 }

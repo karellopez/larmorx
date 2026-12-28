@@ -611,7 +611,7 @@ impl Run<'_> {
         let voxels = self.voxels().max(1);
         let inside = Some(&mask.inside[..]);
         let sum = self.columns_first(inside, add64);
-        let squares = self.columns_first(inside, |sum, v| add64(sum, mul64(v, v)));
+        let squares = self.columns_first(inside, |sum, v| add64(mul64(v, v), sum));
         let n = (mask.inside.iter().filter(|&&i| i).count() * self.m.nframes.max(0) as usize) as f64;
         let mean = div64(sum, n);
         let deviation = sqrt64(sub64(div64(squares, n), mul64(mean, mean)));

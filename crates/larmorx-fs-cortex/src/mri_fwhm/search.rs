@@ -113,14 +113,15 @@ pub(super) fn to_width(
     );
     say(run.p, &[text.as_bytes()]);
     let away = |p: Point| (p.to - to).abs();
+    // (where a width is no number the last one is taken)
     let nearest = |a: Point, b: Point, c: Point| {
-        let mut n = b;
-        for p in [a, c] {
-            if away(p) < away(n) {
-                n = p;
-            }
+        if away(a) < away(b) && away(a) < away(c) {
+            a
+        } else if away(b) < away(c) {
+            b
+        } else {
+            c
         }
-        n
     };
     let mut n = 0;
     let mut best = nearest(a, b, c);

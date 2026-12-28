@@ -64,7 +64,7 @@ impl Look {
     }
 
     pub fn width(&self) -> Width {
-        let means = means(&self.six);
+        let means = means(&self.centres, &self.six);
         let axes: [f64; 3] = std::array::from_fn(|k| width(means[k], self.sizes[k]));
         let squares = axes.iter().fold(0.0, |s, &a| add64(s, mul64(a, a)));
         Width {
@@ -213,7 +213,7 @@ fn two_apart(run: &Run, trend: &Trend, odd: bool, steps: &Steps) -> Option<[f64;
     let variances = squares.iter().map(|s| narrow(div64(*s, frames - 1.0)));
     sums.by_variances(variances.collect(), frames - 1.0);
     look.hit = sums.correlations(&look.centres, &mut look.six, run.threads);
-    Some(means(&look.six))
+    Some(means(&look.centres, &look.six))
 }
 
 /// What is told and written after the smoothings: the program's end.
@@ -297,11 +297,11 @@ pub(super) fn told(
             })?;
         }
         let (mut sums, mut n) = ([0f64; 3], 0.0);
-        for k in 0..look.six.len() {
+        for k in look.centres.columns_first() {
             if of(k, 0) != 0.0 {
                 n += 1.0;
                 for (axis, s) in sums.iter_mut().enumerate() {
-                    *s = add64(*s, widen(of(k, axis)));
+                    *s = add64(widen(of(k, axis)), *s);
                 }
             }
         }

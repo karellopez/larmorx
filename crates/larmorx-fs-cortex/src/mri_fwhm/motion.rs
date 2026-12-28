@@ -143,7 +143,7 @@ impl Blur {
                 let samples = s[0] as usize..s[1] as usize;
                 let from = self.from[samples.clone()].iter();
                 let sum = from.zip(&self.weights[samples]).fold(0f32, |sum, (&i, &w)| {
-                    narrow(add64(widen(sum), mul64(widen(v[i as usize]), w)))
+                    narrow(add64(mul64(widen(v[i as usize]), w), widen(sum)))
                 });
                 *out = sum;
             }

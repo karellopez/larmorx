@@ -1,7 +1,8 @@
 # `recon-all`, its helpers and `mri_seg_diff`: behaviour (FreeSurfer 8.2.0)
 
 Status: the calls, the checks, the records, every step (sections 1 to 9) and the longitudinal stream's start (section 9a); each program of a step has
-its own spec. Behaviour only, from the public command line, the documentation
+its own spec. **`specs/recon-all-steps.md` says all of it in full** (relay 60, 2026-12-29: every flag, every refusal's words, each step's lines, folder, sources, command line and touch file, what a base and a longitudinal
+subject do otherwise, the end): write from that one, and take it where the two differ. Behaviour only, from the public command line, the documentation
 and black-box runs. Program level: a clean room makes its own design and is judged on what a caller sees.
 
 ## 1. What it is

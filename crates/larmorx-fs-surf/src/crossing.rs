@@ -190,7 +190,7 @@ pub fn voxel(p: [f64; 3]) -> Voxel {
 
 /// The voxel of a point in a table of voxels `width` mm wide.
 #[inline(always)]
-fn voxel_of(p: [f64; 3], width: f64) -> Voxel {
+pub fn voxel_as_wide(p: [f64; 3], width: f64) -> Voxel {
     p.map(|c| (c / width + 1000.0) as i32)
 }
 
@@ -202,7 +202,7 @@ pub fn voxels_of(t: &Triangle, list: &mut Vec<Voxel>) {
 
 /// The same for voxels `width` mm wide.
 pub fn voxels_as_wide(t: &Triangle, width: f64, list: &mut Vec<Voxel>) {
-    let voxel = |p: [f64; 3]| voxel_of(p, width);
+    let voxel = |p: [f64; 3]| voxel_as_wide(p, width);
     let per = 1.0 / width;
     list.clear();
     let mut add = |v: Voxel| {

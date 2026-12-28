@@ -151,7 +151,6 @@ impl Way<'_> {
         self.tries.rule = Rule {
             longest: LONGEST,
             voxel: self.wide,
-            short: true,
         };
         self.tries.begin(s);
         moves::step(

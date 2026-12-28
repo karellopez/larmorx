@@ -1358,6 +1358,20 @@ reference = "FreeSurfer 8.2.0's `bbregister`, run beside larmorx in a folder mad
 status = "`experimental` ({freesurfer-bbr.pass} of {freesurfer-bbr.compared} cases identical)"
 
 [[tool]]
+id = "freesurfer-fwhm"
+title = "FreeSurfer's mri_fwhm (how smooth a series of volumes is, a volume smoothed by a width or to one)"
+eco = "freesurfer"
+use = ["larmorx freesurfer mri_fwhm", "lx.freesurfer.mri_fwhm"]
+how = "clean room, `experimental` (2026-12-28: every option, message, exit status and failure case of `specs/mri_fwhm.md`; the replica in `larmorx-freesurfer`, not released yet; FS-2074 to FS-2079, FS-2230 to FS-2232, FS-2379, FS-2490 to FS-2492)"
+validation = "[{freesurfer-fwhm.pass} of {freesurfer-fwhm.compared}](record:freesurfer-fwhm) cases: the same exit status, output, messages and files with `reproduce`; by default the same, or the defect named; two functional series measured, smoothed and smoothed to a width, two heads' anatomical volumes smoothed and filtered: every file and line"
+
+[[record]]
+id = "freesurfer-fwhm"
+larmorx = "`lx.freesurfer.mri_fwhm` and `larmorx freesurfer mri_fwhm` (clean room, `crates/larmorx-fs-cortex`)"
+reference = "FreeSurfer 8.2.0's `mri_fwhm`, run beside larmorx in a folder made for the case and on real images"
+status = "`experimental` ({freesurfer-fwhm.pass} of {freesurfer-fwhm.compared} cases identical)"
+
+[[tool]]
 id = "freesurfer-label2vol"
 title = "FreeSurfer's mri_label2vol (labels, an annotation or a segmentation on a volume's grid)"
 eco = "freesurfer"

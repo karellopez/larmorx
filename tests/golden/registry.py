@@ -13955,6 +13955,62 @@ def _cortex_clusters(folder: Path) -> None:
         (folder / f"{name}.csd").write_bytes(text.encode())
 
 
+def _smooth_series(folder: Path) -> None:
+    """A series of ten small volumes (``f.mgh``, whole numbers over eight; ``b.mgh``, bytes), a frame of it, one with values that are no
+    numbers, masks of two voxel sizes and of two frames, regressors."""
+    rng = np.random.default_rng(29)
+    v = rng.integers(0, 64, (9, 8, 7, 10)).astype(np.float32)
+    for axis in range(3):
+        v = v + np.roll(v, 1, axis)
+    x, y, z = np.meshgrid(np.arange(9), np.arange(8), np.arange(7), indexing="ij")
+    block = (x > 0) & (y > 0) & (z > 0) & (x < 8) & (y < 7) & (z < 6)
+    f = (
+        v / 8
+        + np.where(block, 100, 5)[..., None]
+        + block[..., None] * np.arange(10, dtype=np.float32)
+    )
+
+    def save(
+        name: str, data: np.ndarray, kind: int, sizes: tuple[float, ...] = (3, 2.5, 4)
+    ) -> None:
+        frames = data.shape[3] if data.ndim > 3 else 1
+        head = struct.pack(">7ih15f", 1, *data.shape[:3], frames, kind, 0, 1, *sizes, -1, 0, 0, 0, 1, 0, 0, 0, 1, 1, 2, 3)  # fmt: skip
+        big = data.astype({0: ">u1", 3: ">f4"}[kind]).tobytes(order="F")
+        end = struct.pack(">5f", 2000, 0, 0, 0, 0)
+        (folder / name).write_bytes(head.ljust(284, b"\0") + big + end)
+
+    save("f.mgh", f, 3)
+    save("b.mgh", f, 0)
+    save("one.mgh", f[..., 0], 3)
+    odd = f.copy()
+    odd[4, 4, 4, 0], odd[5, 2, 3, 1], odd[5, 5, 2, 2] = np.inf, np.nan, -np.inf
+    save("odd.mgh", odd, 3)
+    mask = (x > 0) & (y > 0) & (rng.integers(0, 40, x.shape) > 0)
+    save("m.mgh", mask, 0)
+    save("m2.mgh", mask, 0, (2, 2, 2))
+    save("two.mgh", np.stack([mask, block], -1), 3)
+    t = np.arange(10) - 4.5
+    head = struct.pack("<5i", 0, 10, 3, 0, 2)
+    (folder / "x.mat").write_bytes(head + b"X\0" + np.stack([t * 0 + 1, t, t * t]).astype("<f8").tobytes())  # fmt: skip
+
+
+@case("cli.freesurfer.mri_fwhm", covers=("cli:freesurfer mri_fwhm",))
+def _(ctx: Context) -> dict[str, Any]:
+    """``larmorx freesurfer mri_fwhm``: a series measured with every map and report, its trend and regressors, smoothed within masks, along an axis,
+    by two Gaussians, over the frames, to a width, the median by both its ways, the motion blurs, noise, the soap bubble, messages."""
+    _smooth_series(ctx.dir)
+    m, to = "--i f.mgh --mask m.mgh", "--o out.mgh"
+    maps = "--ar1 out.a.mgh --ar1red out.r.mgh --fwhmvol out.v.mgh --fwhmvolmn out.vm --fwhmdat out.fd --dat out.d --sum out.s"
+    return _fs_lines(ctx, "mri_fwhm", [
+        f"{m} --detrend 2 {maps} --ar2 --arN 2 out.n.mgh", f"--i f.mgh --X x.mat --fwhm 4 --save-detrended --sum out.s {to}", f"--i b.mgh --auto-mask 0.5 --nerode 1 --out-mask out.m.mgh --fwhmc 3 --fwhms 5 --g2c 0.5 6 --sum out.s {to}",
+        f"{m} --to-fwhm 9 --to-fwhm-tol 0.25 --to-fwhm-file out.t --save-unmasked --sum out.s {to}", f"--i b.mgh --so --median 3 {to}", f"!--i b.mgh --so --median 3 {to}", f"--i one.mgh --so --median 7 {to}", f"!--i one.mgh --so --median 2 {to}",
+        f"--i one.mgh --so --mb-rad 3 20 --mb-tan 2 5 --inorm {to}", f"!--i one.mgh --so --mb-rad 5 -40 --mb-tan 2 5 {to}", f"{m} --mb-tan 3 2 --dat out.d {to}", f"!{m} --mb-tan 3 2 --dat out.d {to}", "--i f.mgh --fwhmf 3000 --tr 1500 --sqr --sum2 out.q",
+        f"--i f.mgh --synth --seed 5 --fwhm 4 --sum out.s {to}", "!--i f.mgh --synth --seed 5 --dat out.d", f"--i odd.mgh --mask two.mgh --fwhm 4 {maps} {to}", f"!--i odd.mgh --mask two.mgh --fwhm 4 --arN 3 out.n.mgh --sum out.s {to}", f"--i f.mgh --mask m2.mgh --gstd 2 --mask-inv {to}",
+        f"!--i f.mgh --mask m2.mgh --gstd 2 --mask-inv {to}", "--soap one.mgh m.mgh 5 out.mgh", "--i one.mgh --so --ar2", "!--i f.mgh --fwhm 3 --fwhmdat none/x",
+        "", "--version", "--sum", "--foo", "--i none.mgh", "--i one.mgh", "--g2 2 3", "--detrend 3", f"{m} --to-fwhm 2", "--i one.mgh --so --fwhm 4", f"--i one.mgh --so --median 4 {to}", f"{m} --auto-mask 1", "--i f.mgh --dat none/x",
+    ], "FREESURFER_HOME |cwd |cmdline |timestamp |sysname |hostname |machine |user ")  # fmt: skip
+
+
 @case("cli.freesurfer.mri_surfcluster", covers=("cli:freesurfer mri_surfcluster",))
 def _(ctx: Context) -> dict[str, Any]:
     """``larmorx freesurfer mri_surfcluster``: clusters by a threshold and by a false discovery rate, of either sign, within a label or a mask, with
@@ -13980,7 +14036,7 @@ def _(ctx: Context) -> dict[str, Any]:
     covers=(
         "lx.freesurfer.mri_segreg", "lx.freesurfer.bbregister", "lx.freesurfer.tkregister2_cmdl", "lx.freesurfer.mri_vol2surf",
         "lx.freesurfer.mri_surf2surf", "lx.freesurfer.mri_label2vol", "lx.freesurfer.mris_preproc",
-        "lx.freesurfer.mri_surfcluster",
+        "lx.freesurfer.mri_surfcluster", "lx.freesurfer.mri_fwhm",
     ),
 )  # fmt: skip
 def _(ctx: Context) -> dict[str, Any]:
@@ -14034,7 +14090,14 @@ def _(ctx: Context) -> dict[str, Any]:
         values.output, subject="s", hemisphere="lh", thmin=100, ocn=True, **more
     )
     rows = [r.split() for r in clusters.output.splitlines() if not r.startswith("#")]
+    _smooth_series(ctx.dir)
+    measured = lx.freesurfer.mri_fwhm(
+        ctx.dir / "f.mgh", mask=ctx.dir / "m.mgh", fwhm=4, detrend=1, dat=True, ar1=True, output=True, n_threads=2, implementation="clean-room"
+    )  # fmt: skip
     return {
+        "mri_fwhm": measured.output.data,
+        "mri_fwhm width": np.array(measured.dat.split(), float),
+        "mri_fwhm ar1": measured.ar1.data,
         "mri_surfcluster": np.array(rows, float),
         "mri_surfcluster numbers": clusters.ocn,
         "mris_preproc": group.output,

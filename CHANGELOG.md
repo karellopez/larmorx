@@ -12,10 +12,11 @@ The changes on `main` since 0.1.0rc1, for the next release.
 
 ### Added
 
-- **`larmorprepx` runs the anatomy and the functional images** (a preview: `larmorprepx BIDS_DIR OUTPUT_DIR participant`; it does not run `recon-all` and writes no report yet):
+- **`larmorprepx` runs the anatomy and the functional images** (a preview: `larmorprepx BIDS_DIR OUTPUT_DIR participant`; it writes no report yet):
   fMRIPrep's words where the meaning is the same, a run started again goes on from its results, and one participant that fails does not stop the others. One T1w reference, the brain,
   its tissues and the registration to the output spaces; for every functional run its reference, head motion, slice timing, field map, registration to the T1w, several echoes combined, each volume interpolated
-  once into every output space, and the confounds; the derivatives with fMRIPrep's names. With finished FreeSurfer reconstructions (`--fs-subjects-dir`) also the surfaces, the registration on the
+  once into every output space, and the confounds; the derivatives with fMRIPrep's names. With `--fs-reconall` it reconstructs the cortex itself: FreeSurfer's `recon-all` (the classic stream, larmorx's replica: the package `larmorx-freesurfer`, and FreeSurfer's atlases in `FREESURFER_HOME`)
+  with larmorprepx's brain mask, a T2w or FLAIR image for the outer surface, kept in the output's `sourcedata/freesurfer`; a run that is stopped goes on where it was. With these or finished reconstructions (`--fs-subjects-dir`) also the surfaces, the registration on the
   cortex' boundary and CIFTI files on fsLR (`--cifti-output`), where the way to fsLR is refined by the folds with larmorx's own registration in the place of fMRIPrep's MSM (`--no-msm`: without it), and the functional images on
   FreeSurfer's surfaces and other templates' as GIFTI files (`--output-spaces fsnative fsaverage5 onavg:den-10k`, `--medial-surface-nan`). Participants and runs go side by side within `--n-threads` and `--mem`. `--releases fmriprep-25.2.6` follows the releases inside that fMRIPrep where the steps changed since
   ([docs/larmorprepx/design.md](docs/larmorprepx/design.md)), compared with recorded fMRIPrep runs step by step

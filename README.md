@@ -17,8 +17,8 @@ incorporated.
 candidate, [CHANGELOG](CHANGELOG.md)). The tools listed under [Supported tools](#supported-tools)
 are implemented and compared case by case with the original programs; everything else is
 planned. The preprocessing pipeline `larmorprepx` is a preview: it runs the anatomy and the functional
-images, in the volume and, from finished FreeSurfer reconstructions, on the cortex; it does not run
-`recon-all` itself and writes no report yet. The package, module and commands are spelled `larmorx` (and `larmorprepx` for the
+images, in the volume and on the cortex, whose reconstruction (`recon-all`) it makes itself or takes
+finished; it writes no report yet. The package, module and commands are spelled `larmorx` (and `larmorprepx` for the
 pipeline).
 
 ## Core features

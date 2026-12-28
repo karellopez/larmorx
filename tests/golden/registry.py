@@ -14666,12 +14666,12 @@ def _expand_head(where: Path) -> tuple[np.ndarray, np.ndarray]:
 def _(ctx: Context) -> dict[str, Any]:
     """``larmorx freesurfer mris_expand``: sMRIPrep's call, each vertex's own share with two surfaces on the way, every weight at once, a
     label (FS-2059), the intensity a vertex stops at, the shares behind ``-thickness``, no averages (FS-2060), a surface without a sphere (FS-2380),
-    messages (FS-2062, FS-2063)."""
+    messages (FS-2062, FS-2063), the snapshots and the log of ``-w``."""
     out: dict[str, Any] = {}
     lines = [
         "-thickness lh.a 0.5 lh.out", "-tmap map.mgh -navgs 1 0 -n 2 -a 1 lh.a 0.5 lh.part", "-navgs 4 1 -s 0.2 -curv 0.3 -nspring 0.1 -tspring 0.1 -spring_norm 0.1 -angle 0.05 -convex 0.1 -norm 0.2 -max_spring 0.05 lh.a 1 lh.out",
         "-thickness -navgs 1 0 -label part.label lh.a 1 lh.out", "-thickness -navgs 1 1 -s 0.1 -intensity 60 t1.mgh lh.a 1 lh.out", "-tmap map.mgh -thickness -navgs 1 0 -t 0.5 lh.a -0.5 lh.out", "-navgs 0 0 lh.a 0.5 lh.out", "-w 9 -v 3 -navgs 1 0 lh.a 0.3 lh.out",
-        "-thickness other/lh.a 0.5 lh.out", "-n 0 lh.a 1 lh.out", "-navgs 3", "-zz lh.a 1 lh.out", "",
+        "-thickness other/lh.a 0.5 lh.out", "-n 0 lh.a 1 lh.out", "-navgs 3", "-zz lh.a 1 lh.out", "", "-w 30 -thickness -navgs 1 0 lh.a 0.5 lh.out",
     ]  # fmt: skip
     with _fs_files(ctx):
         at, _faces = _expand_head(ctx.dir)
@@ -14686,6 +14686,10 @@ def _(ctx: Context) -> dict[str, Any]:
             out.update(_status_outputs(f"{k}", (code, *streams)))
             for path in sorted(p for p in ctx.dir.iterdir() if p.name not in given):
                 b = path.read_bytes()
+                if path.suffix == ".log" or path.name == "lh..out":
+                    out[f"{k}:{path.name}"] = b
+                    path.unlink()
+                    continue
                 if path.suffix == ".mgz":
                     b = gzip.decompress(b)[284 : 284 + 4 * len(at)]
                 else:

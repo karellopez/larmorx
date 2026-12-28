@@ -547,7 +547,7 @@ pub(super) fn aim(
     pial.copy_from_slice(&order.restored(&a.pial));
     p.note(
         &FS_2067,
-        "kept: a few vertices' points are read from points already found [as the original]",
+        "a few vertices' points are read from points already found",
     );
     Ok(())
 }

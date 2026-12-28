@@ -15,10 +15,11 @@ mod push;
 mod shares;
 mod steps;
 
+use std::io::Write;
 use std::time::Instant;
 
 use larmorx_core::defects::{FS_2057, FS_2058, FS_2063, FS_2064, FS_2380};
-use larmorx_fs_core::files::file_exists;
+use larmorx_fs_core::files::{file_exists, path_of};
 use larmorx_fs_core::io::errno::ENOENT;
 use larmorx_fs_core::mri::types;
 use larmorx_fs_core::process::codes;
@@ -95,6 +96,9 @@ fn save(p: &mut Process, surface: &mut Surface, s: &Shape, file: &[u8]) -> Resul
 fn expand(p: &mut Process, c: &Call, threads: usize, started: Instant) -> Result<i32, Stop> {
     // T:x-start
     let o = &c.options;
+    if o.snapshots.is_some() {
+        begin_log(p, c.output)?;
+    }
     tell(p, c);
     let Some(mut surface) = read::mris_read(p, c.surface, true)? else {
         return Err(failed(
@@ -136,6 +140,12 @@ fn expand(p: &mut Process, c: &Call, threads: usize, started: Instant) -> Result
     {
         surface.geometry = i.volume.geom.clone();
         surface.geometry.valid = 1;
+    }
+    if o.snapshots.is_some() {
+        write_log(o, &surface, c.output);
+        if o.share {
+            write_search_log(&surface, o.hops);
+        }
     }
     // T:x-read
     steps::expand(p, o, &mut surface, &mut s, share, c)?;
@@ -323,8 +333,87 @@ fn numbered(surface: &Surface, output: &[u8], k: i32) -> Vec<u8> {
     [surface.hemisphere.prefix(), base(output), number.as_bytes()].concat()
 }
 
-/// `-w`: the places the vertices are on their way to, and how far they are, before the way to surface `k` begins. (FreeSurfer's log of the
-/// steps is not written.)
+/// `-w`: the log named after the output, in the current folder.
+fn log_name(output: &[u8]) -> Vec<u8> {
+    [names::last_part(output), b".log"].concat()
+}
+
+/// The log begun, before anything is read.
+fn begin_log(p: &mut Process, output: &[u8]) -> Result<(), Stop> {
+    let log = log_name(output);
+    p.put_out(&[b"writing log results to ", &log[..], b"\n"].concat());
+    if std::fs::write(path_of(&log), "").is_err() {
+        return Err(failed(
+            p,
+            codes::BAD_PARM,
+            &[b"could not open log file ", &log, b"\n"],
+        ));
+    }
+    Ok(())
+}
+
+/// What the log holds: the settings and nothing else.
+fn write_log(o: &Options, surface: &Surface, output: &[u8]) {
+    let w = &o.weights;
+    let mut t = format!(
+        "tol=0.0e+00, sigma=0.0, host=unkno, nav={}, nbrs={}",
+        o.averages[0], o.hops
+    );
+    for (name, w) in [
+        // (always there, and never asked for)
+        ("repulse", 0.025),
+        ("angle", w.angle),
+        ("spring", w.spring),
+        ("spring_norm", w.normalized_spring),
+        ("tspring", w.tangential_spring),
+        ("nspring", w.normal_spring),
+        ("location", w.location),
+        ("curv", w.curvature),
+    ] {
+        if w != 0.0 {
+            t += &format!(", l_{name}={}", text("%2.3f", w.into()));
+        }
+    }
+    t += &format!("\nmom=0.00, dt={}\n", text("%2.2f", o.dt));
+    for name in ["complete_dist_mat", "rms"] {
+        t += &format!("{name} 0\n");
+    }
+    t += &format!("smooth_averages {}\n", o.smoothing);
+    for name in ["remove_neg", "ico_order", "which_surface"] {
+        t += &format!("{name} 0\n");
+    }
+    t += "target_radius 0.000000\nnfields 0\nscale 0.000000\ndesired_rms_height 0.000000\nmomentum 0.000000\n";
+    for name in ["nbhd_size", "max_nbrs", "niterations", "nsurfaces"] {
+        t += &format!("{name} 0\n");
+    }
+    t += "SURFACES 3\nflags 0 (0)\n";
+    for name in ["use curv", "no sulc", "no rigid align"] {
+        t += &format!("{name} 0\n");
+    }
+    let side = surface.hemisphere.code();
+    t += &format!(
+        "mris->nsize {}\nmris->hemisphere {side}\nrandomSeed 0\n\n",
+        o.hops
+    );
+    // (it was there when it was begun)
+    let _ = std::fs::write(path_of(&log_name(output)), t);
+}
+
+/// `-w` with a share: the settings of the search on the sphere, told twice, in a file that is added to. (Its own name is empty.)
+fn write_search_log(surface: &Surface, hops: i32) {
+    let t = format!(
+        "tol=1.0e-01, sigma=0.0, host=unkno, nav=0, nbrs={hops}, l_nlarea=1.000, l_thick_parallel=1.000\nusing quadratic fit line minimization\n"
+    );
+    let file = [surface.hemisphere.prefix(), b".out"].concat();
+    let log = std::fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(path_of(&file));
+    // (nothing hangs on it)
+    let _ = log.and_then(|mut f| f.write_all(t.repeat(2).as_bytes()));
+}
+
+/// `-w`: the places the vertices are on their way to, and how far they are, before the way to surface `k` (from 0) begins.
 fn write_targets(
     p: &mut Process,
     surface: &Surface,
@@ -333,7 +422,6 @@ fn write_targets(
     output: &[u8],
     k: i32,
 ) -> Result<(), Stop> {
-    let name = |what: &str| [base(output), what.as_bytes()].concat();
     let far: Vec<u8> = target
         .iter()
         .zip(&s.at)
@@ -344,14 +432,18 @@ fn write_targets(
         .collect();
     let mut m = p.mri_alloc_sequence(target.len() as i32, 1, 1, types::FLOAT, 1)?;
     m.voxels = Some(far);
-    p.mri_write(&mut m, &name(&format!(".target_dist.{}.mgz", k - 1)), -1)?;
+    let name = [base(output), format!(".target_dist.{k}.mgz").as_bytes()].concat();
+    p.put_out(&[b"writing target surface distances to ", &name[..], b"\n"].concat());
+    p.mri_write(&mut m, &[surface.hemisphere.prefix(), &name].concat(), -1)?;
     let mut there = surface.clone();
     there.position = columns(target);
-    write::mris_write(p, &there, &name(&format!(".targets.{}", k - 1)))?;
+    let name = [base(output), format!(".targets.{k}").as_bytes()].concat();
+    p.put_out(&[b"writing target surface to ", &name[..], b"\n"].concat());
+    write::mris_write(p, &there, &name)?;
     Ok(())
 }
 
-/// `-w`: the surface after a number of steps, `<lh|rh>.<b>.<step>`.
+/// `-w`: the surface after a number of steps, `<lh|rh>.<b><step>`.
 fn snapshot(
     p: &mut Process,
     surface: &Surface,
@@ -361,7 +453,7 @@ fn snapshot(
 ) -> Result<(), Stop> {
     let mut there = surface.clone();
     (there.position, there.centre) = (columns(&s.at), s.bounds.centre);
-    let step = format!(".{step:04}");
+    let step = format!("{step:04}");
     let file = [surface.hemisphere.prefix(), base(output), step.as_bytes()].concat();
     write::mris_write(p, &there, &file)?;
     Ok(())

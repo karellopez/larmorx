@@ -105,8 +105,7 @@ impl Part {
     pub fn rows(&self) -> impl Iterator<Item = usize> + '_ {
         let [w, h, _] = self.grid;
         let [x, y, z] = self.from;
-        (0..self.n[2])
-            .flat_map(move |s| (0..self.n[1]).map(move |r| ((z + s) * h + y + r) * w + x))
+        (0..self.n[2]).flat_map(move |s| (0..self.n[1]).map(move |r| ((z + s) * h + y + r) * w + x))
     }
 
     /// The box out of something with a value a voxel of the grid.

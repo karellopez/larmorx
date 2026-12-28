@@ -30,6 +30,12 @@ pub(super) struct Series<'a> {
     pub odd: bool,
 }
 
+/// Whether a value is a number no larger than `most` in size.
+#[inline(always)]
+fn within(v: f32, most: f32) -> bool {
+    v.abs() <= most
+}
+
 /// Whether one of the values is infinite, no number or near the largest.
 pub(super) fn is_odd(values: &[Number], threads: usize) -> bool {
     struct Odd<'a>(&'a [Number]);
@@ -38,7 +44,7 @@ pub(super) fn is_odd(values: &[Number], threads: usize) -> bool {
         #[inline(always)]
         fn run<const BYTES: usize>(self) -> bool {
             // (a NaN is not below anything)
-            let below = |a: bool, v: &Number| a & (get(v).abs() <= LARGE);
+            let below = |a: bool, v: &Number| a & within(get(v), LARGE);
             !self.0.iter().fold(true, below)
         }
     }
@@ -131,9 +137,8 @@ impl Trend {
         let solve = p.matrix_multiply_d(Some(&inverse), Some(&turned), None)?;
         let solve = solve.new_object().ok_or(Stop::Exit(1))?;
         let count = x.cols as usize;
-        let steep = |m: &Matrix| {
-            (1..=m.rows).any(|r| (1..=m.cols).any(|c| !(m.at(r, c).abs() <= STEEP)))
-        };
+        let steep =
+            |m: &Matrix| (1..=m.rows).any(|r| (1..=m.cols).any(|c| !within(m.at(r, c), STEEP)));
         let mut odd = odd || steep(&x) || steep(&solve);
         let mut weights = vec![0f32; count * voxels];
         for (k, of) in weights.chunks_mut(voxels.max(1)).enumerate() {
@@ -151,7 +156,7 @@ impl Trend {
                 }
             });
         }
-        odd |= weights.iter().any(|w| !(w.abs() <= LARGE));
+        odd |= weights.iter().any(|w| !within(*w, LARGE));
         Ok(Trend {
             of: x,
             weights,
@@ -259,7 +264,7 @@ impl Steps {
         of_mask.smooth(&mut mask, self.part.n, false, threads);
         let mask: Vec<f32> = mask.iter().map(get).collect();
         let mut inside = mask.iter().zip(&self.inside).filter(|(_, i)| **i);
-        self.odd |= inside.any(|(v, _)| !(*v >= f32::MIN_POSITIVE));
+        self.odd |= inside.any(|(v, _)| v.is_nan() || *v < f32::MIN_POSITIVE);
         self.list.push(Step::Within(gauss, mask));
     }
 
@@ -324,7 +329,10 @@ pub(super) fn over_frames(
                 *b = get(&frame[i]);
             }
             for (f, frame) in course.iter_mut().enumerate() {
-                let terms = before.iter().zip(1..).map(|(&v, c)| (g.at(f as i32 + 1, c), v));
+                let terms = before
+                    .iter()
+                    .zip(1..)
+                    .map(|(&v, c)| (g.at(f as i32 + 1, c), v));
                 let sum = terms.fold(0f32, |t, (g, v)| add32(t, mul32(g, v)));
                 frame[i] = sum.to_le_bytes();
             }

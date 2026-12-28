@@ -79,16 +79,22 @@ pub(super) fn to_width(
         return finish(run, done(a, 0, look));
     }
     let kept = steps.list.len();
-    let mut smooth = |run: &mut Run, by: f64, look: &mut Look, indent: &str| -> Result<Point, Stop> {
-        let text = [indent.as_bytes(), b"Trying smoothing by fwhm ", &number(by), b"  "];
-        run.p.put_out(&text.concat());
-        run.p.flush();
-        steps.list.truncate(kept);
-        run.add_smoothing(steps, mask, by / per_deviation(), mask.given)?;
-        let to = trial(run, trend, odd, steps, look);
-        say(run.p, &[b"results in actual fwhm of ", &number(to)]);
-        Ok(Point { by, to })
-    };
+    let mut smooth =
+        |run: &mut Run, by: f64, look: &mut Look, indent: &str| -> Result<Point, Stop> {
+            let text = [
+                indent.as_bytes(),
+                b"Trying smoothing by fwhm ",
+                &number(by),
+                b"  ",
+            ];
+            run.p.put_out(&text.concat());
+            run.p.flush();
+            steps.list.truncate(kept);
+            run.add_smoothing(steps, mask, by / per_deviation(), mask.given)?;
+            let to = trial(run, trend, odd, steps, look);
+            say(run.p, &[b"results in actual fwhm of ", &number(to)]);
+            Ok(Point { by, to })
+        };
     let mut b = smooth(run, (to * to - own * own).sqrt(), &mut look, "")?;
     if near(b.to) {
         return finish(run, done(b, 1, look));
@@ -102,7 +108,8 @@ pub(super) fn to_width(
     }
     say(run.p, &[b"Beginning golden section search."]);
     let ratio = 1.0 - golden();
-    let rounds = (larmorx_core::math::log(tolerance / c.by) / larmorx_core::math::log(ratio)).ceil();
+    let rounds =
+        (larmorx_core::math::log(tolerance / c.by) / larmorx_core::math::log(ratio)).ceil();
     let text = format!(
         "Expecting roughly {} iterations will be needed.",
         match rounds.abs() < 2147483648.0 {
@@ -130,7 +137,8 @@ pub(super) fn to_width(
             let text = format!("ERROR: searched timed out at niters={n}");
             return Err(refuse(run.p, &[text.as_bytes()]));
         }
-        let two = |x: f64, y: f64, z: f64| [x, y, z].map(|v| sprintf_f64(b"%4.2f", v)).join(&b","[..]);
+        let two =
+            |x: f64, y: f64, z: f64| [x, y, z].map(|v| sprintf_f64(b"%4.2f", v)).join(&b","[..]);
         let round = format!("n={n} by=(");
         let text = [
             round.as_bytes(),

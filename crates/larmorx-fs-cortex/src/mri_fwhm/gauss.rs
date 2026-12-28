@@ -139,7 +139,8 @@ impl Gauss {
         let mut middle: [Vec<f32>; 3] = std::array::from_fn(|_| vec![1.0]);
         let mut regular = true;
         for k in 0..3 {
-            if !(deviations[k] > 0.0) || n[k] == 0 {
+            let asked = deviations[k] > 0.0;
+            if !asked || n[k] == 0 {
                 continue;
             }
             let count = n[k] as i32;
@@ -305,7 +306,7 @@ impl Row {
                 .unwrap_or_default()
         };
         let mut line = vec![0f32; n[k]];
-        for first in (0..v.len()).filter(|i| i / step % n[k] == 0) {
+        for first in (0..v.len()).filter(|i| (i / step).is_multiple_of(n[k])) {
             for (c, x) in line.iter_mut().enumerate() {
                 *x = get(&v[first + c * step]);
             }

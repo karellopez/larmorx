@@ -57,7 +57,9 @@ impl Look {
     /// How many voxels were measured.
     pub fn told(&self, run: &mut Run) {
         let text = match self.hit {
-            0 => "fMRIspatialAR1(): hit 0 voxels\nWARNING: no voxels in AR1 computation".to_string(),
+            0 => {
+                "fMRIspatialAR1(): hit 0 voxels\nWARNING: no voxels in AR1 computation".to_string()
+            }
             n => format!("fMRIspatialAR1(): hit {n} voxels"),
         };
         say(run.p, &[text.as_bytes()]);
@@ -203,7 +205,10 @@ fn two_apart(run: &Run, trend: &Trend, odd: bool, steps: &Steps) -> Option<[f64;
             }
         }
     });
-    let mean: Vec<f64> = mean.iter().map(|m| widen(narrow(div64(*m, frames)))).collect();
+    let mean: Vec<f64> = mean
+        .iter()
+        .map(|m| widen(narrow(div64(*m, frames))))
+        .collect();
     let mut squares = vec![0f64; mean.len()];
     series.stream(steps, run.threads, |boxes| {
         for v in boxes {
@@ -261,7 +266,11 @@ pub(super) fn told(
     say(run.p, &[b"nresels ", &six(count)]);
     say(run.p, &[b"nvoxperresel ", &six(per)]);
     let voxels: usize = run.grid.iter().product();
-    let place: Vec<usize> = steps.part.rows().flat_map(|r| r..r + steps.part.n[0]).collect();
+    let place: Vec<usize> = steps
+        .part
+        .rows()
+        .flat_map(|r| r..r + steps.part.n[0])
+        .collect();
     // each centre's numbers in a volume of `N` frames
     let scatter = |to: &mut [[u8; 4]], frame: usize, of: &dyn Fn(usize) -> f32| {
         for (k, &i) in look.centres.list.iter().enumerate() {
@@ -280,7 +289,10 @@ pub(super) fn told(
         if s[0] == 0.0 {
             return 0.0;
         }
-        narrow(div64(add64(widen(s[2 * axis]), widen(s[2 * axis + 1])), 2.0))
+        narrow(div64(
+            add64(widen(s[2 * axis]), widen(s[2 * axis + 1])),
+            2.0,
+        ))
     };
     if let Some(name) = &o.likeness_axes {
         save(run, 3, name, |to| {
@@ -333,10 +345,26 @@ pub(super) fn told(
     }
     if let Some(name) = &o.summary {
         let mut t = head(run.p, o);
-        settings(&mut t, run, masks, found);
-        for (what, v) in [("ar1mn  ", three(&w.means, b" "))] {
-            t.extend_from_slice(&[what.as_bytes(), &v, b"\n"].concat());
-        }
+        let g = &run.m.geom;
+        let known = Known {
+            frames: run.m.nframes,
+            seed: run.seen.seed,
+            voxel: run.seen.voxel,
+            sizes: [g.xsize, g.ysize, g.zsize],
+            searched: masks.searched,
+            eroded: masks.eroded,
+            threshold: masks.threshold,
+        };
+        settings(&mut t, o, &known, found);
+        t.extend_from_slice(
+            &[
+                b"ar1mn  ",
+                &three(&w.means, b" ")[..],
+                b"
+",
+            ]
+            .concat(),
+        );
         for (what, v) in [
             ("colfwhm_mm      ", w.axes[0]),
             ("rowfwhm_mm      ", w.axes[1]),
@@ -396,7 +424,10 @@ fn head(p: &mut Process, o: &Options) -> Vec<u8> {
     for part in [
         &[program][..],
         &[b"FREESURFER_HOME ", &name(p.env.get("FREESURFER_HOME"))],
-        &[b"cwd       ", &system::working_directory().unwrap_or_default()],
+        &[
+            b"cwd       ",
+            &system::working_directory().unwrap_or_default(),
+        ],
         &[b"cmdline   ", &o.said, b" "],
         &[b"timestamp ", &p.cur_time_stamp()],
         &[b"sysname   ", &system::system_name()],
@@ -410,9 +441,34 @@ fn head(p: &mut Process, o: &Options) -> Vec<u8> {
     t
 }
 
+/// What the program knows of the input and the mask when it tells its settings.
+#[derive(Default)]
+struct Known {
+    frames: i32,
+    seed: i64,
+    /// A voxel's volume and size (mm³, mm).
+    voxel: f64,
+    sizes: [f32; 3],
+    searched: usize,
+    eroded: usize,
+    threshold: f64,
+}
+
+/// `--debug`: the settings before anything is read.
+pub(super) fn settings_told(p: &mut Process, o: &Options) {
+    let mut t = head(p, o);
+    let known = Known {
+        frames: o.made_frames,
+        seed: o.seed,
+        threshold: o.mask_threshold,
+        ..Known::default()
+    };
+    settings(&mut t, o, &known, None);
+    p.put_out(&t);
+}
+
 /// The settings, and the numbers of the search and the mask.
-fn settings(t: &mut Vec<u8>, run: &Run, masks: &Masks, found: Option<&Found>) {
-    let o = run.o;
+fn settings(t: &mut Vec<u8>, o: &Options, known: &Known, found: Option<&Found>) {
     let mut add = |what: &str, v: &[u8]| {
         t.extend_from_slice(&[what.as_bytes(), v, b"\n"].concat());
     };
@@ -441,7 +497,7 @@ fn settings(t: &mut Vec<u8>, run: &Run, masks: &Masks, found: Option<&Found>) {
         add("automaskthresh ", &number(part));
     }
     if o.mask.is_some() || o.auto_mask.is_some() {
-        add("maskthresh ", &number(masks.threshold));
+        add("maskthresh ", &number(known.threshold));
         add("maskinv ", &flag(o.inverse));
         add("nerode  ", &whole(i64::from(o.erosions)));
     }
@@ -451,17 +507,19 @@ fn settings(t: &mut Vec<u8>, run: &Run, masks: &Masks, found: Option<&Found>) {
         add("SaveUnmasked   ", &flag(o.save_unmasked));
     }
     if o.made {
-        add("synth-frames ", &whole(i64::from(run.m.nframes)));
-        add("seed  ", &whole(run.seen.seed));
+        add("synth-frames ", &whole(i64::from(known.frames)));
+        add("seed  ", &whole(known.seed));
     }
     if let Some(name) = &o.out {
         add("out  ", name);
     }
-    add("nsearch2        ", &whole(masks.eroded as i64));
-    add("searchspace_vox ", &whole(masks.searched as i64));
-    add("searchspace_mm3 ", &six(masks.searched as f64 * run.seen.voxel));
-    add("voxelvolume_mm3 ", &number(run.seen.voxel));
-    let g = &run.m.geom;
-    let sizes = [g.xsize, g.ysize, g.zsize].map(|v| number(widen(v)));
+    add("nsearch2        ", &whole(known.eroded as i64));
+    add("searchspace_vox ", &whole(known.searched as i64));
+    add(
+        "searchspace_mm3 ",
+        &six(known.searched as f64 * known.voxel),
+    );
+    add("voxelvolume_mm3 ", &number(known.voxel));
+    let sizes = known.sizes.map(|v| number(widen(v)));
     add("voxelsize_mm ", &sizes.join(&b" "[..]));
 }

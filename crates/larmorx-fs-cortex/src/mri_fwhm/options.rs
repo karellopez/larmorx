@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! `mri_fwhm`'s command line (spec §1): the options, what they do at once, the checks after them.
 
-use larmorx_core::cscan::{sscanf_f32, sscanf_f64, sscanf_i32};
+use larmorx_core::cscan::{sscanf_f64, sscanf_i32};
 use larmorx_fs_core::maths::matrix::Matrix;
 use larmorx_fs_core::{Process, Stop};
 
@@ -434,10 +434,4 @@ pub(super) fn checked(p: &mut Process, o: &mut Options) -> Result<(), Stop> {
 /// A count of rounds of `--soap`, and the numbers of its other words.
 pub(super) fn rounds(word: &[u8]) -> i32 {
     sscanf_i32(word).unwrap_or(0)
-}
-
-/// A number as FreeSurfer keeps it in a `float`.
-#[allow(dead_code)]
-pub(super) fn single(word: &[u8]) -> Option<f32> {
-    sscanf_f32(word)
 }

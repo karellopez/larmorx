@@ -89,7 +89,11 @@ impl Blur {
                     continue;
                 }
                 let std = width / per_deviation();
-                let half = if astray { 0.0 } else { (4.0 * std / step).ceil() };
+                let half = if astray {
+                    0.0
+                } else {
+                    (4.0 * std / step).ceil()
+                };
                 let count = 2 * half as i64 + 1;
                 // (the samples' weights go by their distances from the centre, whichever way they lie)
                 let first = widen(narrow(exact - half * step));
@@ -114,8 +118,7 @@ impl Blur {
                     };
                     let column = (px / x_size + middle_x + 0.5).floor();
                     let row = (py / y_size + middle_y + 0.5).floor();
-                    let inside =
-                        column >= 0.0 && column < w as f64 && row >= 0.0 && row < h as f64;
+                    let inside = column >= 0.0 && column < w as f64 && row >= 0.0 && row < h as f64;
                     let voxel = inside.then(|| (row as usize * w + column as usize) as u32);
                     found.push((voxel, weight));
                 }
@@ -137,17 +140,23 @@ impl Blur {
         if size == 0 {
             return;
         }
-        each(threads, v.chunks_mut(size).collect(), |slice: &mut [Number]| {
-            let before = slice.to_vec();
-            for (out, s) in slice.iter_mut().zip(self.start.windows(2)) {
-                let samples = s[0] as usize..s[1] as usize;
-                let from = self.from[samples.clone()].iter();
-                let sum = from.zip(&self.weights[samples]).fold(0f32, |sum, (&i, &w)| {
-                    let v = widen(get(&before[i as usize]));
-                    narrow(add64(mul64(v, w), widen(sum)))
-                });
-                *out = sum.to_le_bytes();
-            }
-        });
+        each(
+            threads,
+            v.chunks_mut(size).collect(),
+            |slice: &mut [Number]| {
+                let before = slice.to_vec();
+                for (out, s) in slice.iter_mut().zip(self.start.windows(2)) {
+                    let samples = s[0] as usize..s[1] as usize;
+                    let from = self.from[samples.clone()].iter();
+                    let sum = from
+                        .zip(&self.weights[samples])
+                        .fold(0f32, |sum, (&i, &w)| {
+                            let v = widen(get(&before[i as usize]));
+                            narrow(add64(mul64(v, w), widen(sum)))
+                        });
+                    *out = sum.to_le_bytes();
+                }
+            },
+        );
     }
 }

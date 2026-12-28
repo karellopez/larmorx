@@ -195,7 +195,9 @@ impl Sums {
 
     /// Whether a voxel has a signal (by its sum of squares, or its variance).
     pub fn has_signal(&self, i: usize) -> bool {
-        !(widen(self.own[i]) < LEAST)
+        // (one that is no number counts)
+        let none = widen(self.own[i]) < LEAST;
+        !none
     }
 
     /// The correlation of centre `k` (voxel `i`) with a neighbour of its, which lies at `j`.

@@ -62,13 +62,19 @@ pub(super) fn filter(
     };
     let mut jobs = Vec::new();
     for (k, slab) in out.chunks_mut(w * h * SLICES).enumerate() {
-        let mut parts: Vec<Vec<&mut [Number]>> = (0..h.div_ceil(ROWS)).map(|_| Vec::new()).collect();
+        let mut parts: Vec<Vec<&mut [Number]>> =
+            (0..h.div_ceil(ROWS)).map(|_| Vec::new()).collect();
         for slice in slab.chunks_mut(w * h) {
             for (part, rows) in parts.iter_mut().zip(slice.chunks_mut(w * ROWS)) {
                 part.push(rows);
             }
         }
-        jobs.extend(parts.into_iter().enumerate().map(|(r, p)| (k * SLICES, r * ROWS, p)));
+        jobs.extend(
+            parts
+                .into_iter()
+                .enumerate()
+                .map(|(r, p)| (k * SLICES, r * ROWS, p)),
+        );
     }
     each(threads, jobs, |(first, row, mut out)| {
         let rows = row..row + out[0].len() / w;
@@ -204,7 +210,11 @@ pub(super) fn even(
                 }
             }
             qsort(&mut list, |a: &f32, b: &f32| compare(*a, *b));
-            *o = list.get(size / 2).copied().unwrap_or_default().to_le_bytes();
+            *o = list
+                .get(size / 2)
+                .copied()
+                .unwrap_or_default()
+                .to_le_bytes();
         }
     });
 }

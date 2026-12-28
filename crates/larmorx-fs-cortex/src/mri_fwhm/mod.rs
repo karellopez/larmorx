@@ -16,8 +16,8 @@ mod report;
 mod search;
 
 use larmorx_core::defects::{
-    FS_2074, FS_2075, FS_2076, FS_2077, FS_2078, FS_2079, FS_2230, FS_2231, FS_2379,
-    FS_2490, FS_2491, FS_2492,
+    FS_2074, FS_2075, FS_2076, FS_2077, FS_2078, FS_2079, FS_2230, FS_2231, FS_2379, FS_2490,
+    FS_2491, FS_2492,
 };
 use larmorx_core::math::Libm;
 use larmorx_fs_core::clib::printf::sprintf_f64;
@@ -50,6 +50,9 @@ pub(crate) fn program(p: &mut Process, argv: &[Vec<u8>]) -> Result<i32, Stop> {
     options::checked(p, &mut o)?;
     if o.only_checked {
         return Ok(0);
+    }
+    if o.debug {
+        report::settings_told(p, &o);
     }
     let threads = match o.threads {
         Some(n) if n > 0 => n as usize,
@@ -101,7 +104,11 @@ fn read(p: &mut Process, o: &Options) -> Result<Read, Stop> {
         p.error_printf(codes::BAD_PARM, b"mri_read(): null fname!\n");
         return Err(Stop::Exit(1));
     };
-    let kind = if o.spm { ftype::ANALYZE } else { ftype::UNKNOWN };
+    let kind = if o.spm {
+        ftype::ANALYZE
+    } else {
+        ftype::UNKNOWN
+    };
     let volume = match o.made {
         true if !o.spm => p.read_header(&name, kind)?,
         _ => p.read_volume(&name, kind, true)?,
@@ -152,7 +159,14 @@ fn noise(p: &mut Process, o: &Options, like: &Mri, seen: &mut Seen) -> Result<Mr
         p,
         &[format!("Synthesizing {frames} frames, Seed = {}", seen.seed).as_bytes()],
     );
-    if o.seed >= 0 && !told(p, &FS_2074, "the same noise whatever the seed", "noise of the seed") {
+    if o.seed >= 0
+        && !told(
+            p,
+            &FS_2074,
+            "the same noise whatever the seed",
+            "noise of the seed",
+        )
+    {
         p.srand48(o.seed);
     }
     let g = &like.geom;
@@ -229,7 +243,8 @@ impl Run<'_> {
             return self.sum_of_squares(name);
         }
         if o.normalised {
-            self.p.note(&FS_2079, "--inorm without --smooth-only and a smoothing");
+            self.p
+                .note(&FS_2079, "--inorm without --smooth-only and a smoothing");
         }
         self.measured(&mask)
     }
@@ -292,7 +307,12 @@ impl Run<'_> {
         // (FreeSurfer counts the voxels of every frame of the mask)
         let several = inside.len() > voxels
             && inside.iter().any(|&i| i)
-            && told(self.p, &FS_2490, "the voxels of every frame", "those of the first frame");
+            && told(
+                self.p,
+                &FS_2490,
+                "the voxels of every frame",
+                "those of the first frame",
+            );
         let counted = if several { inside.len() } else { voxels };
         let count = |inside: &[bool]| inside.iter().take(counted).filter(|&&i| i).count();
         let searched = count(&inside);
@@ -339,9 +359,9 @@ impl Run<'_> {
             return None;
         }
         // (sizes that differ in a file's last digits are the same size, and FreeSurfer's numbers are kept)
-        let far = |(a, b): (&f32, &f32)| !((a - b).abs() <= 1e-4 * b.abs());
+        let near = |(a, b): (&f32, &f32)| (a - b).abs() <= 1e-4 * b.abs();
         let used = self.o.by[0] > 0.0 || self.o.to.is_some_and(|t| t[0] > 0.0);
-        if used && own.iter().zip(&sizes).any(far) {
+        if used && !own.iter().zip(&sizes).all(near) {
             return told(self.p, &FS_2492, "the mask's own", "the input's").then_some(own);
         }
         Some(own)
@@ -401,7 +421,13 @@ impl Run<'_> {
         let g = self.p.gaussian_matrix(frames, own as f32, 2, None)?;
         let g = g.new_object().ok_or(Stop::Exit(1))?;
         let voxels = self.voxels();
-        course::over_frames(numbers_mut(&mut self.m), voxels, &mask.inside, &g, self.threads);
+        course::over_frames(
+            numbers_mut(&mut self.m),
+            voxels,
+            &mask.inside,
+            &g,
+            self.threads,
+        );
         Ok(())
     }
 
@@ -428,15 +454,25 @@ impl Run<'_> {
         let half = width as usize / 2;
         let next_frame = !self.was_float && self.m.nframes > 1 && n[2] > 1 && half > 0;
         let next_frame = next_frame
-            && told(self.p, &FS_2231, "the next frame's slices", "the last slice again");
+            && told(
+                self.p,
+                &FS_2231,
+                "the next frame's slices",
+                "the last slice again",
+            );
         let threads = self.threads;
-        let mut filtered = vec![[0u8; 4]; numbers(&self.m).len()];
         let values = numbers(&self.m);
-        let frames: Vec<_> = filtered.chunks_mut(voxels.max(1)).enumerate().collect();
+        let mut filtered = vec![0u8; 4 * values.len()];
+        let out = filtered.as_chunks_mut::<4>().0;
+        let frames: Vec<_> = out.chunks_mut(voxels.max(1)).enumerate().collect();
         let many = threads.min(frames.len()).max(1);
         each(many, frames, |(f, out)| {
             let own = &values[f * voxels..][..voxels];
-            let after = if next_frame { &values[(f + 1) * voxels..] } else { &[] };
+            let after = if next_frame {
+                &values[(f + 1) * voxels..]
+            } else {
+                &[]
+            };
             let inside = threads.div_ceil(many);
             if even {
                 median::even(own, n, width as usize, out, inside);
@@ -444,12 +480,18 @@ impl Run<'_> {
                 median::filter(own, after, n, width as usize, out, inside);
             }
         });
-        numbers_mut(&mut self.m).copy_from_slice(&filtered);
+        self.m.voxels = Some(filtered);
         Ok(())
     }
 
     fn gauss(&mut self, deviations: [f64; 3]) -> Result<Gauss, Stop> {
-        Gauss::new(self.p, self.grid, sizes_of(&self.m), deviations, &self.o.mixed)
+        Gauss::new(
+            self.p,
+            self.grid,
+            sizes_of(&self.m),
+            deviations,
+            &self.o.mixed,
+        )
     }
 
     /// Adds a smoothing by a deviation (mm) to the steps, within the mask or everywhere.
@@ -487,24 +529,14 @@ impl Run<'_> {
     }
 
     /// The smoothings of the command line in their order. `within`: the first one within the mask.
-    fn steps(
-        &mut self,
-        mask: &Mask,
-        within: bool,
-        moved: Moved,
-        odd: bool,
-    ) -> Result<Steps, Stop> {
+    fn steps(&mut self, mask: &Mask, within: bool, moved: Moved, odd: bool) -> Result<Steps, Stop> {
         let o = self.o;
         let axes = match o.axes.iter().any(|&a| a > 0.0) {
             true => Some(self.gauss(o.axes.map(|a| a.max(0.0) / per_deviation()))?),
             false => None,
         };
         // (the box around the mask is enough where nothing outside it is ever read)
-        let small = mask.given
-            && !odd
-            && within
-            && axes.is_none()
-            && moved == Moved::Not;
+        let small = mask.given && !odd && within && axes.is_none() && moved == Moved::Not;
         let part = match small {
             true => mask.part.clone(),
             false => Part::all(self.grid),
@@ -524,7 +556,12 @@ impl Run<'_> {
             let sizes = sizes_of(&self.m);
             let skewed = astray
                 || motion::is_skewed(sizes, way)
-                    && told(self.p, &FS_2379, "the angles as they are", "the angles right");
+                    && told(
+                        self.p,
+                        &FS_2379,
+                        "the angles as they are",
+                        "the angles right",
+                    );
             let lost = self.p.mode().reproduce();
             let layout = Layout {
                 way,
@@ -598,7 +635,7 @@ impl Run<'_> {
     /// `--inorm`: the mean of the mask's values 0 and their deviation 1.
     fn normalise(&mut self, mask: &Mask) {
         let voxels = self.voxels().max(1);
-        let inside = Some(&mask.inside[..]).filter(|_| mask.given);
+        let inside = mask.given.then_some(&mask.inside[..]);
         let sum = self.columns_first(inside, add64);
         let squares = self.columns_first(inside, |sum, v| add64(mul64(v, v), sum));
         let count = match mask.given {
@@ -669,7 +706,10 @@ impl Run<'_> {
             let n = COLUMNS.min(w - first);
             for (k, row) in values.chunks_exact(w).enumerate() {
                 let (r, s, f) = (k % h, k / h % d, k / h / d);
-                for (to, v) in some[(r * d + s) * frames + f].iter_mut().zip(&row[first..first + n]) {
+                for (to, v) in some[(r * d + s) * frames + f]
+                    .iter_mut()
+                    .zip(&row[first..first + n])
+                {
                     *to = f32::from_le_bytes(*v);
                 }
             }
@@ -730,9 +770,7 @@ impl Run<'_> {
         self.say_smoothing();
         let blurs = [("radial", o.radial), ("tangential", o.tangential)];
         let blurs = blurs.iter().filter(|b| b.1.is_some()).map(|b| b.0);
-        let blurs: Vec<String> = blurs
-            .map(|b| format!("Applying {b} motion blur"))
-            .collect();
+        let blurs: Vec<String> = blurs.map(|b| format!("Applying {b} motion blur")).collect();
         let moved = match blurs.is_empty() {
             true => Moved::Not,
             false if told(self.p, &FS_2075, "no motion blur", "the motion blurs") => Moved::Astray,
@@ -762,7 +800,7 @@ impl Run<'_> {
             if steps.list.iter().any(|s| !matches!(s, Step::Motion(_))) {
                 self.p.flush();
             }
-            let trend = Some(&trend).filter(|_| o.save_detrended);
+            let trend = o.save_detrended.then_some(&trend);
             let values = numbers_mut(&mut self.m);
             course::in_place(values, self.grid, trend, &steps, odd, self.threads);
             for b in &blurs {
@@ -791,4 +829,3 @@ struct Masks {
     eroded: usize,
     threshold: f64,
 }
-

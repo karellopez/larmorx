@@ -39,7 +39,6 @@ pub mod mri_vol2surf;
 pub mod mris_preproc;
 pub mod nearest;
 pub mod paint;
-mod parts;
 mod patch;
 mod script;
 mod shared;

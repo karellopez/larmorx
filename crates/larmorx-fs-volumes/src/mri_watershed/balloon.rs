@@ -469,3 +469,64 @@ pub fn displaced(t: V3, s: V3, q: f64, n: V3, f: f64) -> V3 {
 pub fn pulled(t: V3, s: V3, n: V3, f: f32) -> V3 {
     [0, 1, 2].map(|k| (0.8 * f64::from(t[k]) + 0.5 * f64::from(s[k]) + f64::from(f * n[k])) as f32)
 }
+
+#[cfg(test)]
+mod tests {
+    use larmorx_core::wide;
+
+    use super::*;
+
+    /// The 36 values are those of the places worked out one by one, in every width of the processor's vectors, outside the
+    /// volume too.
+    #[test]
+    fn layers_at_every_width() {
+        let size = [19i32, 23, 17];
+        let count = size.iter().product::<i32>();
+        let volume: Vec<u8> = (0..count).map(|k| (k * 37 % 251) as u8 + 1).collect();
+        let grid = Grid {
+            to_voxel: [
+                [-1.0, 0.0, 0.0, 9.3],
+                [0.0, 0.1, -0.97, 11.2],
+                [0.02, 1.0, 0.0, 8.1],
+            ],
+            to_surface: [[0.0; 4]; 3],
+            size,
+        };
+        let normal = [0.48f32, -0.6, 0.64];
+        let plane = super::super::tissues::plane(normal);
+        for k in 0..400 {
+            let at = [0, 1, 2].map(|a| ((k * (7 + 4 * a) + a) % 31) as f32 * 0.9 - 13.0);
+            let one = |once: bool, i: usize| {
+                let (h, [a, b]) = ((i / 9) as f32, NINE[i % 9]);
+                let place = [0, 1, 2].map(|j| {
+                    let (x, n, u, w) = (at[j], normal[j], plane[0][j], plane[1][j]);
+                    if once {
+                        let d = |v: f32| f64::from(v);
+                        (d(x) - d(h) * d(n) + d(a) * d(u) + d(b) * d(w)) as f32
+                    } else {
+                        ((x - h * n) + a * u) + b * w
+                    }
+                });
+                f32::from(grid.value(&volume, place))
+            };
+            for width in wide::widths() {
+                macro_rules! same {
+                    ($once:literal) => {
+                        let layers = Layers::<$once> {
+                            volume: &volume,
+                            grid: &grid,
+                            at,
+                            normal,
+                            plane,
+                            depth: 0.0,
+                        };
+                        let all: [f32; 36] = std::array::from_fn(|i| one($once, i));
+                        assert_eq!(wide::run_at(width, layers), all);
+                    };
+                }
+                same!(true);
+                same!(false);
+            }
+        }
+    }
+}

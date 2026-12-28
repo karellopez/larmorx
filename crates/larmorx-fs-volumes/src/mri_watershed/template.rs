@@ -355,12 +355,13 @@ fn inaccurate(p: &mut Process, own: &[Vec<f32>; 2], t: &Template) {
     p.put_out(b"\nLocalization of inacurate regions: Erosion-Dilation steps");
     let n = own[0].len();
     let (mut wrong, mut sum, mut squares) = (0u32, 0f64, 0f64);
-    for v in 0..n {
-        let part = |k: usize| {
-            let d = own[k][v] - t.mean[k][v];
-            f64::from(d * d / t.variance[k][v])
-        };
-        let s = (part(0) + part(1)) / 2.0;
+    let parts = [0, 1].map(|k| {
+        let of = own[k].iter().zip(&t.mean[k]).zip(&t.variance[k]);
+        of.map(|((v, m), s)| f64::from((v - m) * (v - m) / s))
+    });
+    let [bends, far] = parts;
+    for (bend, far) in bends.zip(far) {
+        let s = (bend + far) / 2.0;
         sum += s;
         squares += s * s;
         wrong += u32::from(s >= WRONG);

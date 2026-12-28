@@ -403,7 +403,7 @@ fn place(p: &mut Process, o: &Options, v: &mut [u8], size: Size) -> Result<(i32,
     let n: u64 = by[0].iter().sum();
     if n <= 100 {
         let text = if o.t1 {
-            "\n Problem in the COG calculation:\n T1.mgz may not contain properly normalized white-matter.\n Confirm that T1.mgz has enough white-matter voxels of value 110.\n If white-matter contains few if any voxels of value 110,\n try adding wm control-points to nu.mgz, and re-run recon-all."
+            "\nProblem in the COG calculation:\nT1.mgz may not contain properly normalized white-matter.\nConfirm that T1.mgz has enough white-matter voxels of value 110.\nIf white-matter contains few if any voxels of value 110,\ntry adding wm control-points to nu.mgz, and re-run recon-all.\n"
         } else {
             "\n Problem in the COG calculation "
         };

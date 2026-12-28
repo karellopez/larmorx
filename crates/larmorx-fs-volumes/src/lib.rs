@@ -107,6 +107,7 @@ pub const PROGRAMS: &[(&str, Body)] = &[
     ("fs_temp_file", fs_temp_file::program),
     ("getfullpath", getfullpath::program),
     ("lta_convert", lta_convert::program),
+    ("mri_watershed", mri_watershed::program),
     ("mri_add_xform_to_header", mri_add_xform_to_header::program),
     ("mri_binarize", mri_binarize::program),
     ("mri_cc", mri_cc::program),

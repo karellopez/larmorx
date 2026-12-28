@@ -212,7 +212,7 @@ pub fn measure(
             told[r] += 2;
         }
     };
-    for v in 0..b.vertices() {
+    for (v, &own) in regions.iter().enumerate() {
         let (x, n) = (three(&b.shape.at[v]), three(&b.shape.normal[v]));
         let mut darkest = (brightest, 0f32);
         for h in -2..=1 {
@@ -229,8 +229,8 @@ pub fn measure(
             for ab in NINE {
                 let at = b.grid.voxel(across(x, n, [one, other], darkest.1, ab));
                 if let Some(at) = at {
-                    add(regions[v], source[b.grid.place(at)]);
-                    if regions[v] == region::NONE {
+                    add(own, source[b.grid.place(at)]);
+                    if own == region::NONE {
                         // (FS-1661: the count of a vertex without a region is the bits of this number)
                         other[2] = f32::from_bits(other[2].to_bits().wrapping_add(1));
                     }
@@ -269,10 +269,10 @@ pub fn measure(
     let lowest = white.min - 10;
     let below = lowest - white.variance / 2;
     let mut grey = [[0u64; 256]; region::COUNT];
-    for v in 0..b.vertices() {
-        let r = usize::from(regions[v]);
+    for (v, &own) in regions.iter().enumerate() {
+        let r = usize::from(own);
         // (FS-1661: a vertex without a region reads and counts in what stands beside the regions' numbers)
-        let lost = regions[v] == region::NONE;
+        let lost = own == region::NONE;
         let (x, n) = (three(&b.shape.at[v]), three(&b.shape.normal[v]));
         let plane = plane(n);
         let mut deep = None;

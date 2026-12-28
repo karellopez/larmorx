@@ -72,7 +72,8 @@ threads, by FreeSurfer's programs and larmorx's (`results/white-time.json`):
     scripts/orchestration/boxed.sh 8 python -P validation/investigations/freesurfer-cleanroom-volumes/white_time.py \
         <a recorded head's mri folder> target/release/larmorx
 
-**`fill_time.py`** and **`cc_time.py`**: the same for recon-all's calls of `mri_fill` and `mri_cc` (`results/fill-time.json`,
+**`fill_time.py`**, **`watershed_time.py`** and **`cc_time.py`**: the same for recon-all's calls of `mri_fill`, `mri_watershed` and `mri_cc`
+(`results/fill-time.json`, `results/watershed-time.json`,
 `results/cc-time.json`), with the same arguments.
 
 **`convert_time.py`**: the same for `mri_convert`, and with `mri_vol2vol` after the arguments for that program: recon-all's

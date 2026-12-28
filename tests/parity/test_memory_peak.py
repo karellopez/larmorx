@@ -6971,6 +6971,8 @@ FS_WRITERS_CASES = [
         "mri_robust_template",
         "--mov few.mgz bytes.mgz --template out.mgz --ixforms identity.nofile identity.nofile --noit",
     ),
+    ("mri_watershed", "-wat -r 60 bytes.mgz out.mgz"),
+    ("mri_watershed", "-r 80 -LABEL -surf ./s bytes.mgz out.mgz"),
 ]
 
 
@@ -7045,6 +7047,11 @@ def test_freesurfer_writers_clean_rooms_need_no_more_memory_than_freesurfer(
     clean = ["--implementation", "clean-room"]
     cmd = [sys.executable, "-m", "larmorx", *clean, "freesurfer", *call]
     env = dict(os.environ) | more | ({"FREESURFER_HOME": str(tmp_path)} if more else {})
+    if program == "mri_watershed":
+        # (its spheres and its template are FreeSurfer's files)
+        from larmorx_validation.freesurfer_unit import freesurfer_env
+
+        env["FREESURFER_HOME"] = freesurfer_env()["FREESURFER_HOME"]
     mine_code, mib, entry, _ = larmorx_peak(cmd, env, tmp_path, theirs, lambda: None)
     assert code == mine_code == 0
     print(f"{program} {line}: larmorx {mib:.1f} MiB, FreeSurfer {theirs:.1f}")

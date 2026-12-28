@@ -89,7 +89,6 @@ pub(crate) fn program(p: &mut Process, argv: &[Vec<u8>]) -> Result<i32, Stop> {
         return Err(error(p, "read failed\n"));
     };
     m.cmdlines.push(command);
-    let size = [m.geom.width, m.geom.height, m.geom.depth];
     let mut space = match o.atlas.take() {
         Some((atlas, transform)) => {
             o.basin_prior = o.basin_prior.filter(|&v| v != 0.0).or(Some(0.32));
@@ -112,7 +111,6 @@ pub(crate) fn program(p: &mut Process, argv: &[Vec<u8>]) -> Result<i32, Stop> {
             None
         }
     };
-    options::seeds_inside(p, &o, size)?;
     let mut again = o.weighted;
     let ends = |end: &[u8]| input.ends_with(end);
     let unchanged = is_conformed(p, &m.geom)
@@ -139,6 +137,7 @@ pub(crate) fn program(p: &mut Process, argv: &[Vec<u8>]) -> Result<i32, Stop> {
             .ok_or(CRASHED)?;
         again = true;
     }
+    options::seeds_inside(p, &o, [m.geom.width, m.geom.height, m.geom.depth])?;
     let guide = match &space {
         Some(s) => Some(Guide::of(p, &s.atlas, &s.volume, &s.matrix)?),
         None => None,

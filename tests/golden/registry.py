@@ -14449,6 +14449,84 @@ def _(ctx: Context) -> dict[str, Any]:
     return {"template": r.output.data, "affine": r.output.affine}
 
 
+def _watershed_inputs(folder: Path) -> None:
+    """A made-up head in 32 voxels of 6 mm a side (whole numbers alone), a small atlas of its halves and its cerebellum
+    with the way there, and what ``mri_watershed`` reads of FreeSurfer: two spheres and a template of six maps."""
+    i, j, k = (2 * v - 31 for v in np.indices((32, 32, 32)))
+    j = j + 3
+    r = 100 * i**2 // 115 + 100 * j**2 // 95 + 100 * k**2 // 150
+    v = np.zeros(r.shape, np.int64)
+    for size, value in ((620, 95), (500, 12), (420, 25), (360, 64), (280, 110)):
+        v = np.where(r < size, value, v)
+    v = v + (v > 0) * ((i * 7 + j * 5 + k * 3) % 5)
+    head = struct.pack(">7ih", 1, 32, 32, 32, 1, 0, 0, 1)
+    head += struct.pack(">15f", 6, 6, 6, -1, 0, 0, 0, 0, -1, 0, 1, 0, 2, -3, 1.5)
+    (folder / "head.mgh").write_bytes(
+        head.ljust(284, b"\0") + v.astype(np.uint8).tobytes(order="F")
+    )
+    # the atlas: prior points every 16 mm, nodes every 32
+    out = struct.pack(">3f8i", 5, 16, 32, 16, 16, 16, 8, 8, 8, 1, 1)
+    labels = (0, 2, 41, 7, 46)
+    for _ in range(8**3):
+        out += struct.pack(">2i", len(labels), 40)
+        for label in labels:
+            out += struct.pack(">i2f", label, 110 if label else 5, 25)
+    for x, y, z in np.ndindex(16, 16, 16):
+        near = (2 * x - 15) ** 2 + (2 * y - 14) ** 2 + (2 * z - 15) ** 2
+        one = (7 if x > 7 else 46) if y > 9 else 2 if x > 7 else 41
+        priors = (
+            ((one, 1.0),) if near < 90 else ((0, 0.75), (one, 0.25)) if near < 170 else ((0, 1.0),)
+        )
+        out += struct.pack(">2i", len(priors), 30)
+        for label, prior in priors:
+            out += struct.pack(">if", label, prior)
+    out += struct.pack(">5i", 0xAB2C, 2, 1, 0, 3)
+    out += struct.pack(">12f", -1, 0, 0, 0, 0, -1, 0, 1, 0, 0, 0, 0)
+    (folder / "a.gca").write_bytes(out + struct.pack(">3i3f", 256, 256, 256, 1, 1, 1))
+    rows = "6 0 0 35 \n0 6 0 32 \n0 0 6 36 \n0 0 0 1 \n"
+    (folder / "t.lta").write_text(
+        f"type      = 0\nnxforms   = 1\nmean      = 0 0 0\nsigma     = 1\n1 4 4\n{rows}",
+        newline="\n",
+    )
+    # the spheres and the template
+    (folder / "lib/bem").mkdir(parents=True)
+    (folder / "average").mkdir()
+    for times in (4, 5):
+        at, faces = _cor_icosahedron(times)
+        text = [f"{len(at)}"] + [
+            f"{n + 1} {p[0]:.6f} {p[1]:.6f} {p[2]:.6f}" for n, p in enumerate(at)
+        ]
+        text += [f"{len(faces)}"] + [
+            f"{n + 1} {f[0] + 1} {f[2] + 1} {f[1] + 1}" for n, f in enumerate(faces)
+        ]
+        (folder / f"lib/bem/ic{times}.tri").write_text("\n".join(text) + "\n", newline="\n")
+    y, x = np.indices((64, 32))
+    wave = ((x * 3 + y * 2) % 16 - 8) / 16
+    pages = np.stack([wave, 1 + wave * 0, wave, -wave, 1.5 + wave, wave]).astype(np.float32)
+    (folder / "average/rigidly_aligned_brain_template.tif").write_bytes(_tiff_maps(pages))
+
+
+@case("cli.freesurfer.mri_watershed", covers=("cli:freesurfer mri_watershed",))
+def _(ctx: Context) -> dict[str, Any]:
+    """``larmorx freesurfer mri_watershed``: a head that is conformed, stripped to the surfaces and the tissues' labels;
+    the atlas's weighting, seeds and regions; the watershed alone with a seed and a threshold (FS-1656), messages."""
+    _watershed_inputs(ctx.dir)
+    lines = [
+        "-less -dark 2 -LABEL -surf out head.mgh out.mgz", "-brain_atlas a.gca t.lta -brainsurf out head.mgh out.mgz",
+        "!-wat -s 128 120 128 -xthresh 100 head.mgh out.mgz", "", "-zz head.mgh out.mgz", "-man 3", "-c 1 2 3", "-b 0.3 head.mgh out.mgz", "-brain_atlas none.gca t.lta head.mgh out.mgz",
+    ]  # fmt: skip
+    with mock.patch.dict(os.environ, {"FREESURFER_HOME": ".", "SUBJECTS_DIR": ".", "OMP_NUM_THREADS": "2"}):  # fmt: skip
+        return _fs_lines(ctx, "mri_watershed", lines, "# created by")
+
+
+@case("py.freesurfer.mri_watershed", covers=("lx.freesurfer.mri_watershed",))
+def _(ctx: Context) -> dict[str, Any]:
+    """``lx.freesurfer.mri_watershed``: the watershed alone of an image in memory, on two threads."""
+    _watershed_inputs(ctx.dir)
+    r = lx.freesurfer.mri_watershed(ctx.dir / "head.mgh", wat=True, n_threads=2)
+    return {"brain": r.output.data, "affine": r.output.affine}
+
+
 @case("cli.freesurfer.mri_pretess", covers=("cli:freesurfer mri_pretess",))
 def _(ctx: Context) -> dict[str, Any]:
     """``larmorx freesurfer mri_pretess``: white matter and a label, the corners left, the edits, the

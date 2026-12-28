@@ -208,11 +208,13 @@ fn option(p: &mut Process, o: &mut Options, args: &[Vec<u8>]) -> Result<usize, S
                 p,
                 "Use the information of atlas (default parms, --help for details)",
             );
-            let [name, transform] = values(p, args)?;
+            // (the atlas is read before the transform's name is looked at)
+            let [name] = values(p, &args[..args.len().min(2)])?;
             let atlas = crate::atlas::read(p, name);
             let Some(atlas) = atlas else {
                 return Err(error(p, "Cannot read the atlas\n"));
             };
+            let [_, transform] = values(p, args)?;
             let Some(transform) = p.transform_read(transform)? else {
                 return Err(error(p, "Cannot read the transform\n"));
             };
@@ -294,10 +296,12 @@ fn option(p: &mut Process, o: &mut Options, args: &[Vec<u8>]) -> Result<usize, S
             o.exclude.push(read.ok_or(Stop::Exit(1))?);
             return Ok(1);
         }
-        b"sa-xmask" => return Err(masks::alone(p, args)?),
+        b"sa-xmask" => {
+            let [_, _] = values(p, args)?;
+            return Err(masks::alone(p, args)?);
+        }
         b"rusage" => {
-            let [name] = values(p, args)?;
-            o.usage = Some(name.to_vec());
+            o.usage = Some(shown(1));
             return Ok(1);
         }
         b"LABEL" => {

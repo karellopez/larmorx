@@ -149,8 +149,7 @@ fn values(p: &mut Process, b: &Balloon, s: &Scene, whole: &mut Whole) -> Result<
     let further = s.shape.as_ref().map(|t| {
         let own = even_distances(b);
         let [to, variance] = [&t.mean[DISTANCE], &t.variance[DISTANCE]];
-        let off = move |v: usize| (to[v] - own[v]) / variance[v].sqrt();
-        off
+        move |v: usize| (to[v] - own[v]) / variance[v].sqrt()
     });
     let otherwise = |v: usize| {
         let Some(off) = &further else { return usual };

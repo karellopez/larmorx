@@ -8,7 +8,7 @@ use larmorx_fs_core::sse::{add64, div64, mul64, narrow, sqrt64, sub64, widen};
 use larmorx_fs_core::{Process, Stop, system};
 
 use super::course::{Series, Steps, Trend};
-use super::grid::{numbers, numbers_mut};
+use super::grid::{get, numbers, numbers_mut};
 use super::likeness::{Centres, Sums, means, width};
 use super::search::Found;
 use super::{Masks, Run, options::Options, six};
@@ -48,7 +48,7 @@ impl Look {
         let series = series(run, trend, odd);
         let odd = series.is_odd();
         let mut sums = Sums::new(&self.centres, odd);
-        series.stream(steps, run.threads, |_, frames| {
+        series.stream(steps, run.threads, |frames| {
             sums.add(&self.centres, frames, odd, run.threads);
         });
         self.hit = sums.correlations(&self.centres, &mut self.six, run.threads);
@@ -133,7 +133,10 @@ fn far(run: &Run, trend: &Trend, odd: bool, steps: &Steps, n: i32) -> Vec<f32> {
     let odd = series.is_odd();
     let part = &steps.part;
     let off = part.off_faces();
-    let asked: Vec<bool> = off.iter().zip(&steps.inside).map(|(a, b)| *a && *b).collect();
+    let mut asked = off;
+    for (a, i) in asked.iter_mut().zip(&steps.inside) {
+        *a &= i;
+    }
     let place: Vec<usize> = part.rows().flat_map(|r| r..r + part.n[0]).collect();
     // (some distances at a time: their sums together are no larger than the series)
     let group = (series.frames / 8).clamp(1, 16);
@@ -147,7 +150,7 @@ fn far(run: &Run, trend: &Trend, odd: bool, steps: &Steps, n: i32) -> Vec<f32> {
                 (c, s)
             })
             .collect();
-        series.stream(steps, run.threads, |_, frames| {
+        series.stream(steps, run.threads, |frames| {
             for (c, s) in &mut sums {
                 s.add(c, frames, odd, run.threads);
             }
@@ -192,20 +195,20 @@ fn two_apart(run: &Run, trend: &Trend, odd: bool, steps: &Steps) -> Option<[f64;
     let mut look = Look::new(run, steps, 2);
     let mut sums = Sums::new(&look.centres, odd);
     let mut mean = vec![0f64; steps.part.voxels()];
-    series.stream(steps, run.threads, |_, boxes| {
+    series.stream(steps, run.threads, |boxes| {
         sums.add(&look.centres, boxes, odd, run.threads);
         for v in boxes {
-            for (m, &v) in mean.iter_mut().zip(v) {
-                *m = add64(*m, widen(v));
+            for (m, v) in mean.iter_mut().zip(v) {
+                *m = add64(*m, widen(get(v)));
             }
         }
     });
     let mean: Vec<f64> = mean.iter().map(|m| widen(narrow(div64(*m, frames)))).collect();
     let mut squares = vec![0f64; mean.len()];
-    series.stream(steps, run.threads, |_, boxes| {
+    series.stream(steps, run.threads, |boxes| {
         for v in boxes {
-            for ((s, &m), &v) in squares.iter_mut().zip(&mean).zip(v) {
-                let d = sub64(widen(v), m);
+            for ((s, &m), v) in squares.iter_mut().zip(&mean).zip(v) {
+                let d = sub64(widen(get(v)), m);
                 *s = add64(*s, mul64(d, d));
             }
         }
@@ -233,7 +236,7 @@ pub(super) fn told(
     if let (Some(values), Some((n, name))) = (far, &o.far) {
         let text = format!("Computing spatial ARN {n} in volume.\nN={n}");
         say(run.p, &[text.as_bytes()]);
-        let frames = values.len() / masks.now.inside.len().max(1);
+        let frames = values.len() / run.grid.iter().product::<usize>().max(1);
         save(run, frames, name, |to| {
             for (to, v) in to.iter_mut().zip(&values) {
                 *to = v.to_le_bytes();
@@ -257,7 +260,7 @@ pub(super) fn told(
     say(run.p, &[b"reselvolume ", &six(volume)]);
     say(run.p, &[b"nresels ", &six(count)]);
     say(run.p, &[b"nvoxperresel ", &six(per)]);
-    let voxels = masks.now.inside.len();
+    let voxels: usize = run.grid.iter().product();
     let place: Vec<usize> = steps.part.rows().flat_map(|r| r..r + steps.part.n[0]).collect();
     // each centre's numbers in a volume of `N` frames
     let scatter = |to: &mut [[u8; 4]], frame: usize, of: &dyn Fn(usize) -> f32| {

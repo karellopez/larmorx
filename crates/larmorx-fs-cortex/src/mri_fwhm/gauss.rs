@@ -12,6 +12,7 @@ use larmorx_fs_core::sse::{add32, mul32, mul64};
 use larmorx_fs_core::{Process, Stop};
 use larmorx_fs_surf::threads::each;
 
+use super::grid::{Number, change, get};
 use super::options::{Mixed, per_deviation};
 
 /// The rows of a slice that the pass from slice to slice takes together.
@@ -36,10 +37,10 @@ pub(super) struct Gauss {
 /// `out[x] = Σ_i from[i stride + x] weights[i]`, each sum from +0 in the weights' order. `from` holds [`VECTOR`] values more than the sums
 /// need.
 struct Sums<'a> {
-    from: &'a [f32],
+    from: &'a [Number],
     stride: usize,
     weights: &'a [f32],
-    out: &'a mut [f32],
+    out: &'a mut [Number],
 }
 
 /// The most sums that run side by side; the last ones of a row run with as many beyond its end as fill a vector.
@@ -51,15 +52,22 @@ impl Kernel for Sums<'_> {
     #[inline(always)]
     fn run<const BYTES: usize>(self) {
         #[inline(always)]
-        fn tile<const N: usize>(from: &[f32], stride: usize, weights: &[f32], out: &mut [f32]) {
+        fn tile<const N: usize>(
+            from: &[Number],
+            stride: usize,
+            weights: &[f32],
+            out: &mut [Number],
+        ) {
             let mut t = [0f32; N];
             for (i, &w) in weights.iter().enumerate() {
                 let r = &from[i * stride..][..N];
                 for x in 0..N {
-                    t[x] += r[x] * w;
+                    t[x] += get(&r[x]) * w;
                 }
             }
-            out.copy_from_slice(&t[..out.len()]);
+            for (o, t) in out.iter_mut().zip(&t) {
+                *o = t.to_le_bytes();
+            }
         }
         let Sums {
             from,
@@ -81,7 +89,7 @@ impl Kernel for Sums<'_> {
 
 /// Every value over the kernel's sum: the quotient of extended precision, rounded once.
 struct Quotients<'a> {
-    values: &'a mut [f32],
+    values: &'a mut [Number],
     scale: F80,
 }
 
@@ -100,18 +108,18 @@ impl Kernel for Quotients<'_> {
         for t in self.values.chunks_mut(32) {
             let mut same = true;
             let mut out = [0f32; 32];
-            for (o, &v) in out.iter_mut().zip(t.iter()) {
-                let q = f64::from(v) / by;
+            for (o, v) in out.iter_mut().zip(t.iter()) {
+                let q = f64::from(get(v)) / by;
                 let (a, b) = ((q * (1.0 - NEAR)) as f32, (q * (1.0 + NEAR)) as f32);
                 *o = a;
                 same &= a.to_bits() == b.to_bits() && (a == 0.0) == (q == 0.0) && !q.is_nan();
             }
             if same {
-                t.copy_from_slice(&out[..t.len()]);
-            } else {
-                for v in t {
-                    *v = quotient(*v, self.scale);
+                for (v, o) in t.iter_mut().zip(&out) {
+                    *v = o.to_le_bytes();
                 }
+            } else {
+                change(t, |v| quotient(v, self.scale));
             }
         }
     }
@@ -184,16 +192,8 @@ impl Gauss {
         })
     }
 
-    /// Smooths `v`, a box of `n` voxels of the grid (0 outside it); `spare` is another one's room. `odd`: a value may be infinite, no
-    /// number or near the largest.
-    pub fn smooth(
-        &self,
-        v: &mut Vec<f32>,
-        spare: &mut Vec<f32>,
-        n: [usize; 3],
-        odd: bool,
-        threads: usize,
-    ) {
+    /// Smooths `v`, a box of `n` voxels of the grid (0 outside it). `odd`: a value may be infinite, no number or near the largest.
+    pub fn smooth(&self, v: &mut [Number], n: [usize; 3], odd: bool, threads: usize) {
         let [w, h, d] = n;
         if v.is_empty() {
             return;
@@ -204,57 +204,56 @@ impl Gauss {
                     row.term_by_term(v, n, k);
                 }
             }
-            for v in v.iter_mut() {
-                *v = quotient(*v, self.scale);
-            }
+            change(v, |v| quotient(v, self.scale));
             return;
         }
         let [along, down, across] = &self.axes;
-        let count = v.len();
-        if along.is_some() || down.is_some() {
-            each(threads, v.chunks_mut(w * h).collect(), |slice| {
-                if let Some(row) = along {
-                    row.along(slice, w);
-                }
-                if let Some(row) = down {
-                    row.down(slice, [w, h]);
-                }
-            });
-        }
-        if let Some(row) = across {
-            v.resize(count + VECTOR, 0.0);
-            spare.resize(count, 0.0);
-            let mut tiles: Vec<Vec<&mut [f32]>> = (0..h.div_ceil(ROWS))
-                .map(|_| Vec::with_capacity(d))
-                .collect();
-            for slice in spare.chunks_mut(w * h) {
-                for (t, rows) in tiles.iter_mut().zip(slice.chunks_mut(ROWS * w)) {
-                    t.push(rows);
-                }
-            }
-            let from = &v[..];
-            each(
-                threads,
-                tiles.into_iter().enumerate().collect(),
-                |(k, tile): (usize, Vec<_>)| {
-                    for (z, out) in tile.into_iter().enumerate() {
-                        let (first, weights) = row.span(z, d);
-                        wide::run(Sums {
-                            from: &from[first * w * h + k * ROWS * w..],
-                            stride: w * h,
-                            weights,
-                            out,
-                        });
-                    }
-                },
-            );
-            std::mem::swap(v, spare);
-        }
-        each(threads, v.chunks_mut(w * h).collect(), |values| {
+        let scaled = |values: &mut [Number]| {
             wide::run(Quotients {
                 values,
                 scale: self.scale,
             });
+        };
+        each(threads, v.chunks_mut(w * h).collect(), |slice| {
+            if let Some(row) = along {
+                row.along(slice, w);
+            }
+            if let Some(row) = down {
+                row.down(slice, [w, h]);
+            }
+            if across.is_none() {
+                scaled(slice);
+            }
+        });
+        let Some(row) = across else {
+            return;
+        };
+        let mut tiles: Vec<Vec<&mut [Number]>> = (0..h.div_ceil(ROWS))
+            .map(|_| Vec::with_capacity(d))
+            .collect();
+        for slice in v.chunks_mut(w * h) {
+            for (t, rows) in tiles.iter_mut().zip(slice.chunks_mut(ROWS * w)) {
+                t.push(rows);
+            }
+        }
+        each(threads, tiles, |mut tile| {
+            // (a few rows of every slice, one after the other)
+            let size = tile[0].len();
+            let mut before = Vec::with_capacity(size * d + VECTOR);
+            for rows in &tile {
+                before.extend_from_slice(rows);
+            }
+            before.resize(size * d + VECTOR, [0; 4]);
+            for (z, out) in tile.iter_mut().enumerate() {
+                let (first, weights) = row.span(z, d);
+                wide::run(Sums {
+                    from: &before[first * size..],
+                    stride: size,
+                    weights,
+                    out,
+                });
+                scaled(out);
+            }
         });
     }
 }
@@ -268,8 +267,8 @@ impl Row {
         (from, &self.weights[first..first + (to - from)])
     }
 
-    fn along(&self, slice: &mut [f32], w: usize) {
-        let mut wider = vec![0f32; w + 2 * self.reach + VECTOR];
+    fn along(&self, slice: &mut [Number], w: usize) {
+        let mut wider = vec![[0u8; 4]; w + 2 * self.reach + VECTOR];
         for row in slice.chunks_mut(w) {
             wider[self.reach..self.reach + w].copy_from_slice(row);
             wide::run(Sums {
@@ -281,10 +280,10 @@ impl Row {
         }
     }
 
-    fn down(&self, slice: &mut [f32], [w, h]: [usize; 2]) {
+    fn down(&self, slice: &mut [Number], [w, h]: [usize; 2]) {
         let mut before = Vec::with_capacity(slice.len() + VECTOR);
         before.extend_from_slice(slice);
-        before.resize(slice.len() + VECTOR, 0.0);
+        before.resize(slice.len() + VECTOR, [0; 4]);
         for (y, out) in slice.chunks_mut(w).enumerate() {
             let (first, weights) = self.span(y, h);
             wide::run(Sums {
@@ -297,7 +296,7 @@ impl Row {
     }
 
     /// Every line along axis `k` as FreeSurfer takes it: each voxel's sum over the whole line.
-    fn term_by_term(&self, v: &mut [f32], n: [usize; 3], k: usize) {
+    fn term_by_term(&self, v: &mut [Number], n: [usize; 3], k: usize) {
         let step = [1, n[0], n[0] * n[1]][k];
         let weight = |far: usize| {
             self.weights
@@ -308,11 +307,11 @@ impl Row {
         let mut line = vec![0f32; n[k]];
         for first in (0..v.len()).filter(|i| i / step % n[k] == 0) {
             for (c, x) in line.iter_mut().enumerate() {
-                *x = v[first + c * step];
+                *x = get(&v[first + c * step]);
             }
             for at in 0..n[k] {
                 let terms = line.iter().enumerate();
-                v[first + at * step] = terms.fold(0f32, |sum, (c, &x)| {
+                let sum = terms.fold(0f32, |sum, (c, &x)| {
                     let term = mul32(x, weight(c.abs_diff(at)));
                     // (of two that are no numbers the sum keeps the first: FreeSurfer's product takes four terms at a time)
                     match c % 4 {
@@ -320,6 +319,7 @@ impl Row {
                         _ => add32(sum, term),
                     }
                 });
+                v[first + at * step] = sum.to_le_bytes();
             }
         }
     }

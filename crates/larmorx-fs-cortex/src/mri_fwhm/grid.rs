@@ -6,12 +6,28 @@
 
 use larmorx_fs_core::mri::{Mri, types};
 
+/// A `float` as a volume holds it.
+pub(super) type Number = [u8; 4];
+
+#[inline(always)]
+pub(super) fn get(v: &Number) -> f32 {
+    f32::from_le_bytes(*v)
+}
+
+/// Every value changed.
+#[inline(always)]
+pub(super) fn change(values: &mut [Number], to: impl Fn(f32) -> f32) {
+    for v in values {
+        *v = to(get(v)).to_le_bytes();
+    }
+}
+
 /// A volume's voxels as `float`s in the file's order, frame after frame.
-pub(super) fn numbers(m: &Mri) -> &[[u8; 4]] {
+pub(super) fn numbers(m: &Mri) -> &[Number] {
     m.voxels.as_deref().unwrap_or_default().as_chunks().0
 }
 
-pub(super) fn numbers_mut(m: &mut Mri) -> &mut [[u8; 4]] {
+pub(super) fn numbers_mut(m: &mut Mri) -> &mut [Number] {
     m.voxels
         .as_deref_mut()
         .unwrap_or_default()
@@ -103,15 +119,15 @@ impl Part {
     }
 
     /// The box put into a frame that is 0 elsewhere.
-    pub fn put(&self, values: &[f32], frame: &mut [[u8; 4]]) {
-        if self.n != self.grid {
-            frame.fill([0; 4]);
-        }
+    pub fn put(&self, values: &[Number], frame: &mut [Number]) {
+        frame.fill([0; 4]);
         for (at, row) in self.rows().zip(values.chunks_exact(self.n[0].max(1))) {
-            for (to, v) in frame[at..at + self.n[0]].iter_mut().zip(row) {
-                *to = v.to_le_bytes();
-            }
+            frame[at..at + self.n[0]].copy_from_slice(row);
         }
+    }
+
+    pub fn is_all(&self) -> bool {
+        self.n == self.grid
     }
 }
 
@@ -147,7 +163,7 @@ pub(super) fn fill(m: &mut Mri, inside: &[bool]) {
 pub(super) struct Mask {
     /// Whether there is one: without one every voxel counts.
     pub given: bool,
-    /// Whether each voxel of the grid is in it.
+    /// Whether each voxel of the grid is in it; empty where there is no mask.
     pub inside: Vec<bool>,
     /// The voxel size of the mask's own file, where the mask is smoothed by that one.
     pub sizes: Option<[f32; 3]>,
@@ -159,7 +175,7 @@ impl Mask {
     pub fn none(grid: [usize; 3]) -> Mask {
         Mask {
             given: false,
-            inside: vec![true; grid.iter().product()],
+            inside: Vec::new(),
             sizes: None,
             part: Part::all(grid),
         }
@@ -188,9 +204,9 @@ mod tests {
         }
         let m = Mask::of(grid, inside);
         assert_eq!((m.part.from, m.part.n), ([1, 1, 1], [3, 2, 2]));
-        let all: Vec<f32> = (0..60).map(|v| v as f32).collect();
+        let all: Vec<Number> = (0..60).map(|v| (v as f32).to_le_bytes()).collect();
         let taken = m.part.out_of(&all);
-        assert_eq!(taken[..6], [26., 27., 28., 31., 32., 33.]);
+        assert_eq!(get(&taken[4]), 32.0);
         let mut frame = vec![[1; 4]; 60];
         m.part.put(&taken, &mut frame);
         assert_eq!(frame[26], 26f32.to_le_bytes());

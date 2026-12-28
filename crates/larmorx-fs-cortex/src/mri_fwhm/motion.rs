@@ -6,6 +6,7 @@ use larmorx_core::math::{Libm, atan2};
 use larmorx_fs_core::sse::{add64, mul64, narrow, widen};
 use larmorx_fs_surf::threads::each;
 
+use super::grid::{Number, get};
 use super::options::{Motion, per_deviation};
 
 /// Where a voxel's samples lie.
@@ -131,23 +132,22 @@ impl Blur {
     }
 
     /// Blurs a frame.
-    pub fn apply(&self, v: &mut Vec<f32>, spare: &mut Vec<f32>, threads: usize) {
+    pub fn apply(&self, v: &mut [Number], threads: usize) {
         let size = self.n[0] * self.n[1];
         if size == 0 {
             return;
         }
-        spare.resize(v.len(), 0.0);
-        let jobs = v.chunks(size).zip(spare.chunks_mut(size)).collect();
-        each(threads, jobs, |(v, out): (&[f32], &mut [f32])| {
-            for (out, s) in out.iter_mut().zip(self.start.windows(2)) {
+        each(threads, v.chunks_mut(size).collect(), |slice: &mut [Number]| {
+            let before = slice.to_vec();
+            for (out, s) in slice.iter_mut().zip(self.start.windows(2)) {
                 let samples = s[0] as usize..s[1] as usize;
                 let from = self.from[samples.clone()].iter();
                 let sum = from.zip(&self.weights[samples]).fold(0f32, |sum, (&i, &w)| {
-                    narrow(add64(mul64(widen(v[i as usize]), w), widen(sum)))
+                    let v = widen(get(&before[i as usize]));
+                    narrow(add64(mul64(v, w), widen(sum)))
                 });
-                *out = sum;
+                *out = sum.to_le_bytes();
             }
         });
-        std::mem::swap(v, spare);
     }
 }

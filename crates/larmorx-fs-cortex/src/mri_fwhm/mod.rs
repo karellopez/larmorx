@@ -237,11 +237,7 @@ impl Run<'_> {
     /// Every value of the volume changed.
     fn each_value(&mut self, change: impl Fn(f32) -> f32 + Sync) {
         let jobs = numbers_mut(&mut self.m).chunks_mut(1 << 16).collect();
-        each(self.threads, jobs, |c: &mut [[u8; 4]]| {
-            for v in c {
-                *v = change(f32::from_le_bytes(*v)).to_le_bytes();
-            }
-        });
+        each(self.threads, jobs, |c| grid::change(c, &change));
     }
 
     fn voxels(&self) -> usize {
@@ -404,7 +400,8 @@ impl Run<'_> {
         let frames = self.m.nframes;
         let g = self.p.gaussian_matrix(frames, own as f32, 2, None)?;
         let g = g.new_object().ok_or(Stop::Exit(1))?;
-        course::over_frames(numbers_mut(&mut self.m), &mask.inside, &g, self.threads);
+        let voxels = self.voxels();
+        course::over_frames(numbers_mut(&mut self.m), voxels, &mask.inside, &g, self.threads);
         Ok(())
     }
 
@@ -432,30 +429,22 @@ impl Run<'_> {
         let next_frame = !self.was_float && self.m.nframes > 1 && n[2] > 1 && half > 0;
         let next_frame = next_frame
             && told(self.p, &FS_2231, "the next frame's slices", "the last slice again");
-        let values: Vec<f32> = numbers(&self.m)
-            .iter()
-            .map(|b| f32::from_le_bytes(*b))
-            .collect();
         let threads = self.threads;
-        let frames: Vec<_> = numbers_mut(&mut self.m)
-            .chunks_mut(voxels.max(1))
-            .enumerate()
-            .collect();
+        let mut filtered = vec![[0u8; 4]; numbers(&self.m).len()];
+        let values = numbers(&self.m);
+        let frames: Vec<_> = filtered.chunks_mut(voxels.max(1)).enumerate().collect();
         let many = threads.min(frames.len()).max(1);
-        each(many, frames, |(f, frame)| {
-            let mut out = vec![0f32; frame.len()];
+        each(many, frames, |(f, out)| {
             let own = &values[f * voxels..][..voxels];
             let after = if next_frame { &values[(f + 1) * voxels..] } else { &[] };
             let inside = threads.div_ceil(many);
             if even {
-                median::even(own, n, width as usize, &mut out, inside);
+                median::even(own, n, width as usize, out, inside);
             } else {
-                median::filter(own, after, n, width as usize, &mut out, inside);
-            }
-            for (to, v) in frame.iter_mut().zip(&out) {
-                *to = v.to_le_bytes();
+                median::filter(own, after, n, width as usize, out, inside);
             }
         });
+        numbers_mut(&mut self.m).copy_from_slice(&filtered);
         Ok(())
     }
 
@@ -609,10 +598,14 @@ impl Run<'_> {
     /// `--inorm`: the mean of the mask's values 0 and their deviation 1.
     fn normalise(&mut self, mask: &Mask) {
         let voxels = self.voxels().max(1);
-        let inside = Some(&mask.inside[..]);
+        let inside = Some(&mask.inside[..]).filter(|_| mask.given);
         let sum = self.columns_first(inside, add64);
         let squares = self.columns_first(inside, |sum, v| add64(mul64(v, v), sum));
-        let n = (mask.inside.iter().filter(|&&i| i).count() * self.m.nframes.max(0) as usize) as f64;
+        let count = match mask.given {
+            true => mask.inside.iter().filter(|&&i| i).count(),
+            false => voxels,
+        };
+        let n = (count * self.m.nframes.max(0) as usize) as f64;
         let mean = div64(sum, n);
         let deviation = sqrt64(sub64(div64(squares, n), mul64(mean, mean)));
         let text = [
@@ -622,15 +615,11 @@ impl Run<'_> {
             &six(deviation),
         ];
         say(self.p, &text);
-        let inside = &mask.inside;
+        let one = |v: f32| narrow(div64(sub64(widen(v), mean), deviation));
         for f in numbers_mut(&mut self.m).chunks_mut(voxels) {
-            for (v, &i) in f.iter_mut().zip(inside) {
-                let own = widen(f32::from_le_bytes(*v));
-                let new = match i {
-                    true => narrow(div64(sub64(own, mean), deviation)),
-                    false => 0.0,
-                };
-                *v = new.to_le_bytes();
+            grid::change(f, one);
+            for (v, _) in f.iter_mut().zip(&mask.inside).filter(|(_, i)| !**i) {
+                *v = [0; 4];
             }
         }
     }

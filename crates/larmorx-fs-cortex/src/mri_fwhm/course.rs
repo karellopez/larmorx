@@ -11,7 +11,7 @@ use larmorx_fs_core::{Process, Stop};
 use larmorx_fs_surf::threads::{each, pieces};
 
 use super::gauss::{Gauss, LARGE};
-use super::grid::Part;
+use super::grid::{Number, Part, get};
 use super::motion::Blur;
 use crate::speech::refuse;
 
@@ -22,7 +22,7 @@ const STEEP: f32 = 1e5;
 
 /// A series and what is taken out of it.
 pub(super) struct Series<'a> {
-    pub values: &'a [[u8; 4]],
+    pub values: &'a [Number],
     pub grid: [usize; 3],
     pub frames: usize,
     pub trend: Option<&'a Trend>,
@@ -31,14 +31,14 @@ pub(super) struct Series<'a> {
 }
 
 /// Whether one of the values is infinite, no number or near the largest.
-pub(super) fn is_odd(values: &[[u8; 4]], threads: usize) -> bool {
-    struct Odd<'a>(&'a [[u8; 4]]);
+pub(super) fn is_odd(values: &[Number], threads: usize) -> bool {
+    struct Odd<'a>(&'a [Number]);
     impl Kernel for Odd<'_> {
         type Out = bool;
         #[inline(always)]
         fn run<const BYTES: usize>(self) -> bool {
             // (a NaN is not below anything)
-            let below = |a: bool, b: &[u8; 4]| a & (f32::from_le_bytes(*b).abs() <= LARGE);
+            let below = |a: bool, v: &Number| a & (get(v).abs() <= LARGE);
             !self.0.iter().fold(true, below)
         }
     }
@@ -62,7 +62,7 @@ pub(super) struct Trend {
 
 /// `to + from by`.
 struct Add<'a> {
-    from: &'a [[u8; 4]],
+    from: &'a [Number],
     by: f32,
     to: &'a mut [f32],
 }
@@ -72,14 +72,14 @@ impl Kernel for Add<'_> {
     #[inline(always)]
     fn run<const BYTES: usize>(self) {
         for (to, v) in self.to.iter_mut().zip(self.from) {
-            *to += f32::from_le_bytes(*v) * self.by;
+            *to += get(v) * self.by;
         }
     }
 }
 
 /// `values - Σ_k weights[k] x[k]`, the sum from +0 in the regressors' order.
 struct Without<'a> {
-    values: &'a mut [f32],
+    values: &'a mut [Number],
     weights: &'a [Vec<f32>],
     x: &'a [f32],
 }
@@ -99,7 +99,7 @@ impl Kernel for Without<'_> {
                 }
             }
             for (v, t) in v.iter_mut().zip(t) {
-                *v -= *t;
+                *v = (get(v) - *t).to_le_bytes();
             }
         }
     }
@@ -110,7 +110,7 @@ impl Trend {
     pub fn new(
         p: &mut Process,
         x: Matrix,
-        values: &[[u8; 4]],
+        values: &[Number],
         voxels: usize,
         odd: bool,
         threads: usize,
@@ -143,7 +143,7 @@ impl Trend {
                     let by = solve.at(k as i32 + 1, f as i32 + 1);
                     if odd {
                         for (to, v) in to.iter_mut().zip(from) {
-                            *to = add32(mul32(f32::from_le_bytes(*v), by), *to);
+                            *to = add32(mul32(get(v), by), *to);
                         }
                     } else {
                         wide::run(Add { from, by, to });
@@ -167,7 +167,7 @@ impl Trend {
     }
 
     /// Takes the trend out of frame `f` of a box; `weights`: the regressors' there.
-    fn take_out(&self, values: &mut [f32], weights: &[Vec<f32>], f: usize) {
+    fn take_out(&self, values: &mut [Number], weights: &[Vec<f32>], f: usize) {
         let x: Vec<f32> = (1..=self.of.cols)
             .map(|c| self.of.at(f as i32 + 1, c))
             .collect();
@@ -175,7 +175,7 @@ impl Trend {
             for (i, v) in values.iter_mut().enumerate() {
                 let terms = weights.iter().zip(&x);
                 let fit = terms.fold(0f32, |t, (w, &x)| add32(mul32(w[i], x), t));
-                *v = sub32(*v, fit);
+                *v = sub32(get(v), fit).to_le_bytes();
             }
         } else {
             wide::run(Without {
@@ -189,7 +189,7 @@ impl Trend {
 
 /// The voxels outside the mask made 0, the others divided by the smoothed mask where there is one.
 struct Inside<'a> {
-    values: &'a mut [f32],
+    values: &'a mut [Number],
     inside: &'a [bool],
     by: Option<&'a [f32]>,
 }
@@ -202,13 +202,13 @@ impl Kernel for Inside<'_> {
         match self.by {
             None => {
                 for (v, &i) in list {
-                    *v = if i { *v } else { 0.0 };
+                    *v = if i { *v } else { [0; 4] };
                 }
             }
             Some(by) => {
                 for ((v, &i), &by) in list.zip(by) {
-                    let q = *v / by;
-                    *v = if i { q } else { 0.0 };
+                    let q = get(v) / by;
+                    *v = if i { q } else { 0.0 }.to_le_bytes();
                 }
             }
         }
@@ -253,20 +253,22 @@ impl Steps {
 
     /// Adds a smoothing within the mask; `own`: the one that the mask itself gets, where it is another.
     pub fn within(&mut self, gauss: Gauss, own: Option<Gauss>, threads: usize) {
-        let mut mask: Vec<f32> = self.inside.iter().map(|&i| f32::from(i)).collect();
+        let one = |&i: &bool| f32::from(i).to_le_bytes();
+        let mut mask: Vec<Number> = self.inside.iter().map(one).collect();
         let of_mask = own.as_ref().unwrap_or(&gauss);
-        of_mask.smooth(&mut mask, &mut Vec::new(), self.part.n, false, threads);
+        of_mask.smooth(&mut mask, self.part.n, false, threads);
+        let mask: Vec<f32> = mask.iter().map(get).collect();
         let mut inside = mask.iter().zip(&self.inside).filter(|(_, i)| **i);
         self.odd |= inside.any(|(v, _)| !(*v >= f32::MIN_POSITIVE));
         self.list.push(Step::Within(gauss, mask));
     }
 
-    fn done(&self, v: &mut Vec<f32>, spare: &mut Vec<f32>, odd: bool, threads: usize) {
+    fn done(&self, v: &mut [Number], odd: bool, threads: usize) {
         let odd = odd || self.odd;
         for step in &self.list {
             match step {
-                Step::Everywhere(gauss) => gauss.smooth(v, spare, self.part.n, odd, threads),
-                Step::Motion(blur) => blur.apply(v, spare, threads),
+                Step::Everywhere(gauss) => gauss.smooth(v, self.part.n, odd, threads),
+                Step::Motion(blur) => blur.apply(v, threads),
                 Step::Within(gauss, mask) => {
                     let inside = &self.inside[..];
                     wide::run(Inside {
@@ -274,10 +276,10 @@ impl Steps {
                         inside,
                         by: None,
                     });
-                    gauss.smooth(v, spare, self.part.n, odd, threads);
+                    gauss.smooth(v, self.part.n, odd, threads);
                     if odd {
                         for ((v, &m), &i) in v.iter_mut().zip(mask).zip(inside) {
-                            *v = if i { div32(*v, m) } else { 0.0 };
+                            *v = if i { div32(get(v), m) } else { 0.0 }.to_le_bytes();
                         }
                         continue;
                     }
@@ -293,15 +295,21 @@ impl Steps {
 }
 
 /// Each voxel's course in the mask times a matrix of a row a frame, in FreeSurfer's order of the terms; outside the mask it stays.
-pub(super) fn over_frames(values: &mut [[u8; 4]], inside: &[bool], g: &Matrix, threads: usize) {
-    let voxels = inside.len();
+pub(super) fn over_frames(
+    values: &mut [Number],
+    voxels: usize,
+    inside: &[bool],
+    g: &Matrix,
+    threads: usize,
+) {
     if voxels == 0 {
         return;
     }
     // (some voxels of every frame are one job)
     let piece = voxels.div_ceil(64 * threads.max(1)).max(256);
-    let mut jobs: Vec<(&[bool], Vec<&mut [[u8; 4]]>)> =
-        inside.chunks(piece).map(|i| (i, Vec::new())).collect();
+    let mut jobs: Vec<(&[bool], Vec<&mut [Number]>)> = (0..voxels.div_ceil(piece))
+        .map(|k| (inside.get(k * piece..).unwrap_or_default(), Vec::new()))
+        .collect();
     for frame in values.chunks_mut(voxels) {
         for (job, part) in jobs.iter_mut().zip(frame.chunks_mut(piece)) {
             job.1.push(part);
@@ -310,9 +318,10 @@ pub(super) fn over_frames(values: &mut [[u8; 4]], inside: &[bool], g: &Matrix, t
     let frames = g.rows as usize;
     each(threads, jobs, |(inside, mut course)| {
         let mut before = vec![0f32; frames];
-        for (i, _) in inside.iter().enumerate().filter(|(_, i)| **i) {
+        let count = course.first().map_or(0, |c| c.len());
+        for i in (0..count).filter(|&i| inside.get(i).is_none_or(|i| *i)) {
             for (b, frame) in before.iter_mut().zip(&course) {
-                *b = f32::from_le_bytes(frame[i]);
+                *b = get(&frame[i]);
             }
             for (f, frame) in course.iter_mut().enumerate() {
                 let terms = before.iter().zip(1..).map(|(&v, c)| (g.at(f as i32 + 1, c), v));
@@ -331,14 +340,13 @@ fn shared(threads: usize, frames: usize) -> (usize, usize) {
 
 impl Series<'_> {
     /// Frame `f`'s box, its trend taken out; `weights`: the trend's in the box.
-    fn frame(&self, part: &Part, f: usize, weights: &[Vec<f32>], v: &mut Vec<f32>) {
+    fn frame(&self, part: &Part, f: usize, weights: &[Vec<f32>], v: &mut Vec<Number>) {
         let voxels: usize = self.grid.iter().product();
         let frame = &self.values[f * voxels..][..voxels];
         v.clear();
         v.reserve(part.voxels());
         for at in part.rows() {
-            let row = &frame[at..at + part.n[0]];
-            v.extend(row.iter().map(|b| f32::from_le_bytes(*b)));
+            v.extend_from_slice(&frame[at..at + part.n[0]]);
         }
         if let Some(t) = self.trend {
             t.take_out(v, weights, f);
@@ -349,30 +357,22 @@ impl Series<'_> {
         self.odd || self.trend.is_some_and(|t| t.odd)
     }
 
-    /// Some frames at a time, all steps done, given to `take` in their order: the first one's number, and the frames' boxes.
-    pub fn stream(&self, steps: &Steps, threads: usize, mut take: impl FnMut(usize, &[Vec<f32>])) {
+    /// Some frames at a time, all steps done, given to `take` in their order.
+    pub fn stream(&self, steps: &Steps, threads: usize, mut take: impl FnMut(&[Vec<Number>])) {
         let size = self.frames.min((2 * threads).max(8));
-        let mut room: Vec<(Vec<f32>, Vec<f32>)> = vec![Default::default(); size];
-        let mut ready: Vec<Vec<f32>> = Vec::with_capacity(size);
+        let mut room: Vec<Vec<Number>> = vec![Vec::new(); size];
         let (many, each_ones) = shared(threads, size);
         let weights = self.trend.map(|t| t.within(&steps.part));
         let weights = weights.unwrap_or_default();
         let mut first = 0;
         while first < self.frames {
             let count = size.min(self.frames - first);
-            each(
-                many,
-                room[..count].iter_mut().enumerate().collect(),
-                |(k, (v, spare)): (usize, &mut (Vec<f32>, Vec<f32>))| {
-                    self.frame(&steps.part, first + k, &weights, v);
-                    steps.done(v, spare, self.is_odd(), each_ones);
-                },
-            );
-            ready.extend(room[..count].iter_mut().map(|r| std::mem::take(&mut r.0)));
-            take(first, &ready);
-            for (r, v) in room.iter_mut().zip(ready.drain(..)) {
-                r.0 = v;
-            }
+            let jobs = room[..count].iter_mut().enumerate().collect();
+            each(many, jobs, |(k, v): (usize, &mut Vec<Number>)| {
+                self.frame(&steps.part, first + k, &weights, v);
+                steps.done(v, self.is_odd(), each_ones);
+            });
+            take(&room[..count]);
             first += count;
         }
     }
@@ -380,7 +380,7 @@ impl Series<'_> {
 
 /// The steps done to every frame of a volume where it is; its trend taken out first.
 pub(super) fn in_place(
-    values: &mut [[u8; 4]],
+    values: &mut [Number],
     grid: [usize; 3],
     trend: Option<&Trend>,
     steps: &Steps,
@@ -400,27 +400,20 @@ pub(super) fn in_place(
     let frames: Vec<_> = values.chunks_mut(voxels).enumerate().collect();
     let (many, each_ones) = shared(threads, frames.len());
     let odd = odd || trend.is_some_and(|t| t.odd);
-    let room = std::sync::Mutex::new(Vec::<(Vec<f32>, Vec<f32>)>::new());
     let weights = trend.map(|t| t.within(&steps.part)).unwrap_or_default();
-    let lock = || {
-        room.lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
-    };
     each(many, frames, |(f, frame)| {
-        let (mut v, mut spare) = lock().pop().unwrap_or_default();
-        let one = Series {
-            values: frame,
-            grid,
-            frames: 1,
-            trend: None,
-            odd,
-        };
-        one.frame(&steps.part, 0, &[], &mut v);
+        if steps.part.is_all() {
+            if let Some(t) = trend {
+                t.take_out(frame, &weights, f);
+            }
+            steps.done(frame, odd, each_ones);
+            return;
+        }
+        let mut v = steps.part.out_of(frame);
         if let Some(t) = trend {
             t.take_out(&mut v, &weights, f);
         }
-        steps.done(&mut v, &mut spare, odd, each_ones);
+        steps.done(&mut v, odd, each_ones);
         steps.part.put(&v, frame);
-        lock().push((v, spare));
     });
 }

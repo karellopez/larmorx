@@ -9,6 +9,7 @@ use larmorx_core::wide::{self, Kernel};
 use larmorx_fs_core::sse::{add32, add64, div64, mul32, mul64, narrow, sqrt64, widen};
 use larmorx_fs_surf::threads::{each, filled};
 
+use super::grid::{Number, get};
 use super::options::per_deviation;
 
 /// A sum of squares below this is no signal.
@@ -24,8 +25,12 @@ pub(super) struct Centres {
 impl Centres {
     /// Those of a box of `n` voxels whose 27 neighbours `apart` voxels away are all in the mask. `inside`: whether each voxel of the box is
     /// in it; outside the box nothing is.
+    /// (`inside` empty: all of it is.)
     pub fn surrounded(n: [usize; 3], inside: &[bool], apart: usize) -> Centres {
-        let mut all = inside.to_vec();
+        let mut all = match inside.is_empty() {
+            true => vec![true; n.iter().product()],
+            false => inside.to_vec(),
+        };
         for (k, step) in [1, n[0], n[0] * n[1]].into_iter().enumerate() {
             let far = apart * step;
             let was = all.clone();
@@ -84,8 +89,8 @@ pub(super) struct Sums {
 }
 
 struct Slice<'a> {
-    from: &'a [f32],
-    next: Option<&'a [f32]>,
+    from: &'a [Number],
+    next: Option<&'a [Number]>,
     own: &'a mut [f32],
     pairs: [&'a mut [f64]; 3],
     row: usize,
@@ -97,9 +102,9 @@ impl Kernel for Slice<'_> {
     #[inline(always)]
     fn run<const BYTES: usize>(self) {
         #[inline(always)]
-        fn products(a: &[f32], b: &[f32], to: &mut [f64]) {
-            for ((t, &a), &b) in to.iter_mut().zip(a).zip(b) {
-                *t += f64::from(a) * f64::from(b);
+        fn products(a: &[Number], b: &[Number], to: &mut [f64]) {
+            for ((t, a), b) in to.iter_mut().zip(a).zip(b) {
+                *t += f64::from(get(a)) * f64::from(get(b));
             }
         }
         let Slice {
@@ -110,7 +115,8 @@ impl Kernel for Slice<'_> {
             row,
             apart,
         } = self;
-        for (t, &v) in own.iter_mut().zip(from) {
+        for (t, v) in own.iter_mut().zip(from) {
+            let v = get(v);
             *t += v * v;
         }
         // (the last ones of a row take the next row's first ones: no centre reads them)
@@ -135,7 +141,7 @@ impl Sums {
     }
 
     /// Adds some frames, each a box's values.
-    pub fn add(&mut self, c: &Centres, frames: &[Vec<f32>], odd: bool, threads: usize) {
+    pub fn add(&mut self, c: &Centres, frames: &[Vec<Number>], odd: bool, threads: usize) {
         let [w, h, _] = c.n;
         let size = w * h;
         if self.own.is_empty() {
@@ -143,14 +149,14 @@ impl Sums {
         }
         if odd {
             for v in frames {
-                for (t, &v) in self.own.iter_mut().zip(v) {
-                    *t = add32(*t, mul32(v, v));
+                for (t, v) in self.own.iter_mut().zip(v) {
+                    *t = add32(*t, mul32(get(v), get(v)));
                 }
                 for (six, &i) in self.six.iter_mut().zip(&c.list) {
                     let i = i as usize;
                     for (f, to) in six.iter_mut().enumerate() {
                         if let Some(j) = c.neighbour(i, f / 2, f % 2 == 1) {
-                            *to = add64(*to, mul64(widen(v[j]), widen(v[i])));
+                            *to = add64(*to, mul64(widen(get(&v[j])), widen(get(&v[i]))));
                         }
                     }
                 }

@@ -3,19 +3,26 @@
 //!
 //! FreeSurfer sorts every voxel's list. Here a small window is narrowed down for sixteen voxels side by side (the least and the greatest
 //! of a few more than half the values are never the middle one: they are thrown out, the next value taken in, until one is left), and a
-//! large one moves along a row over the frame's values in order of size, a bit for each: a step changes one face of the cube, and the
+//! large one moves along a row over some slices' values in order of size, a bit for each: a step changes one face of the cube, and the
 //! middle one is found again a few bits away.
+
+use std::ops::Range;
 
 use larmorx_core::glibc_qsort::qsort;
 use larmorx_core::wide::{self, Kernel};
 use larmorx_fs_surf::threads::{each, pieces};
 
+use super::grid::{Number, get};
+
 /// The largest window that is narrowed down.
-const SMALL: usize = 125;
+const SMALL: usize = 49;
 /// Voxels side by side.
 const N: usize = 16;
+/// The slices, and their rows, that are worked on together.
+const SLICES: usize = 8;
+const ROWS: usize = 48;
 
-/// A frame with its faces repeated around it.
+/// Some rows of some slices of a frame, with those around them; the frame's faces repeated.
 struct Padded {
     v: Vec<f32>,
     row: usize,
@@ -37,11 +44,11 @@ impl Window {
 
 /// `width`: the window's, odd. `after`: the slices that lie behind the frame's last one, instead of that one repeated.
 pub(super) fn filter(
-    frame: &[f32],
-    after: &[f32],
+    frame: &[Number],
+    after: &[Number],
     n: [usize; 3],
     width: usize,
-    out: &mut [f32],
+    out: &mut [Number],
     threads: usize,
 ) {
     let [w, h, d] = n;
@@ -53,59 +60,76 @@ pub(super) fn filter(
         half,
         deep: if d == 1 { 0 } else { half },
     };
-    let padded = Padded::new(frame, after, n, window);
-    let sum = padded.v.iter().fold(0f32, |s, v| s + v * 0.0);
-    // (zeros of both signs are the same to a sort and not to a file)
-    let signs = padded.v.iter().fold((false, false), |(p, m), v| {
-        let zero = *v == 0.0;
-        (
-            p | (zero && v.is_sign_positive()),
-            m | (zero && v.is_sign_negative()),
-        )
-    });
-    let rows = pieces(out, w);
-    if sum != 0.0 || sum.is_nan() || signs == (true, true) {
-        each(threads, rows, |(at, row)| {
-            for (x, o) in row.iter_mut().enumerate() {
-                *o = padded.sorted([x, at / w % h, at / w / h], window);
+    let mut jobs = Vec::new();
+    for (k, slab) in out.chunks_mut(w * h * SLICES).enumerate() {
+        let mut parts: Vec<Vec<&mut [Number]>> = (0..h.div_ceil(ROWS)).map(|_| Vec::new()).collect();
+        for slice in slab.chunks_mut(w * h) {
+            for (part, rows) in parts.iter_mut().zip(slice.chunks_mut(w * ROWS)) {
+                part.push(rows);
             }
-        });
-    } else if window.count() <= SMALL {
-        each(threads, rows, |(at, row)| {
-            wide::run(Narrowed {
-                from: &padded,
-                window,
-                at: padded.at([0, at / w % h, at / w / h], window),
-                out: row,
-            });
-        });
-    } else {
-        let order = Order::of(&padded.v);
-        each(threads, pieces(out, w * h), |(at, slice)| {
-            let mut moving = Moving::new(&order, window.count() / 2);
-            for (y, row) in slice.chunks_mut(w).enumerate() {
-                moving.along(&padded, window, padded.at([0, y, at / (w * h)], window), row);
-            }
-        });
+        }
+        jobs.extend(parts.into_iter().enumerate().map(|(r, p)| (k * SLICES, r * ROWS, p)));
     }
+    each(threads, jobs, |(first, row, mut out)| {
+        let rows = row..row + out[0].len() / w;
+        let padded = Padded::new(frame, after, n, window, rows, first..first + out.len());
+        let mut places = Vec::new();
+        for (z, slice) in out.iter_mut().enumerate() {
+            for (y, row) in slice.chunks_mut(w).enumerate() {
+                places.push((z * padded.slice + y * padded.row, row));
+            }
+        }
+        if padded.is_odd() {
+            for (at, row) in places {
+                for (x, o) in row.iter_mut().enumerate() {
+                    *o = padded.sorted(at + x, window).to_le_bytes();
+                }
+            }
+        } else if window.count() <= SMALL {
+            for (at, out) in places {
+                wide::run(Narrowed {
+                    from: &padded,
+                    window,
+                    at,
+                    out,
+                });
+            }
+        } else {
+            let order = Order::of(&padded.v);
+            let mut moving = Moving::new(&order, window.count() / 2);
+            for (at, row) in places {
+                moving.along(&padded, window, at, row);
+            }
+        }
+    });
 }
 
 impl Padded {
-    fn new(frame: &[f32], after: &[f32], [w, h, d]: [usize; 3], window: Window) -> Padded {
+    /// The rows `some` of the slices `slices` and those the window reaches from them.
+    fn new(
+        frame: &[Number],
+        after: &[Number],
+        [w, h, d]: [usize; 3],
+        window: Window,
+        some: Range<usize>,
+        slices: Range<usize>,
+    ) -> Padded {
         let (half, deep) = (window.half, window.deep);
-        let (row, rows) = (w + 2 * half, h + 2 * half);
-        let mut v = Vec::with_capacity(row * rows * (d + 2 * deep));
-        for z in 0..d + 2 * deep {
-            let behind = z.checked_sub(deep + d).filter(|k| (k + 1) * w * h <= after.len());
+        let (row, rows) = (w + 2 * half, some.len() + 2 * half);
+        let mut v = Vec::with_capacity(row * rows * (slices.len() + 2 * deep));
+        for z in slices.start..slices.end + 2 * deep {
+            let behind = z
+                .checked_sub(deep + d)
+                .filter(|k| (k + 1) * w * h <= after.len());
             let slice = match behind {
                 Some(k) => &after[k * w * h..][..w * h],
                 None => &frame[z.saturating_sub(deep).min(d - 1) * w * h..][..w * h],
             };
-            for y in 0..rows {
+            for y in some.start..some.end + 2 * half {
                 let own = &slice[y.saturating_sub(half).min(h - 1) * w..][..w];
-                v.extend(std::iter::repeat_n(own[0], half));
-                v.extend_from_slice(own);
-                v.extend(std::iter::repeat_n(own[w - 1], half));
+                v.extend(std::iter::repeat_n(get(&own[0]), half));
+                v.extend(own.iter().map(get));
+                v.extend(std::iter::repeat_n(get(&own[w - 1]), half));
             }
         }
         Padded {
@@ -115,21 +139,25 @@ impl Padded {
         }
     }
 
-    /// Where a voxel's window begins.
-    fn at(&self, [x, y, z]: [usize; 3], _: Window) -> usize {
-        z * self.slice + y * self.row + x
+    /// Whether a value is infinite or no number, or zeros of both signs are there: they are the same to a sort and not to a file.
+    fn is_odd(&self) -> bool {
+        let (mut all, mut plus, mut minus) = (true, false, false);
+        for v in &self.v {
+            all &= v.is_finite();
+            plus |= v.to_bits() == 0;
+            minus |= v.to_bits() == 1 << 31;
+        }
+        !all || plus && minus
     }
 
-    /// The middle one as FreeSurfer's sort leaves it: values that are no numbers compare as nothing else does.
-    fn sorted(&self, at: [usize; 3], window: Window) -> f32 {
-        let first = self.at(at, window);
+    /// The middle one of the window that begins at `first` as FreeSurfer's sort leaves it: values that are no numbers compare as nothing
+    /// else does.
+    fn sorted(&self, first: usize, window: Window) -> f32 {
         let side = 2 * window.half + 1;
         let mut list = Vec::with_capacity(window.count());
         for z in 0..2 * window.deep + 1 {
             for y in 0..side {
-                for x in 0..side {
-                    list.push(self.v[first + z * self.slice + y * self.row + x]);
-                }
+                list.extend_from_slice(&self.v[first + z * self.slice + y * self.row..][..side]);
             }
         }
         qsort(&mut list, |a: &f32, b: &f32| compare(*a, *b));
@@ -144,7 +172,13 @@ fn compare(a: f32, b: f32) -> i32 {
 
 /// The middle one of an even window's list (FS-2076): the first `width`³ values of the wider window it goes through (of none: the first
 /// value).
-pub(super) fn even(frame: &[f32], n: [usize; 3], width: usize, out: &mut [f32], threads: usize) {
+pub(super) fn even(
+    frame: &[Number],
+    n: [usize; 3],
+    width: usize,
+    out: &mut [Number],
+    threads: usize,
+) {
     let [w, h, d] = n;
     let half = (width / 2) as isize;
     let size = if d == 1 { width.pow(2) } else { width.pow(3) };
@@ -154,9 +188,7 @@ pub(super) fn even(frame: &[f32], n: [usize; 3], width: usize, out: &mut [f32], 
     }
     each(threads, pieces(out, w.max(1)), |(at, row)| {
         for (x, o) in row.iter_mut().enumerate() {
-            let near = |at: usize, by: isize, n: usize| {
-                at.saturating_add_signed(by).min(n - 1)
-            };
+            let near = |at: usize, by: isize, n: usize| at.saturating_add_signed(by).min(n - 1);
             let deep = if d == 1 { 0..=0 } else { -half..=half };
             let mut list = Vec::with_capacity(size);
             'full: for dz in deep {
@@ -166,12 +198,13 @@ pub(super) fn even(frame: &[f32], n: [usize; 3], width: usize, out: &mut [f32], 
                             break 'full;
                         }
                         let (y, z) = (at / w % h, at / w / h);
-                        list.push(frame[(near(z, dz, d) * h + near(y, dy, h)) * w + near(x, dx, w)]);
+                        let place = (near(z, dz, d) * h + near(y, dy, h)) * w + near(x, dx, w);
+                        list.push(get(&frame[place]));
                     }
                 }
             }
             qsort(&mut list, |a: &f32, b: &f32| compare(*a, *b));
-            *o = list.get(size / 2).copied().unwrap_or_default();
+            *o = list.get(size / 2).copied().unwrap_or_default().to_le_bytes();
         }
     });
 }
@@ -181,8 +214,11 @@ struct Narrowed<'a> {
     from: &'a Padded,
     window: Window,
     at: usize,
-    out: &'a mut [f32],
+    out: &'a mut [Number],
 }
+
+/// Sixteen voxels' values.
+type Column = [f32; N];
 
 impl Kernel for Narrowed<'_> {
     type Out = ();
@@ -195,24 +231,24 @@ impl Kernel for Narrowed<'_> {
             let (x, y, z) = (k % side, k / side % side, k / side / side);
             *p = self.at + z * self.from.slice + y * self.from.row + x;
         }
-        let (v, places) = (&self.from.v[..], &places[..count]);
-        let w = self.out.len();
-        let mut x = 0;
-        while x < w {
-            // (the last ones of a row again with those before them)
-            let first = x.min(w.saturating_sub(N));
-            let many = N.min(w);
-            let mut some = [[0f32; N]; SMALL / 2 + 3];
-            let load = |k: usize| -> [f32; N] {
-                let mut l = [0f32; N];
-                l[..many].copy_from_slice(&v[places[k] + first..][..many]);
-                l
+        let v = &self.from.v[..];
+        for (c, out) in self.out.chunks_mut(N).enumerate() {
+            let load = |k: usize| -> Column {
+                let from = &v[places[k] + c * N..];
+                match from.first_chunk() {
+                    Some(l) => *l,
+                    None => {
+                        let mut l = [0f32; N];
+                        l[..from.len()].copy_from_slice(from);
+                        l
+                    }
+                }
             };
-            let mut size = count / 2 + 2;
-            for (k, s) in some[..size.min(count)].iter_mut().enumerate() {
+            let mut some = [[0f32; N]; SMALL / 2 + 3];
+            let mut size = (count / 2 + 2).min(count);
+            for (k, s) in some[..size].iter_mut().enumerate() {
                 *s = load(k);
             }
-            size = size.min(count);
             let mut next = size;
             while size > 1 {
                 least_and_greatest(&mut some[..size]);
@@ -220,148 +256,148 @@ impl Kernel for Narrowed<'_> {
                 if next < count {
                     some[0] = load(next);
                     next += 1;
-                    size -= 1;
-                } else if size == 2 {
-                    size = 1;
                 } else {
-                    some.copy_within(1..size - 1, 0);
-                    size -= 2;
+                    some[0] = some[size - 2];
+                    size -= 1;
                 }
+                size -= 1;
             }
-            self.out[first..first + many].copy_from_slice(&some[0][..many]);
-            x += N;
+            for (o, v) in out.iter_mut().zip(&some[0]) {
+                *o = v.to_le_bytes();
+            }
         }
     }
 }
 
 /// Puts the least of each column first and the greatest last.
 #[inline(always)]
-fn least_and_greatest(v: &mut [[f32; N]]) {
+fn least_and_greatest(v: &mut [Column]) {
     #[inline(always)]
-    fn order(v: &mut [[f32; N]], a: usize, b: usize) {
-        let (x, y) = (v[a], v[b]);
+    fn ordered(x: &Column, y: &Column) -> (Column, Column) {
+        let (mut low, mut high) = ([0f32; N], [0f32; N]);
         for i in 0..N {
-            v[a][i] = if y[i] < x[i] { y[i] } else { x[i] };
-            v[b][i] = if y[i] < x[i] { x[i] } else { y[i] };
+            low[i] = if y[i] < x[i] { y[i] } else { x[i] };
+            high[i] = if y[i] < x[i] { x[i] } else { y[i] };
         }
+        (low, high)
     }
     let n = v.len();
-    let half = n / 2;
-    // (pairs from outside in: the smaller one of each in the first half)
-    for i in 0..half {
-        order(v, i, n - 1 - i);
+    let (mut least, mut greatest) = ordered(&v[0], &v[n - 1]);
+    // (two by two: the smaller one against the least, the greater one against the greatest)
+    let mut i = 1;
+    while i + 1 < n - 1 {
+        let (low, high) = ordered(&v[i], &v[i + 1]);
+        (least, v[i]) = ordered(&least, &low);
+        (v[i + 1], greatest) = ordered(&high, &greatest);
+        i += 2;
     }
-    let lower = n.div_ceil(2);
-    for i in 1..lower {
-        order(v, 0, i);
+    if i < n - 1 {
+        let (low, high) = ordered(&least, &v[i]);
+        least = low;
+        (v[i], greatest) = ordered(&high, &greatest);
     }
-    for i in half..n - 1 {
-        order(v, i, n - 1);
-    }
+    v[0] = least;
+    v[n - 1] = greatest;
 }
 
-/// A frame's voxels in order of their values.
-struct Order {
-    /// Each voxel's place in the order.
+/// Some values in their order of size.
+struct Order<'a> {
+    of: &'a [f32],
+    /// Each value's place in the order, and the value at each place.
     place: Vec<u32>,
-    values: Vec<f32>,
+    at: Vec<u32>,
 }
 
-impl Order {
-    fn of(v: &[f32]) -> Order {
+impl Order<'_> {
+    fn of(v: &[f32]) -> Order<'_> {
         let mut list: Vec<(f32, u32)> = v.iter().copied().zip(0..).collect();
         list.sort_unstable_by(|a, b| a.0.total_cmp(&b.0).then(a.1.cmp(&b.1)));
         let mut place = vec![0; v.len()];
         for (k, (_, i)) in (0u32..).zip(&list) {
             place[*i as usize] = k;
         }
-        Order {
-            place,
-            values: list.into_iter().map(|l| l.0).collect(),
-        }
+        let at = list.iter().map(|l| l.1).collect();
+        Order { of: v, place, at }
     }
 }
 
 /// The values of a window, a bit at each one's place in the order.
 struct Moving<'a> {
-    order: &'a Order,
+    order: &'a Order<'a>,
     bits: Vec<u64>,
-    /// The place looked at, and how many of the window's values lie before it.
-    at: usize,
+    /// The word looked at, and how many of the window's values lie before it.
+    word: usize,
     below: usize,
     middle: usize,
 }
 
 impl<'a> Moving<'a> {
-    fn new(order: &'a Order, middle: usize) -> Moving<'a> {
+    fn new(order: &'a Order<'a>, middle: usize) -> Moving<'a> {
         Moving {
             order,
-            bits: vec![0; order.values.len().div_ceil(64)],
-            at: 0,
+            bits: vec![0; order.at.len().div_ceil(64)],
+            word: 0,
             below: 0,
             middle,
         }
     }
 
-    fn turn(&mut self, voxel: usize) {
-        let place = self.order.place[voxel] as usize;
-        let (word, bit) = (place / 64, 1 << (place % 64));
-        self.bits[word] ^= bit;
-        if place < self.at {
-            let there = self.bits[word] & bit != 0;
-            self.below = self.below.wrapping_add_signed(if there { 1 } else { -1 });
-        }
-    }
-
     /// One face of the window along the rows: its values taken in, or out.
-    fn face(&mut self, p: &Padded, window: Window, first: usize) {
+    #[inline(always)]
+    fn face(&mut self, p: &Padded, window: Window, first: usize, taken: bool) {
+        let mut before = 0;
         for z in 0..2 * window.deep + 1 {
             for y in 0..2 * window.half + 1 {
-                self.turn(first + z * p.slice + y * p.row);
+                let place = self.order.place[first + z * p.slice + y * p.row] as usize;
+                let word = place / 64;
+                self.bits[word] ^= 1 << (place % 64);
+                before += usize::from(word < self.word);
             }
+        }
+        if taken {
+            self.below += before;
+        } else {
+            self.below -= before;
         }
     }
 
     /// The value with as many of the window's before it as the middle one has.
     fn value(&mut self) -> f32 {
         // (word by word to the one that holds it, then bit by bit)
-        let mut word = self.at / 64;
-        self.below -= (self.bits[word] & ((1u64 << (self.at % 64)) - 1)).count_ones() as usize;
         while self.below > self.middle {
-            word -= 1;
-            self.below -= self.bits[word].count_ones() as usize;
+            self.word -= 1;
+            self.below -= self.bits[self.word].count_ones() as usize;
         }
         loop {
-            let here = self.bits[word].count_ones() as usize;
+            let here = self.bits[self.word].count_ones() as usize;
             if self.below + here > self.middle {
                 break;
             }
             self.below += here;
-            word += 1;
+            self.word += 1;
         }
-        let mut bits = self.bits[word];
+        let mut bits = self.bits[self.word];
         for _ in self.below..self.middle {
             bits &= bits - 1;
         }
-        self.at = word * 64 + bits.trailing_zeros() as usize;
-        self.below = self.middle;
-        self.order.values[self.at]
+        let place = self.word * 64 + bits.trailing_zeros() as usize;
+        self.order.of[self.order.at[place] as usize]
     }
 
-    fn along(&mut self, p: &Padded, window: Window, first: usize, out: &mut [f32]) {
+    fn along(&mut self, p: &Padded, window: Window, first: usize, out: &mut [Number]) {
         let side = 2 * window.half + 1;
         for x in 0..side {
-            self.face(p, window, first + x);
+            self.face(p, window, first + x, true);
         }
         for (x, o) in out.iter_mut().enumerate() {
             if x > 0 {
-                self.face(p, window, first + x - 1);
-                self.face(p, window, first + x + side - 1);
+                self.face(p, window, first + x - 1, false);
+                self.face(p, window, first + x + side - 1, true);
             }
-            *o = self.value();
+            *o = self.value().to_le_bytes();
         }
         for x in 0..side {
-            self.face(p, window, first + out.len() - 1 + x);
+            self.face(p, window, first + out.len() - 1 + x, false);
         }
     }
 }
@@ -371,30 +407,41 @@ mod tests {
     use super::*;
 
     /// Numbers of a simple generator.
-    fn made(n: usize, few: bool) -> Vec<f32> {
+    fn made(n: usize, few: bool) -> Vec<Number> {
         let mut s = 12345u64;
         let next = || {
-            s = s.wrapping_mul(6_364_136_223_846_793_005).wrapping_add(1_442_695_040_888_963_407);
+            s = s
+                .wrapping_mul(6_364_136_223_846_793_005)
+                .wrapping_add(1_442_695_040_888_963_407);
             let v = (s >> 40) as f32 - 8e6;
-            if few { (v / 4e6).round() + 10.0 } else { v }
+            let v = if few { (v / 4e6).round() + 10.0 } else { v };
+            v.to_le_bytes()
         };
         std::iter::repeat_with(next).take(n).collect()
     }
 
     #[test]
     fn every_way_finds_the_middle_one() {
-        for (n, few) in [([19, 7, 6], false), ([5, 9, 4], true), ([33, 20, 1], false), ([1, 1, 3], true)] {
+        for (n, few) in [
+            ([19, 7, 11], false),
+            ([4, 101, 9], false),
+            ([5, 9, 4], true),
+            ([33, 20, 1], false),
+            ([1, 1, 3], true),
+        ] {
             let v = made(n.iter().product(), few);
             for width in [1, 3, 5, 7, 9] {
                 let half = width / 2;
-                let window = Window { half, deep: if n[2] == 1 { 0 } else { half } };
-                let padded = Padded::new(&v, &[], n, window);
+                let deep = if n[2] == 1 { 0 } else { half };
+                let window = Window { half, deep };
+                let padded = Padded::new(&v, &[], n, window, 0..n[1], 0..n[2]);
                 for threads in [1, 3] {
-                    let mut out = vec![0f32; v.len()];
+                    let mut out = vec![[0; 4]; v.len()];
                     filter(&v, &[], n, width, &mut out, threads);
                     for (i, o) in out.iter().enumerate() {
-                        let at = [i % n[0], i / n[0] % n[1], i / n[0] / n[1]];
-                        assert_eq!(*o, padded.sorted(at, window), "{n:?} {width} {i}");
+                        let (y, z) = (i / n[0] % n[1], i / n[0] / n[1]);
+                        let first = z * padded.slice + y * padded.row + i % n[0];
+                        assert_eq!(get(o), padded.sorted(first, window), "{n:?} {width} {i}");
                     }
                 }
             }

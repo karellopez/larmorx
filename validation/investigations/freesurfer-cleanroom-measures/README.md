@@ -51,6 +51,8 @@ are multiplied by 180 in single precision. The angle between two faces is an ext
 | `both.py` | the official program's streams and files, and the candidate's, for lines of a suite's folder |
 | `bisect_voxels.py` | the voxels at which two `mri_surf2volseg` runs part, found by halving the voxels asked for |
 | `small_time.sh` | the times of the small volume programs on a recorded head, both programs, 1 to 8 threads |
+| `page_times.py` | the times on the evidence pages (`page_times.json`): every call the pages show, both programs in turns at 1, 4 and 8 threads; `--quiet` for the final ones, on a machine with nothing else to do |
+| `rounded_angles.c` | the C library's `atan2f`, `atanf`, `acosf` and `asinf` correctly rounded, put before CORE-MATH's library (`LD_PRELOAD`): with them FreeSurfer's own `mrisp_paint` and `mris_curvature_stats` write the clean rooms' default, bit for bit (2026-12-28), so the default differs from FreeSurfer's by the rounding of these angles alone |
 | `again.sh` | one call many times on several threads against its answer on one |
 
 **And of the small programs** (2026-12-27; the suites `freesurfer-small-transforms` and `freesurfer-small-volumes`). `mri_matrix_multiply` inverts in place: the fourth row that an `.xfm` leaves open is that of the inverse before it (9 of 600

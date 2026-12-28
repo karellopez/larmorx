@@ -26,7 +26,7 @@ from larmorx_validation.parity.freesurfer_first_surface import (
     volume,
 )
 from larmorx_validation.parity.freesurfer_fix_topology import write_surface
-from larmorx_validation.parity.freesurfer_lines import Lines, folder
+from larmorx_validation.parity.freesurfer_lines import Lines, folder, recon_all_log
 from larmorx_validation.parity.freesurfer_mri_info import recorded
 from larmorx_validation.parity.harness import SKIPPED, Case, CheckList, Outcome, Suite
 
@@ -229,7 +229,8 @@ def cases(tier: str) -> list[Case]:
     if available():
         return []
     out = [Case(f"lines-{c.id}", c.category, c.description, ("lines", c)) for c in OF_LINES.cases(tier)]  # fmt: skip
-    runs = [h.parent.parent.name for h in recorded() if (h / "surf" / "lh.orig").is_file()]
+    # (the longitudinal stream begins with the template's surfaces and never asks for it)
+    runs = [h.parent.parent.name for h in recorded() if PROGRAM in recon_all_log(h)]
     if tier == "smoke":
         runs = [r for r in runs if r == QUICK]
     what = "recon-all's calls on a recorded head, both hemispheres"

@@ -141,7 +141,13 @@ In order:
    (`ERROR_NOFILE`, after the operating system's message). Then the atlas renormalized to the intensities: one input
    only (`GCArenormalizeIntensities: can only renormalize scalars`); each label's scale is its intensity over its
    mode (below; the left lateral ventricle's prior-weighted mean when the mode is not above 0; 1 when the intensity
-   is not above 0 or no mode), printed `rescaling <name> from %2.0f --> %2.0f`; then every node class (z, then y,
+   is not above 0 or no mode), printed `rescaling <name> from %2.0f --> %2.0f` (the mode or mean `b`, and `b s` with
+   `s = intensity / b`, quotient and product in single precision: 109 for 109.5 from 108). That mean: over every node
+   class of label 4 (z, then y, then x; x fastest) `Σ w μ / Σ w`, `w` the label's prior at the node's prior point,
+   **`0.1 / t` where that point does not list the label** (`t` its training count, a single-precision quotient; 1e-10
+   for a count of 0), never left out; `w μ` and its sum in single precision, `Σ w` in double. (**checked**, relay 60:
+   249 lines of 249, every half intensity from 1.5 to 249.5 with labels the atlas lacks; without the unlisted
+   points 221 of 498 numbers, with `0.01 / t` 215.); then every node class (z, then y,
    then x) of a listed label (its first entry) has its first mean scaled (`float`), or set to a third of the
    intensity where the class is the unknown label with a mean below 1.
 

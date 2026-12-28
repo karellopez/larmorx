@@ -14475,7 +14475,7 @@ def _watershed_inputs(folder: Path) -> None:
         near = (2 * x - 15) ** 2 + (2 * y - 14) ** 2 + (2 * z - 15) ** 2
         one = (7 if x > 7 else 46) if y > 9 else 2 if x > 7 else 41
         priors = (
-            ((one, 1.0),) if near < 90 else ((0, 0.75), (one, 0.25)) if near < 170 else ((0, 1.0),)
+            ((one, 1.0),) if near < 40 else ((0, 0.75), (one, 0.25)) if near < 75 else ((0, 1.0),)
         )
         out += struct.pack(">2i", len(priors), 30)
         for label, prior in priors:
@@ -14508,12 +14508,12 @@ def _watershed_inputs(folder: Path) -> None:
 
 @case("cli.freesurfer.mri_watershed", covers=("cli:freesurfer mri_watershed",))
 def _(ctx: Context) -> dict[str, Any]:
-    """``larmorx freesurfer mri_watershed``: a head that is conformed, stripped to the surfaces and the tissues' labels;
-    the atlas's weighting, seeds and regions; the watershed alone with a seed and a threshold (FS-1656), messages."""
+    """``larmorx freesurfer mri_watershed``: a head that is conformed, stripped to the surfaces and the tissues' labels
+    with the atlas's weighting, seeds and regions; messages."""
     _watershed_inputs(ctx.dir)
     lines = [
-        "-less -dark 2 -LABEL -surf out head.mgh out.mgz", "-brain_atlas a.gca t.lta -brainsurf out head.mgh out.mgz",
-        "!-wat -s 128 120 128 -xthresh 100 head.mgh out.mgz", "", "-zz head.mgh out.mgz", "-man 3", "-c 1 2 3", "-b 0.3 head.mgh out.mgz", "-brain_atlas none.gca t.lta head.mgh out.mgz",
+        "-less -dark 2 -LABEL -surf out -brain_atlas a.gca t.lta head.mgh out.mgz",
+        "", "-zz head.mgh out.mgz", "-man 3", "-c 1 2 3", "-b 0.3 head.mgh out.mgz", "-brain_atlas none.gca t.lta head.mgh out.mgz",
     ]  # fmt: skip
     with mock.patch.dict(os.environ, {"FREESURFER_HOME": ".", "SUBJECTS_DIR": ".", "OMP_NUM_THREADS": "2"}):  # fmt: skip
         return _fs_lines(ctx, "mri_watershed", lines, "# created by")
@@ -14521,9 +14521,9 @@ def _(ctx: Context) -> dict[str, Any]:
 
 @case("py.freesurfer.mri_watershed", covers=("lx.freesurfer.mri_watershed",))
 def _(ctx: Context) -> dict[str, Any]:
-    """``lx.freesurfer.mri_watershed``: the watershed alone of an image in memory, on two threads."""
+    """``lx.freesurfer.mri_watershed``: the watershed alone, with a seed and a threshold, on two threads."""
     _watershed_inputs(ctx.dir)
-    r = lx.freesurfer.mri_watershed(ctx.dir / "head.mgh", wat=True, n_threads=2)
+    r = lx.freesurfer.mri_watershed(ctx.dir / "head.mgh", wat=True, seed_points=[(128, 120, 128)], xthresh=100, n_threads=2)  # fmt: skip
     return {"brain": r.output.data, "affine": r.output.affine}
 
 

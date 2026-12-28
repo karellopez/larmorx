@@ -109,9 +109,9 @@ fn steps(p: &mut Process, b: &Balloon, s: &Scene, whole: &Whole) -> Result<Vec<S
             let e = 10.0 - 0.5 * bits.trailing_zeros() as f32;
             bits &= bits - 1;
             let (here, inner) = (place(v, e), place(v, e - 1.0));
-            let d = [0, 1, 2].map(|k| inner[k] - here[k]);
-            let l = (d[0] * d[0] + d[1] * d[1] + d[2] * d[2]).sqrt();
-            let [[x, y, z], [dx, dy, dz]] = [here, d.map(|v| v / l)];
+            // (the step of a millimetre as it is: to the last digits of its places it is not of unit length)
+            let [x, y, z] = here;
+            let [dx, dy, dz] = [0, 1, 2].map(|k| inner[k] - here[k]);
             let mut slope = 0.0;
             p.mri_sample_volume_derivative_scale(s.volume, x, y, z, dx, dy, dz, &mut slope, 1.0)?;
             if slope > best {

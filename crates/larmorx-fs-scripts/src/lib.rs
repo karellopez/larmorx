@@ -27,6 +27,7 @@
 //! | `rca-config`, `rca-config2csh` | `specs/freesurfer-small-scripts.md` | [`config`] |
 //! | `rca-surfreg` | `specs/rca-surfreg.md` | [`rca_surfreg`] |
 //! | `seg2cc` | `specs/seg2cc.md` | [`seg2cc`] |
+//! | `vertexvol` | `specs/vertexvol.md` | [`vertexvol`] |
 //!
 //! What they share: the shell's and the system's small programs ([`shell`]), the log, its first and its last lines ([`frame`]), the
 //! options' files ([`experts`]).
@@ -55,6 +56,7 @@ pub mod seg2cc;
 mod shell;
 mod steps;
 mod temporary;
+pub mod vertexvol;
 
 #[doc(hidden)]
 pub use steps::{StandIns, stand_in};
@@ -101,6 +103,7 @@ pub const PROGRAMS: &[(&str, Body)] = &[
     ("rca-long-tp-init", longitudinal::rca_long_tp_init),
     ("rca-surfreg", rca_surfreg::program),
     ("seg2cc", seg2cc::program),
+    ("vertexvol", vertexvol::program),
 ];
 
 /// The programs that are no scripts in FreeSurfer: their standard output goes out in blocks, and what one that crashes still held is lost.

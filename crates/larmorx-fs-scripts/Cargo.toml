@@ -14,6 +14,7 @@ larmorx-fs-cortex.workspace = true
 larmorx-fs-measures.workspace = true
 larmorx-fs-surf.workspace = true
 larmorx-fs-surfaces.workspace = true
+larmorx-fs-topology.workspace = true
 larmorx-fs-volumes.workspace = true
 
 [dev-dependencies]

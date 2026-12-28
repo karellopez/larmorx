@@ -1,9 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 """Parity of ``pctsurfcon`` (the clean room of crate larmorx-fs-scripts, written from ``specs/pctsurfcon.md``) with FreeSurfer 8.2.0's
-script, which is run, never opened.
-
-Not in the records yet: the last step, `mri_segstats --annot`, waits for the areas of a surface in that program's clean room (the fourth chain's);
-until then every run ends there with a message of larmorx's, and the lines that get so far are not compared."""
+script, which is run, never opened."""
 
 from __future__ import annotations
 
@@ -72,7 +69,9 @@ GROUPS: dict[str, tuple[str, list[str]]] = {
 
 
 def hide(text: str) -> str:
-    return re.sub(r"(tmp\.pctsurfcon\.)\d+", r"\1*", segreg.mask(mask(text)))
+    # (a file's own time, to the second)
+    text = re.sub(r"(?m)^(# \S*TimeStamp +).+$", r"\1*", segreg.mask(mask(text)))
+    return re.sub(r"(tmp\.pctsurfcon\.)\d+", r"\1*", text)
 
 
 def draw(rng: np.random.Generator, where: Path) -> str:
@@ -94,7 +93,7 @@ def opened(made: Callable[[Path], None]) -> contextlib.AbstractContextManager[Ke
 # ---------------------------------------------------------------- recon-all's steps on the recorded heads
 
 #: The lines of the statistics that describe the run.
-RUN = re.compile(rb"(?m)^# (cmdline|sysname|hostname|machine|user|cvs_version|generating_program|SUBJECTS_DIR|AnatomicalFileTimestamp|\S*Timestamp).*\n")  # fmt: skip
+RUN = re.compile(rb"(?m)^# (cmdline|ColorTable|sysname|hostname|machine|user|cvs_version|generating_program|SUBJECTS_DIR|AnatomicalFileTimestamp|\S*Time[Ss]tamp).*\n")  # fmt: skip
 
 
 def run_head(head: Path, side: str, mode: str, threads: int, checks: CheckList) -> None:

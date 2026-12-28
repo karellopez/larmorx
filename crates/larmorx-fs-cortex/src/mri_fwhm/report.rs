@@ -4,6 +4,7 @@
 use larmorx_core::defects::{FS_2078, FS_2232};
 use larmorx_fs_core::clib::printf::sprintf_f64;
 use larmorx_fs_core::mri::{Mri, types};
+use larmorx_fs_core::process::codes;
 use larmorx_fs_core::sse::{add64, div64, mul64, narrow, sqrt64, sub64, widen};
 use larmorx_fs_core::{Process, Stop, system};
 
@@ -265,6 +266,9 @@ pub(super) fn told(
     say(run.p, &[b"reselvolume ", &six(volume)]);
     say(run.p, &[b"nresels ", &six(count)]);
     say(run.p, &[b"nvoxperresel ", &six(per)]);
+    if let Some(name) = &o.widths_file {
+        widths(run, name, &w.axes)?;
+    }
     let voxels: usize = run.grid.iter().product();
     let place: Vec<usize> = steps
         .part
@@ -277,13 +281,6 @@ pub(super) fn told(
             to[frame * voxels + place[i as usize]] = of(k).to_le_bytes();
         }
     };
-    if let Some(name) = &o.likeness {
-        save(run, 6, name, |to| {
-            for f in 0..6 {
-                scatter(to, f, &|k| look.six[k][f]);
-            }
-        })?;
-    }
     let red = |k: usize, axis: usize| -> f32 {
         let s = &look.six[k];
         if s[0] == 0.0 {
@@ -329,19 +326,14 @@ pub(super) fn told(
         }
     }
     if let Some(two) = two_apart {
-        say(run.p, &[b"Computing spatial AR2 in volume."]);
-        let Some(two) = two else {
-            let text = b"ERROR: fMRIcovariance: DOFLag = 0 <= 0 (DOF=0, Lag=0)";
-            say(run.p, &[text]);
-            return Err(match noted(run.p, &FS_2232, "a crash", "an error") {
-                true => CRASHED,
-                false => Stop::Exit(1),
-            });
-        };
-        say(run.p, &[b"ar2mn = (", &three(&two, b","), b")"]);
+        two_told(run, two)?;
     }
-    if let Some(name) = &o.widths_file {
-        widths(run, name, &w.axes)?;
+    if let Some(name) = &o.likeness {
+        save(run, 6, name, |to| {
+            for f in 0..6 {
+                scatter(to, f, &|k| look.six[k][f]);
+            }
+        })?;
     }
     if let Some(name) = &o.summary {
         let mut t = head(run.p, o);
@@ -383,6 +375,31 @@ pub(super) fn told(
     }
     say(run.p, &[b"mri_fwhm done"]);
     Ok(0)
+}
+
+/// `--ar2`'s lines.
+fn two_told(run: &mut Run, means: Option<[f64; 3]>) -> Result<(), Stop> {
+    say(run.p, &[b"Computing spatial AR2 in volume."]);
+    if means.is_none() {
+        // (a volume without a voxel two from every face never asks for the variances that are not there)
+        let asked = run.grid.iter().all(|&n| n > 4);
+        let text = b"ERROR: fMRIcovariance: DOFLag = 0 <= 0 (DOF=0, Lag=0)";
+        say(run.p, &[text]);
+        let reproduced = if asked { "a crash" } else { "an error's words" };
+        if !noted(run.p, &FS_2232, reproduced, "an error") {
+            return Err(Stop::Exit(1));
+        }
+        if asked {
+            return Err(CRASHED);
+        }
+        run.p
+            .error_printf(codes::BAD_PARM, b"MRIfree: null pointer\n");
+    }
+    // (0 / 0 of an x86-64 processor)
+    let none = [div64(0.0, 0.0); 3];
+    let means = means.unwrap_or(none).map(six).join(&b","[..]);
+    say(run.p, &[b"ar2mn = (", &means, b")"]);
+    Ok(())
 }
 
 /// A volume on the input's grid, filled and written.

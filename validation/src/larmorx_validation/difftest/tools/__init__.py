@@ -107,6 +107,7 @@ TOOLS: dict[str, tuple[str, str]] = {
     "freesurfer-mri-label2vol-clean-room": ("freesurfer_cortex", "LABEL2VOL"),
     "freesurfer-mris-preproc-clean-room": ("freesurfer_cortex", "PREPROC"),
     "freesurfer-mri-surfcluster-clean-room": ("freesurfer_cortex", "SURFCLUSTER"),
+    "freesurfer-mri-fwhm-clean-room": ("freesurfer_cortex", "FWHM"),
     "freesurfer-rca-surfreg-clean-room": ("freesurfer_scripts", "RCA_SURFREG"),
     "freesurfer-label-cortex-clean-room": ("freesurfer_scripts", "LABEL_CORTEX"),
     "freesurfer-mri-mergelabels-clean-room": ("freesurfer_scripts", "MERGELABELS"),

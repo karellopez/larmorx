@@ -328,6 +328,10 @@ impl Run<'_> {
                     grid::erode(self.grid, frame);
                 }
             }
+            if several && m.kind == types::UCHAR {
+                // (FreeSurfer erodes the first frame of bytes alone, and the others are left empty)
+                inside[voxels..].fill(false);
+            }
             eroded = count(&inside);
             if eroded == 0 {
                 let text = b"ERROR: no voxels found in mask after eroding";
@@ -390,7 +394,12 @@ impl Run<'_> {
                 *s += f64::from(f32::from_le_bytes(*v));
             }
         }
-        let whole = sums.iter().sum::<f64>() / (voxels as f64 * frames);
+        let mut whole = sums.iter().sum::<f64>();
+        if whole.is_nan() {
+            // (which of several that are no numbers gives the sum its sign)
+            whole = self.columns_first(None, add64);
+        }
+        let whole = div64(whole, voxels as f64 * frames);
         let mean = sums.iter().map(|s| (s / frames) as f32).collect();
         (mean, whole)
     }

@@ -390,13 +390,17 @@ fn option(p: &mut Process, o: &mut Options, word: &[u8], after: &[Vec<u8>]) -> R
             whole(&mut o.made_frames, v);
             o.made = true;
         }
-        b"--seed" => o.seed = sscanf_i32(v).map_or(o.seed, i64::from),
+        b"--seed" => {
+            o.seed = sscanf_i32(v).map_or(o.seed, i64::from);
+            o.made = true;
+        }
         b"--nframesmin" => whole(&mut o.least_frames, v),
         b"--ispm" => o.spm = true,
         b"--in_nspmzeropad" => {
             if let Some(n) = sscanf_i32(v) {
                 p.set_zero_pad_input(n);
             }
+            o.spm = true;
         }
         b"--soap" => return Err(super::soap(p, after)?),
         // `--threads`, `--nthreads`

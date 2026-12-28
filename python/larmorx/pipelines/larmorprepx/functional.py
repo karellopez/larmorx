@@ -73,7 +73,7 @@ class Options:
     ``task``, ``echo``: only this task's runs, only this echo of each; ``sbref``: use single-band
     references; ``dummy_scans``: how many volumes to leave out at the start (``None``: found);
     ``slice_timing``, ``slice_time_ref``: correct the slices' times, to which part of the acquisition;
-    ``dof``, ``boundary``: the registration to the T1w (:func:`.bold.register_to_t1w`);
+    ``dof``, ``boundary``, ``start``: the registration to the T1w (:func:`.bold.register_to_t1w`, :func:`.bold.register_to_cortex`);
     ``fieldmaps``, ``without_fieldmap``, ``also_without``: :func:`.distortion.find_estimators`;
     ``jacobian``: correct the brightness for the stretching (``None``: with field maps from images of
     opposite phase encoding); ``fallback_readout``: a readout time where the metadata give none, or ``"estimated"``;
@@ -89,6 +89,7 @@ class Options:
     slice_time_ref: float = 0.5
     dof: int = 6
     boundary: bool | None = None
+    start: Literal["auto", "t1w", "t2w", "header"] = "auto"
     fieldmaps: bool = True
     without_fieldmap: bool | str = False
     also_without: bool = False
@@ -294,6 +295,7 @@ def process_run(
         dummy_scans=options.dummy_scans,
         dof=options.dof,
         boundary=options.boundary,
+        start=options.start,
         cortex=made.cortex,
     )
     times = timing(about, options.slice_timing, options.slice_time_ref)

@@ -92,7 +92,8 @@ class Request:
     ``memory``: what it may use (GB; ``None``: not said);
     ``skull_strip``: ``"force"``, ``"skip"`` or ``"auto"``; ``reconstructions``: FreeSurfer's folder of participants, whose
     surfaces are then used (``None``: the volume alone); ``reconstruct``: make there those that are missing, and with
-    ``submillimetre`` those of small voxels at their own size (:func:`.reconall.reconstruct`); ``cifti``: write CIFTI files of this kind (``"91k"``, ``"170k"``);
+    ``submillimetre`` those of small voxels at their own size (:func:`.reconall.reconstruct`); ``contrasts``: which other images of the
+    head are used with a reconstruction (``"t2w"``, ``"flair"``); ``cifti``: write CIFTI files of this kind (``"91k"``, ``"170k"``);
     ``folds``: refine the way to fsLR by the folds, and how much that may stretch (``None``: FreeSurfer's registration alone);
     ``command``: the words the run was started with, for its record."""
 
@@ -116,6 +117,7 @@ class Request:
     memory: float | None = None
     reconstructions: Path | None = None
     reconstruct: bool = False
+    contrasts: tuple[str, ...] = ("t2w", "flair")
     submillimetre: bool = True
     cifti: str | None = None
     folds: Literal["gentle", "moderate"] | None = "gentle"
@@ -164,8 +166,11 @@ def run(request: Request) -> list[Outcome]:
         needed = dict.fromkeys(p for g in todo for p in anatomy.programs(g.images["t1w"]))
         cortex = r.reconstructions is not None
         to_make = any(isinstance(heads.get(g.name), reconall.ToMake) for g in todo)
-        needed |= dict.fromkeys(reconall.programs() if to_make else ())
-        needed |= dict.fromkeys(surfaces.programs() if cortex else ())
+        if to_make:
+            with_contrast = any(any(reconall.contrast(*_contrasts(r, g))) for g in todo)
+            needed |= dict.fromkeys(reconall.programs(with_contrast))
+        second = any(_contrasts(r, g)[0] for g in todo)
+        needed |= dict.fromkeys(surfaces.programs(second) if cortex else ())
         needed |= dict.fromkeys(
             p
             for t in plans.values()
@@ -324,6 +329,12 @@ def _reconstruction(
         ) from exc
     _LOGGER.info("%s: the FreeSurfer reconstruction that is there is used as it is", group.name)
     return made
+
+
+def _contrasts(r: Request, group: Group) -> tuple[tuple[Path, ...], tuple[Path, ...]]:
+    """The participant's T2w and FLAIR images, those that are used."""
+    t2w, flair = (group.images.get(k, ()) if k in r.contrasts else () for k in ("t2w", "flair"))
+    return tuple(t2w), tuple(flair)
 
 
 def _problem(group: Group) -> str | None:
@@ -590,7 +601,8 @@ class _Case:
             "Inputs": {
                 kind: [p.relative_to(r.dataset).as_posix() for p in images]
                 for kind, images in self.group.images.items()
-                if images and kind in ("t1w", "roi")
+                if images
+                and kind in ("t1w", "roi", *(r.contrasts if self.head is not None else ()))
             }
             | ({} if plan is None else _runs_read(r, plan)),
             "UpstreamDefects": {
@@ -735,6 +747,8 @@ def _anatomy(
         fslr=spaces.fslr,
         distortion=r.folds or "gentle",
         cifti=r.cifti is not None,
+        t2w=_contrasts(r, group)[0],
+        flair=_contrasts(r, group)[1],
     )
     out = Derivatives(r.output, r.templates, r.settings, r.dataset)
     made, written = out.anatomy(made)

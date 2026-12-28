@@ -176,7 +176,7 @@ def build_parser() -> argparse.ArgumentParser:
     g.add_argument(
         "--ignore", nargs="+", default=[], metavar="WHAT",
         choices=("fieldmaps", "slicetiming", "sbref", "t2w", "flair", "fmap-jacobian"),
-        help="leave out: fieldmaps, slicetiming, sbref, fmap-jacobian (t2w and flair are never used)",
+        help="leave out: fieldmaps, slicetiming, sbref, fmap-jacobian; t2w, flair (used with the cortex' surfaces alone)",
     )  # fmt: skip
 
     g = parser.add_argument_group("how")
@@ -260,7 +260,8 @@ def build_parser() -> argparse.ArgumentParser:
     g.add_argument("--force-syn", action="store_true", help=argparse.SUPPRESS)
     g.add_argument(
         "--bold2anat-init", choices=("auto", "t1w", "t2w", "header"), default="auto",
-        help="what the functional images are first registered to: always the T1w",
+        help="with the cortex' surfaces, what the functional images are first registered to: the T2w image if the reconstruction was made with "
+        "one, else the T1w (auto); the T1w; the T2w; or nothing, the scanner's positions (header)",
     )  # fmt: skip
     g.add_argument(
         "--bold2anat-dof", type=int, choices=(6, 9, 12), default=6,
@@ -404,13 +405,19 @@ def _request(args: argparse.Namespace, words: Sequence[str]) -> Any:
     force |= {"syn-sdc"} if args.force_syn else set()
     if {"bbr", "no-bbr"} <= force:
         raise ValueError("--force takes bbr or no-bbr, not both")
+    volume = args.fs_no_reconall or not (args.fs_reconall or args.fs_subjects_dir)
     if args.bold2anat_init == "header" and not args.anat_only:
-        raise ValueError(
-            "--bold2anat-init header (bbregister from the scanner's positions alone) is not there yet"
-        )
-    if args.bold2anat_init == "t2w" and not args.anat_only:
+        if volume:
+            raise ValueError(
+                "--bold2anat-init header needs the cortex' surfaces (--fs-reconall or --fs-subjects-dir)"
+            )
+        if "no-bbr" in force:
+            raise ValueError(
+                "--bold2anat-init header needs the registration on the boundary, and --force no-bbr leaves it out"
+            )
+    if args.bold2anat_init == "t2w" and not args.anat_only and volume:
         log.warning(
-            "--bold2anat-init t2w: the T1w is used (fMRIPrep takes FreeSurfer's T2, when it has one)"
+            "--bold2anat-init t2w: without the cortex' surfaces the T1w is used, as in fMRIPrep"
         )
     reconstructions = None
     if args.fs_subjects_dir is not None and not args.fs_no_reconall:
@@ -449,6 +456,7 @@ def _request(args: argparse.Namespace, words: Sequence[str]) -> Any:
         slice_time_ref=args.slice_time_ref,
         dof=args.bold2anat_dof,
         boundary=True if "bbr" in force else False if "no-bbr" in force else None,
+        start=args.bold2anat_init,
         fieldmaps="fieldmaps" not in args.ignore,
         without_fieldmap=args.use_syn_sdc,
         also_without="syn-sdc" in force,
@@ -498,6 +506,7 @@ def _request(args: argparse.Namespace, words: Sequence[str]) -> Any:
         reconstructions=reconstructions,
         reconstruct=reconstruct,
         submillimetre=args.submm_recon,
+        contrasts=tuple(k for k in ("t2w", "flair") if k not in args.ignore),
         cifti=args.cifti_output,
         folds=None if args.msm is False else args.fslr_distortion,
         stop_on_error=args.stop_on_first_crash,

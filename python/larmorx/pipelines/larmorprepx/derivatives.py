@@ -201,6 +201,9 @@ class Derivatives:
                 suffix="dseg",
             ),
         }
+        if (t2w := made.t2w) is not None:
+            about = {"SkullStripped": False}
+            files["t2w"] = self.write(t2w.image, t2w.sources, t2w.tools, metadata=about, compress=True, desc="preproc")  # fmt: skip
         for label in ("GM", "WM", "CSF"):
             files[label.lower()] = self.write(
                 getattr(tissues, label.lower()),

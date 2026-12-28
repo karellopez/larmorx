@@ -11,6 +11,9 @@ with the pipeline's brain mask in the place of FreeSurfer's (docs/larmorprepx/de
    -autorecon2 -autorecon3``), as the calls of :data:`SECOND`, which run the same commands in the same order as one call would.
 4. The surface in the middle of the cortex, which fMRIPrep adds to FreeSurfer's folder.
 
+With a T2w or a FLAIR image the outer surface is placed once more by it (``-T2pial``, ``-FLAIRpial``), where the T1w hardly tells the
+cortex from the dura and the vessels beside it.
+
 :func:`reconstruct` is a stage that goes on where it stopped (:class:`.work.Steps`): what is kept is one of these calls.
 
 Ported from sMRIPrep 0.19.2, fMRIPrep 25.2.6's (Apache-2.0, the NiPreps developers): ``workflows/surfaces.py``
@@ -133,12 +136,27 @@ ATLASES = (
 )
 
 
-def programs() -> list[tuple[str, str, str]]:
-    """The programs :func:`reconstruct` runs, and what for (:func:`.tools.check`)."""
-    return [
+def programs(contrast: bool = False) -> list[tuple[str, str, str]]:
+    """The programs :func:`reconstruct` runs, and what for (:func:`.tools.check`); ``contrast``: with a T2w or a FLAIR image."""
+    needed = [
         ("freesurfer", "recon-all", "the cortex reconstructed"),
         ("freesurfer", "mris_expand", "the surface in the middle of the cortex"),
     ]
+    if contrast:  # (recon-all starts it itself, in bbregister)
+        needed.append(("freesurfer", "tkregister2_cmdl", "the T2w or FLAIR image in recon-all"))
+    return needed
+
+
+def contrast(t2w: Sequence[Path], flair: Sequence[Path]) -> tuple[Path | None, Path | None]:
+    """niworkflows' ``detect_inputs``: the T2w image, or else the FLAIR image, that refines the outer surface: the first of its
+    kind, when its voxels are under 1.2 mm."""
+
+    def fine(images: Sequence[Path]) -> Path | None:
+        good = bool(images) and bool(_sizes(images[0]).max() < np.float32(1.2))
+        return images[0] if good else None
+
+    first = fine(t2w)
+    return first, None if first is not None else fine(flair)
 
 
 @contextmanager
@@ -242,24 +260,30 @@ def reconstruct(
     *,
     subject: str,
     submillimetre: bool = True,
+    t2w: Path | None = None,
+    flair: Path | None = None,
     out_dir: Path,
     settings: Settings,
 ) -> Reconstruction:
     """FreeSurfer's reconstruction of the head ``t1w`` (the reference before its bias field is taken out), its ``brain`` (the
     T1w inside the mask) from the pipeline, in ``out_dir/<subject>``.
 
-    ``submillimetre``: with ``-hires`` when the voxels are that small (fMRIPrep's ``--no-submm-recon`` leaves it out). With two
-    threads or more the two hemispheres go side by side where they can."""
+    ``submillimetre``: with ``-hires`` when the voxels are that small (fMRIPrep's ``--no-submm-recon`` leaves it out).
+    ``t2w``, ``flair``: a raw image that refines the outer surface (:func:`contrast` chooses it). With two threads or more the two hemispheres go side by side where they can."""
     out = Path(out_dir)
     home = atlases()
+    if t2w is not None and flair is not None:
+        raise ValueError("the outer surface is refined by a T2w or by a FLAIR image, not by both")
     implementation, tool = port("freesurfer", "recon-all", settings)
+    pial = ("-T2pial",) if t2w is not None else ("-FLAIRpial",) if flair is not None else ()
     fine = submillimetre and high_resolution(t1w)
     size = (("-hires",) if fine else ()) + (("-cw256",) if wide(t1w) else ())
     _stopped(out / subject)
     of = {
         "t1w": t1w,
         "brain": brain,
-        "flags": [*size, *FIRST.flags, *(f for c in SECOND for f in c.flags)],
+        "contrast": [t2w, flair],
+        "flags": [*size, *FIRST.flags, *(f for c in SECOND for f in c.flags), *pial],
         "settings": settings.key(),
         "program": [tool.port, tool.package, tool.version],
         "atlases": _stamp(home),
@@ -285,7 +309,7 @@ def reconstruct(
         ):  # FreeSurfer's advice for small voxels; recon-all keeps the file for its other calls
             expert = out / "expert.opts"
             expert.write_text("mris_inflate -n 50\n", encoding="utf-8", newline="\n")
-        call(FIRST, more=size, images=[t1w], autorecon1=True, expert=expert)
+        call(FIRST, more=size, images=[t1w], autorecon1=True, expert=expert, t2=t2w, flair=flair)
 
     again: tuple[str, ...] = ()
     if fine:
@@ -297,7 +321,9 @@ def reconstruct(
     mri = out / subject / "mri"
     todo = [(FIRST.what, first)]
     todo.append(("the pipeline's brain", lambda: put_brain(mri / "T1.mgz", brain, mri, settings)))
-    todo += [(c.what, lambda c=c: call(c, more=again)) for c in SECOND]
+    for c in SECOND:
+        more = (*again, *pial) if "-pial" in c.flags else again
+        todo.append((c.what, lambda c=c, more=more: call(c, more=more)))
     todo.append(("the middle surface", lambda: _middle(out / subject, settings)))
     assert len(todo) == count
     for i, (what, step) in enumerate(todo, 1):
@@ -306,7 +332,8 @@ def reconstruct(
     average = out / "fsaverage"
     if average.is_symlink():  # recon-all's link to FreeSurfer's folder
         average.unlink()
-    tools = tuple(port(family, name, settings)[1] for family, name, _ in programs())
+    named = ("recon-all", "mris_expand")
+    tools = tuple(port("freesurfer", name, settings)[1] for name in named)
     return replace(surfaces.reconstruction(out / subject), tools=tools)
 
 
@@ -337,11 +364,21 @@ def _record(place: Path) -> tuple[str | None, tuple[Tool, ...]]:
         return None, ()
 
 
-def obtain(what: ToMake, t1w: Path, brain: Path, work: Work, settings: Settings) -> Reconstruction:
+def obtain(
+    what: ToMake,
+    t1w: Path,
+    brain: Path,
+    work: Work,
+    settings: Settings,
+    *,
+    t2w: Path | None = None,
+    flair: Path | None = None,
+) -> Reconstruction:
     """The reconstruction of the head ``t1w`` with its ``brain``, in ``what.place``: made now (:func:`reconstruct`), unless the one
     that is there was made of the same. One of ours that was made of other images, or with other options, is set aside
     under another name, never removed, as somebody may have worked on it."""
     words: dict[str, Any] = {"subject": what.place.name, "submillimetre": what.submillimetre}
+    words |= {k: v for k, v in (("t2w", t2w), ("flair", flair)) if v is not None}
     key = work.key(reconstruct, (t1w, brain), {**words, "settings": settings})
     before, tools = _record(what.place)
     if before == key and work.reuse:

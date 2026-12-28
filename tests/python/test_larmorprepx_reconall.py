@@ -381,6 +381,31 @@ def test_small_voxels(tmp_path, program, settings):
     assert not any("-hires" in flags for flags, _ in program.calls)
 
 
+def test_a_second_contrast(tmp_path, program):
+    t1w, brain = _images(tmp_path / "in")
+    fine, thick = _brain(tmp_path / "in/t2w.nii.gz", (1, 1, 1.15)), _brain(tmp_path / "in/f.nii.gz", (1, 1, 1.2))  # fmt: skip
+    assert reconall.contrast((fine, thick), (fine,)) == (fine, None)
+    assert reconall.contrast((thick, fine), (fine,)) == (None, fine)
+    assert reconall.contrast((), (thick,)) == reconall.contrast((), ()) == (None, None)
+    for kind, flag in (("t2w", "-T2pial"), ("flair", "-FLAIRpial")):
+        program.calls.clear()
+        out = tmp_path / kind
+        reconall.reconstruct(t1w, brain, subject="s", out_dir=out, settings=FIX, **{kind: fine})
+        first, *second = program.calls
+        assert first[1]["t2" if kind == "t2w" else "flair"] == fine
+        assert first[1]["flair" if kind == "t2w" else "t2"] is None
+        assert [flags for flags, _ in second if flag in flags] == [[flag, "-white", "-pial"]]
+    with pytest.raises(ValueError, match="not by both"):
+        reconall.reconstruct(t1w, brain, subject="s", t2w=fine, flair=fine, out_dir=tmp_path / "x", settings=FIX)  # fmt: skip
+    # not the same reconstruction
+    what, work = reconall.ToMake(tmp_path / "fs/s"), Work(tmp_path / "work")
+    reconall.obtain(what, t1w, brain, work, FIX)
+    program.calls.clear()
+    reconall.obtain(what, t1w, brain, work, FIX, t2w=fine)
+    assert len(program.calls) == 1 + len(reconall.SECOND)
+    assert [n for _, n, _ in reconall.programs(True)] == ["recon-all", "mris_expand", "tkregister2_cmdl"]  # fmt: skip
+
+
 def test_the_folder_of_freesurfer(tmp_path, program, caplog):
     t1w, brain = _images(tmp_path / "in")
     what = reconall.ToMake(tmp_path / "fs/sub-01")
@@ -428,6 +453,16 @@ def test_words_about_the_reconstruction(tmp_path):
     made = _request("--fs-reconall", "--fs-no-reconall")
     assert not made.reconstruct and made.reconstructions is None
     assert not _request("--fs-subjects-dir", str(tmp_path)).reconstruct
+    # the images of other contrasts, and what a functional run is laid on first
+    assert _request("--fs-reconall").contrasts == ("t2w", "flair")
+    assert _request("--fs-reconall", "--ignore", "t2w").contrasts == ("flair",)
+    assert _request("--fs-reconall", "--bold2anat-init", "header").functional.start == "header"
+    with pytest.raises(ValueError, match="needs the cortex' surfaces"):
+        _request("--bold2anat-init", "header")
+    with pytest.raises(ValueError, match="no-bbr leaves it out"):
+        _request("--fs-reconall", "--bold2anat-init", "header", "--force", "no-bbr")
+    r, group = _request("--fs-reconall", "--ignore", "flair"), Group("01", None, {"t2w": ("a",), "flair": ("b",)})  # fmt: skip
+    assert run._contrasts(r, group) == (("a",), ())
 
 
 def test_what_is_made_and_what_is_used(tmp_path, caplog):

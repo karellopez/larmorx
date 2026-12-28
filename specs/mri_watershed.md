@@ -423,7 +423,7 @@ or 73, 75, 78, 81, 83, 96; right: any other brain label.
    each side (`\n^^^^^^^^ couldn't find WM with original limits - expanding ^^^^^^\n`, always
    printed) and the same counts are added a second time.
 3. **Each region's fluid** (regions with more than 10 counts above value 0; the others take the
-   whole brain's bounds; the whole brain with fewer than 10: `Error("\n GLOBAL region of the brain
+   whole brain's bounds; the whole brain with fewer than 10 (counts above value 0: 54 zeros are none; with exactly 10 it goes on with what it had): `Error("\n GLOBAL region of the brain
    empty !")`; **both tests belong to the region parameters: without them nothing is tested**, and a brain with nothing but zeros around it goes on). The histogram is smoothed: each entry k from 2 to 253 becomes the sum of the fifths
    (whole numbers) of the five entries around it (k-2 to k+2) as they were; entries 0, 1, 254 and 255
    become 0. The **peak** p: the first largest entry below 3c; the **half maximum** H: the
@@ -452,7 +452,7 @@ or 73, 75, 78, 81, 83, 96; right: any other brain label.
    fluid half maximum (either may pass the surface: -1). For each depth from h'' to h' - 1, the nine
    values across that lie above a quarter of the white matter's minimum and below its minimum less
    half its variance are counted (the whole brain's and the region's).
-5. **Each region's grey matter** (more than 10 counts; else the whole brain's; in the order GLOBAL,
+5. **Each region's grey matter** (more than 10 counts above value 0, else the whole brain's; the whole brain with fewer than 10: the same error as in 3; both tests with the region parameters alone; in the order GLOBAL,
    1 to 5), from its histogram G, its fluid's F (as step 3 left it) and the **basins' histogram** B
    (§3.6's counts of the main basins' values; it is changed by every region in turn):
    **c is now the whole brain's peak, for every region.** G is smoothed (as in 3); r = (the sum of G at c-2..c+2) / (that of F); G below c becomes 0, from c
@@ -460,8 +460,8 @@ or 73, 75, 78, 81, 83, 96; right: any other brain label.
    looked at (the last vertex, the last h it tried); of B, c itself at -1 and 0 at -2.) The peak g of B and its half minimum (the last entry of the run down from g, above 0, at
    half its count or more; 0 when g is 0): a line through B from there to g gives the least grey
    value (`(int) max(0, -b / a)`) or `\n Problem with the least square interpolation in GM_MIN
-   calculation.`. When B's sum is under 100,000 every entry of B becomes 1. T = B G (products of
-   whole numbers, in `double`): the grey value becomes T's first largest entry below the white
+   calculation.`. When B's sum (a `float` sum of its entries: it does not wrap, 226 entries of 2^63 are not under it) is under 100,000 every entry of B becomes 1. T = B G (products of
+   whole numbers of 64 bits, **which wrap**: 2^63 times an even count is 0; then a `double`): the grey value becomes T's first largest entry below the white
    matter's minimum (kept when T is 0 there); L = one less than the last entry of the run down from it
    at a quarter of its count or more (T's own numbers are `double`s: the quarter is not cut to a whole number; the peak is looked for with the largest so far kept as a `float`); L' = max(0, 3 L / 2 - g / 2) (whole-number quotients); a line
    through T from L' to g gives the least grey value again (`\n (2) Problem ...` when it cannot).

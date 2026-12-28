@@ -242,11 +242,13 @@ pub fn measure(
     // §5.4.3
     let mut of = [Tissue::default(); region::COUNT];
     let count = if split { region::COUNT } else { 1 };
+    // (only with regions is anything too little: a brain without them goes on with nothing but zeros around it)
+    let empty = |counts: &Counts| split && counts[1..].iter().sum::<u64>() <= 10;
+    let nothing = "\n GLOBAL region of the brain empty !";
     for r in 0..count {
-        let above: u64 = fluid[r].iter().sum();
-        if above <= 10 {
+        if empty(&fluid[r]) {
             if r == 0 {
-                return Err(error(p, "\n GLOBAL region of the brain empty !"));
+                return Err(error(p, nothing));
             }
             of[r] = of[0];
         } else {
@@ -338,12 +340,14 @@ pub fn measure(
     // §5.4.5
     let mut basins = doubles(&found.flooded);
     for r in 0..count {
-        if grey[r].iter().sum::<u64>() > 10 {
+        if !empty(&grey[r]) {
             // (each region takes its fluid from what the one before it left)
             let least = white.min - 10;
             let (of, grey, fluid) = (&mut of[r], &grey[r], &fluid[r]);
             the_grey(p, of, grey, fluid, &mut basins, csf, least);
-        } else if r > 0 {
+        } else if r == 0 {
+            return Err(error(p, nothing));
+        } else {
             (of[r].grey, of[r].grey_least) = (of[0].grey, of[0].grey_least);
         }
     }
@@ -459,10 +463,10 @@ fn the_grey(
             p.put_out(b"\n Problem with the least square interpolation in GM_MIN calculation.");
         }
     }
-    // (whole numbers of 64 bits, which FS-1663's counts pass)
-    if basins.iter().fold(0u64, |s, &v| s.wrapping_add(v as u64)) < 100_000 {
+    if basins.iter().sum::<f64>() < 100_000.0 {
         basins.fill(1.0);
     }
+    // (products of whole numbers of 64 bits, which FS-1663's counts pass)
     let both: [f64; 256] =
         std::array::from_fn(|k| (basins[k] as u64).wrapping_mul(grey[k] as u64) as f64);
     let mut best = 0f32;

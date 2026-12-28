@@ -108,8 +108,51 @@ reproduced). `-sb <s>`: `-s` for a subject of `xhemireg`: the merge of the segme
 **Refused**: `-make`: `ERROR: -make is no longer supported`, status 1. `-hippo-subfields`, `-hippocampal-subfields-T1`, `-T1T2`, `-T2`: 17 lines from ` ` and `ERROR: the hippocampal subfield module is now in separate scripts:` that name `segmentHA_T1.sh`, `segmentHA_T2.sh`, `segmentHA_T1_long.sh`, their `--help` and the page, status 1. `-brainstem-structures`: the same kind of text for
 `segmentBS.sh` (`ERROR: the brainstem module is now a separate script: segmentBS.sh`), and the run **goes on**.
 
-**The parameters** (`recon-config.yaml`; by default): `-gca` RB_all_2020-01-02.gca, `-gca-skull` RB_all_withskull_2020_01_02.gca, `-ants-n3`, `-no-ants-n4`, `-no-ants-denoise`, `-skip-nu-intensity-cor`, `-no-remesh`, `-decimate`, `-decimation-area` 0.5, `-rip-wmsa`, `-rip-lesion`, `-first-peak-d1`, `-no-defects-cortex`, `-samseg`, `-synthseg`, `-cblum-from-synthseg`, `-synthseg-for-surf`,
-`-synthsr`, `-synthmorph`, `-topofit` 0, `-josareg`, `-gpu`, `-synthstrip`, `-transfer-base-bfs`, `-stopmask-scm` and those of the file's rest (the file is read in place). With `-no-emreg-strip` and `-no-emreg-aseg` the atlases become `RB_all_withskull_2019_10_22.talxfm.mni305.gca` and `RB_all_2019_10_25.talxfm.mni305.gca`, whatever `-gca` said.
+**The parameters**: the keys of `$FREESURFER_HOME/etc/recon-config.yaml` (its form: `specs/freesurfer-small-scripts.md` §10), read at each call, so a site's own file counts; as installed:
+
+| Key | Its flag | Value | The flag | For (the steps of §5) |
+|---|---|---|---|---|
+| `GCA` | `-gca` | RB_all_2020-01-02.gca | takes a value | the atlas of the segmentation (steps 10 to 12, 15) |
+| `GCASkull` | `-gca-skull` | RB_all_withskull_2020_01_02.gca | takes a value | the atlas with the skull (9, 13) |
+| `DoAntsN3` | `-ants-n3` | False | turns it on | N3 in the place of N4 (4, 7) |
+| `SkipNuIntensityCor` | `-skip-nu-intensity-cor` | False | turns it on | `nu.mgz` a link to `orig.mgz` (7) |
+| `DoAntsN4` | `-no-ants-n4` | True | turns it off | N4 (4, 7) |
+| `DoAntsDenoising` | `-no-ants-denoise` | True | turns it off | the denoised volume for the white matter (19) |
+| `DoRemesh` | `-no-remesh` | True | turns it off | `<h>.orig.premesh` remeshed to `<h>.orig` (26) |
+| `DoDecimation` | `-decimate` | False | turns it on | fewer faces before the topology (22) |
+| `DecimationFaceArea` | `-decimation-area` | 0.5 | takes a value | a face's area then, mm² (22) |
+| `RipWMSA` | `-rip-wmsa` | False | turns it on | 41 |
+| `RipLesion` | `-rip-lesion` | False | turns it on | 41 |
+| `CBVfindFirstPeakD1` | `-first-peak-d1` | False | turns it on | 40 to 42 |
+| `DefectsCortex` | `-no-defects-cortex` | True | turns it off | `defect2seg --cortex` (26) |
+| `UseSamseg` | `-samseg` | False | turns it on | 2, §4a 5 |
+| `UseSynthSeg` | `-synthseg` | False | turns it on | 2, §4a 5 |
+| `CblumFromSynthSeg` | `-cblum-from-synthseg` | False | turns it on | 2, 15 |
+| `SynthSegForSurf` | `-synthseg-for-surf` | False | turns it on | 2, 19 and on |
+| `DoSynthSR` | `-synthsr` | False | turns it on | 1 |
+| `UseSynthMorph` | `-synthmorph` | False | turns it on | 6 |
+| `TopoFitLevel` | `-topofit` | 0 | takes a value | 1 or 2 (21) |
+| `JosaReg` | `-josareg` | 0 | turns it on | 35 |
+| `UseGPU` | `-gpu` | 0 | turns it on | 2, 21 |
+| `SynthStrip` | `-synthstrip` | False | turns it on | 2, 9 |
+| `LongTransferBaseBFS` | `-transfer-base-bfs` | False | turns it on | §6, 18 |
+| `UseStopMaskSCM` | `-stopmask-scm` | False | turns it on | 28, 29, 40, 41 |
+| `FixEntoWM` | `-fix-ento-wm` | False | turns it on | 14, 18, 19, 29, 41, 42 |
+| `NoFixEntoWM` | `-no-fix-ento-wm` | False | turns it on | the one above and `-fix-ga` off |
+| `FixGA` | `-fix-ga` | False | turns it on | 30 |
+| `NoFixGA` | `-no-fix-ga` | False | turns it on | off |
+| `FixACJ` | `-fix-acj` | False | turns it on | 18, 19, 29, 41, 42 |
+| `NoFixACJ` | `-no-fix-acj` | False | turns it on | off |
+| `FixMCADura` | `-fix-mca-dura` | False | turns it on | 8a, 18 |
+| `NoFixMCADura` | `-no-fix-mca-dura` | False | turns it on | off |
+| `FixVSinus` | `-fix-vsinus` | False | turns it on | 2, 8a, 18 |
+| `NoFixVSinus` | `-no-fix-vsinus` | False | turns it on | off |
+| `SkipDone` | `-skip-done` | False | turns it on | §2, 5 |
+| `UseGifti` | `-gii` | False | turns it on | the surfaces' files as GIFTI, below |
+
+The `-no-fix-...` flags win over the others wherever they stand. **`-gii`** (or `FS_GII=.gii` in the environment): `.gii` is added to the names the script itself writes into a command or looks for: in 26 the three names after `-sphere`, `-inflated`, `-orig`, the surface of `mris_euler_number` and the two of its `cp`; in 33 the links and the two files looked for; in 42 and 43 the link `<h>.pial` and its target; in 44 every surface and map, and what they are new from; in 56 the surfaces looked for and the names in the two lines; `label-cortex` gets `--gii`. Every other name stays as it is, the programs add the ending themselves
+(`FS_GII` is in their environment).
+With `-no-emreg-strip` the atlas with skull becomes `RB_all_withskull_2019_10_22.talxfm.mni305.gca`, with `-no-emreg-aseg` the other `RB_all_2019_10_25.talxfm.mni305.gca`, whatever the flags or the file said.
 
 ## 4. The expert options
 

@@ -4,12 +4,12 @@ recorded run asked for: fMRIPrep's own workflows in its image, and larmorprepx's
 
     LARMORX_FMRIPREP_RUNS=.../fmriprep-25.2.6-yardstick python -P surface_series_check.py prepare FOLDER ds002422-sub-02-surfaces task_rest
     apptainer exec --cleanenv --contain -B FOLDER:/export -B .:/code -B LICENCE:/opt/license.txt:ro --env FS_LICENSE=/opt/license.txt \\
-        --env TEMPLATEFLOW_HOME=/home/fmriprep/.cache/templateflow fmriprep-25.2.6.sif python /code/surface_series_check.py original /export
+        -B TEMPLATES:/tf --env TEMPLATEFLOW_HOME=/tf fmriprep-25.2.6.sif python /code/surface_series_check.py original /export
     ... surface_series_check.py compare FOLDER
 
 ``prepare`` copies the run's first ten volumes, the participant's FreeSurfer files, fMRIPrep's surfaces and the way between the two. ``original``
-runs ``init_bold_surf_wf`` twice, without and with ``--medial-surface-nan``, and once the three workflows of Workbench's surfaces. (onavg has to be
-in the image's TemplateFlow, or bind another: ``-B FOLDER:/tf --env TEMPLATEFLOW_HOME=/tf``.)
+runs ``init_bold_surf_wf`` twice, without and with ``--medial-surface-nan``, and once the three workflows of Workbench's surfaces. (``TEMPLATES``: a
+TemplateFlow folder that can be written to; onavg is not in the image's.)
 """
 
 import json

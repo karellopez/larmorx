@@ -1,0 +1,770 @@
+// SPDX-License-Identifier: Apache-2.0
+//! recon-all's arguments (`specs/recon-all.md` §2): read in order, a later one wins.
+
+use larmorx_fs_core::{Process, Stop};
+
+use crate::steps::{DASHED, GROUPS, NO_ASEG, NO_SUBCORTICAL, ON, ONE_SIDE, SINGLE, Step, Steps};
+use crate::system::last_part;
+use crate::words::{Line, text};
+
+/// What a call asks for.
+#[derive(Clone, Debug)]
+pub(crate) struct Options {
+    pub subject: Option<Vec<u8>>,
+    pub subjects: Option<Vec<u8>>,
+    pub steps: Steps,
+    pub inputs: Line,
+    pub t2: Option<Vec<u8>>,
+    pub flair: Option<Vec<u8>>,
+    pub xmask: Option<Vec<u8>>,
+    pub t2pial: bool,
+    pub flairpial: bool,
+    pub sides: Vec<&'static str>,
+    /// `-autorecon-hemi`: the texts have the hemisphere's name.
+    pub own_texts: bool,
+    pub threads: Option<Vec<u8>>,
+    pub itk_threads: Option<Vec<u8>>,
+    pub parallel: bool,
+    pub dry: bool,
+    pub force: bool,
+    pub skip_done: bool,
+    /// What is moved to the trash first.
+    pub clean: Vec<Clean>,
+    pub super_clean: bool,
+    pub show_edits: bool,
+    // the texts
+    pub log: Option<Vec<u8>>,
+    pub status: Option<Vec<u8>>,
+    pub done: Option<Vec<u8>>,
+    pub notify: Option<Vec<u8>>,
+    pub append: bool,
+    pub is_running: bool,
+    pub versions_only: bool,
+    pub umask: Option<Vec<u8>>,
+    pub group: Option<Vec<u8>>,
+    pub term: Line,
+    // the expert options
+    pub expert: Option<Vec<u8>>,
+    pub experts: Kept,
+    // the parameters of recon-config.yaml that have no step of their own
+    pub given: Parameters,
+    // the image
+    pub least: bool,
+    pub hires: bool,
+    pub conf2hires: bool,
+    pub cubic: bool,
+    pub cw256: bool,
+    pub conform_dc: bool,
+    // the Talairach transform
+    pub tal_atlas: Option<Vec<u8>>,
+    pub young: bool,
+    pub three_tesla: bool,
+    pub mritotal: bool,
+    pub tal_nu: bool,
+    pub samseg_reg: bool,
+    pub emreg_mask: Option<Vec<u8>>,
+    pub emreg_strip: bool,
+    pub emreg_aseg: bool,
+    // the intensities
+    pub nu_iterations: Vec<u8>,
+    pub to_bytes: bool,
+    pub mprage: bool,
+    pub washu: bool,
+    pub gradient: Vec<u8>,
+    pub norm1: [Option<Vec<u8>>; 2],
+    pub norm2: [Option<Vec<u8>>; 2],
+    pub seed: bool,
+    pub ca_points: bool,
+    // the skull
+    pub watershed: Watershed,
+    pub gcut: bool,
+    pub multistrip: bool,
+    // the atlases
+    pub atlas_folder: Option<Vec<u8>>,
+    pub cortex_atlas: Option<Vec<u8>>,
+    pub cortex_folder: Option<Vec<u8>>,
+    pub gca_output: Option<Vec<u8>>,
+    // the registration to the atlas and its labels
+    pub ventricles: bool,
+    pub renorm: bool,
+    pub uncompressed: bool,
+    pub align_after: bool,
+    pub align: bool,
+    pub twm: Option<Vec<u8>>,
+    pub tol: Option<Vec<u8>>,
+    pub iterations: Option<Vec<u8>>,
+    pub hypos: bool,
+    // the segmentation
+    pub use_aseg: bool,
+    pub inorm2_aseg: bool,
+    pub wm_from_aseg: bool,
+    pub wlo: Option<Vec<u8>>,
+    pub ghi: Option<Vec<u8>>,
+    pub thicken: bool,
+    pub seeds: [Option<[Vec<u8>; 3]>; 4],
+    pub filled_edit: bool,
+    pub genetic: bool,
+    pub diagonal_only: bool,
+    pub new_fixer: bool,
+    // the surfaces and tables
+    pub high_myelin: Option<Vec<u8>>,
+    pub th3: bool,
+    pub cache: Cache,
+    // the longitudinal stream
+    pub base: Option<Vec<u8>>,
+    pub base_points: Line,
+    pub base_init: bool,
+    pub base_affine: Option<Vec<u8>>,
+    pub base_volume: Option<Vec<u8>>,
+    pub long: Option<(Vec<u8>, Vec<u8>)>,
+    pub long_samseg: Option<Vec<u8>>,
+    pub add_point: bool,
+    pub base_control: bool,
+    pub base_edits: bool,
+    pub fuse: bool,
+    pub force_update: bool,
+    pub v8: bool,
+    pub restart: Option<Vec<u8>>,
+    pub mail: Option<Vec<u8>>,
+    pub check_version: bool,
+}
+
+/// What `-clean` and its single flags move away.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Clean {
+    Seeds,
+    Cw256,
+    Talairach,
+    Lta,
+    PreFlood,
+    BrainMask,
+    Aseg,
+    ControlPoints,
+    WhiteMatter,
+    FinalSurfs,
+    T2,
+    Flair,
+    Experts,
+}
+
+/// What becomes of the expert options of an earlier call.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) struct Kept {
+    pub used: bool,
+    pub cleaned: bool,
+    pub overwritten: bool,
+}
+
+/// The parameters that `rca-config` takes from the command line.
+#[derive(Clone, Debug, Default)]
+pub(crate) struct Parameters {
+    pub gca: Option<Vec<u8>>,
+    pub gca_skull: Option<Vec<u8>>,
+    pub n3: bool,
+    pub skip_nu: bool,
+    pub no_n4: bool,
+    pub no_denoise: bool,
+    pub no_remesh: bool,
+    pub decimate: bool,
+    pub face_area: Option<Vec<u8>>,
+    pub rip_wmsa: bool,
+    pub rip_lesion: bool,
+    pub first_peak: bool,
+    pub no_defects_cortex: bool,
+    pub samseg: bool,
+    pub synthseg: bool,
+    pub cblum: bool,
+    pub synthseg_surf: bool,
+    pub synthsr: bool,
+    pub synthmorph: bool,
+    pub topofit: Option<Vec<u8>>,
+    pub josa: bool,
+    pub gpu: bool,
+    pub synthstrip: bool,
+    pub base_bfs: bool,
+    pub stop_mask: bool,
+    pub fix_ento: bool,
+    pub fix_ga: bool,
+    pub fix_acj: bool,
+    pub fix_mca: bool,
+    pub fix_vsinus: bool,
+    pub skip_done: bool,
+    pub gii: bool,
+}
+
+/// How `mri_watershed` is asked.
+#[derive(Clone, Debug, Default)]
+pub(crate) struct Watershed {
+    pub less: bool,
+    pub more: bool,
+    pub threshold: Option<Vec<u8>>,
+    pub seeds: Vec<[Vec<u8>; 3]>,
+    pub atlas: bool,
+    pub no_gca: bool,
+    pub from_talairach: bool,
+}
+
+/// `-qcache`.
+#[derive(Clone, Debug, Default)]
+pub(crate) struct Cache {
+    pub measures: Line,
+    pub folder: Option<Vec<u8>>,
+    pub widths: Line,
+    pub target: Option<Vec<u8>>,
+    pub everywhere: bool,
+}
+
+impl Options {
+    fn new() -> Options {
+        Options {
+            subject: None,
+            subjects: None,
+            steps: Steps::default(),
+            inputs: Vec::new(),
+            t2: None,
+            flair: None,
+            xmask: None,
+            t2pial: false,
+            flairpial: false,
+            sides: vec!["lh", "rh"],
+            own_texts: false,
+            threads: None,
+            itk_threads: None,
+            parallel: false,
+            dry: false,
+            force: false,
+            skip_done: false,
+            clean: Vec::new(),
+            super_clean: false,
+            show_edits: false,
+            log: None,
+            status: None,
+            done: None,
+            notify: None,
+            append: true,
+            is_running: true,
+            versions_only: false,
+            umask: None,
+            group: None,
+            term: Vec::new(),
+            expert: None,
+            experts: Kept::default(),
+            given: Parameters::default(),
+            least: false,
+            hires: false,
+            conf2hires: false,
+            cubic: false,
+            cw256: false,
+            conform_dc: false,
+            tal_atlas: None,
+            young: false,
+            three_tesla: false,
+            mritotal: false,
+            tal_nu: false,
+            samseg_reg: false,
+            emreg_mask: None,
+            emreg_strip: true,
+            emreg_aseg: true,
+            nu_iterations: b"2".to_vec(),
+            to_bytes: true,
+            mprage: true,
+            washu: false,
+            gradient: b"1".to_vec(),
+            norm1: [None, None],
+            norm2: [None, None],
+            seed: true,
+            ca_points: false,
+            watershed: Watershed::default(),
+            gcut: false,
+            multistrip: false,
+            atlas_folder: None,
+            cortex_atlas: None,
+            cortex_folder: None,
+            gca_output: None,
+            ventricles: false,
+            renorm: false,
+            uncompressed: false,
+            align_after: true,
+            align: true,
+            twm: None,
+            tol: None,
+            iterations: None,
+            hypos: true,
+            use_aseg: true,
+            inorm2_aseg: true,
+            wm_from_aseg: false,
+            wlo: None,
+            ghi: None,
+            thicken: true,
+            seeds: [None, None, None, None],
+            filled_edit: true,
+            genetic: true,
+            diagonal_only: false,
+            new_fixer: false,
+            high_myelin: None,
+            th3: false,
+            cache: Cache::default(),
+            base: None,
+            base_points: Vec::new(),
+            base_init: true,
+            base_affine: None,
+            base_volume: None,
+            long: None,
+            long_samseg: None,
+            add_point: false,
+            base_control: false,
+            base_edits: false,
+            fuse: true,
+            force_update: true,
+            v8: false,
+            restart: None,
+            mail: None,
+            check_version: true,
+        }
+    }
+
+    /// The hemisphere of a call for one.
+    pub fn one_side(&self) -> Option<&'static str> {
+        (self.sides.len() == 1).then(|| self.sides[0])
+    }
+}
+
+/// The values after a flag.
+struct Values<'a> {
+    rest: std::slice::Iter<'a, Vec<u8>>,
+}
+
+impl Values<'_> {
+    fn one(&mut self, p: &mut Process, flag: &[u8]) -> Result<Vec<u8>, Stop> {
+        match self.rest.next() {
+            Some(v) => Ok(v.clone()),
+            None => Err(short(p, flag, "one argument")),
+        }
+    }
+
+    fn two(&mut self, p: &mut Process, flag: &[u8]) -> Result<(Vec<u8>, Vec<u8>), Stop> {
+        match (self.rest.next(), self.rest.next()) {
+            (Some(a), Some(b)) => Ok((a.clone(), b.clone())),
+            _ => Err(short(p, flag, "two argument")),
+        }
+    }
+
+    fn three(&mut self, p: &mut Process, flag: &[u8]) -> Result<[Vec<u8>; 3], Stop> {
+        match (self.rest.next(), self.rest.next(), self.rest.next()) {
+            (Some(a), Some(b), Some(c)) => Ok([a.clone(), b.clone(), c.clone()]),
+            _ => Err(short(p, flag, "three arguments")),
+        }
+    }
+}
+
+/// The end at a flag without its value.
+fn short(p: &mut Process, flag: &[u8], what: &str) -> Stop {
+    p.put_out(&text![b"ERROR: flag ", flag, b" requires ", what, b"\n"]);
+    Stop::Exit(1)
+}
+
+/// How an argument that is no flag ends the call.
+pub(crate) enum Unread {
+    /// It and all the arguments are told, then the error exit.
+    Flag(Vec<u8>),
+    Stop(Stop),
+}
+
+impl From<Stop> for Unread {
+    fn from(stop: Stop) -> Unread {
+        Unread::Stop(stop)
+    }
+}
+
+/// Reads the arguments.
+pub(crate) fn parse(p: &mut Process, args: &[Vec<u8>]) -> Result<Options, Unread> {
+    let mut o = Options::new();
+    let mut v = Values { rest: args.iter() };
+    while let Some(flag) = v.rest.next() {
+        if steps(&mut o.steps, flag)
+            || switch(&mut o, flag)
+            || parameter(p, &mut o.given, flag, &mut v)?
+            || valued(p, &mut o, flag, &mut v)?
+        {
+            continue;
+        }
+        return Err(Unread::Flag(flag.clone()));
+    }
+    Ok(o)
+}
+
+/// The flags that turn steps on and off.
+fn steps(steps: &mut Steps, flag: &[u8]) -> bool {
+    let Some(name) = flag.strip_prefix(b"-") else {
+        return false;
+    };
+    if let Some((_, on, off)) = GROUPS.iter().find(|(n, ..)| n.as_bytes() == name) {
+        on.iter().for_each(|s| steps.with(Steps::of(s)));
+        steps.without(Steps::of(off));
+        return true;
+    }
+    let (single, found) = (|n: &[u8]| find(SINGLE, n), |n: &[u8]| find(DASHED, n));
+    if let Some(set) = single(name)
+        .or_else(|| found(name))
+        .or_else(|| find(ON, name))
+    {
+        steps.with(Steps::of(set));
+        return true;
+    }
+    if name == b"talairach" {
+        steps.put(Step::Talairach, true);
+        return true;
+    }
+    let off = name.strip_prefix(b"no-").and_then(found);
+    if let Some(set) = off.or_else(|| name.strip_prefix(b"no").and_then(single)) {
+        steps.without(Steps::of(set));
+        return true;
+    }
+    if name == b"noautodetgwstats" || name == b"nowhite-preaparc" {
+        let step = if name.starts_with(b"noauto") {
+            Step::AutoDetect
+        } else {
+            Step::WhitePreaparc
+        };
+        steps.put(step, false);
+        return true;
+    }
+    false
+}
+
+fn find(table: &[(&str, &'static [Step])], name: &[u8]) -> Option<&'static [Step]> {
+    table
+        .iter()
+        .find(|(n, _)| n.as_bytes() == name)
+        .map(|(_, s)| *s)
+}
+
+/// The flags without a value.
+fn switch(o: &mut Options, flag: &[u8]) -> bool {
+    match flag {
+        b"-noaseg" => {
+            o.steps.without(Steps::of(NO_SUBCORTICAL));
+            o.steps.without(Steps::of(NO_ASEG));
+            o.use_aseg = false;
+            o.inorm2_aseg = false;
+        }
+        b"-no-use-aseg" => o.use_aseg = false,
+        b"-use-aseg" => o.use_aseg = true,
+        b"-noaseg-inorm2" => o.inorm2_aseg = false,
+        b"-T2pial" | b"-t2pial" => o.t2pial = true,
+        b"-noT2pial" | b"-no-T2pial" | b"-no-t2pial" => o.t2pial = false,
+        b"-FLAIRpial" | b"-flairpial" => o.flairpial = true,
+        b"-noFLAIRpial" | b"-no-FLAIRpial" | b"-no-flairpial" => o.flairpial = false,
+        b"-autorecon3-T2pial" => {
+            steps(&mut o.steps, b"-autorecon3");
+            o.t2pial = true;
+        }
+        b"-lh" | b"-lh-only" => o.sides = vec!["lh"],
+        b"-rh" | b"-rh-only" => o.sides = vec!["rh"],
+        b"-parallel" => o.parallel = true,
+        b"-dontrun" => o.dry = true,
+        b"-force" | b"-force-update" => o.force = true,
+        b"-clean" => o.clean = ALL.to_vec(),
+        b"-clean-seed" => o.clean.push(Clean::Seeds),
+        b"-clean-cw256" => o.clean.push(Clean::Cw256),
+        b"-clean-tal" => o.clean.push(Clean::Talairach),
+        b"-clean-lta" => o.clean.push(Clean::Lta),
+        b"-clean-pfh" => o.clean.push(Clean::PreFlood),
+        b"-clean-bm" => o.clean.push(Clean::BrainMask),
+        b"-clean-aseg" => o.clean.push(Clean::Aseg),
+        b"-clean-cp" => o.clean.push(Clean::ControlPoints),
+        b"-clean-wm" => o.clean.push(Clean::WhiteMatter),
+        b"-clean-bfse" => o.clean.push(Clean::FinalSurfs),
+        b"-clean-T2" => o.clean.push(Clean::T2),
+        b"-clean-FLAIR" => o.clean.push(Clean::Flair),
+        b"-clean-xopts" => o.clean.push(Clean::Experts),
+        b"-superclean" => o.super_clean = true,
+        b"-show-edits" => o.show_edits = true,
+        b"-noappend" => o.append = false,
+        b"-noappendlog" | b"-noappendstatus" => o.append = false,
+        b"-no-isrunning" | b"-noisrunning" => o.is_running = false,
+        b"-nolog" => o.log = Some(b"/dev/null".to_vec()),
+        b"-onlyversions" => o.versions_only = true,
+        b"-xopts-use" => o.experts.used = true,
+        b"-xopts-clean" => o.experts.cleaned = true,
+        b"-xopts-overwrite" => o.experts.overwritten = true,
+        b"-cm" => o.least = true,
+        b"-hires" => (o.least, o.hires) = (true, true),
+        b"-conf2hires" => {
+            o.conf2hires = true;
+        }
+        b"-cubic" => o.cubic = true,
+        b"-nocubic" | b"-no-cubic" => o.cubic = false,
+        b"-cw256" => o.cw256 = true,
+        b"-conform-dc" => o.conform_dc = true,
+        b"-3T" => (o.three_tesla, o.young) = (true, true),
+        b"-schwartzya3t-atlas" => o.young = true,
+        b"-use-mritotal" => o.mritotal = true,
+        b"-talairach-nu" => {
+            o.steps.put(Step::Talairach, true);
+            o.tal_nu = true;
+        }
+        b"-samseg-reg" => o.samseg_reg = true,
+        b"-emreg" => (o.emreg_strip, o.emreg_aseg) = (true, true),
+        b"-no-emreg" => (o.emreg_strip, o.emreg_aseg) = (false, false),
+        b"-emreg-strip" => o.emreg_strip = true,
+        b"-no-emreg-strip" => o.emreg_strip = false,
+        b"-emreg-aseg" => o.emreg_aseg = true,
+        b"-no-emreg-aseg" => o.emreg_aseg = false,
+        b"-numakeuchar" => o.to_bytes = true,
+        b"-no-numakeuchar" | b"-nonumakeuchar" => o.to_bytes = false,
+        b"-mprage" => o.mprage = true,
+        b"-no-mprage" => o.mprage = false,
+        b"-washu_mprage" => o.washu = true,
+        b"-randomness" => o.seed = false,
+        b"-norandomness" => o.seed = true,
+        b"-canorm-usecps" => {
+            o.steps.put(Step::CaNorm, true);
+            o.ca_points = true;
+        }
+        b"-wsless" => o.watershed.less = true,
+        b"-wsmore" => o.watershed.more = true,
+        b"-wsatlas" => o.watershed.atlas = true,
+        b"-no-wsatlas" => o.watershed.atlas = false,
+        b"-no-wsgcaatlas" | b"-nowsgcaatlas" => o.watershed.no_gca = true,
+        b"-wsgcaatlas" => o.watershed.no_gca = false,
+        b"-wstalxfm" => o.watershed.from_talairach = true,
+        b"-no-wstalxfm" => o.watershed.from_talairach = false,
+        b"-gcut" => o.gcut = true,
+        b"-nogcut" | b"-no-gcut" => o.gcut = false,
+        b"-multistrip" => {
+            o.steps.put(Step::SkullStrip, true);
+            o.multistrip = true;
+        }
+        b"-nomultistrip" => o.multistrip = false,
+        b"-bigventricles" => o.ventricles = true,
+        b"-nobigventricles" => o.ventricles = false,
+        b"-secondpassrenorm" => o.renorm = true,
+        b"-uncompress" => o.uncompressed = true,
+        b"-ca-align-after" => o.align_after = true,
+        b"-no-ca-align-after" => o.align_after = false,
+        b"-ca-align" => o.align = true,
+        b"-no-ca-align" => o.align = false,
+        b"-nowmsa" => o.hypos = false,
+        b"-wmseg-from-aseg" => {
+            o.steps.put(Step::Segmentation, true);
+            o.wm_from_aseg = true;
+        }
+        b"-no-wmseg-from-aseg" => o.wm_from_aseg = false,
+        b"-nothicken" => o.thicken = false,
+        b"-allow-filled-edit" => o.filled_edit = true,
+        b"-no-allow-filled-edit" => o.filled_edit = false,
+        b"-fix-with-ga" => o.genetic = true,
+        b"-no-fix-with-ga" => o.genetic = false,
+        b"-fix-diag-only" => o.diagonal_only = true,
+        b"-use-new-fixer" => o.new_fixer = true,
+        b"-th3" => o.th3 = true,
+        b"-no-th3" => o.th3 = false,
+        b"-smooth-cortex-only" => o.cache.everywhere = false,
+        b"-no-smooth-cortex-only" => o.cache.everywhere = true,
+        b"-base-init" => o.base_init = true,
+        b"-nobase-init" => o.base_init = false,
+        b"-addtp" => o.add_point = true,
+        b"-uselongbasectrlvol" => o.base_control = true,
+        b"-uselongbasewmedits" => o.base_edits = true,
+        b"-asegfusion" => o.fuse = true,
+        b"-noasegfusion" => o.fuse = false,
+        b"-v8" => o.v8 = true,
+        b"-no-v8" => o.v8 = false,
+        b"-fs-check-version" | b"-version-check" => o.check_version = true,
+        b"-nofs-check-version" | b"-no-fs-check-version" | b"-no-version-check" => {
+            o.check_version = false
+        }
+        // (they say nothing about the steps)
+        b"-surfvolume" | b"-allowcoredump" | b"-brainstem-structures" | b"-time" | b"-notime" => {}
+        _ => return false,
+    }
+    true
+}
+
+const ALL: [Clean; 13] = [
+    Clean::Seeds,
+    Clean::Cw256,
+    Clean::Talairach,
+    Clean::Lta,
+    Clean::PreFlood,
+    Clean::BrainMask,
+    Clean::Aseg,
+    Clean::ControlPoints,
+    Clean::WhiteMatter,
+    Clean::FinalSurfs,
+    Clean::T2,
+    Clean::Flair,
+    Clean::Experts,
+];
+
+/// The parameters of `recon-config.yaml`.
+fn parameter(
+    p: &mut Process,
+    g: &mut Parameters,
+    flag: &[u8],
+    v: &mut Values,
+) -> Result<bool, Stop> {
+    match flag {
+        b"-gca" => g.gca = Some(v.one(p, flag)?),
+        b"-gca-skull" => g.gca_skull = Some(v.one(p, flag)?),
+        b"-ants-n3" => g.n3 = true,
+        b"-skip-nu-intensity-cor" => g.skip_nu = true,
+        b"-no-ants-n4" => g.no_n4 = true,
+        b"-no-ants-denoise" => g.no_denoise = true,
+        b"-no-remesh" | b"-noremesh" => g.no_remesh = true,
+        b"-decimate" => g.decimate = true,
+        b"-no-decimate" => g.decimate = false,
+        b"-decimation-area" => g.face_area = Some(v.one(p, flag)?),
+        b"-rip-wmsa" => g.rip_wmsa = true,
+        b"-rip-lesion" => g.rip_lesion = true,
+        b"-first-peak-d1" => g.first_peak = true,
+        b"-no-defects-cortex" => g.no_defects_cortex = true,
+        b"-samseg" => g.samseg = true,
+        b"-synthseg" => g.synthseg = true,
+        b"-cblum-from-synthseg" => g.cblum = true,
+        b"-synthseg-for-surf" => g.synthseg_surf = true,
+        b"-synthsr" => g.synthsr = true,
+        b"-synthmorph" => g.synthmorph = true,
+        b"-topofit" => g.topofit = Some(v.one(p, flag)?),
+        b"-josareg" => g.josa = true,
+        b"-gpu" => g.gpu = true,
+        b"-synthstrip" => g.synthstrip = true,
+        b"-transfer-base-bfs" => g.base_bfs = true,
+        b"-stopmask-scm" => g.stop_mask = true,
+        b"-fix-ento-wm" => g.fix_ento = true,
+        b"-no-fix-ento-wm" => g.fix_ento = false,
+        b"-fix-ga" => g.fix_ga = true,
+        b"-no-fix-ga" => g.fix_ga = false,
+        b"-fix-acj" => g.fix_acj = true,
+        b"-no-fix-acj" => g.fix_acj = false,
+        b"-fix-mca-dura" => g.fix_mca = true,
+        b"-no-fix-mca-dura" => g.fix_mca = false,
+        b"-fix-vsinus" => g.fix_vsinus = true,
+        b"-no-fix-vsinus" => g.fix_vsinus = false,
+        b"-skip-done" => g.skip_done = true,
+        b"-gii" => g.gii = true,
+        _ => return Ok(false),
+    }
+    Ok(true)
+}
+
+/// The flags with values.
+fn valued(p: &mut Process, o: &mut Options, flag: &[u8], v: &mut Values) -> Result<bool, Stop> {
+    match flag {
+        b"-s" | b"-sid" | b"-subjid" | b"-subject" => {
+            o.subject = Some(last_part(&v.one(p, flag)?).to_vec())
+        }
+        b"-sd" => o.subjects = Some(v.one(p, flag)?),
+        b"-i" => o.inputs.push(v.one(p, flag)?),
+        b"-T2" => o.t2 = Some(v.one(p, flag)?),
+        b"-FLAIR" => o.flair = Some(v.one(p, flag)?),
+        b"-xmask" => o.xmask = Some(v.one(p, flag)?),
+        b"-hemi" => o.sides = vec![side(p, flag, v)?],
+        b"-autorecon-hemi" => {
+            o.sides = vec![side(p, flag, v)?];
+            o.own_texts = true;
+            ONE_SIDE.0.iter().for_each(|s| o.steps.with(Steps::of(s)));
+            o.steps.without(Steps::of(ONE_SIDE.1));
+        }
+        b"-openmp" | b"-threads" | b"-nthreads" => o.threads = Some(v.one(p, flag)?),
+        b"-itkthreads" => o.itk_threads = Some(v.one(p, flag)?),
+        b"-log" => o.log = Some(v.one(p, flag)?),
+        b"-status" => o.status = Some(v.one(p, flag)?),
+        b"-done" => o.done = Some(v.one(p, flag)?),
+        b"-notify" => o.notify = Some(v.one(p, flag)?),
+        b"-umask" => o.umask = Some(v.one(p, flag)?),
+        b"-grp" => o.group = Some(v.one(p, flag)?),
+        b"-mail" => o.mail = Some(v.one(p, flag)?),
+        b"-termscript" => o.term.push(v.one(p, flag)?),
+        b"-expert" => o.expert = Some(v.one(p, flag)?),
+        b"-custom-tal-atlas" => o.tal_atlas = Some(v.one(p, flag)?),
+        b"-emregmask" => o.emreg_mask = Some(v.one(p, flag)?),
+        b"-nuiterations" => o.nu_iterations = v.one(p, flag)?,
+        b"-normmaxgrad" => o.gradient = v.one(p, flag)?,
+        b"-norm3diters" => {
+            let n = v.one(p, flag)?;
+            (o.norm1[0], o.norm2[0]) = (Some(n.clone()), Some(n));
+        }
+        b"-norm1-n" => o.norm1[0] = Some(v.one(p, flag)?),
+        b"-norm1-b" => o.norm1[1] = Some(v.one(p, flag)?),
+        b"-norm2-n" => o.norm2[0] = Some(v.one(p, flag)?),
+        b"-norm2-b" => o.norm2[1] = Some(v.one(p, flag)?),
+        b"-wsthresh" => o.watershed.threshold = Some(v.one(p, flag)?),
+        b"-wsseed" => {
+            let seed = v.three(p, flag)?;
+            o.watershed.seeds.push(seed);
+        }
+        b"-gca-dir" => o.atlas_folder = Some(v.one(p, flag)?),
+        b"-gcs" => o.cortex_atlas = Some(v.one(p, flag)?),
+        b"-gcs-dir" => o.cortex_folder = Some(v.one(p, flag)?),
+        b"-twm" => o.twm = Some(v.one(p, flag)?),
+        b"-seg-wlo" => o.wlo = Some(v.one(p, flag)?),
+        b"-seg-ghi" => o.ghi = Some(v.one(p, flag)?),
+        b"-pons-crs" => o.seeds[0] = Some(v.three(p, flag)?),
+        b"-cc-crs" => o.seeds[1] = Some(v.three(p, flag)?),
+        b"-lh-crs" => o.seeds[2] = Some(v.three(p, flag)?),
+        b"-rh-crs" => o.seeds[3] = Some(v.three(p, flag)?),
+        b"-high-myelin" => o.high_myelin = Some(v.one(p, flag)?),
+        b"-measure" => {
+            let measure = v.one(p, flag)?;
+            o.cache.measures.push(measure);
+        }
+        b"-measuredir" => o.cache.folder = Some(v.one(p, flag)?),
+        b"-fwhm" => {
+            let width = v.one(p, flag)?;
+            o.cache.widths.push(width);
+        }
+        b"-target" => o.cache.target = Some(v.one(p, flag)?),
+        b"-base" => {
+            let name = last_part(&v.one(p, flag)?).to_vec();
+            (o.subject, o.base) = (Some(name.clone()), Some(name));
+        }
+        b"-tp" | b"-base-tp" => {
+            let name = last_part(&v.one(p, flag)?).to_vec();
+            o.base_points.push(name);
+        }
+        b"-base-affine" => {
+            let name = last_part(&v.one(p, flag)?).to_vec();
+            o.base_affine = Some(name.clone());
+            (o.subject, o.base) = (Some(name.clone()), Some(name));
+        }
+        b"-base-invol" => o.base_volume = Some(v.one(p, flag)?),
+        b"-long" => {
+            let (point, base) = v.two(p, flag)?;
+            let (point, base) = (last_part(&point).to_vec(), last_part(&base).to_vec());
+            o.subject = Some(text![point, b".long.", base]);
+            o.long = Some((point, base));
+        }
+        b"-long-samseg" => {
+            let (base, name) = v.two(p, flag)?;
+            o.subject = Some(last_part(&name).to_vec());
+            o.long_samseg = Some(last_part(&base).to_vec());
+        }
+        b"-restart" => o.restart = Some(v.one(p, flag)?),
+        b"-waitfor" => {
+            v.one(p, flag)?;
+        }
+        b"-license" => {
+            v.one(p, flag)?;
+        }
+        _ => return Ok(false),
+    }
+    Ok(true)
+}
+
+fn side(p: &mut Process, flag: &[u8], v: &mut Values) -> Result<&'static str, Stop> {
+    let side = v.one(p, flag)?;
+    match &side[..] {
+        b"lh" => Ok("lh"),
+        b"rh" => Ok("rh"),
+        _ => {
+            p.put_out(&text![
+                b"ERROR: hemi = ",
+                side,
+                b", must be either lh or rh\n"
+            ]);
+            Err(Stop::Exit(1))
+        }
+    }
+}

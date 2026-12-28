@@ -51,6 +51,7 @@ WT = f"{WS}/larmorx/.claude/worktrees/agent-a1"
         ("crates/larmorx-fs-cortex/src/lib.rs", ("FreeSurfer", "fs-cortex")),
         ("crates/larmorx-fs-measures/src/lib.rs", ("FreeSurfer", "fs-measures")),
         ("crates/larmorx-fs-scripts/src/lib.rs", ("FreeSurfer", "fs-scripts")),
+        ("crates/larmorx-fs-recon/src/lib.rs", ("FreeSurfer", "fs-recon")),
         ("crates/larmorx-fs-surf/src/mesh.rs", ("FreeSurfer", "fs-surf")),
         ("crates/larmorx-surface-registration/src/energy.rs", ("MSM", "surface-registration")),
         ("crates/larmorx-fs-surfaces/src/lib.rs", ("FreeSurfer", "fs-surfaces")),

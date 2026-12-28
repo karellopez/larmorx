@@ -1,0 +1,666 @@
+// SPDX-License-Identifier: Apache-2.0
+//! The steps from the finished surfaces to the tables, and the labels of the average subject (`specs/recon-all.md` §9, 8 to 12).
+
+use larmorx_fs_core::Stop;
+use larmorx_fs_core::files::path_of;
+
+use crate::stage::{Stage, To, Together};
+use crate::steps::Step;
+use crate::words::{Line, text, words};
+
+const LABELS: usize = 41;
+const LONG: usize = 44;
+
+/// The labels of the average subject that `mri_label2label` brings to the subject, in the groups that run side by side.
+const GROUPS: [&[&str]; 4] = [
+    &[
+        "BA1_exvivo",
+        "BA2_exvivo",
+        "BA3a_exvivo",
+        "BA3b_exvivo",
+        "BA4a_exvivo",
+    ],
+    &["BA4p_exvivo", "BA6_exvivo", "BA44_exvivo", "BA45_exvivo"],
+    &[
+        "V1_exvivo",
+        "V2_exvivo",
+        "MT_exvivo",
+        "entorhinal_exvivo",
+        "perirhinal_exvivo",
+    ],
+    &[
+        "FG1.mpm.vpnl",
+        "FG2.mpm.vpnl",
+        "FG3.mpm.vpnl",
+        "FG4.mpm.vpnl",
+        "hOc1.mpm.vpnl",
+        "hOc2.mpm.vpnl",
+        "hOc3v.mpm.vpnl",
+        "hOc4v.mpm.vpnl",
+    ],
+];
+/// The areas in the order in which the annotations take them.
+const AREAS: [&str; 14] = [
+    "BA1_exvivo",
+    "BA2_exvivo",
+    "BA3a_exvivo",
+    "BA3b_exvivo",
+    "BA4a_exvivo",
+    "BA4p_exvivo",
+    "BA6_exvivo",
+    "BA44_exvivo",
+    "BA45_exvivo",
+    "V1_exvivo",
+    "V2_exvivo",
+    "MT_exvivo",
+    "perirhinal_exvivo",
+    "entorhinal_exvivo",
+];
+
+impl Stage<'_> {
+    pub fn tables(&mut self) -> Result<(), Stop> {
+        self.folding()?;
+        self.ribbon()?;
+        self.regions(
+            Step::CortParc2,
+            "Cortical Parc 2",
+            "CDaparc",
+            "aparc.a2009s",
+            "aparc2",
+        )?;
+        self.regions(
+            Step::CortParc3,
+            "Cortical Parc 3",
+            "DKTaparc",
+            "aparc.DKTatlas",
+            "aparc2",
+        )?;
+        self.contrast()?;
+        self.hypointensities()?;
+        self.segmentations()?;
+        self.region_tables()?;
+        self.volume_tables()?;
+        if self.o.steps.has(Step::BaLabels) {
+            self.areas()?;
+        }
+        self.rest()
+    }
+
+    fn each(&self) -> Vec<&'static str> {
+        self.o.sides.clone()
+    }
+
+    fn folding(&mut self) -> Result<(), Stop> {
+        if !self.o.steps.has(Step::CurvStats) {
+            return Ok(());
+        }
+        for h in self.each() {
+            self.say(To::ALL, "");
+            self.title(LABELS, &format!("Curvature Stats {h}"));
+            self.go("surf");
+            let line = words![
+                "mris_curvature_stats",
+                ["-m", "--writeCurvatureFiles", "-G"],
+                "-o",
+                format!("../stats/{h}.curv.stats"),
+                ["-F", "smoothwm"],
+                self.x("mris_curvature_stats"),
+                &self.subject,
+                h,
+                "curv",
+                "sulc"
+            ];
+            self.step(&line)?;
+            self.touch(&format!("{h}.curvstats"), &line);
+        }
+        Ok(())
+    }
+
+    fn ribbon(&mut self) -> Result<(), Stop> {
+        if !self.o.steps.has(Step::CortRibbon) {
+            return Ok(());
+        }
+        self.title(LONG, "Cortical ribbon mask");
+        self.go("mri");
+        let line = words![
+            "mris_volmask",
+            ["--aseg_name", "aseg.presurf"],
+            ["--label_left_white", "2"],
+            ["--label_left_ribbon", "3"],
+            ["--label_right_white", "41"],
+            ["--label_right_ribbon", "42"],
+            "--save_ribbon",
+            "--parallel",
+            self.x("mris_volmask"),
+            &self.subject
+        ];
+        self.step(&line)?;
+        self.touch("cortical_ribbon", &line);
+        Ok(())
+    }
+
+    fn contrast(&mut self) -> Result<(), Stop> {
+        if !self.o.steps.has(Step::PctSurfCon) {
+            return Ok(());
+        }
+        let mut both = Together::default();
+        for h in self.each() {
+            self.title(LABELS, &format!("WM/GM Contrast {h}"));
+            self.go("scripts");
+            let line = words![
+                "pctsurfcon",
+                "--s",
+                &self.subject,
+                format!("--{h}-only"),
+                self.x("pctsurfcon")
+            ];
+            self.next(&mut both);
+            self.beside(&mut both, &line)?;
+            self.touch(&format!("{h}.pctsurfcon"), &line);
+        }
+        self.all(both)
+    }
+
+    fn hypointensities(&mut self) -> Result<(), Stop> {
+        if !self.o.steps.has(Step::HypoRelabel) {
+            return Ok(());
+        }
+        self.title(LABELS, "Relabel Hypointensities");
+        self.go("mri");
+        let line = if self.o.hypos {
+            words![
+                "mri_relabel_hypointensities",
+                self.x("mri_relabel_hypointensities"),
+                "aseg.presurf.mgz",
+                "../surf",
+                "aseg.presurf.hypos.mgz"
+            ]
+        } else {
+            words!["cp", "aseg.presurf.mgz", "aseg.presurf.hypos.mgz"]
+        };
+        self.step(&line)?;
+        self.touch("relabelhypos", &line);
+        Ok(())
+    }
+
+    /// The segmentations with the cortex: `mri_surf2volseg` and what a table needs of the surfaces.
+    fn segmentations(&mut self) -> Result<(), Stop> {
+        if self.o.steps.has(Step::Apas2Aseg) {
+            self.title(LABELS, "APas-to-ASeg");
+            self.go("mri");
+            let ribbon = self.at("mri/ribbon.mgz");
+            let line = words![
+                ["--o", "aseg.mgz"],
+                ["--i", "aseg.presurf.hypos.mgz"],
+                "--fix-presurf-with-ribbon",
+                &ribbon
+            ];
+            self.volume(
+                line,
+                "aseg.mgz",
+                "aseg.presurf.hypos.mgz",
+                None,
+                vec![ribbon],
+            )?;
+        }
+        let tables = [
+            Step::SegStats,
+            Step::WmParc,
+            Step::ParcStats,
+            Step::ParcStats2,
+            Step::ParcStats3,
+            Step::Apas2Aseg,
+        ];
+        if tables.iter().any(|&s| self.o.steps.has(s)) && self.o.one_side().is_none() {
+            self.step(&words![
+                "mri_brainvol_stats",
+                "--subject",
+                &self.subject,
+                self.x("mri_brainvol_stats")
+            ])?;
+        }
+        if self.o.steps.has(Step::Aparc2Aseg) {
+            for (name, first) in [
+                ("aparc", [1000, 2000]),
+                ("aparc.a2009s", [11100, 12100]),
+                ("aparc.DKTatlas", [1000, 2000]),
+            ] {
+                self.title(LABELS, &format!("AParc-to-ASeg {name}"));
+                self.go("mri");
+                let made = format!("{name}+aseg.mgz");
+                self.volume(
+                    words!["--o", &*made, "--label-cortex", ["--i", "aseg.mgz"]],
+                    &made,
+                    "aseg.mgz",
+                    Some((name, first)),
+                    Vec::new(),
+                )?;
+            }
+        }
+        if self.o.steps.has(Step::WmParc) {
+            self.title(LABELS, "WMParc");
+            self.go("mri");
+            let line = words![
+                ["--o", "wmparc.mgz"],
+                "--label-wm",
+                ["--i", "aparc+aseg.mgz"]
+            ];
+            self.volume(
+                line,
+                "wmparc.mgz",
+                "aparc+aseg.mgz",
+                Some(("aparc", [3000, 4000])),
+                Vec::new(),
+            )?;
+            self.wmparc_table()?;
+        }
+        Ok(())
+    }
+
+    fn volume(
+        &mut self,
+        first: Line,
+        made: &str,
+        from: &str,
+        labels: Option<(&str, [i32; 2])>,
+        more: Vec<Vec<u8>>,
+    ) -> Result<(), Stop> {
+        let mut sources = [words![from], more].concat();
+        let mut line = words!["mri_surf2volseg", first, "--threads", &self.threads];
+        for (k, h) in ["lh", "rh"].into_iter().enumerate() {
+            let file = |n: String| self.at(&n);
+            if let Some((name, first)) = labels {
+                let annot = file(format!("label/{h}.{name}.annot"));
+                line.extend(words![format!("--{h}-annot"), &annot, first[k].to_string()]);
+                sources.push(annot);
+            }
+            for (option, name) in [
+                ("cortex-mask", format!("label/{h}.cortex.label")),
+                ("white", format!("surf/{h}.white")),
+                ("pial", format!("surf/{h}.pial")),
+            ] {
+                line.extend(words![format!("--{h}-{option}"), file(name.clone())]);
+                sources.push(file(name));
+            }
+        }
+        if self.o.dry || self.needed(made, &sources) {
+            self.step(&line)?;
+        } else {
+            self.say(To::BOTH, "   Update not needed");
+        }
+        self.touch("apas2aseg", &line);
+        Ok(())
+    }
+
+    /// The estimate of the head's size needs the Talairach transform.
+    fn etiv(&mut self) -> Option<&'static str> {
+        if path_of(&self.at("mri/transforms/talairach.xfm")).exists() {
+            return Some("--etiv");
+        }
+        self.put(To::BOTH, b"\nINFO: mri_segstats will not calculate eTIV\n      due to missing talairach.xfm file\n");
+        None
+    }
+
+    fn wmparc_table(&mut self) -> Result<(), Stop> {
+        self.enter("");
+        let etiv = self.etiv();
+        let table = text![self.home, b"/WMParcStatsLUT.txt"];
+        let line = words![
+            "mri_segstats",
+            self.seed(),
+            ["--seg", "mri/wmparc.mgz"],
+            ["--sum", "stats/wmparc.stats"],
+            ["--pv", "mri/norm.mgz"],
+            ["--excludeid", "0"],
+            ["--brainmask", "mri/brainmask.mgz"],
+            ["--in", "mri/norm.mgz"],
+            ["--in-intensity-name", "norm"],
+            ["--in-intensity-units", "MR"],
+            "--subject",
+            &self.subject,
+            "--surf-wm-vol",
+            "--ctab",
+            table,
+            etiv
+        ];
+        let line = long_seed(line);
+        self.step(&line)?;
+        self.touch("wmaparc.stats", &line);
+        Ok(())
+    }
+
+    // ------------------------------------------------------------------ the tables
+
+    fn region_tables(&mut self) -> Result<(), Stop> {
+        let all: [(Step, &str, &str, &[(&str, &str)], &str); 3] = [
+            (
+                Step::ParcStats,
+                "Parcellation Stats",
+                "aparc",
+                &[("aparc.stats", "white"), ("aparc.pial.stats", "pial")],
+                "aparcstats",
+            ),
+            (
+                Step::ParcStats2,
+                "Parcellation Stats 2",
+                "aparc.a2009s",
+                &[("aparc.a2009s.stats", "white")],
+                "aparcstats2",
+            ),
+            (
+                Step::ParcStats3,
+                "Parcellation Stats 3",
+                "aparc.DKTatlas",
+                &[("aparc.DKTatlas.stats", "white")],
+                "aparcstats3",
+            ),
+        ];
+        for (step, name, annot, tables, touch) in all {
+            if !self.o.steps.has(step) {
+                continue;
+            }
+            let mut both = Together::default();
+            for h in self.each() {
+                self.title(LABELS, &format!("{name} {h}"));
+                self.go("scripts");
+                self.next(&mut both);
+                let colours = match annot.strip_prefix("aparc") {
+                    Some(rest) => format!("../label/aparc.annot{rest}.ctab"),
+                    None => String::new(),
+                };
+                let mut last = Vec::new();
+                for (table, surface) in tables {
+                    last = words![
+                        "mris_anatomical_stats",
+                        self.th3(),
+                        "-mgz",
+                        "-cortex",
+                        format!("../label/{h}.cortex.label"),
+                        "-f",
+                        format!("../stats/{h}.{table}"),
+                        "-b",
+                        "-a",
+                        format!("../label/{h}.{annot}.annot"),
+                        "-c",
+                        &*colours,
+                        self.x("mris_anatomical_stats"),
+                        &self.subject,
+                        h,
+                        *surface
+                    ];
+                    self.beside(&mut both, &last)?;
+                }
+                self.touch(&format!("{h}.{touch}"), &last);
+            }
+            self.all(both)?;
+        }
+        Ok(())
+    }
+
+    fn th3(&self) -> &'static str {
+        if self.o.th3 { "-th3" } else { "-no-th3" }
+    }
+
+    fn volume_tables(&mut self) -> Result<(), Stop> {
+        if self.o.steps.has(Step::SegStats) {
+            self.title(LONG, "ASeg Stats");
+            self.go("");
+            let there = |s: &Stage, n: &str| path_of(&s.at(n)).exists();
+            let ribbon = there(self, "mri/ribbon.mgz");
+            if !ribbon {
+                self.put(To::BOTH, b"\nINFO: mri_segstats will not calculate Supratentorial\n      due to missing ribbon.mgz file\n");
+            }
+            let etiv = self.etiv();
+            let surfaces = there(self, "surf/lh.white") && there(self, "surf/rh.white");
+            if !surfaces {
+                self.put(
+                    To::BOTH,
+                    b"\nINFO: ?h.white surfaces not available to mri_segstats.\n",
+                );
+            }
+            let outer = there(self, "surf/lh.pial") && there(self, "surf/rh.pial");
+            let holes = there(self, "surf/lh.orig.nofix") && there(self, "surf/rh.orig.nofix");
+            let table = text![self.home, b"/ASegStatsLUT.txt"];
+            let line = words![
+                "mri_segstats",
+                self.seed(),
+                ["--seg", "mri/aseg.mgz"],
+                ["--sum", "stats/aseg.stats"],
+                ["--pv", "mri/norm.mgz"],
+                "--empty",
+                ["--brainmask", "mri/brainmask.mgz"],
+                "--brain-vol-from-seg",
+                ["--excludeid", "0"],
+                "--excl-ctxgmwm",
+                ribbon.then_some("--supratent"),
+                "--subcortgray",
+                ["--in", "mri/norm.mgz"],
+                ["--in-intensity-name", "norm"],
+                ["--in-intensity-units", "MR"],
+                etiv
+            ];
+            let line = words![
+                line,
+                surfaces.then_some("--surf-wm-vol"),
+                (surfaces && outer)
+                    .then_some(vec![b"--surf-ctx-vol".to_vec(), b"--totalgray".to_vec()]),
+                holes.then_some("--euler"),
+                self.x("mri_segstats"),
+                "--ctab",
+                table,
+                "--subject",
+                &self.subject
+            ];
+            let line = long_seed(line);
+            self.step(&line)?;
+            self.touch("segstats", &line);
+        }
+        if self.o.steps.has(Step::AparcAsegStats) {
+            self.title(LONG, "AParcASeg Stats");
+            let etiv = self.etiv();
+            self.go("");
+            let line = words![
+                "mri_segstats",
+                self.seed(),
+                ["--seg", "mri/aparc+aseg.mgz"],
+                ["--sum", "stats/aparc+aseg.stats"],
+                ["--pv", "mri/norm.mgz"],
+                ["--excludeid", "0"],
+                "--ctab-default",
+                "--empty",
+                "--brain-vol-from-seg",
+                ["--brainmask", "mri/brainmask.mgz"],
+                ["--in", "mri/norm.mgz"],
+                ["--in-intensity-name", "norm"],
+                ["--in-intensity-units", "MR"],
+                etiv,
+                self.x("mri_segstats"),
+                "--subject",
+                &self.subject
+            ];
+            self.step(&long_seed(line))?;
+        }
+        Ok(())
+    }
+
+    // ------------------------------------------------------------------ the labels of the average subject
+
+    /// `fsaverage` in the subjects' folder: a link to FreeSurfer's where it is missing.
+    fn average_subject(&mut self) -> Result<(), Stop> {
+        let place = text![self.subjects, b"/fsaverage"];
+        if path_of(&place).exists() {
+            return Ok(());
+        }
+        let from = text![self.home, b"/subjects/fsaverage"];
+        self.say(
+            To::ALL,
+            "INFO: fsaverage subject does not exist in SUBJECTS_DIR",
+        );
+        self.say(To::ALL, "INFO: Creating symlink to fsaverage subject...");
+        self.put(
+            To::ALL,
+            &text![b"\n cd ", self.subjects, b"; ln -s ", from, b"; cd - \n\n"],
+        );
+        if self.o.dry {
+            return Ok(());
+        }
+        match self.link(&from, &place, false) {
+            Ok(()) => Ok(()),
+            Err(text) => {
+                self.put(To::BOTH, &text);
+                Err(self.failed())
+            }
+        }
+    }
+
+    fn areas(&mut self) -> Result<(), Stop> {
+        self.go("label");
+        self.average_subject()?;
+        for h in self.each() {
+            self.title(LONG, &format!("BA_exvivo Labels {h}"));
+            for group in GROUPS {
+                self.from_average(h, group, "")?;
+            }
+            let colours = |s: &mut Stage,
+                           table: &str,
+                           name: &str,
+                           end: &str,
+                           first: bool|
+             -> Result<(), Stop> {
+                let table = text![s.home, b"/average/", table];
+                let areas: &[&str] = if first { GROUPS[3] } else { &AREAS };
+                let labels: Line = areas
+                    .iter()
+                    .flat_map(|a| words!["--l", format!("{h}.{a}{end}.label")])
+                    .collect();
+                let line = if first {
+                    words![
+                        "mris_label2annot",
+                        "--s",
+                        &s.subject,
+                        "--ctab",
+                        table,
+                        "--hemi",
+                        h,
+                        "--a",
+                        name,
+                        "--maxstatwinner",
+                        "--noverbose",
+                        labels
+                    ]
+                } else {
+                    words![
+                        "mris_label2annot",
+                        "--s",
+                        &s.subject,
+                        "--hemi",
+                        h,
+                        "--ctab",
+                        table,
+                        labels,
+                        "--a",
+                        name,
+                        "--maxstatwinner",
+                        "--noverbose"
+                    ]
+                };
+                s.step(&line)
+            };
+            colours(self, "colortable_vpnl.txt", "mpm.vpnl", "", true)?;
+            for group in [&GROUPS[0][..], GROUPS[1], GROUPS[2]] {
+                self.from_average(h, group, ".thresh")?;
+            }
+            colours(self, "colortable_BA.txt", "BA_exvivo", "", false)?;
+            colours(
+                self,
+                "colortable_BA_thresh.txt",
+                "BA_exvivo.thresh",
+                ".thresh",
+                false,
+            )?;
+            for name in ["BA_exvivo", "BA_exvivo.thresh"] {
+                let line = words![
+                    "mris_anatomical_stats",
+                    self.th3(),
+                    "-mgz",
+                    "-f",
+                    format!("../stats/{h}.{name}.stats"),
+                    "-b",
+                    "-a",
+                    format!("./{h}.{name}.annot"),
+                    "-c",
+                    format!("./{name}.ctab"),
+                    self.x("mris_anatomical_stats"),
+                    &self.subject,
+                    h,
+                    "white"
+                ];
+                self.step(&line)?;
+            }
+        }
+        Ok(())
+    }
+
+    /// Labels of the average subject on the subject's own surface.
+    fn from_average(&mut self, h: &str, names: &[&str], end: &str) -> Result<(), Stop> {
+        let mut together = Together::default();
+        for name in names {
+            let label = text![
+                self.subjects,
+                b"/fsaverage/label/",
+                h,
+                b".",
+                name,
+                end,
+                b".label"
+            ];
+            if !path_of(&label).exists() {
+                let text = text![
+                    b"ERROR: Label ", name, b" does not exist in SUBJECTS_DIR fsaverage!\n       The fsaverage link probably points to an older freesurfer version\n ", label
+                ];
+                return Err(self.refuse(text));
+            }
+            let line = words![
+                "mri_label2label",
+                ["--srcsubject", "fsaverage"],
+                "--srclabel",
+                label,
+                "--trgsubject",
+                &self.subject,
+                "--trglabel",
+                format!("./{h}.{name}{end}.label"),
+                "--hemi",
+                h,
+                ["--regmethod", "surface"],
+                self.x("mri_label2label")
+            ];
+            self.next(&mut together);
+            self.beside(&mut together, &line)?;
+        }
+        self.all(together)
+    }
+
+    /// What few calls ask for.
+    fn rest(&mut self) -> Result<(), Stop> {
+        let asked = [
+            (Step::LabelV1, "predict_v1.sh"),
+            (Step::ExvivoEcAvg, "the label of -label-exvivo-ec-avg"),
+            (Step::Lgi, "mris_compute_lgi"),
+            (Step::Qcache, "-qcache"),
+            (Step::VnoCheck, "vno_match_check"),
+            (Step::Subfields, "segmentHA_T1.sh"),
+        ];
+        match asked.iter().find(|(s, _)| self.o.steps.has(*s)) {
+            Some((_, program)) => Err(self.lacking(program)),
+            None => Ok(()),
+        }
+    }
+}
+
+/// `mri_segstats` has its seed after two dashes.
+fn long_seed(mut line: Line) -> Line {
+    for word in line.iter_mut().take(2).filter(|w| *w == b"-seed") {
+        *word = b"--seed".to_vec();
+    }
+    line
+}

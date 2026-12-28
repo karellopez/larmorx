@@ -1,0 +1,16 @@
+[package]
+name = "larmorx-fs-recon"
+description = "Clean-room implementation of FreeSurfer 8.2.0's recon-all: its command line, its checks, its records and the order of its steps, written from its behaviour spec in specs/recon-all.md and black-box runs of the official script; the programs it runs are larmorx's own"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+larmorx-core.workspace = true
+# FreeSurfer's core services, and the small scripts that recon-all asks (clean rooms too)
+larmorx-fs-core.workspace = true
+larmorx-fs-scripts.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true

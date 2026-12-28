@@ -70,6 +70,7 @@ CLEANROOM_PATHS = (
     "crates/larmorx-fs-cortex",
     "crates/larmorx-fs-measures",
     "crates/larmorx-fs-scripts",
+    "crates/larmorx-fs-recon",
     "crates/larmorx-fs-surf",
     "crates/larmorx-fs-surfaces",
     "crates/larmorx-fs-topology",
@@ -154,6 +155,7 @@ TOOL_NAMES = {
         "FreeSurfer",
         "fs-scripts",
     ): "FreeSurfer's scripts that recon-all starts (larmorx-fs-scripts)",
+    ("FreeSurfer", "fs-recon"): "FreeSurfer's recon-all itself (larmorx-fs-recon)",
     ("FreeSurfer", "fs-surf"): "FreeSurfer's surfaces and their files (larmorx-fs-surf)",
     ("FreeSurfer", "fs-surfaces"): "FreeSurfer's surface programs (larmorx-fs-surfaces)",
     (
@@ -212,6 +214,8 @@ def tool_of(rel: str) -> tuple[str, str] | None:
         return ("FreeSurfer", "fs-cortex")
     if rel == "crates/larmorx-fs-measures" or rel.startswith("crates/larmorx-fs-measures/"):
         return ("FreeSurfer", "fs-measures")
+    if rel == "crates/larmorx-fs-recon" or rel.startswith("crates/larmorx-fs-recon/"):
+        return ("FreeSurfer", "fs-recon")
     if rel == "crates/larmorx-fs-scripts" or rel.startswith("crates/larmorx-fs-scripts/"):
         return ("FreeSurfer", "fs-scripts")
     if rel == "crates/larmorx-fs-surf" or rel.startswith("crates/larmorx-fs-surf/"):

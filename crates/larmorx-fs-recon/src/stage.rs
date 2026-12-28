@@ -1,0 +1,622 @@
+// SPDX-License-Identifier: Apache-2.0
+//! A run: the subject, the texts it writes, and how a step is told and run (`specs/recon-all.md` §4, §6, §7).
+
+use std::fs::{File, OpenOptions};
+use std::io::Write;
+
+use larmorx_core::defects::UpstreamDefects;
+use larmorx_fs_core::files::path_of;
+use larmorx_fs_core::{Environment, Process, Stop};
+
+use crate::options::Options;
+use crate::programs::{Call, Ended, Programs, Stream};
+use crate::system::{self, Clocked, date, physical, real, why};
+use crate::words::{Line, split, text, words};
+
+/// Where a line goes.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct To(u8);
+
+impl To {
+    pub const OUT: To = To(1);
+    pub const LOG: To = To(2);
+    pub const COMMANDS: To = To(4);
+    pub const STATUS: To = To(8);
+    /// Standard output and the log.
+    pub const BOTH: To = To(3);
+    /// These and the list of commands.
+    pub const ALL: To = To(7);
+    /// The log and the status.
+    pub const RECORDS: To = To(10);
+
+    fn has(self, other: To) -> bool {
+        self.0 & other.0 != 0
+    }
+
+    pub const fn and(self, other: To) -> To {
+        To(self.0 | other.0)
+    }
+}
+
+/// The texts of a run, open.
+#[derive(Default)]
+pub(crate) struct Texts {
+    pub log_name: Vec<u8>,
+    pub status_name: Vec<u8>,
+    pub commands_name: Vec<u8>,
+    pub log: Option<File>,
+    pub status: Option<File>,
+    pub commands: Option<File>,
+}
+
+/// The rule above most steps' names.
+pub(crate) const LONG: usize = 44;
+/// How a line begins that tells a defect.
+pub(crate) const NOTICE: &[u8] = b"larmorx: upstream defect ";
+
+/// Commands that run one after the other beside other such lists (`-parallel`).
+type Job = Vec<Line>;
+
+/// What the hemispheres of a step do side by side.
+#[derive(Default)]
+pub(crate) struct Together(Vec<Job>);
+
+/// A run of recon-all.
+pub(crate) struct Stage<'a> {
+    pub p: &'a mut Process,
+    pub programs: &'a dyn Programs,
+    pub o: Options,
+    pub subject: Vec<u8>,
+    /// The subjects' folder, the subject's, FreeSurfer's.
+    pub subjects: Vec<u8>,
+    pub own: Vec<u8>,
+    pub home: Vec<u8>,
+    pub texts: Texts,
+    /// The environment of the programs.
+    pub env: Environment,
+    /// The folder that the script is in.
+    pub folder: Vec<u8>,
+    /// The files of expert options, in the order in which they are asked.
+    pub experts: Vec<Vec<u8>>,
+    pub threads: Vec<u8>,
+    /// The command that ran last, for the record of an error.
+    pub last: Vec<u8>,
+    pub begun: i64,
+    /// The notices of the programs' defects, each once, and what the small scripts said on standard error.
+    pub running: Vec<Vec<u8>>,
+    pub later: std::cell::RefCell<Vec<u8>>,
+}
+
+impl Stage<'_> {
+    // ------------------------------------------------------------------ names
+
+    /// A file of the subject's by its whole name.
+    pub fn at(&self, name: &str) -> Vec<u8> {
+        text![self.own, b"/", name]
+    }
+
+    /// A name as the folder has it that the script is in.
+    pub fn here(&self, name: &[u8]) -> Vec<u8> {
+        if system::whole(name) {
+            name.to_vec()
+        } else {
+            text![self.folder, b"/", name]
+        }
+    }
+
+    /// Whether there is a file of this name (from the folder that the script is in).
+    pub fn there(&self, name: impl AsRef<[u8]>) -> bool {
+        path_of(&self.here(name.as_ref())).exists()
+    }
+
+    /// Whether a file must be made: it is not there, or older than one of its sources; always with `-force`.
+    pub fn needed(&self, target: impl AsRef<[u8]>, sources: &[Vec<u8>]) -> bool {
+        let sources: Vec<Vec<u8>> = sources.iter().map(|s| self.here(s)).collect();
+        self.o.force || system::outdated(&self.here(target.as_ref()), &sources)
+    }
+
+    // ------------------------------------------------------------------ texts
+
+    /// Text as it is.
+    pub fn put(&mut self, to: To, text: &[u8]) {
+        if to.has(To::OUT) {
+            self.p.put_out(text);
+        }
+        for (place, file) in [
+            (To::LOG, &mut self.texts.log),
+            (To::COMMANDS, &mut self.texts.commands),
+            (To::STATUS, &mut self.texts.status),
+        ] {
+            if let Some(file) = file.as_mut().filter(|_| to.has(place)) {
+                // (a disk that is full: the programs' own files say it)
+                let _ = file.write_all(text);
+            }
+        }
+    }
+
+    /// A line.
+    pub fn say(&mut self, to: To, line: impl AsRef<[u8]>) {
+        self.put(to, &text![line, b"\n"]);
+    }
+
+    /// The time, as the texts have it.
+    pub fn now(&mut self) -> Vec<u8> {
+        let now = self.p.now();
+        date(self.p, now)
+    }
+
+    /// The beginning of a step: a rule of `dashes` (none: no rule), its name and the time.
+    pub fn title(&mut self, dashes: usize, name: &str) {
+        self.titled(dashes, name, To::ALL.and(To::STATUS));
+    }
+
+    /// The beginning of one of the newer steps, which the status does not have.
+    pub fn quiet_title(&mut self, name: &str) {
+        self.titled(LONG, name, To::ALL);
+    }
+
+    fn titled(&mut self, dashes: usize, name: &str, to: To) {
+        if dashes > 0 {
+            self.say(To::ALL, format!("#{}", "-".repeat(dashes)));
+        }
+        let line = text![b"#@# ", name, b" ", self.now()];
+        self.say(to, line);
+    }
+
+    /// Goes to a folder of the subject's.
+    pub fn enter(&mut self, name: &str) {
+        self.folder = if name.is_empty() {
+            self.own.clone()
+        } else {
+            self.at(name)
+        };
+    }
+
+    /// Goes there and tells it.
+    pub fn go(&mut self, name: &str) {
+        self.enter(name);
+        let told = real(&self.folder);
+        self.say(To::BOTH, told);
+    }
+
+    // ------------------------------------------------------------------ commands
+
+    /// A command between empty lines, as the older steps tell it.
+    pub fn show(&mut self, line: &Line) {
+        self.put(To::ALL, &text![b"\n ", line.join(&b' '), b" \n\n"]);
+        self.last = line.join(&b' ');
+    }
+
+    /// A command on a line of its own, as the newer steps tell it.
+    pub fn tell(&mut self, line: &Line) {
+        self.say(To::ALL, line.join(&b' '));
+        self.last = line.join(&b' ');
+    }
+
+    /// The options that the files of expert options give a program.
+    pub fn x(&self, program: &str) -> Line {
+        if self.experts.is_empty() {
+            return Vec::new();
+        }
+        let argv = [vec![program.as_bytes().to_vec()], self.experts.clone()].concat();
+        let (words, said, _) = crate::script(&self.env, self.p.mode(), "fsr-getxopts", &argv);
+        self.later.borrow_mut().extend(said);
+        split(&words)
+    }
+
+    /// One of recon-all's small scripts: what it printed and its status.
+    pub fn ask(&mut self, script: &str, args: &[Vec<u8>]) -> (Vec<u8>, i32) {
+        let env = self.env.clone();
+        self.ask_with(&env, script, args)
+    }
+
+    pub fn ask_with(
+        &mut self,
+        env: &Environment,
+        script: &str,
+        args: &[Vec<u8>],
+    ) -> (Vec<u8>, i32) {
+        let (out, said, status) = crate::script(env, self.p.mode(), script, args);
+        // (its notices are told at the end of the run, as every program's)
+        let (notices, said): (Vec<&[u8]>, Vec<&[u8]>) = said
+            .split_inclusive(|&c| c == b'\n')
+            .partition(|l| l.starts_with(NOTICE));
+        self.later.borrow_mut().extend(notices.concat());
+        self.p.put_err(&said.concat());
+        (out, status)
+    }
+
+    /// Runs a command where it stands, both its streams told and logged, its time after it.
+    pub fn run(&mut self, line: &Line) -> Result<Ended, Stop> {
+        let clock = Clocked::start(self.p, line);
+        let ended = self.untimed(line, To::BOTH, To::BOTH)?;
+        if let Some(clock) = clock {
+            let text = clock.stop(self.p, &ended);
+            self.put(To::BOTH, &text);
+        }
+        Ok(ended)
+    }
+
+    /// Runs a command; its standard output and its standard error go there.
+    pub fn untimed(&mut self, line: &Line, out: To, err: To) -> Result<Ended, Stop> {
+        self.p.flush();
+        let (programs, env, folder, mode) = (
+            self.programs,
+            self.env.clone(),
+            self.folder.clone(),
+            self.p.mode(),
+        );
+        let call = Call {
+            argv: line,
+            folder: &folder,
+            env: &env,
+            mode,
+        };
+        let ended = programs.run(&call, &mut |from, text| {
+            match from {
+                Stream::Out => self.put(out, text),
+                Stream::Err if err == To::OUT => self.p.put_err(text),
+                Stream::Err => self.put(err, text),
+            }
+            self.p.flush();
+        });
+        self.ended(line, ended)
+    }
+
+    /// Runs a command without its clock, tells what it says and gives it back, with its status.
+    pub fn listen(&mut self, line: &Line) -> Result<(Vec<u8>, i32), Stop> {
+        let mut said = Vec::new();
+        let (programs, env, folder, mode) = (
+            self.programs,
+            self.env.clone(),
+            self.folder.clone(),
+            self.p.mode(),
+        );
+        let call = Call {
+            argv: line,
+            folder: &folder,
+            env: &env,
+            mode,
+        };
+        let ended = programs.run(&call, &mut |_, text| said.extend_from_slice(text));
+        self.put(To::BOTH, &said);
+        let ended = self.ended(line, ended)?;
+        Ok((said, ended.status))
+    }
+
+    fn ended(&mut self, line: &Line, ended: std::io::Result<Ended>) -> Result<Ended, Stop> {
+        match ended {
+            Ok(ended) => {
+                self.notices(&ended.notices);
+                Ok(ended)
+            }
+            Err(e) => {
+                let name = line.first().cloned().unwrap_or_default();
+                self.say(To::BOTH, text![name, b": ", e.to_string(), b"."]);
+                Ok(Ended {
+                    status: 1,
+                    ..Ended::default()
+                })
+            }
+        }
+    }
+
+    /// The defects that a program met are told once, at the end of the run.
+    fn notices(&mut self, lines: &[String]) {
+        for line in lines {
+            if !self.running.iter().any(|l| l == line.as_bytes()) {
+                self.running.push(line.clone().into_bytes());
+            }
+        }
+    }
+
+    /// Runs a command unless the call is a dry one; one that fails ends the run.
+    pub fn work(&mut self, line: &Line) -> Result<(), Stop> {
+        if self.o.dry {
+            return Ok(());
+        }
+        let ended = if own_work(line) {
+            self.system(line)?
+        } else {
+            self.run(line)?.status
+        };
+        if ended == 0 {
+            Ok(())
+        } else {
+            Err(self.failed())
+        }
+    }
+
+    /// Shows a command and runs it.
+    pub fn step(&mut self, line: &Line) -> Result<(), Stop> {
+        self.show(line);
+        self.work(line)
+    }
+
+    /// Tells a command and runs it.
+    pub fn plain(&mut self, line: &Line) -> Result<(), Stop> {
+        self.tell(line);
+        self.work(line)
+    }
+
+    /// Shows a command of a step whose hemispheres run side by side with `-parallel`, and runs it at once without.
+    pub fn beside(&mut self, together: &mut Together, line: &Line) -> Result<(), Stop> {
+        self.show(line);
+        if self.o.dry {
+            return Ok(());
+        }
+        if !self.o.parallel {
+            return self.work(line);
+        }
+        match together.0.last_mut() {
+            Some(job) => job.push(line.clone()),
+            None => together.0.push(vec![line.clone()]),
+        }
+        Ok(())
+    }
+
+    /// [`Stage::beside`] with the command told once more before it runs.
+    pub fn beside_told(&mut self, together: &mut Together, line: &Line) -> Result<(), Stop> {
+        if self.o.parallel && !self.o.dry {
+            return self.beside(together, line);
+        }
+        self.show(line);
+        self.say(To::BOTH, line.join(&b' '));
+        self.work(line)
+    }
+
+    /// The next hemisphere's commands, or the next ones that may run beside those before.
+    pub fn next(&self, together: &mut Together) {
+        if self.o.parallel && !self.o.dry && together.0.last().is_none_or(|j| !j.is_empty()) {
+            together.0.push(Vec::new());
+        }
+    }
+
+    /// Runs what was put together; the texts of each stand one after the other when all have ended.
+    pub fn all(&mut self, mut together: Together) -> Result<(), Stop> {
+        together.0.retain(|j| !j.is_empty());
+        let jobs = together.0;
+        if jobs.is_empty() {
+            return Ok(());
+        }
+        let first = std::process::id();
+        let numbers: Vec<String> = (1..=jobs.len())
+            .map(|k| (first as usize + k).to_string())
+            .collect();
+        let list = numbers.join(" ");
+        for n in &numbers {
+            self.say(
+                To::BOTH,
+                format!("Waiting for PID {n} of ({list}) to complete..."),
+            );
+        }
+        self.p.flush();
+        let (programs, env, folder, mode) = (self.programs, &self.env, &self.folder, self.p.mode());
+        let done: Vec<(Vec<u8>, Vec<Ended>, Vec<std::io::Error>)> = std::thread::scope(|scope| {
+            let run = |job: &'_ Job| {
+                let job = job.clone();
+                scope.spawn(move || beside(&job, programs, env, folder, mode))
+            };
+            let all: Vec<_> = jobs.iter().map(run).collect();
+            all.into_iter()
+                .map(|t| {
+                    t.join()
+                        .unwrap_or_else(|panic| std::panic::resume_unwind(panic))
+                })
+                .collect()
+        });
+        let mut failed = false;
+        for (text, ended, errors) in done {
+            self.put(To::LOG, &text);
+            failed |= !errors.is_empty() || ended.iter().any(|e| e.status != 0);
+            ended.iter().for_each(|e| self.notices(&e.notices));
+        }
+        if failed {
+            return Err(self.failed());
+        }
+        self.say(
+            To::BOTH,
+            format!("PIDs ({list}) completed and logs appended."),
+        );
+        Ok(())
+    }
+
+    /// The end at a step that failed: the error exit.
+    pub fn failed(&mut self) -> Stop {
+        crate::records::error_exit(self);
+        Stop::Exit(1)
+    }
+
+    /// A line, and the error exit.
+    pub fn refuse(&mut self, line: impl AsRef<[u8]>) -> Stop {
+        self.say(To::BOTH, line);
+        self.failed()
+    }
+
+    // ------------------------------------------------------------------ files
+
+    /// The command of a step that is done, in `touch`.
+    pub fn touch(&mut self, name: &str, line: &Line) {
+        let name = self.at(&format!("touch/{name}.touch"));
+        let _ = std::fs::write(path_of(&name), text![line.join(&b' '), b"\n"]);
+    }
+
+    /// `cp`, `rm -f`, `mv -f` and `ln`: the status, their words for what cannot be done told as the system's programs do.
+    fn system(&mut self, line: &Line) -> Result<i32, Stop> {
+        let name = line[0].clone();
+        let (options, names): (Vec<&Vec<u8>>, Vec<&Vec<u8>>) =
+            line[1..].iter().partition(|w| w.starts_with(b"-"));
+        let names: Vec<Vec<u8>> = names.into_iter().cloned().collect();
+        let done = match &name[..] {
+            b"cp" => self.copy(&names[0], &names[1]),
+            b"rm" => {
+                for n in &names {
+                    let _ = std::fs::remove_file(path_of(&self.here(n)));
+                }
+                Ok(())
+            }
+            b"ln" => self.link(
+                &names[0],
+                &names[1],
+                options.iter().any(|o| o.contains(&b'f')),
+            ),
+            _ => self.moved(&names[0], &names[1]),
+        };
+        Ok(match done {
+            Ok(()) => 0,
+            Err(text) => {
+                self.put(To::BOTH, &text);
+                1
+            }
+        })
+    }
+
+    pub fn copy(&self, from: &[u8], to: &[u8]) -> Result<(), Vec<u8>> {
+        let (source, mut target) = (path_of(&self.here(from)), path_of(&self.here(to)));
+        let said = |what: &str, name: &[u8], e: &std::io::Error| {
+            text![b"cp: ", what, b" '", name, b"': ", why(e), b"\n"]
+        };
+        if target.is_dir() {
+            target.push(source.file_name().unwrap_or_default());
+        }
+        // (a link's file is written, as `cp` does; a new file has the rights of its source, less the mask)
+        let mut read = File::open(&source).map_err(|e| said("cannot stat", from, &e))?;
+        let mut write =
+            File::create(&target).map_err(|e| said("cannot create regular file", to, &e))?;
+        std::io::copy(&mut read, &mut write).map_err(|e| said("error copying", from, &e))?;
+        Ok(())
+    }
+
+    fn moved(&self, from: &[u8], to: &[u8]) -> Result<(), Vec<u8>> {
+        let (source, mut target) = (path_of(&self.here(from)), path_of(&self.here(to)));
+        if target.is_dir() {
+            target.push(source.file_name().unwrap_or_default());
+        }
+        std::fs::rename(&source, &target).map_err(|e| {
+            text![
+                b"mv: cannot move '",
+                from,
+                b"' to '",
+                to,
+                b"': ",
+                why(&e),
+                b"\n"
+            ]
+        })
+    }
+
+    /// `ln -s`; `over`: in the place of what is there.
+    pub fn link(&self, to: &[u8], name: &[u8], over: bool) -> Result<(), Vec<u8>> {
+        let place = path_of(&self.here(name));
+        if over {
+            let _ = std::fs::remove_file(&place);
+        }
+        linked(&path_of(to), &self.here(to), &place).map_err(|e| {
+            text![
+                b"ln: failed to create symbolic link '",
+                name,
+                b"': ",
+                why(&e),
+                b"\n"
+            ]
+        })
+    }
+
+    /// The physical name of a file that the caller named.
+    pub fn whole(&self, name: &[u8]) -> Vec<u8> {
+        physical(name)
+    }
+
+    /// The options of a hemisphere for the programs of the volume steps: `-lh` where the call is for one.
+    pub fn side_option(&self) -> Option<String> {
+        self.o.one_side().map(|h| format!("-{h}"))
+    }
+
+    /// `-seed 1234`, unless the call asks for chance.
+    pub fn seed(&self) -> Line {
+        if self.o.seed {
+            words![["-seed", "1234"]]
+        } else {
+            Vec::new()
+        }
+    }
+
+    pub fn mode(&self) -> UpstreamDefects {
+        self.p.mode()
+    }
+}
+
+/// Whether a command is one of the system's small programs, which recon-all runs without its clock.
+fn own_work(line: &Line) -> bool {
+    matches!(
+        line.first().map(Vec::as_slice),
+        Some(b"cp" | b"rm" | b"ln" | b"mv")
+    )
+}
+
+/// A list of commands that runs beside others: its text, how each command ended, up to the first that failed.
+fn beside(
+    job: &Job,
+    programs: &dyn Programs,
+    env: &Environment,
+    folder: &[u8],
+    mode: UpstreamDefects,
+) -> (Vec<u8>, Vec<Ended>, Vec<std::io::Error>) {
+    let (mut text, mut all, mut errors) = (Vec::new(), Vec::new(), Vec::new());
+    for line in job {
+        text.extend(text![b"\n ", line.join(&b' '), b"\n\n"]);
+        let call = Call {
+            argv: line,
+            folder,
+            env,
+            mode,
+        };
+        match programs.run(&call, &mut |_, t| text.extend_from_slice(t)) {
+            Ok(ended) => {
+                let failed = ended.status != 0;
+                all.push(ended);
+                if failed {
+                    break;
+                }
+            }
+            Err(e) => {
+                text.extend(text![line[0], b": ", e.to_string(), b".\n"]);
+                errors.push(e);
+                break;
+            }
+        }
+    }
+    (text, all, errors)
+}
+
+/// Adds to a text of the run's.
+pub(crate) fn appended(name: &[u8]) -> std::io::Result<File> {
+    OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(path_of(name))
+}
+
+/// A symbolic link; where the system has none for this account, a copy of the file (`whole`: where the link leads).
+#[cfg(unix)]
+fn linked(to: &std::path::Path, _whole: &[u8], place: &std::path::Path) -> std::io::Result<()> {
+    std::os::unix::fs::symlink(to, place)
+}
+
+#[cfg(windows)]
+fn linked(to: &std::path::Path, whole: &[u8], place: &std::path::Path) -> std::io::Result<()> {
+    let real = place
+        .parent()
+        .map_or_else(|| to.to_path_buf(), |f| f.join(to));
+    let real = if to.is_absolute() {
+        to.to_path_buf()
+    } else {
+        real
+    };
+    let _ = whole;
+    if real.is_dir() {
+        return std::os::windows::fs::symlink_dir(to, place);
+    }
+    std::os::windows::fs::symlink_file(to, place)
+        .or_else(|_| std::fs::copy(&real, place).map(|_| ()))
+}

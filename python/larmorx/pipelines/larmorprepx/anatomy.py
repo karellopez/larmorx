@@ -52,6 +52,7 @@ from larmorx.pipelines.larmorprepx.brain import (
     mask_stripped_brain,
 )
 from larmorx.pipelines.larmorprepx.conform import conform, template_dimensions
+from larmorx.pipelines.larmorprepx.reconall import ToMake, obtain
 from larmorx.pipelines.larmorprepx.settings import Settings
 from larmorx.pipelines.larmorprepx.surfaces import (
     Cortex,
@@ -561,7 +562,7 @@ def fit_anatomy(
     skull_strip: str = "force",
     skull_strip_template: Space | None = None,
     longitudinal: bool = False,
-    reconstruction: Reconstruction | None = None,
+    reconstruction: Reconstruction | ToMake | None = None,
     fslr: FsLR | None = None,
     distortion: Literal["gentle", "moderate"] = "gentle",
     cifti: bool = False,
@@ -571,8 +572,8 @@ def fit_anatomy(
     ``images``: the participant's T1w images. ``spaces``: the templates to register to (each
     once, whatever its resolutions). ``lesion``: a lesion mask (``*_label-lesion_roi``).
     ``skull_strip``: ``"force"`` (the heads have their skulls: fMRIPrep's default), ``"skip"`` (they are
-    brains already) or ``"auto"`` (look at the images). ``reconstruction``: the participant's from FreeSurfer: its brain
-    refines the mask, which the tissues and the registrations then use, and its surfaces are the ``cortex``; ``fslr``: their
+    brains already) or ``"auto"`` (look at the images). ``reconstruction``: the participant's from FreeSurfer, or where to make it
+    (:mod:`.reconall`): its brain refines the mask, which the tissues and the registrations then use, and its surfaces are the ``cortex``; ``fslr``: their
     template's files; ``distortion``: how much the way there that is refined by the folds may stretch; ``cifti``: the surfaces and maps of CIFTI files too."""
     if skull_strip not in ("auto", "force", "skip"):
         raise ValueError(f"skull_strip must be 'auto', 'force' or 'skip', not {skull_strip!r}")
@@ -594,6 +595,8 @@ def fit_anatomy(
     else:
         brain = work.run(extract_brain, reference.image, brain_template, settings=settings)
     way = None
+    if isinstance(reconstruction, ToMake):
+        reconstruction = obtain(reconstruction, reference.image, brain.brain, work, settings)
     if reconstruction is not None:
         head = reconstruction["mri/T1.mgz"]
         way = work.run(register_reconstruction, head, reference.image, settings=settings)

@@ -426,6 +426,7 @@ def cases_of(ctx: core.Context, p: Program, shown: dict[str, str]) -> list[dict]
             r"\1",
             c["description"],
         )
+        c["description"] = re.sub(r"^(\d+) command lines: \1 lines drawn", r"\1 command lines drawn", c["description"])  # fmt: skip
         if c["id"].split("-ds0")[0] in ("calls", "recorded", "whole", f"{p.name}-recorded"):
             c["category"] = "recon-all"
         if c["id"] in shown:

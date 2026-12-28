@@ -20,6 +20,7 @@
 //! | `mris_place_surface` | `specs/freesurfer-mris-place-surface.md`, `specs/mris_place_surface.md` | [`mris_place_surface`] |
 #![forbid(unsafe_code)]
 
+mod host;
 pub mod mris_anatomical_stats;
 pub mod mris_autodet_gwstats;
 pub mod mris_curvature;

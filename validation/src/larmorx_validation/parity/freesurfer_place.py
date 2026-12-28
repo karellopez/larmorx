@@ -38,7 +38,6 @@ KEPT = ("FS-1862", "FS-1867", "FS-1869", "FS-1874", "FS-2195")
 #: What a line holds that is the run's own, not the answer's.
 OWN = (
     (r"TimeStamp: [\d/:-]+-GMT", "TimeStamp: *"),
-    (r"host=\S*,", "host=*,"),
     (r"finished in \S+ min", "finished in * min"),
     (r"(VMPeak = |VmPeak +)\d+", r"\1*"),
     (r"vno start=\d+, stop=\d+", "vno start=*, stop=*"),
@@ -51,7 +50,7 @@ OWN = (
 
 
 def mask(text: str) -> str:
-    """The host, the minutes, the memory and the threads' numbers hidden."""
+    """The minutes, the memory and the threads' numbers hidden."""
     for pattern, name in OWN:
         text = re.sub(pattern, name, text)
     return text
@@ -210,6 +209,7 @@ LINES: dict[str, tuple[str, list[str]]] = {
     "first": ("the first placement on every kind of head", [on(h, "first", OUTS if h in "ab" else "") for h in HEADS if h not in ("named", "two", "small", "edge", "verge", "ball", "dense", "grey", "close", "still", "beyond", "end", "ends")]),
     "second": ("the second placement, with labels, the basal ganglia and a surface to look from", [on(h, "second", OUTS if h in "ab" else "") for h in ("a", "b", "crushed", "oblique")]),
     "pial": ("the pial placement", [on(h, "pial", OUTS if h in "ab" else "") for h in ("a", "b", "crushed", "fine", "coarse", "float")]),
+    "host": ("the computer's name as the variable HOST gives it, five letters of it", [f"HOST={name} {on('a', way)}" for way in ("first", "pial") for name in ("''", "ab", "abcde", "workstation")]),
     "weights": ("other weights, averages, distances and smoothing", [
         on("a", "first", m) for m in ("--intensity 0.35 --tspring 0.5 --nspring 0.1 --curv 0.6", "--repulse 0", "--n_averages 9", "--n_averages 0", "--n_averages -1", "--n_averages x", "--max-cbv-dist 1.5", "--nsmooth 0", "--nsmooth 2")] + [
         on("a", "pial", m) for m in ("--surf-repulse 0", "--repulse 3", "--surf-repulse 2 --intensity 0.3", "--n_averages 5", "--n_averages 1", "--n_averages 0", "--max-cbv-dist 2", "--tspring 1.5 --nspring 1.7")] + [

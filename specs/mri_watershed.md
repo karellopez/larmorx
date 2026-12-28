@@ -520,7 +520,7 @@ last.
    and stays so.
 3. The template `$FREESURFER_HOME/average/rigidly_aligned_brain_template.tif` is read (the TIFF
    reader's line per page): six float images over the sphere, columns the polar angle, rows the
-   azimuth (**the picture's last line is row 0**); pages 0 and 1 the curvature field's mean and variance, 3 and 4 the distance field's. Its
+   azimuth (**the picture's last line is row 0**: `specs/freesurfer-io.md` §148 item 4); pages 0 and 1 the curvature field's mean and variance, 3 and 4 the distance field's. Its
    value in a direction is bilinear: **in an error** `specs/mris_register.md` §4's sampling B (radius 100), **at the vertices at the end** `specs/mrisp_paint.md` §3's sampling (the two arctangents differ in the last bit).
 4. **The error** of a field: over the vertices (at the template sphere's positions), z = (value -
    mean) / deviation (all `double`; the variance's root; 4 where it is under 1.2e-7); those not finite or above 5.3 (the `float`; one far **below** 0 counts)

@@ -4921,3 +4921,13 @@ signature = ["as FreeSurfer's, or a defect named"]
 status = "fixed"
 explanation = "First trial 2026-12-27 (some 390 of 7,400 cases, five kinds, all larmorx's): vertices farther than 16 mm from every other, of which FreeSurfer takes the first of the smallest distance in single precision, its root rounded too; the printed averages of the counts, quotients in single precision; the signs of what is no number in --norm-var's lines; the distances of --conv's line, kept in single precision; the target's counts that --trghits leaves with the target's values, which a paint file of a frame that is not there then holds. Second and third trial (3 of some 21,000 cases): --conv without a width (FS-1923), where every value is no number: which of several FreeSurfer's sums keep."
 link = "validation/src/larmorx_validation/parity/freesurfer_surf2surf.py (the groups mapping and smoothing)"
+
+# ---------------------------------------------------------------- mri_ca_register, clean room (relay 49, 2026-12-28)
+
+[[difference]]
+tool = "freesurfer-mri-ca-register"
+implementation = "clean-room"
+signature = ["reproduce: FreeSurfer's", "fix, without a notice"]
+status = "fixed"
+explanation = "First trials 2026-12-28 (seeds 20261228 and 20261229, some 1,230 calls, @@LAST@@), nine mistakes of larmorx's, no defect of FreeSurfer's: `-RH`'s line with an earlier morph; `-INSERT`'s place after the morph; `-B` blurs the voxels that `-TWM` sets; the scale between two tissues (`-cross-sequence-new`) in double precision; `-MAP`'s energy leaves the label nodes out; `-LIKELIHOOD` and `-MAP` keep their weights in the ventricles' registration and in `-uncompress`'s relief; the energy along a step can have two minima, or rise first, with the options recon-all does not use, so every size is tried; `-TWM`'s volume is written before `-LIKELIHOOD` refuses two images. One call of each is kept. What is left are last bits: a fixed step that ends a descent one earlier or later, a relief of a hundred rounds (`-uncompress`) that parts after ten, and the words of the C library's error number after a refusal (`Numerical result out of range`: FreeSurfer says them only where a density was too small for a number)."
+link = "validation/difftest/cases/freesurfer-mri-ca-register/"

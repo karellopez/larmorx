@@ -1,0 +1,221 @@
+{
+ "defect": null,
+ "description": "-RH's line with an earlier morph: after the morph is read, through its inverse",
+ "expect": "pass",
+ "found": {
+  "detail": "reproduce: FreeSurfer's: output: @@ -9,0 +10 @@\n      +mapping by transform (26, -1, -1) --> (26, -1, -1) for rgb writing\n      @@ -13 +13,0 @@\n      -mapping by transform (26, -1, -1) --> (0, 0, 0) for rgb writing\n      @@ -177 +177 @@\n      -GCAMRegisterLevel(): init RMS 1.19606\n      +GCAMRegiste; fix, without a notice: output: @@ -9,0 +10 @@\n      +mapping by transform (26, -1, -1) --> (26, -1, -1) for rgb writing\n      @@ -13 +13,0 @@\n      -mapping by transform (26, -1, -1) --> (0, 0, 0) for rgb writing\n      @@ -177 +177 @@\n      -GCAMRegisterLevel(): init RMS 1.19606\n      +GCAMRegisterL",
+  "n": 156,
+  "seed": "20261228",
+  "shrink_moves": [
+   "tool move 0",
+   "tool move 0",
+   "tool move 0",
+   "tool move 0",
+   "tool move 1",
+   "tool move 1",
+   "tool move 1",
+   "tool move 1",
+   "dropped -FIXED (-FIXED)",
+   "dropped -N (-N 3)",
+   "dropped -levels (-levels 1)"
+  ],
+  "signature": [
+   "fix, without a notice",
+   "reproduce: FreeSurfer's"
+  ]
+ },
+ "id": "right-with-a-morph",
+ "implementations": [
+  "clean-room"
+ ],
+ "reason": "",
+ "recipe": {
+  "extra": {
+   "head": {
+    "dtype": "uint8",
+    "fall": -11,
+    "gain": 98,
+    "kind": "one",
+    "larger": 5,
+    "noise": 4,
+    "seed": 1170772724,
+    "spots": 30
+   }
+  },
+  "features": {
+   "area": 0.5,
+   "atlas sigma": 4,
+   "averages": 256,
+   "blur": 1,
+   "distance": 1,
+   "dt": 0.3,
+   "dtype": "uint8",
+   "exp_k": 5,
+   "extreme": false,
+   "fall": -11,
+   "folds": 1,
+   "gain": 98,
+   "head": "one",
+   "intensities": "i.txt",
+   "jacobian": 3,
+   "label": 0,
+   "larger ventricles": 5,
+   "levels": 1,
+   "likelihood": 0.1,
+   "longest": 2,
+   "map": 0.2,
+   "momentum": 0,
+   "noise": 4,
+   "option -A": false,
+   "option -B": true,
+   "option -DIST": false,
+   "option -DT": false,
+   "option -GSMOOTH": false,
+   "option -J": false,
+   "option -K": true,
+   "option -LIKELIHOOD": false,
+   "option -LL": false,
+   "option -L_LABEL": false,
+   "option -M": true,
+   "option -MAP": false,
+   "option -MAX_GRAD": false,
+   "option -NEG": false,
+   "option -NOCEREBELLUM": false,
+   "option -REGULARIZE": false,
+   "option -REGULARIZE_MEAN": false,
+   "option -RELABEL": false,
+   "option -RENORM": false,
+   "option -RESET": false,
+   "option -S": false,
+   "option -SMOOTHNESS": false,
+   "option -TWM": false,
+   "option -USEVAR": false,
+   "option -WM": false,
+   "option -area": false,
+   "option -mask": false,
+   "option -no-re-init": false,
+   "option -ri": false,
+   "option -scale_smoothness": false,
+   "option -secondpassrenorm": false,
+   "option -side": true,
+   "option -uncompress": false,
+   "option -write_gca": false,
+   "option way": false,
+   "own likelihood": 0.5,
+   "ratio": false,
+   "regular means": 0.5,
+   "regular variances": 0.1,
+   "scaled": 1,
+   "searched steps": false,
+   "side": "-RH",
+   "sigma": 3,
+   "smoothness": 1,
+   "spots": 30,
+   "start": "-L",
+   "steps": 3,
+   "way": "-cross-sequence"
+  },
+  "groups": [
+   {
+    "args": [
+     "-levels",
+     "1"
+    ],
+    "name": "-levels",
+    "optional": false
+   },
+   {
+    "args": [
+     "-N",
+     "3"
+    ],
+    "name": "-N",
+    "optional": false
+   },
+   {
+    "args": [
+     "-FIXED"
+    ],
+    "name": "-FIXED",
+    "optional": false
+   },
+   {
+    "args": [
+     "-VF",
+     "v.txt"
+    ],
+    "name": "-VF",
+    "optional": true
+   },
+   {
+    "args": [
+     "-K",
+     "5"
+    ],
+    "name": "-K",
+    "optional": true
+   },
+   {
+    "args": [
+     "-M",
+     "0"
+    ],
+    "name": "-M",
+    "optional": true
+   },
+   {
+    "args": [
+     "-B",
+     "1"
+    ],
+    "name": "-B",
+    "optional": true
+   },
+   {
+    "args": [
+     "-RH"
+    ],
+    "name": "-side",
+    "optional": true
+   },
+   {
+    "args": [
+     "-L",
+     "h.m3z",
+     "h.lta"
+    ],
+    "name": "start",
+    "optional": false
+   },
+   {
+    "args": [
+     "h.mgh",
+     "a.gca",
+     "o.m3z"
+    ],
+    "name": "files",
+    "optional": false
+   }
+  ],
+  "inputs": {},
+  "n": 156,
+  "options": [
+   "-B",
+   "-FIXED",
+   "-K",
+   "-M",
+   "-N",
+   "-VF",
+   "-levels",
+   "-side",
+   "start"
+  ],
+  "seed": "20261228",
+  "tool": "freesurfer-mri-ca-register"
+ },
+ "rule": null,
+ "status": "fixed",
+ "suite": "freesurfer-mri-ca-register-clean-room",
+ "tier": "smoke",
+ "tool": "freesurfer-mri-ca-register"
+}

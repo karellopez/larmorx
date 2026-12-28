@@ -156,7 +156,8 @@ impl Reg<'_> {
             .map_init(Values::default, |of, x| {
                 let mut s = [0.0f64; 3];
                 for i in x * plane..((x + 1) * plane).min(p.len()) {
-                    if let Some(atlas) = atlas.filter(|_| self.placed(i)) {
+                    // (a label node is left out here as it is in the likelihood)
+                    if let Some(atlas) = atlas.filter(|_| self.placed(i) && !self.label_node[i]) {
                         self.values(p[i], &mut of.v);
                         let sum = self.mixture(atlas, i, of);
                         s[0] -= larmorx_core::math::log(sum);

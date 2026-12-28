@@ -183,7 +183,7 @@ Every command that runs an original program or uses the oracle cache starts with
 
 `small.py` runs `mri_ca_register` on an atlas of 64³ voxels and small heads of plain arithmetic (those of
 `../freesurfer-cleanroom-calabel/small.py`), FreeSurfer's official program beside a candidate, about a second a run:
-111 command lines for the inputs, masks, earlier morphs, changes of the atlas, terms, schedules, several images, output
+118 command lines for the inputs, masks, earlier morphs, changes of the atlas, terms, schedules, several images, output
 names, the ventricles registered first and squeezed nodes (`made.py` makes those heads, their atlas and that morph). The
 steps are of a fixed size, so that nothing depends on a search's last digits and the two morphs can be compared node by
 node; where a search is what is compared, `SEARCHED` says how far a node may lie.
@@ -193,7 +193,7 @@ python -P small.py --candidate <candidate> --mode reproduce --jobs 3 --show
 python -P small.py --candidate <candidate> --mode fix --only 'two-.*'
 ```
 
-They are the parity suite's `small-*` cases. With `reproduce` all of them are FreeSurfer's (2026-12-27): the exit status,
+They are the parity suite's `small-*` cases. With `reproduce` all of them are FreeSurfer's (2026-12-28): the exit status,
 every line, every file, the nodes to 2e-4 voxel (0.001 to 0.02 in the six searched ones).
 
 `tools/options/` holds the trials that found the methods, one a script; `trials.py` runs either program on made
@@ -219,20 +219,53 @@ FreeSurfer's program through the oracle-output cache (`compare.py experiment`, t
 | Call | Head | larmorx beside FreeSurfer |
 |---|---|---|
 | `-align -LEVELS 1 -N 1 -FIXED` | ds000005-sub-01 | every line of the new start, the label intensities and the RMS the same; nodes 0.00007 voxel away on average, below 0.0005 at the farthest |
-| `-bigventricles -smoothness 0.5 -LEVELS 1 -N 1 -FIXED -MIN_AVGS 16384` | ds002422-sub-02 (ventricles of 154 mL) | the first level of the ventricles' registration alone: 0.0007 voxel on average, 0.001 at the farthest |
-| ... `-MIN_AVGS 256` | ds002422-sub-02 | some 100 searched steps: 0.35 to 1.07 voxels on average in the brain, by which last digit the affine has; larmorx's own runs with other last digits 0.28 to 0.84 from each other |
-| recon-all's whole call with `-bigventricles -smoothness 0.5` | ds002422-sub-02 | four runs of larmorx (the affine as it is and three last digits) lie 0.53 to 0.87 voxel in the brain from FreeSurfer's, 0.55 to 0.86 from each other; the labels made from the morphs (dice, FreeSurfer's with larmorx's / larmorx's among themselves): lateral ventricles 0.975 to 0.984 / 0.970 to 0.980, thalami 0.924 to 0.951 / 0.904 to 0.942, hippocampi 0.871 to 0.902 / 0.867 to 0.903. 102 s against FreeSurfer's 2 h 6 min on four threads (not beside each other, a busy machine: a first estimate) |
 | recon-all's whole call with `-uncompress` | ds002422-sub-02 | three runs of larmorx lie 0.49 to 0.52 voxel in the brain from FreeSurfer's, 0.17 to 0.41 from each other: a little more than its own spread (FreeSurfer's with this option is not measured); the option itself moves FreeSurfer's nodes by 1.10. Reliefs: FreeSurfer 83, larmorx 108 to 161. 282 s against 1 h 23 min on four threads (a first estimate) |
 
-On the made heads (`ventricles.py`) the two ways part by 0.0000 voxel down to 256 averages, 0.0001 to 0.045 down to 64, 0.005 to 0.6 down to 16 and up to 1.4 at the
-end: the sizes of the searched steps hang on the last bits of their energies, no rule differs.
+`-bigventricles` has its own section below: what relay 48 measured there held a mistake.
 
 `tools/calls.py` compares any call on a copy of a recorded head and changes the affine's last digit beside it. Two calls it explains (ds000005-sub-01, fixed steps):
 `-GSMOOTH 2 -S 1 -B 1 -USEVAR -A 4 -N 4` (two nodes of white matter 0.004 and 0.002 voxel from FreeSurfer's) and `-EXAMPLE ... -A 1 -N 4` (1,915 nodes round the
 hippocampi, up to 1.4 voxels): larmorx moves the same nodes as far when a last digit of the affine changes (2 of 2; 1,825 of 1,915). Up to there the two agree to
 0.00006 voxel; then the label term's search, or the sign of a slope that is all but flat, is decided by a last bit.
 
-`tools/large_ventricles.py` measures what `-bigventricles` does (FS-20): on ds002422-sub-02 the labels lack 8.7 % of the dark voxels joined to the ventricles without the
-option, 11.4 % with FreeSurfer's (its histograms of whole numbers stay empty: nothing grows), 6.5 % by default (dice with them 0.951, 0.931, 0.954). Against the
-recorded labels, which were made without the option, the structures beside the ventricles lie further off with it in either mode (thalami 0.94, 0.85, 0.81).
+## `-bigventricles` inside FreeSurfer's own spread (2026-12-28)
 
+On whole heads larmorx's morphs lay further from FreeSurfer's than FreeSurfer's runs from each other, although every made head agreed: the
+made heads have their nodes on whole places and every class trained. The first difference stood at 4,096 averages, as `-MIN_AVGS` showed: 48
+directions against 43, 0.457 voxel, while three runs with other digits agreed to 0.001. `v.mgz` told the reason: the ventricles
+found in the head were other ones.
+
+`tools/ventricles/` (they need `WORK`, and `CANDIDATE` for larmorx's runs):
+
+| Script | What it does |
+|---|---|
+| `runs.py` | a run of either program on a head, the affine's seventh digit changed or not; `--first <n>` keeps `v.mgz` each time it is written |
+| `spread.py` | the distances within FreeSurfer's runs, within larmorx's and between them, with the energy distance and how often shuffled runs give as large a one; the labels' dice the same way |
+| `estimate.py`, `dump.rs.txt` | the rules tried for the prior points that hold a ventricle once the nodes have moved: one gives FreeSurfer's `v.mgz` to the voxel (0 of 1,958 other), the next best 16 |
+
+What was wrong: the voxels follow the affine's own map, not the morph's inverse (146 voxels of 1,593); a class with no training subject counts as none (28);
+at the second and third call a label's prior is read where the node lies now, and one that is not listed there counts `0.01 / t` (478 of 1,958). With them:
+
+| Call (`reproduce`) | Head | FreeSurfer with itself | larmorx with itself | between |
+|---|---|---|---|---|
+| `... -bigventricles -N 0 -MIN_AVGS 4096` | ds004173 + noise | 0.0005 | - | 0.0003 |
+| ... `-MIN_AVGS 1024` | the same | 0.0105 | - | 0.0066 |
+| `-FIXED -levels 1 -bigventricles -A 4 -N 4` | the same (3 runs and 8) | 0.174; in the brain 0.265 | 0.172; 0.245 | 0.180; 0.259. As large an energy distance in a third of all ways to shuffle the runs |
+| the same | ds002422-sub-02 (@@NF@@ runs and 8) | @@FF@@; in the brain @@FFB@@ | @@OO@@; @@OOB@@ | @@FO@@; @@FOB@@. As large in @@P@@ |
+| the labels made from those morphs, mean dice | ds004173 + noise | 0.9359 | 0.9430 | 0.9390 |
+| | ds002422-sub-02 | @@LF@@ | @@LO@@ | @@LB@@ |
+
+FreeSurfer took 40 to 58 minutes a run on four threads, larmorx 44 to 170 seconds (a busy machine: a first estimate).
+
+**FS-20 on four heads** (`tools/large_ventricles.py`; recon-all's call with `-bigventricles -smoothness 0.5`, three runs each with other digits of the affine): of the dark voxels
+joined to the ventricles the labels lack
+
+| Head | ventricles | without the option | as FreeSurfer (nothing grows) | the voxels counted (default) |
+|---|---|---|---|---|
+| ds002422-sub-02 | 166 mL | 9.1 % | 10.3 % (10.0 to 10.5) | 6.3 % (6.2 to 6.4) |
+| ds004884-sub-M2079 (a stroke) | 41 mL | 10.3 % | 10.2 % (10.1 to 10.3) | 10.5 % (10.3 to 10.6) |
+| ds004173-sub-603309 | 32 mL | 15.6 % | 15.9 % (15.5 to 16.4) | 15.6 % (15.6) |
+| ds000005-sub-01 | 11 mL | 16.6 % | 16.6 % (16.2 to 16.8) | 16.7 % (16.4 to 16.9) |
+
+The correction finds large ventricles and changes nothing measurable on the others. The option itself, in either mode, moves the other structures away from the labels of the usual call
+(mean dice of 15 structures, FreeSurfer's way and the default: 0.892 and 0.865, 0.867 and 0.858, 0.936 and 0.930, 0.960 and 0.958).

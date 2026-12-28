@@ -266,10 +266,8 @@ fn point(
     input: &Mri,
 ) -> Result<Point, Stop> {
     p.put_out(format!("Loading data for TP {}\n", k + 1).as_bytes());
-    let mut read = |p: &mut Process, name: &[u8]| reader.need(p, name);
-    let mut labels = read(p, &o.segmentations[k])?;
-    let mut plain = read(p, &o.plain[k])?;
-    let mut norm = read(p, &o.norms[k])?;
+    let names = [&o.segmentations[k][..], &o.plain[k], &o.norms[k]];
+    let [mut labels, mut plain, mut norm] = reader.need_all(p, names)?;
     if let Some(name) = o.transforms.get(k) {
         if name == b"identity.nofile" {
             p.put_out(format!("Passing on identity.nofile for TP {}\n", k + 1).as_bytes());

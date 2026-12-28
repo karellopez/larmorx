@@ -128,6 +128,7 @@ fn skin(p: &mut Process, brain: &Balloon, head: &Head) -> Result<Balloon, Stop> 
         least: 20,
         most: 200,
         more: 0,
+        longest: 1.0,
     };
     let planes = std::cell::RefCell::new(Vec::new());
     let passes = b.fit(

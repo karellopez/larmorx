@@ -82,6 +82,7 @@ pub fn fitted(
         least: 20,
         most: 150,
         more: 9,
+        longest: 1.0,
     };
     let inside = |b: &Balloon, at: [f32; 3]| b.grid.value(&brain, at) != 0;
     let passes = coarse.fit(
@@ -201,6 +202,7 @@ fn second(
             least: 10,
             most: 60,
             more: 0,
+            longest: 1.0,
         };
         fine.fit(
             p,
@@ -222,12 +224,14 @@ fn second(
     p.put_out(b"\n      matching...");
     // (by the normals of the sphere as it was read: FreeSurfer makes them anew only for the first pass)
     let regions = tissues::regions(p, fine, guide);
+    let lost = tissues::Tissue::beside(tissues);
     let mut planes = Vec::new();
     let until = Until {
         measure: 1.0,
         least: 20,
         most: 100,
         more: 9,
+        longest: 1.0,
     };
     let mut flat = false;
     let planes = std::cell::RefCell::new(&mut planes);
@@ -236,7 +240,8 @@ fn second(
         &until,
         |b, v, around, _| {
             let (x, n) = (three(&b.shape.at[v]), three(&b.shape.normal[v]));
-            let t = tissues[usize::from(regions[v]) % tissues.len()];
+            let r = usize::from(regions[v]);
+            let t = tissues.get(r).copied().unwrap_or(lost);
             let s = around.to;
             let c = f64::from(s[0]) * f64::from(n[0])
                 + f64::from(s[1]) * f64::from(n[1])

@@ -41,6 +41,12 @@ pub struct Tissue {
 }
 
 impl Tissue {
+    /// What a vertex without a region is fitted with: the numbers beside the regions' (FS-1661).
+    pub fn beside(of: &[Tissue]) -> Tissue {
+        let other = of[usize::from(region::OTHER)];
+        Tissue::given([other.half, other.grey, other.grey_least])
+    }
+
     pub fn given([max, transition, grey]: [i32; 3]) -> Tissue {
         Tissue {
             max,
@@ -126,7 +132,10 @@ pub fn regions(p: &mut Process, b: &Balloon, guide: Option<&Guide>) -> Vec<u8> {
                 for c in 0..4 {
                     for ab in NINE {
                         let at = across(x, n, planes[v], (h + c) as f32, ab);
-                        let r = b.grid.voxel(at).map_or(region::NONE, |k| guide.region(k));
+                        let Some(place) = b.grid.voxel(at) else {
+                            continue;
+                        };
+                        let r = guide.region(place);
                         if (region::RIGHT_CEREBELLUM..=region::LEFT).contains(&r) {
                             return r;
                         }
@@ -233,10 +242,15 @@ pub fn measure(
             }
         }
         if i32::from(darkest.0) < c3 {
+            let [one, mut other] = planes[v];
             for ab in NINE {
-                let at = b.grid.voxel(across(x, n, planes[v], darkest.1, ab));
+                let at = b.grid.voxel(across(x, n, [one, other], darkest.1, ab));
                 if let Some(at) = at {
                     add(regions[v], source[b.grid.place(at)]);
+                    if regions[v] == region::NONE {
+                        // (FS-1661: the count of a vertex without a region is the bits of this number)
+                        other[2] = f32::from_bits(other[2].to_bits().wrapping_add(1));
+                    }
                 }
             }
         }
@@ -274,7 +288,8 @@ pub fn measure(
     let mut grey = [[0u64; 256]; region::COUNT];
     for v in 0..b.vertices() {
         let r = usize::from(regions[v]);
-        let own = if r < region::COUNT { r } else { 0 };
+        // (FS-1661: a vertex without a region reads and counts in what stands beside the regions' numbers)
+        let lost = regions[v] == region::NONE;
         let (x, n) = (three(&b.shape.at[v]), three(&b.shape.normal[v]));
         let mut deep = None;
         for h in 0..=25 {
@@ -311,7 +326,11 @@ pub fn measure(
             inner -= 1;
         }
         let mut outer = inner;
-        let stop = of[own].half;
+        let stop = if lost {
+            of[usize::from(region::OTHER)].fluid
+        } else {
+            of[r].half
+        };
         while outer >= 0 && on_normal(outer) >= stop {
             outer -= 1;
         }
@@ -321,6 +340,9 @@ pub fn measure(
                 let value = b.grid.value(source, at);
                 if i32::from(value) > lowest / 4 && i32::from(value) < below {
                     grey[0][usize::from(value)] += 1;
+                    if lost {
+                        fluid[usize::from(region::OTHER)][usize::from(value)] += 1;
+                    }
                     if split && r < region::COUNT && r > 0 {
                         grey[r][usize::from(value)] += 1;
                     }

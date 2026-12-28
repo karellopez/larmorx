@@ -134,6 +134,15 @@ pub fn check(p: &mut Process, o: &Options, b: &mut Balloon, grid: &Grid) -> Resu
     let mean = [at(p, 0), at(p, 3)];
     let variance = [at(p, 1), at(p, 4)];
     let errors = [0, 1].map(|k| error(&fields[k], &mean[k], &variance[k]));
+    if let Ok(f) = std::env::var("LX_FI") {
+        let mut o: Vec<u8> = Vec::new();
+        for k in 0..2 {
+            for t in [&fields[k], &mean[k], &variance[k]] {
+                t.iter().for_each(|x| o.extend(x.to_le_bytes()));
+            }
+        }
+        std::fs::write(f, o).unwrap();
+    }
     let both = [0, 1].map(|k| (errors[0][k] + errors[1][k]) / 2.0);
     if !o.shape {
         p.put_out(b"\nNo Rigid alignment: -atlas Mode Off (basic atlas / no registration)");

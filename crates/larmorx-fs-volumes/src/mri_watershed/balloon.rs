@@ -118,6 +118,8 @@ pub struct Until {
     pub most: i32,
     /// The passes that follow.
     pub more: i32,
+    /// How far a vertex moves in a pass at most, mm.
+    pub longest: f32,
 }
 
 pub fn three(v: &Four) -> V3 {
@@ -227,7 +229,12 @@ impl Balloon {
                 let around = self.around(v);
                 far += around.far;
                 let d = pull(self, v, &around, last[v]);
-                let step = held([0, 1, 2].map(|a| 0.8 * last[v][a] + 0.9 * d[a]));
+                let step = [0, 1, 2].map(|a| 0.8 * last[v][a] + 0.9 * d[a]);
+                let step = if length(step) > until.longest {
+                    held(step)
+                } else {
+                    step
+                };
                 steps.push(step);
                 let place = &mut places[v];
                 place[i as usize % 4] = three(&self.shape.at[v]);

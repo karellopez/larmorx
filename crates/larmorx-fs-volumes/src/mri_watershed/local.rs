@@ -140,71 +140,78 @@ pub fn values(
             }
         })
         .collect();
-    // each of a vertex's numbers averaged with its neighbours' by their weights (the last of them); the weight's mean
-    fn averaged<const N: usize>(b: &Balloon, own: &[[f32; N]]) -> Vec<[f32; N]> {
-        let d = |v: f32| f64::from(v);
-        (0..own.len())
-            .map(|v| {
-                let near = b.shape.rings.within(v, 1);
-                // (a float product, the sums in double precision)
-                let w = own[v][N - 1];
-                let mut sum = own[v].map(|q| d(q * w));
-                sum[N - 1] = d(w);
-                for &j in near {
-                    let q = &own[j as usize];
-                    let w = q[N - 1];
-                    (0..N - 1).for_each(|a| sum[a] += d(q[a] * w));
-                    sum[N - 1] += d(w);
-                }
-                let k = (near.len() + 1) as f64;
-                std::array::from_fn(|a| {
-                    if a == N - 1 {
-                        (sum[a] / k) as f32
-                    } else {
-                        (sum[a] / sum[N - 1]) as f32
-                    }
-                })
-            })
-            .collect()
-    }
     for _ in 0..2 {
-        own = averaged(b, &own);
+        own = weighed(b, &own, |_| true);
     }
     // the fluid's and the grey matter's mean and deviation around each vertex, the weight
     let mut all: Vec<[f32; 5]> = (0..n)
         .map(|v| {
             let near = b.shape.rings.within(v, 1);
-            let k = (near.len() + 1) as f64;
+            let k = (near.len() + 1) as f32;
             let of = |a: usize| {
-                let x = f64::from(own[v][a]);
-                let (mut sum, mut squares) = (x, x * x);
+                let x = own[v][a];
+                let (mut sum, mut squares) = (x, wide(x) * wide(x));
                 for &j in near {
-                    let q = f64::from(own[j as usize][a]);
+                    let q = own[j as usize][a];
                     sum += q;
-                    squares += q * q;
+                    squares = wide((squares + wide(q) * wide(q)) as f32);
                 }
                 let mean = sum / k;
-                let deviation = (squares / k - mean * mean).max(0.0).sqrt();
-                [mean as f32, deviation.clamp(5.0, 20.0) as f32]
+                let deviation = (squares as f32 / k - mean * mean).max(0.0).sqrt();
+                [mean, deviation.clamp(5.0, 20.0)]
             };
             let ([f, df], [g, dg]) = (of(0), of(1));
             [f, df, g, dg, own[v][2]]
         })
         .collect();
     for _ in 0..5 {
-        all = averaged(b, &all);
+        all = weighed(b, &all, |a| a % 2 == 0);
     }
     Ok(all
         .into_iter()
         .map(|[f, df, g, dg, _]| Own {
             fluid: f,
-            transition: {
-                let [f, df, g, dg] = [f, df, g, dg].map(f64::from);
-                ((f * dg + g * df) / (df + dg)) as f32
-            },
+            transition: ((wide(f) * wide(dg) + wide(g) * wide(df)) / wide(df + dg)) as f32,
             grey: g,
         })
         .collect())
+}
+
+fn wide(v: f32) -> f64 {
+    f64::from(v)
+}
+
+/// Each of a vertex's numbers averaged with its neighbours' by their weights, the last of them; the weight's mean. A last bit
+/// moves a value across a whole number about once a head, and the surface with it: the own product is one of doubles, a
+/// neighbour's one of floats; `doubled` tells the numbers whose sums are doubles too.
+fn weighed<const N: usize>(
+    b: &Balloon,
+    own: &[[f32; N]],
+    doubled: impl Fn(usize) -> bool,
+) -> Vec<[f32; N]> {
+    (0..own.len())
+        .map(|v| {
+            let near = b.shape.rings.within(v, 1);
+            let weights = near.iter().fold(wide(own[v][N - 1]), |sum, &j| {
+                sum + wide(own[j as usize][N - 1])
+            });
+            std::array::from_fn(|a| {
+                if a == N - 1 {
+                    return (weights / (near.len() + 1) as f64) as f32;
+                }
+                let first = wide(own[v][a]) * wide(own[v][N - 1]);
+                let parts = near
+                    .iter()
+                    .map(|&j| own[j as usize][a] * own[j as usize][N - 1]);
+                let sum = if doubled(a) {
+                    parts.fold(first, |sum, part| sum + wide(part))
+                } else {
+                    wide(parts.fold(first as f32, |sum, part| sum + part))
+                };
+                (sum / weights) as f32
+            })
+        })
+        .collect()
 }
 
 /// §5.8: the last passes; their count. `bright`: what no tissue is brighter than.
@@ -220,6 +227,7 @@ pub fn last(
         least: 10,
         most: 100,
         more: 0,
+        longest: 1.0,
     };
     let planes = std::cell::RefCell::new(Vec::new());
 
@@ -291,6 +299,7 @@ pub fn darkest(p: &mut Process, b: &mut Balloon, image: &Image, passes: i32) -> 
         least: i32::MAX,
         most: passes - 2,
         more: 0,
+        longest: 1.0,
     };
     let way = std::cell::RefCell::new(Vec::new());
     b.fit(
@@ -308,7 +317,13 @@ pub fn darkest(p: &mut Process, b: &mut Balloon, image: &Image, passes: i32) -> 
                     for k in 0..5 {
                         let e = -1.0 + 0.5 * k as f32;
                         let at = b.grid.at([0, 1, 2].map(|k| x[k] + e * n[k])).map(f64::from);
-                        let value = image.at(at).unwrap_or(1000.0);
+                        // (beyond the last voxel's middle a sample is 0, outside the volume there is none)
+                        let inside = (0..3).all(|k| at[k] >= 0.0 && at[k] < image.size[k] as f64);
+                        let value = if inside {
+                            image.at(at).unwrap_or(0.0)
+                        } else {
+                            1000.0
+                        };
                         if value < best.0 {
                             best = (value, e);
                         }

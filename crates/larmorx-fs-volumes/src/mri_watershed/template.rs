@@ -8,7 +8,7 @@ use larmorx_fs_core::atan::fast_atan2f;
 use larmorx_fs_core::{Process, Stop};
 use larmorx_fs_surf::Shape;
 use larmorx_fs_surf::fundamental::normalize;
-use larmorx_fs_surf::map::{self, Map};
+use larmorx_fs_surf::map::Map;
 use rayon::prelude::*;
 
 use super::balloon::{Balloon, Grid, V3, three};
@@ -111,13 +111,28 @@ impl Picture {
         }
     }
 
-    /// The template in a direction (`specs/mris_register.md` §4, sampling B).
+    /// The template in a direction as the errors see it (`specs/mris_register.md` §4, sampling B).
     #[inline(always)]
     fn at(&self, q: V3) -> [f32; 4] {
         let [x, y, z] = onto_the_sphere(q);
         let d = (RADIUS * RADIUS - z * z).max(0.0);
         let phi = atan2f_glibc(d.sqrt(), z);
-        let mut theta = fast_atan2f(y, x).0;
+        let (of, [a, b, c, d]) = self.corners(fast_atan2f(y, x).0, phi, true);
+        std::array::from_fn(|k| ((d * of[3][k] + c * of[2][k]) + a * of[0][k]) + b * of[1][k])
+    }
+
+    /// The same as a vertex reads it (`specs/mrisp_paint.md` §3): on a sphere of that radius, by the C library's arctangent.
+    fn read(&self, [x, y, z]: V3, radius: f32) -> [f32; 4] {
+        let d = (radius * radius - z * z).max(0.0);
+        let phi = atan2f_glibc(d.sqrt(), z);
+        let theta = atan2f_glibc(y / radius, x / radius);
+        let (of, [a, b, c, d]) = self.corners(theta, phi, false);
+        std::array::from_fn(|k| ((c * of[2][k] + d * of[3][k]) + a * of[0][k]) + b * of[1][k])
+    }
+
+    /// The four pixels around a direction and their weights. `turned`: a pixel behind the pole lies half a turn further.
+    #[inline(always)]
+    fn corners(&self, mut theta: f32, phi: f32, turned: bool) -> ([&[f32; 4]; 4], [f32; 4]) {
         if theta < 0.0 {
             theta = (std::f64::consts::TAU + f64::from(theta)) as f32;
         }
@@ -130,9 +145,8 @@ impl Picture {
             let (mut u, mut v) = (u as i64, v as i64);
             let (c, r) = (cols as i64, rows as i64);
             if u >= c {
-                // (behind the pole, half a turn further)
                 u = 2 * c - u - 1;
-                v += r / 2;
+                v += if turned { r / 2 } else { 0 };
             }
             if v >= r {
                 v -= r;
@@ -140,12 +154,11 @@ impl Picture {
             &self.pixels[(v.clamp(0, r - 1) * c + u.clamp(0, c - 1)) as usize]
         };
         let (eu, ev) = (1.0 - du, 1.0 - dv);
-        let by = [eu * ev, du * ev, eu * dv, du * dv];
         let (u1, v1) = (u.ceil(), v.ceil());
-        let of = [pixel(u0, v0), pixel(u1, v0), pixel(u0, v1), pixel(u1, v1)];
-        std::array::from_fn(|k| {
-            ((by[3] * of[3][k] + by[2] * of[2][k]) + by[0] * of[0][k]) + by[1] * of[1][k]
-        })
+        (
+            [pixel(u0, v0), pixel(u1, v0), pixel(u0, v1), pixel(u1, v1)],
+            [eu * ev, du * ev, eu * dv, du * dv],
+        )
     }
 }
 
@@ -321,10 +334,12 @@ pub fn check(
         let text = format!("\n      {when} rotation: sse = %2.2f, sigma = %2.2f");
         p.put_out(&doubles(&text, &[sse, variance.sqrt()]));
     }
-    let mut at = |p: &mut Process, f: usize| map::sample(p, &mut sphere.shape, &map, f);
+    let radius = sphere.shape.mean_radius() as f32;
+    let read: Vec<[f32; 4]> = at.iter().map(|&q| picture.read(q, radius)).collect();
+    let field = |f: usize| read.iter().map(|r| r[f]).collect();
     let mut template = Template {
-        mean: [at(p, 0), at(p, 3)],
-        variance: [at(p, 1), at(p, 4)],
+        mean: [field(0), field(2)],
+        variance: [field(1), field(3)],
     };
     inaccurate(p, &own, &template);
     p.put_out(b"\nScaling of atlas fields onto current surface fields");

@@ -444,13 +444,13 @@ impl Shape {
             }
             let mut step = 2.0;
             let mut to = c;
+            let at = |by: f64| -> [f64; 3] {
+                std::array::from_fn(|k| E::add64(E::mul64(g[k], by), c[k]))
+            };
             // (the next tries hang on nothing they find: eight at once, taken in their order)
             let mut tried = [f64::NAN; TRIES].into_iter();
             while e >= last {
                 step = E::mul64(step, 0.5);
-                let at = |step: f64| -> [f64; 3] {
-                    std::array::from_fn(|k| E::add64(E::mul64(g[k], step), c[k]))
-                };
                 to = at(step);
                 e = tried.next().filter(|e| !e.is_nan()).unwrap_or_else(|| {
                     let steps: [f64; TRIES] = std::array::from_fn(|k| step * 0.5f64.powi(k as i32));

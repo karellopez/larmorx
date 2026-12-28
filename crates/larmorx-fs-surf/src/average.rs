@@ -9,6 +9,8 @@
 //! vertices; many passes go ring by ring ([`levels`]), where nothing is computed twice. The sums run over each vertex's neighbours in
 //! FreeSurfer's order, so the numbers are FreeSurfer's, for every numbering and every count of threads.
 
+use std::sync::{Mutex, PoisonError};
+
 use larmorx_core::wide::{self, Kernel};
 
 mod levels;
@@ -22,11 +24,9 @@ use crate::threads::each;
 
 /// The vertices of a block.
 pub const BLOCK: usize = 4096;
-/// The passes a tile does by itself.
-const DEEP: usize = 8;
 /// The averages from which on several threads put the values in another order for them ([`levels`]), and the vertices up to which they are not
 /// worth it.
-const LONG: usize = 12;
+const LONG: usize = 32;
 const SMALL: usize = 8192;
 
 /// Consecutive vertices with the same number of neighbours: the first, how many, the neighbours of each, where their lists
@@ -39,18 +39,6 @@ struct Run {
     at: u32,
 }
 
-/// A block's vertices and the rings around them, with places of their own.
-#[derive(Debug)]
-struct Tile {
-    /// The vertices: the block's own, then ring after ring.
-    all: Vec<u32>,
-    /// The runs of the own vertices, of the first ring, ...
-    runs: Vec<Vec<Run>>,
-    near: Vec<u16>,
-    /// The vertices up to each ring: the own ones, with the first ring, ...
-    ends: Vec<usize>,
-}
-
 /// A mesh's vertices arranged for passes over their neighbours.
 #[derive(Debug)]
 pub struct Arrangement {
@@ -58,8 +46,38 @@ pub struct Arrangement {
     pub order: Order,
     runs: Vec<Run>,
     near: Vec<u32>,
-    tiles: std::sync::OnceLock<Vec<Tile>>,
+    /// The first run of every block, and the end.
+    blocks: Vec<u32>,
     levels: std::sync::OnceLock<Option<Levels>>,
+    room: Room,
+}
+
+/// Lists used once, kept for the next averages: memory new from the system costs a small surface's average more than its sums.
+#[derive(Debug, Default)]
+struct Room(Mutex<Vec<Vec<Four>>>);
+
+impl Room {
+    /// A list of `n` vectors, whatever they are.
+    fn list(&self, n: usize) -> Vec<Four> {
+        let kept = self.0.lock().unwrap_or_else(PoisonError::into_inner).pop();
+        let mut list = kept.unwrap_or_default();
+        list.resize(n, [0.0; 4]);
+        list
+    }
+
+    /// The same, all zeros.
+    fn zeros(&self, n: usize) -> Vec<Four> {
+        let mut list = self.list(n);
+        list.fill([0.0; 4]);
+        list
+    }
+
+    fn keep(&self, lists: impl IntoIterator<Item = Vec<Four>>) {
+        let mut kept = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        kept.extend(lists);
+        // (what the longest call needs)
+        kept.truncate(5);
+    }
 }
 
 /// The place of a neighbour, of either width.
@@ -181,34 +199,23 @@ impl<M: Mean> Kernel for Whole<'_, M> {
     }
 }
 
-/// A tile's passes: the values taken from the whole surface's, the block's own given back.
-struct InTile<'a, M> {
-    tile: &'a Tile,
+/// A pass over a block.
+struct Block<'a, M> {
+    a: &'a Arrangement,
+    number: usize,
     from: &'a [Four],
     to: &'a mut [Four],
-    passes: usize,
     mean: std::marker::PhantomData<M>,
 }
 
-impl<M: Mean> Kernel for InTile<'_, M> {
+impl<M: Mean> Kernel for Block<'_, M> {
     type Out = ();
 
     #[inline(always)]
     fn run<const BYTES: usize>(self) {
-        let mut a: Vec<Four> = self
-            .tile
-            .all
-            .iter()
-            .map(|&v| self.from[v as usize])
-            .collect();
-        let mut b = a.clone();
-        for done in 0..self.passes {
-            for runs in &self.tile.runs[..self.passes - done] {
-                pass::<u16, M>(runs, &self.tile.near, &a, 0, &mut b);
-            }
-            std::mem::swap(&mut a, &mut b);
-        }
-        self.to.copy_from_slice(&a[..self.to.len()]);
+        let (a, k) = (self.a, self.number);
+        let runs = &a.runs[a.blocks[k] as usize..a.blocks[k + 1] as usize];
+        pass::<u32, M>(runs, &a.near, self.from, k * BLOCK, self.to);
     }
 }
 
@@ -259,10 +266,11 @@ impl Arrangement {
         list.sort_unstable();
         let mut list: Vec<u32> = list.into_iter().map(|(_, v)| v).collect();
         let many = |v: u32| near.of(v as usize).len();
-        let (mut runs, mut place) = (Vec::new(), 0);
+        let (mut runs, mut place, mut blocks) = (Vec::new(), 0, vec![0]);
         for (b, block) in list.chunks_mut(BLOCK).enumerate() {
             block.sort_by_key(|&v| many(v));
             runs.extend(runs_of(block, b * BLOCK, &mut place, many));
+            blocks.push(runs.len() as u32);
         }
         let order = Order::new(list);
         let mut items = Vec::with_capacity(near.items().len());
@@ -277,8 +285,9 @@ impl Arrangement {
             order,
             runs,
             near: items,
-            tiles: std::sync::OnceLock::new(),
+            blocks,
             levels: std::sync::OnceLock::new(),
+            room: Room::default(),
         }
     }
 
@@ -308,64 +317,6 @@ impl Arrangement {
         made.as_ref()
     }
 
-    /// The tiles, made when several threads first want them.
-    fn tiles(&self) -> &[Tile] {
-        self.tiles.get_or_init(|| {
-            let n = self.order.old_of().len();
-            let (start, _) = self.lists();
-            let list =
-                |v: u32| &self.near[start[v as usize] as usize..start[v as usize + 1] as usize];
-            let mut place = vec![u32::MAX; n];
-            (0..n)
-                .step_by(BLOCK)
-                .map(|first| {
-                    let own = first as u32..(first + BLOCK).min(n) as u32;
-                    let mut all: Vec<u32> = own.collect();
-                    for (i, &v) in all.iter().enumerate() {
-                        place[v as usize] = i as u32;
-                    }
-                    let mut ends = vec![0, all.len()];
-                    for _ in 0..DEEP {
-                        let mut ring = Vec::new();
-                        for &v in &all[ends[ends.len() - 2]..] {
-                            for &w in list(v) {
-                                if place[w as usize] == u32::MAX {
-                                    place[w as usize] = 0;
-                                    ring.push(w);
-                                }
-                            }
-                        }
-                        ring.sort_by_key(|&v| list(v).len());
-                        for w in ring {
-                            place[w as usize] = all.len() as u32;
-                            all.push(w);
-                        }
-                        ends.push(all.len());
-                    }
-                    let (mut near, mut runs, mut at) = (Vec::new(), Vec::new(), 0);
-                    for e in ends.windows(2).take(DEEP) {
-                        let part = &all[e[0]..e[1]];
-                        runs.push(runs_of(part, e[0], &mut at, |v| list(v).len()));
-                        for &v in part {
-                            near.extend(list(v).iter().map(|&w| place[w as usize] as u16));
-                        }
-                    }
-                    for &v in &all {
-                        place[v as usize] = u32::MAX;
-                    }
-                    // (a block and eight rings around it: some ten thousand vertices)
-                    let small = all.len() <= usize::from(u16::MAX);
-                    Tile {
-                        ends: ends[1..].to_vec(),
-                        all: if small { all } else { Vec::new() },
-                        runs,
-                        near,
-                    }
-                })
-                .collect()
-        })
-    }
-
     /// `passes` averages of a vector per vertex over the first ring (`MRISaverageGradients`, §104.1), in this arrangement's order; every
     /// number is one.
     pub fn average(&self, values: &mut Vec<Four>, passes: usize, threads: usize) {
@@ -378,12 +329,11 @@ impl Arrangement {
             && passes >= LONG
             && let Some(levels) = self.levels()
         {
-            levels.average::<M>(values, passes, threads);
+            levels.average::<M>(values, passes, threads, &self.room);
             return;
         }
-        let mut work = vec![[0f32; 4]; values.len()];
-        let tiled = threads > 1 && self.tiles().iter().all(|t| !t.all.is_empty());
-        if !tiled {
+        let mut work = self.room.list(values.len());
+        if threads <= 1 {
             wide::run(Whole::<M> {
                 a: self,
                 values,
@@ -391,28 +341,22 @@ impl Arrangement {
                 passes,
                 mean: std::marker::PhantomData,
             });
+            self.room.keep([work]);
             return;
         }
-        let mut left = passes;
-        while left > 0 {
-            let passes = left.min(DEEP);
-            left -= passes;
-            let from = &values[..];
-            let jobs = self
-                .tiles()
-                .iter()
-                .zip(work.chunks_mut(BLOCK))
-                .map(|(tile, to)| InTile::<M> {
-                    tile,
-                    from,
-                    to,
-                    passes,
-                    mean: std::marker::PhantomData,
-                })
-                .collect();
-            each(threads, jobs, wide::run);
+        for _ in 0..passes {
+            let blocks = work.chunks_mut(BLOCK).enumerate();
+            let jobs = blocks.map(|(number, to)| Block::<M> {
+                a: self,
+                number,
+                from: values,
+                to,
+                mean: std::marker::PhantomData,
+            });
+            each(threads, jobs.collect(), wide::run);
             std::mem::swap(values, &mut work);
         }
+        self.room.keep([work]);
     }
 }
 
@@ -468,6 +412,13 @@ struct Sums {
     twice: Vec<Four>,
 }
 
+/// The first part of the sum: `weight` times the values.
+fn part_of(weight: f32, values: &[Four], sum: &mut [Four]) {
+    for (s, v) in sum.iter_mut().zip(values) {
+        *s = v.map(|c| c * weight);
+    }
+}
+
 /// The next polynomial from two averages of the last one, and its part of the sum.
 #[inline(always)]
 fn next(
@@ -514,64 +465,6 @@ impl Kernel for WholeSum<'_> {
     }
 }
 
-/// Some terms of the sum in a tile: the last two polynomials taken with the rings around, the block's own given back.
-struct TileSum<'a> {
-    tile: &'a Tile,
-    now: &'a [Four],
-    before: &'a [Four],
-    to: [&'a mut [Four]; 3],
-    weights: &'a [f32],
-    first: bool,
-}
-
-impl Kernel for TileSum<'_> {
-    type Out = ();
-
-    #[inline(always)]
-    fn run<const BYTES: usize>(self) {
-        let [now_to, before_to, sum] = self.to;
-        let own = sum.len();
-        let take = |from: &[Four]| -> Vec<Four> {
-            self.tile.all.iter().map(|&v| from[v as usize]).collect()
-        };
-        let (mut now, mut before) = (take(self.now), take(self.before));
-        let mut half = vec![[0f32; 4]; now.len()];
-        let mut twice = half.clone();
-        let mut left = 2 * self.weights.len();
-        for (i, &w) in self.weights.iter().enumerate() {
-            for runs in &self.tile.runs[..left] {
-                pass::<u16, Reciprocal>(runs, &self.tile.near, &now, 0, &mut half);
-            }
-            for runs in &self.tile.runs[..left - 1] {
-                pass::<u16, Reciprocal>(runs, &self.tile.near, &half, 0, &mut twice);
-            }
-            left -= 2;
-            // (the rings no later term reads need no polynomial)
-            let end = self.tile.ends[left];
-            let first = self.first && i == 0;
-            next(
-                first,
-                w,
-                &twice[..own],
-                &now[..own],
-                &mut before[..own],
-                sum,
-            );
-            next(
-                first,
-                0.0,
-                &twice[own..end],
-                &now[own..end],
-                &mut before[own..end],
-                &mut half[own..end],
-            );
-            std::mem::swap(&mut now, &mut before);
-        }
-        now_to.copy_from_slice(&now[..own]);
-        before_to.copy_from_slice(&before[..own]);
-    }
-}
-
 impl Arrangement {
     /// `passes` averages of a vector per vertex over the first ring, in this arrangement's order: the numbers of [`Arrangement::average`]
     /// but for [`LEFT_OUT`] of the largest, and many times sooner for hundreds of averages. The same for any number of threads.
@@ -584,49 +477,25 @@ impl Arrangement {
         if threads > 1
             && let Some(levels) = self.levels()
         {
-            levels.blur(values, &terms, threads);
+            levels.blur(values, &terms, threads, &self.room);
             return;
         }
         let n = values.len();
-        let zeros = || vec![[0f32; 4]; n];
-        let first = terms.weight[0];
         let mut s = Sums {
-            sum: values.iter().map(|v| v.map(|c| c * first)).collect(),
+            sum: self.room.list(n),
             now: std::mem::take(values),
-            before: zeros(),
-            half: zeros(),
-            twice: zeros(),
+            before: self.room.zeros(n),
+            half: self.room.list(n),
+            twice: self.room.list(n),
         };
-        if threads <= 1 || self.tiles().iter().any(|t| t.all.is_empty()) {
-            wide::run(WholeSum {
-                a: self,
-                s: &mut s,
-                terms: &terms,
-            });
-            *values = s.sum;
-            return;
-        }
-        let mut done = 1;
-        while done < terms.weight.len() {
-            let weights = &terms.weight[done..(done + DEEP / 2).min(terms.weight.len())];
-            let jobs = (self.tiles().iter())
-                .zip(s.half.chunks_mut(BLOCK).zip(s.twice.chunks_mut(BLOCK)))
-                .zip(s.sum.chunks_mut(BLOCK))
-                .map(|((tile, (now, before)), sum)| TileSum {
-                    tile,
-                    now: &s.now,
-                    before: &s.before,
-                    to: [now, before, sum],
-                    weights,
-                    first: done == 1,
-                })
-                .collect();
-            each(threads, jobs, wide::run);
-            std::mem::swap(&mut s.now, &mut s.half);
-            std::mem::swap(&mut s.before, &mut s.twice);
-            done += weights.len();
-        }
+        part_of(terms.weight[0], &s.now, &mut s.sum);
+        wide::run(WholeSum {
+            a: self,
+            s: &mut s,
+            terms: &terms,
+        });
         *values = s.sum;
+        self.room.keep([s.now, s.before, s.half, s.twice]);
     }
 }
 

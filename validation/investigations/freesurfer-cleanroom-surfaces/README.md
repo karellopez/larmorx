@@ -15,7 +15,7 @@
 - `one_log.py`: both streams of a program in one pipe, FreeSurfer's order of lines beside larmorx's (`mris_register`).
 - `same_spheres.py`: whether another build of the program gives the spheres of a judged trial, every coordinate and face.
 - `sphere_energies.py`: two things FreeSurfer's `mris_sphere` does that no text said, found from the energies it prints (below).
-- `kernels/`: the loops tried for the pass over the neighbours, side by side, on data made up (below).
+- `kernels/`: the loops tried for the pass over the neighbours, side by side, on data made up (below); `pair_rows`: the same for the pass over a sphere's distances.
 
 ```sh
 cd validation/investigations/freesurfer-cleanroom-surfaces/candidate && cargo build --release
@@ -129,6 +129,20 @@ FreeSurfer's full call took 286 to 1,713 s on one thread on the recorded heads (
 bit, for every number of threads and every vector width.
 
 Where the time goes on one thread: drawing the neighbours 3 s; some 450 looks at every pair of neighbours (9.5 million), 25 ms each and 40 ms with the pull; the averages (1,024 of them in 60 ms, as a Chebyshev sum of 185).
+
+**Faster on 2026-12-28, every sphere the same, bit for bit** (mris_sphere's two calls and mris_register's on two heads, on 1, 2 or 3, and 8 threads: `same`). First estimates on a busy machine (load 35 to 48), seconds, both builds within the hour; a hemisphere of
+79,909 vertices for `mris_sphere`, one of 119,164 for `mris_register`:
+
+| | 1 thread, before | 1 thread, now | 8 threads, before | 8 threads, now |
+|---|---|---|---|---|
+| `mris_sphere`, full call | 20.4 | 16.0 | 8.7 | 5.1 |
+| `mris_register`, recon-all's call | 12.0 | 9.0 | 5.9 | 3.6 |
+| `mris_sphere -q` | 3.0 | 2.3 | 2.5 | 1.2 |
+
+- *The look at every pair of neighbours*: 17.2 to 9.7 ms, with the pull 17.4 to 14.3 (6.2 million pairs, one thread, the two builds in turns). All rows of sixteen vertices used to be fetched before the first was worked on, more than the nearest cache holds; now six
+  at a time. And the compiler had kept the greatest square of a distance in four short vectors, and split the whole loop for it: as a whole number, which stands in the same order, it stays in one.
+- *The averages on several threads*: `docs/findings/fs-surf-clean-room.md`, "Many averages on several threads"; a few averages go pass after pass over the blocks, in memory used before (one average on eight threads 0.42 to 0.10 ms).
+- *Drawing the neighbours*: a vertex's edges are gone through once, not twice.
 
 ## `mris_register` (2026-12-25)
 

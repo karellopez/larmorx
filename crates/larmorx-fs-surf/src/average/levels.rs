@@ -14,7 +14,7 @@ use std::ops::Range;
 
 use larmorx_core::wide::{self, Kernel};
 
-use super::{Mean, Reciprocal, Run, Terms, next, pass, runs_of};
+use super::{Mean, Reciprocal, Room, Run, Terms, next, part_of, pass, runs_of};
 use crate::shape::Four;
 use crate::threads::{each, pieces};
 
@@ -104,7 +104,11 @@ impl<M: Mean> Passes for Averages<'_, M> {
     fn ring(&mut self, a: &Levels, l: usize, s: usize) {
         let r = a.around(l, self.base);
         let [one, two] = &mut self.lists;
-        let (from, to) = if s % 2 == 0 { (one, two) } else { (two, one) };
+        let (from, to) = if s.is_multiple_of(2) {
+            (one, two)
+        } else {
+            (two, one)
+        };
         let own = r.own.start - r.all.start;
         pass::<u16, M>(a.runs(l), &a.near, &from[r.all], own, &mut to[r.own]);
     }
@@ -132,8 +136,12 @@ impl Passes for Sum<'_> {
         let own = r.own.start - r.all.start;
         let i = s / 2;
         let [one, two] = &mut self.lists;
-        let (now, before) = if i % 2 == 0 { (one, two) } else { (two, one) };
-        if s % 2 == 0 {
+        let (now, before) = if i.is_multiple_of(2) {
+            (one, two)
+        } else {
+            (two, one)
+        };
+        if s.is_multiple_of(2) {
             let to = &mut self.half[r.own];
             pass::<u16, Reciprocal>(a.runs(l), &a.near, &now[r.all], own, to);
             return;
@@ -220,14 +228,12 @@ fn rings<'a>(n: usize, start: u32, list: impl Fn(u32) -> &'a [u32]) -> (Vec<u32>
 }
 
 /// Each place's value from another list.
-fn moved(values: &[Four], from: &[u32], threads: usize) -> Vec<Four> {
-    let mut to = vec![[0f32; 4]; from.len()];
-    each(threads, pieces(&mut to, PIECE), |(first, to)| {
+fn moved(values: &[Four], from: &[u32], threads: usize, to: &mut [Four]) {
+    each(threads, pieces(to, PIECE), |(first, to)| {
         for (to, &v) in to.iter_mut().zip(&from[first..]) {
             *to = values[v as usize];
         }
     });
-    to
 }
 
 impl Levels {
@@ -309,7 +315,7 @@ impl Levels {
             if let Some(least) = least.filter(|&l| l >= NARROW) {
                 return Shares {
                     bounds,
-                    deep: DEEP.min((least - 2) / 2 & !1),
+                    deep: DEEP.min(((least - 2) / 2) & !1),
                 };
             }
         }
@@ -320,9 +326,16 @@ impl Levels {
     }
 
     /// `passes` averages.
-    pub fn average<M: Mean>(&self, values: &mut Vec<Four>, passes: usize, threads: usize) {
-        let mut one = moved(values, &self.from, threads);
-        let mut two = vec![[0f32; 4]; one.len()];
+    pub fn average<M: Mean>(
+        &self,
+        values: &mut [Four],
+        passes: usize,
+        threads: usize,
+        room: &Room,
+    ) {
+        let n = values.len();
+        let [mut one, mut two] = [room.list(n), room.list(n)];
+        moved(values, &self.from, threads, &mut one);
         let shares = self.shares(threads);
         let mut done = 0;
         while done < passes {
@@ -349,7 +362,8 @@ impl Levels {
             }
             done += deep;
         }
-        *values = moved(&one, &self.to, threads);
+        moved(&one, &self.to, threads, values);
+        room.keep([one, two]);
     }
 
     /// Where some rings begin.
@@ -358,13 +372,12 @@ impl Levels {
     }
 
     /// The sum of polynomials for many averages.
-    pub fn blur(&self, values: &mut Vec<Four>, terms: &Terms, threads: usize) {
+    pub fn blur(&self, values: &mut [Four], terms: &Terms, threads: usize, room: &Room) {
         let n = values.len();
-        let mut now = moved(values, &self.from, threads);
-        let mut before = vec![[0f32; 4]; n];
-        let mut half = before.clone();
-        let first = terms.weight[0];
-        let mut sum: Vec<Four> = now.iter().map(|v| v.map(|c| c * first)).collect();
+        let [mut now, mut half, mut sum] = [room.list(n), room.list(n), room.list(n)];
+        let mut before = room.zeros(n);
+        moved(values, &self.from, threads, &mut now);
+        part_of(terms.weight[0], &now, &mut sum);
         let shares = self.shares(threads);
         let widest = self.widest();
         let mut done = 1;
@@ -398,6 +411,7 @@ impl Levels {
             }
             done = end;
         }
-        *values = moved(&sum, &self.to, threads);
+        moved(&sum, &self.to, threads, values);
+        room.keep([now, before, half, sum]);
     }
 }

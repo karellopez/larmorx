@@ -56,7 +56,12 @@ their vertices in the order of the faces, which is the order of each vertex's li
 
 **The measures.** A face's formulas are written once and run over sixteen faces side by side. A loop over neighbours is slowed down less by memory than by the end of each vertex's list, which the
 processor guesses wrongly every other time (5, 6 or 7 neighbours): with the vertices along a curve and, in blocks of 4,096, in the order of their number of neighbours, an averaging pass over a head's surface takes
-a third of the time (1.30 to 0.42 ms). On several threads each block does eight passes by itself on a copy of its surroundings. The numbers do not change: every sum runs over a vertex's own list in its own order.
+a third of the time (1.30 to 0.42 ms). The numbers do not change: every sum runs over a vertex's own list in its own order.
+
+**Many averages on several threads** (2026-12-28). Each block used to do eight passes by itself on a copy of its surroundings; the eight rings around a block of 4,096 vertices are more vertices than the block, so four threads did 1.75 times the
+work of one and ended no sooner. Now the vertices are numbered ring by ring around one of them. A pass over a ring needs only that ring and the two beside it, so sixteen passes go over the surface together, each a ring behind the one before. Each thread has a range
+of rings: first it goes in from the range's ends a ring less with every pass, then the triangles left between two ranges are filled. Nothing is computed twice. 1,024 averages of 79,909 vertices, processor time of all threads together: 101 ms before and 58 ms
+now on four threads, 107 and 72 on eight (one thread: 47).
 
 ## Other formats: what black-box runs showed beyond the specs' text (2026-12-24)
 
@@ -64,6 +69,8 @@ a third of the time (1.30 to 0.42 ms). On several threads each block does eight 
 
 - **Icosahedron files (`.tri`, `.ico`):** each vertex line is read by its own count of numbers, 4 or 6; a line with any other count ends the vertices.
 - **`.geo` files:** when the number of vertices is odd, the last position's line ends with a blank before its line end.
+- **Arrays that no overlay is in a GIFTI file read as one** (FS-521): a file with an array of any other kind beside the overlay's (the vertices' numbers, coordinates) counts as one of several kinds: FreeSurfer then reads every value as 0
+  (`mris_register -overlay`: `delta is not finite at vno 0`). The vertices' numbers have the intent 2002 of the format's own header.
 - **STL files and `SurfaceCenter`:** the normals and the centre written are those from before the change to the scanner's coordinates; a face that was taken out has the normal 0.
 - **GIFTI:** an unknown version is told as `** invalid: gim version = 2.000000, expected 1.000000`; the crash of FS-383 comes after the other arrays were read.
 - **A text file is a patch by its vertices' flags alone**; the flags of its faces do not count.
@@ -95,5 +102,8 @@ The runs and the numbers: [`validation/investigations/freesurfer-cleanroom-surfa
 - **The first rotation has more than one place to end.** On ds005454-sub-16's right hemisphere two places 18 to 20 mm apart fit nearly alike, and FreeSurfer's coarse-to-fine search ends in the worse one. The clean room follows every low point of the coarse grid and takes the best; on the twelve recorded hemispheres it finds the angles FreeSurfer finds.
 - **A curvature that a float cannot give.** A few dozen vertices of a white surface have neighbours nearly on one line. FreeSurfer's fit in single precision gives them curvatures of thousands per mm (3,440 at one vertex of ds005454-sub-16's left hemisphere, where a fit in double precision says -192), and these numbers set the
   deviation the whole feature is divided by (13.84 with FreeSurfer's fit, 8.22 with the better one). An implementation that computes them better registers that hemisphere less well: the feature's size is part of what the weights were chosen for. The clean room's quick way therefore gives those vertices to FreeSurfer's own fit.
+- **The template's file** goes by its name's ending: a TIFF under another ending is no TIFF; what is left when no ending is known is HIPS's reader, which says twice that HIPS is not supported and gives a map without a pixel (a crash), or with `#n` at the name's
+  end the words that the frame is out of bounds. `#n` of a TIFF is the page to begin from: `atlas.tif#1` is a whole atlas moved by a page.
+- **A template of too few frames** (eight are read of an atlas's nine) is no error in FreeSurfer: it reads on in memory. Seven of nine such calls aborted, one ended with a message about a delta that is not finite, one had not ended after two minutes.
 - **What a ripped vertex keeps** (`-keep-label`): its place, and the last number it was given, from one width of the blur to the next and into the file of `-jacobian`.
 - **`-topology`** rounds a projection in a way we did not find: the energies differ by 1e-7 of themselves after the first such step.

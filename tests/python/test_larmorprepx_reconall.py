@@ -18,7 +18,7 @@ import numpy as np
 import pytest
 
 import larmorx as lx
-from larmorx import freesurfer
+from larmorx import _replica, freesurfer
 from larmorx.image import Image
 from larmorx.io.mgh import read_mgh, write_mgh
 from larmorx.pipelines.larmorprepx import cli, reconall, run, surfaces
@@ -244,6 +244,10 @@ def home(tmp_path, monkeypatch) -> Path:
         _put(folder / name, "")
     _put(folder / "build-stamp.txt", "freesurfer-8.2.0\n")
     monkeypatch.setenv("FREESURFER_HOME", str(folder))
+    monkeypatch.setattr(_replica, "search_dirs", lambda: [str(tmp_path / "scripts")])
+    program = tmp_path / "scripts" / ("larmorx.exe" if os.name == "nt" else "larmorx")
+    _put(program, "")
+    program.chmod(0o755)
     return folder
 
 
@@ -446,12 +450,21 @@ def test_what_is_made_and_what_is_used(tmp_path, caplog):
     assert isinstance(run._reconstruction(only, tmp_path, group), surfaces.Reconstruction)
 
 
-def test_freesurfers_atlases(home, monkeypatch):
+def test_freesurfers_atlases(home, monkeypatch, tmp_path):
     assert reconall.atlases() == home
     (home / "average/RB_all_2020-01-02.gca").unlink()
     (home / "SubCorticalMassLUT.txt").unlink()
     with pytest.raises(MissingToolError, match=r"lacks SubCorticalMassLUT\.txt and 1 more files"):
         reconall.atlases()
+    # the program of ours that recon-all starts: beside Python, for a call only
+    monkeypatch.setenv("PATH", str(tmp_path / "nothing"))
+    with reconall._larmorx_found():
+        assert os.environ["PATH"].split(os.pathsep) == [str(tmp_path / "nothing"), str(tmp_path / "scripts")]  # fmt: skip
+    assert os.environ["PATH"] == str(tmp_path / "nothing")
+    monkeypatch.setattr(_replica, "search_dirs", lambda: [])
+    with pytest.raises(MissingToolError, match="starts the program larmorx"):
+        reconall.atlases()
+    monkeypatch.setenv("PATH", str(tmp_path / "scripts"))
     monkeypatch.delenv("FREESURFER_HOME")
     with pytest.raises(MissingToolError, match="set FREESURFER_HOME"):
         reconall.atlases()

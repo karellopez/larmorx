@@ -85,8 +85,8 @@ def test_larmorprepx_prints_version():
     assert result.stdout == f"larmorprepx {VERSION}\n"
 
 
-def test_larmorprepx_says_what_it_does_not_do_yet(capsys):
-    """recon-all comes later: the command says so before it does anything."""
+def test_larmorprepx_says_where_the_surfaces_come_from(capsys):
+    """The command says so before it does anything."""
     assert prep_cli.main([]) == 2
     err = capsys.readouterr().err
     assert "--fs-reconall makes them" in err and prep_cli.ROADMAP in err

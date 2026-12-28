@@ -34,14 +34,15 @@ import re
 import shutil
 import time
 import uuid
-from collections.abc import Sequence
+from collections.abc import Iterator, Sequence
+from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
 import numpy as np
 
-from larmorx import _defects
+from larmorx import _defects, _replica
 from larmorx.image import Image
 from larmorx.pipelines.larmorprepx import surfaces
 from larmorx.pipelines.larmorprepx._images import read
@@ -140,9 +141,32 @@ def programs() -> list[tuple[str, str, str]]:
     ]
 
 
+@contextmanager
+def _larmorx_found() -> Iterator[None]:
+    """``recon-all``'s replica starts larmorx's own program for one step (``talairach_avi``) and looks for it on the ``PATH``; a Python
+    whose environment is not activated has it beside itself. :class:`.tools.MissingToolError` when it is nowhere."""
+    if shutil.which("larmorx"):
+        yield
+        return
+    before = os.environ.get("PATH", "")
+    beside = os.pathsep.join([before, *_replica.search_dirs()])
+    if not shutil.which("larmorx", path=beside):
+        raise MissingToolError(
+            "recon-all starts the program larmorx, which is neither on the PATH nor beside this Python "
+            f"({', '.join(_replica.search_dirs())}): it comes with pip install larmorx"
+        )
+    os.environ["PATH"] = beside
+    try:
+        yield
+    finally:
+        os.environ["PATH"] = before
+
+
 def atlases() -> Path:
     """FreeSurfer's folder, whose atlases and average participant ``recon-all`` reads: ``FREESURFER_HOME``.
-    :class:`.tools.MissingToolError` when they are not there."""
+    :class:`.tools.MissingToolError` when they, or larmorx's own program, are not there."""
+    with _larmorx_found():
+        pass
     said = os.environ.get("FREESURFER_HOME")
     if not said:
         raise MissingToolError(
@@ -248,10 +272,11 @@ def reconstruct(
 
         n = settings.n_threads
         side = c.hemispheres and n > 1
-        freesurfer.recon_all(
-            subject, v8=False, openmp=n // 2 if side else n, parallel=side, flags=[*more, *c.flags],
-            subjects_dir=out, implementation=implementation, **words, **settings.tool,
-        )  # fmt: skip
+        with _larmorx_found():
+            freesurfer.recon_all(
+                subject, v8=False, openmp=n // 2 if side else n, parallel=side, flags=[*more, *c.flags],
+                subjects_dir=out, implementation=implementation, **words, **settings.tool,
+            )  # fmt: skip
 
     def first() -> None:
         expert = None

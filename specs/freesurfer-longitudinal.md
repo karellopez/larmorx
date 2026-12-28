@@ -186,7 +186,7 @@ Whether two volumes, or two morphs, differ.
 5. Values, in the order column, row, slice, frame. d = v1 - v2. A value with |d| above the threshold counts (with `--verbose`: `diff
    <count %6d> <%12.8f d> at <c> <r> <s> <f>  <%g v1> <%g v2>`). The measure m: |d| (d with `--no-absdiff`), `--diffabs`: ||v1| - |v2||,
    `--diffpct`: 100 d / ((v1 + v2) / 2), the later one winning. `--diff`'s volume (`float`): m, or with `--rss` one frame of the
-   root of the summed d². `--diff_label_suspicious`'s: v1 where m is 0, else 999. The largest m, the first one met (FS-2098: the search starts from the first voxel's plain difference v1 - v2, without its size's sign taken off; a percentage of two zeros, 0 / 0, is never the largest).
+   root of the summed d². `--diff_label_suspicious`'s: v1 where m is 0, else 999. The largest m, the first one met (FS-2098: the search starts from the first voxel's `|v1 - v2|`, whatever the measure is, so with `--diffpct`, `--diffabs` or `--no-absdiff` a larger one may never be found; a percentage of two zeros, 0 / 0, is never the largest).
    With `--debug` `maxdiff <%f> at ..`; `--ssd`: `<%f> sum of squared differences`; `--rms`: `<%f> root mean squared differences`, the root of the
    sum of d² of all values over the number of values that are 0 in neither volume (kept); always `diffcount <n>`. The volumes
    written (FS-2088: the comparison goes on, and the status is 1 at the end). `--avg-diff`: the mean of m (of the roots

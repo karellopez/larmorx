@@ -14516,7 +14516,12 @@ def _(ctx: Context) -> dict[str, Any]:
         "", "-zz head.mgh out.mgz", "-man 3", "-c 1 2 3", "-b 0.3 head.mgh out.mgz", "-brain_atlas none.gca t.lta head.mgh out.mgz",
     ]  # fmt: skip
     with mock.patch.dict(os.environ, {"FREESURFER_HOME": ".", "SUBJECTS_DIR": ".", "OMP_NUM_THREADS": "2"}):  # fmt: skip
-        return _fs_lines(ctx, "mri_watershed", lines, "# created by")
+        out = _fs_lines(ctx, "mri_watershed", lines, "# created by")
+    for name in [k for k in out if k.endswith("_surface")]:
+        # (the file's first line names the user and the hour)
+        text = re.sub(rb"created by .* on .*\n", b"created\n", out[name].tobytes())
+        out[name] = np.frombuffer(text, np.uint8)
+    return out
 
 
 @case("py.freesurfer.mri_watershed", covers=("lx.freesurfer.mri_watershed",))

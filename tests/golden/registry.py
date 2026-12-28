@@ -13178,10 +13178,11 @@ def _unpadded(content: bytes) -> bytes:
     return content[:108] + bytes(4) + content[112:352] + extension + content[start:]
 
 
-def _fs_lines(ctx: Context, tool: str, lines: Sequence[str], hide: str = "") -> dict[str, Any]:
+def _fs_lines(ctx: Context, tool: str, lines: Sequence[str], hide: str = "", temporary: str = "") -> dict[str, Any]:  # fmt: skip
     """The answers of ``larmorx freesurfer <tool>`` to the lines in the folder of
     :func:`_fs_inputs`, with every file ``out*`` a line writes; ``!`` before a line: the defects
-    reproduced. ``hide``: what a line begins with whose rest is the machine's or the hour's."""
+    reproduced. ``hide``: what a line begins with whose rest is the machine's or the hour's. ``temporary``:
+    the folder for a program's temporary files (without it FreeSurfer's ``/tmp``, which a Windows drive need not have)."""
     out: dict[str, Any] = {}
     # the files name the volumes by the folder's whole name, as the system writes it
     here = {os.fspath(p) for d in (ctx.dir, ctx.dir.resolve()) for p in (d, d.as_posix())}
@@ -13201,6 +13202,8 @@ def _fs_lines(ctx: Context, tool: str, lines: Sequence[str], hide: str = "") -> 
         _fs_inputs(ctx.dir)
         (ctx.dir / "cor").mkdir(exist_ok=True)
         os.environ["FSLOUTPUTTYPE"] = "NIFTI_GZ"
+        if temporary:
+            os.environ["TMPDIR"] = temporary
         for k, line in enumerate(lines):
             globals_ = ["--upstream-defects", "reproduce"] if line.startswith("!") else []
             words = shlex.split(line.lstrip("!"))
@@ -13577,7 +13580,7 @@ def _(ctx: Context) -> dict[str, Any]:
         "--seg seg.mgh --sum out.txt --replace 2 3 --gtm-default-seg-merge-choroid", "--seg mask.mgz --sum out.txt --seg-erode 1", "--seg mask.mgz --sum out.txt --in float.mgh --regheader", "!--seg mask.mgz --sum out.txt --in float.mgh --regheader", "--seg seg.mgh --sum out.txt --subject s --etiv --euler --stiv 9.5", "--seg-from-input --in float.mgh --sum out.txt --avgwf out.dat --no-newprint",
         "", "--foo", "--seg seg.mgh", "--seg seg.mgh --sum out.txt --in other.mgh", "--seg seg.mgh --sum out.txt --ctab lut.txt --id 2 500", "!--seg seg.mgh --sum out.txt --ctab lut.txt --id 2 500", "--seg none.mgh --sum out.txt", "--rescale-by-seg float.mgh seg.mgh 50 out.mgh 2 3", "--xfm2etiv t.xfm out.txt", "--annot s lh aparc --sum out.txt",
         areas, f"{areas} --segbase 1000 --excludeid 1000", label, f"!{label}",
-    ], hide)  # fmt: skip
+    ], hide, "tmp")  # fmt: skip
 
 
 @case("py.freesurfer.mri_segstats", covers=("lx.freesurfer.mri_segstats",))
@@ -14509,7 +14512,7 @@ def _(ctx: Context) -> dict[str, Any]:
     hide = r"         <Value><!\[CDATA\["  # (a GIFTI file's user and hour)
     out = _fs_lines(ctx, "mri_convert", [
         "a.nrrd out.mgh", "a.BRIK out.mgh", "float.mgh out.gii", "float.mgh out.mnc", "float.mgh out.gdf -gis out", "float.mgh made.gii", "made.gii out.mgh", "float.mgh made.mnc", "made.mnc out.mgh", "float.mgh made.gdf -gis made", "made.gdf out.mgh", "t.m3z out.m3d -ds2", "a.nrrd#1 out.mgh", "cor out.mgh",
-    ], hide)  # fmt: skip
+    ], hide, "tmp")  # fmt: skip
     ball = [f"--noverbose --i mask.mgz --min 1 --surf out.{end}" for end in ("tri", "ico", "asc", "geo", "vtk", "stl")]  # fmt: skip
     return out | {f"surface {k}": v for k, v in _fs_lines(ctx, "mri_binarize", ball).items()}
 
@@ -15621,7 +15624,7 @@ def _(ctx: Context) -> dict[str, Any]:
     lines = {
         "UpdateNeeded": ["", "t t", "t new", "t none", "none t"], "fsr-checkxopts": ["", "none", "twice.txt", "blank.txt", "!blank.txt"],
         "fs-check-os": ["", "--version", "--foo", "--sd", "--check --v", "--no-check --v", "FS_CHECK_OS=0 --v", "--v", "!--v"],
-        "fs-check-version": ["", "--version", "--s s", "--o a --s none", "--o a --s s --log my.log", "--o a --require-match --s s", "--o a --sd list --s s", "REQUIRE_FS_MATCH=x:other --o a --s s", "!REQUIRE_FS_MATCH=NotSet --o a", "--test"],
+        "fs-check-version": ["", "--version", "--s s", "--o a --s none", "--o a --s s --log my.log", "--o a --require-match --s s", "--o a --sd list --s s", "REQUIRE_FS_MATCH=x:other --o a --s s", "!REQUIRE_FS_MATCH=NotSet --o a", "TMPDIR=tmp --test"],
     }  # fmt: skip
     out: dict[str, Any] = {}
     for script, asked in lines.items():

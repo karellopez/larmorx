@@ -102,7 +102,7 @@ CASES = {
     "temporal-lobe": f"{V} -TL a.gca {END}",
     "temporal-lobe-earlier": f"{V} -TL a.gca -L h.m3z identity.nofile {GIVEN}",
     "temporal-lobe-map": f"{V} -MAP .5 -TL a.gca {END}",
-    "temporal-lobe-earlier-map": f"{F} -MAP .5 -TWM points.dat -TL a.gca -L h.m3z h.lta {GIVEN}",
+    "temporal-lobe-earlier-map": f"{F} -MAP .5 -TL a.gca -L h.m3z h.lta {GIVEN}",
     "temporal-lobe-earlier-two": f"{F} -TL two.gca -X h.m3z h.mgh h2.mgh two.gca o.m3z",
     "temporal-lobe-barrier": f"{F} -LL 0 -LABEL 0 -TL a.gca -X h.m3z {GIVEN}",
     # the atlas

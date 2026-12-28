@@ -400,8 +400,10 @@ SMALL_SMOKE = ("without-transform", "small-input", "aseg-mask", "longitudinal-ra
 _WHY = {
     "FS-615: the exterior's voxels are removed; FreeSurfer crashes where a voxel is left": ("t2-mask",),
     "FS-2320: a missing T2 volume is named; FreeSurfer says (null)": ("t2-mask-missing",),
-    "FS-2323: the earlier morph is kept; FreeSurfer starts from the temporal lobe's": ("temporal-lobe-earlier",),
-    "FS-1354, FS-1355: a label the list has not keeps its means, the first subject counts": ("subjects-histograms",),
+    "FS-2323: the earlier morph is kept; FreeSurfer starts from the temporal lobe's": (
+        "temporal-lobe-earlier", "temporal-lobe-earlier-map", "temporal-lobe-earlier-two", "temporal-lobe-barrier"),
+    "FS-1354, FS-1355: a label the list has not keeps its means, the first subject counts": (
+        "subjects-histograms", "subjects-histograms-dark"),
     "FS-1352: every label of the atlas is looked at; FreeSurfer crashes without a label above 100": ("sequence", "map-means"),
     "FS-2321: the voxels are sorted by the earlier morph; FreeSurfer finds none and scales by 1": ("sequence-new-given",),
     "FS-2324: the option ends the program with a message; FreeSurfer always crashes in it": ("no-bright",),
@@ -409,13 +411,16 @@ _WHY = {
         "terms-together", "likelihood", "likelihood-alone"),
     "FS-279: every input's means are fitted by their own histograms; FS-341: the second input's structures are found in "
     "images of bytes too": ("two-aligned", "two-aligned-before"),
-    "FS-2325: the structure's inputs vary by themselves; FreeSurfer's covariance has no inverse": ("two-inserted",),
+    "FS-2325: the structure's inputs vary by themselves; FreeSurfer's covariance has no inverse": (
+        "two-inserted", "two-inserted-aligned"),
     "FS-2326: a name that is no morph's is refused at once; FreeSurfer registers, writes nothing and ends with status 0": (
         "another-ending", "inverse-another-ending"),
     "FS-2328: an atlas of derivatives is refused; FreeSurfer goes on with the first image alone, or crashes": (
         "derivative", "derivatives", "derivative-aligned", "derivatives-of-two"),
     "FS-2460: the nodes are drawn to where their structures were found; FreeSurfer loses those places after one step": (
-        "aligned-start", "aligned-start-float", "aligned-start-loose"),
+        "aligned-start", "aligned-start-float", "aligned-start-loose", "aligned-start-terms"),
+    "FS-2465: the border of an earlier morph's grid stays; FreeSurfer draws it inwards when it undoes folds": (
+        "folds-given",),
     "FS-20: the voxels of whole numbers count, so that the ventricles grow; FreeSurfer's histograms stay empty": (
         "ventricles", "ventricles-none", "ventricles-placed", "ventricles-given"),
     "FS-856: a volume that cannot be written gives its status; FreeSurfer's is 0": ("no-folder-volume",),

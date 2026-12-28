@@ -56,8 +56,8 @@ fn region_of(label: u16) -> u8 {
 /// An atlas's maps on its grid of priors, and the way there from the head's voxels.
 pub struct Guide {
     dims: [usize; 3],
-    /// From the head's voxels to the grid at once, and in two steps through the atlas's volume.
-    whole: Rows,
+    /// From the head's voxels to the atlas's volume, and from there to the grid: never joined into one, whose last bits are
+    /// others.
     steps: [Rows; 2],
     pub brain: Vec<f32>,
     pub white_cerebellum: Vec<f32>,
@@ -116,14 +116,21 @@ impl Kernel for Row<'_> {
     fn run<const BYTES: usize>(self) {
         const LIMIT: i32 = 128;
         const PIECE: usize = 32;
+        let [to_atlas, to_priors] = &self.guide.steps;
         for (first, to) in (0..).step_by(PIECE).zip(self.to.chunks_mut(PIECE)) {
+            let mut at = [[0f32; PIECE]; 3];
+            for (at, m) in at.iter_mut().zip(to_atlas) {
+                for (i, at) in (first..).zip(at) {
+                    *at = ((m[0] * i as f32 + m[1] * self.y) + m[2] * self.z) + m[3];
+                }
+            }
+            let [xs, ys, zs] = &at;
             let mut place = [0u32; PIECE];
             let mut flags = [0u32; PIECE];
-            for (m, n) in self.guide.whole.iter().zip(self.guide.dims) {
+            for (m, n) in to_priors.iter().zip(self.guide.dims) {
                 let n = n as i32;
                 for i in 0..PIECE {
-                    let x = (first + i as i32) as f32;
-                    let v = ((m[0] * x + m[1] * self.y) + m[2] * self.z) + m[3];
+                    let v = ((m[0] * xs[i] + m[1] * ys[i]) + m[2] * zs[i]) + m[3];
                     // (the floor of a number that a whole one of 32 bits can hold)
                     let cut = v as i32;
                     let k = cut - i32::from(cut as f32 > v);
@@ -141,14 +148,8 @@ impl Kernel for Row<'_> {
     }
 }
 
-/// The matrix from the voxels of an atlas's volume to those of its grid of priors, and the one there from the head's voxels
-/// (the product of the whole matrices: a transform that was made of inverses may not have a last row of 0, 0, 0 and 1).
-fn to_priors(
-    p: &mut Process,
-    atlas: &Atlas,
-    volume: &VolGeom,
-    to_atlas: &Matrix,
-) -> Result<[Rows; 2], Stop> {
+/// The matrix from the voxels of an atlas's volume to those of its grid of priors.
+fn to_priors(p: &mut Process, atlas: &Atlas, volume: &VolGeom) -> Result<Rows, Stop> {
     let s = atlas.prior_spacing;
     let [w, h, d] = atlas.prior_dims.map(|n| n as i32);
     let grid = VolGeom {
@@ -163,9 +164,7 @@ fn to_priors(
     let to_ras = p.extract_i_to_r(volume)?;
     let from_ras = p.extract_i_to_r(&grid)?;
     let from_ras = p.inverse_of(&from_ras)?.ok_or(Stop::Exit(1))?;
-    let to_priors = product(p, &from_ras, &to_ras)?;
-    let whole = product(p, &to_priors, to_atlas)?;
-    Ok([rows(&to_priors), rows(&whole)])
+    Ok(rows(&product(p, &from_ras, &to_ras)?))
 }
 
 impl Guide {
@@ -176,13 +175,11 @@ impl Guide {
         volume: &VolGeom,
         to_atlas: &Matrix,
     ) -> Result<Guide, Stop> {
-        let [to_priors, whole] = to_priors(p, atlas, volume, to_atlas)?;
-        let to_atlas = rows(to_atlas);
+        let to_priors = to_priors(p, atlas, volume)?;
         let count = atlas.priors();
         let mut g = Guide {
             dims: atlas.prior_dims,
-            whole,
-            steps: [to_atlas, to_priors],
+            steps: [rows(to_atlas), to_priors],
             brain: Vec::with_capacity(count),
             white_cerebellum: Vec::with_capacity(count),
             cerebellum: Vec::with_capacity(count),

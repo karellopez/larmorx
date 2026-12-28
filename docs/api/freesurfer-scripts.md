@@ -47,10 +47,7 @@ Every option and message is FreeSurfer's (`--help` gives its text), but `--debug
 
 **What they need of FreeSurfer:** nothing. Without `FREESURFER_HOME` the logs name the script alone and the version larmorx follows.
 
-**Not done yet:** `seg2cc` on a segmentation that is not a cube of voxels as small as its smallest size (recon-all's always is one) needs `mri_label2vol`, whose clean room is not
-written: it says so and ends with status 1. `rca-base-init` needs `mri_concatenate_lta` (and `mri_diff` for several time points), `longmc` needs the first for a time point of
-several runs and for `-conf2hires`, `rca-long-tp-init` needs `mri_map_cpdat` for a time point with control points: until their clean rooms are there each says so before it writes
-anything, and ends with status 1.
+**Not done yet:** `seg2cc` on a segmentation that is not a cube of voxels as small as its smallest size (recon-all's always is one): it says so and ends with status 1.
 
 ## Speed
 

@@ -234,8 +234,8 @@ def highlights(results: list[CaseResult]) -> list[str]:
     del results
     n = sum(len(v) for _, v in GROUPS.values())
     return [
-        f"**Compared:** {n} chosen lines (every option, message and failure of the specification; `--fix-ga` up to the commands it runs) and drawn ones on small made "
-        "subjects, and recon-all's steps on the recorded heads: the label, every byte, and every line of the log.",
+        f"**Compared:** {n} chosen lines (every option, message and failure of the specification) and drawn ones on small made "
+        "subjects, and recon-all's steps on the recorded heads, version 8's with `--fix-ga`: the label, every byte, and every line of the log.",
     ]
 
 

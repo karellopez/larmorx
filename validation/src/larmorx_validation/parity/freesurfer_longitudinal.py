@@ -84,6 +84,11 @@ def fill(where: Path, rng: np.random.Generator | None = None) -> None:
         transform(where / f"b/mri/transforms/{name}_to_b.lta", where / f"{name}/mri/norm.mgz", where / "b/mri/norm.mgz", shift)  # fmt: skip
     (where / "b/base-tps").write_text("one\ntwo\n")
     transform(where / "b/mri/transforms/talairach.lta", where / "b/mri/norm.mgz", where / "b/mri/T1.mgz", (1.0, 2.0, 3.0))  # fmt: skip
+    # (one time point has control points)
+    (where / "two/tmp").mkdir()
+    (where / "two/tmp/control.dat").write_text(
+        "20.5 -12 8\n-31.25 4 16\ninfo\nnumpoints 2\nuseRealRAS 0\n"
+    )
     (where / "b/surf").mkdir()
     for side in ("lh", "rh"):
         for name in ("white", "pial", "sphere"):
@@ -108,7 +113,7 @@ LINES: dict[str, list[str]] = {
         "-base new -tp one -nobase-init -noskullstrip", "-base new -tp one -nobase-init -noskullstrip -log @D/r.log -cf @D/r.cmd -sf @D/r.st", "-base new -tp one -nobase-init -noskullstrip -log none/r.log", "-base-affine new -tp one -tp two -nobase-init -skullstrip", "-base new -tp two", "-s x/new -base-tp two -base-invol T1.mgz -log @D/r.log", "-base new -tp one -tp two", "-base-affine new -tp one -tp two -tp three"],
     "rca-long-tp-init": [*HELP, *("-long one", "-hemi lh", f"{LONG} -hemi both", f"{LONG} -hemi", f"{LONG} -expert none", f"{LONG} -expert two.opts", f"{LONG} -x", "-sd", "-s x"),
         *(f"{LONG} -dontrun {x}" for x in ("", "-hemi rh -log @D/r.log", "-expert x.opts", "-conf2hires -cf @D/r.cmd", "-uselongbasectrlvol -cp-fp", "-s made.long.b -cp-force", "-s made.long.b", "-log none/r.log", "-cf none/r.cmd", "-sb x/y --force-update")), "-long-samseg b x/y -dontrun", "FS_RCA_LONG_TP_INIT_CP_FP=x -long one b", "FS_RCA_LONG_TP_INIT_CP_FP=1 FS_RCA_LONG_TP_INIT_CP_FORCE=1 -long one b -dontrun",
-        LONG, f"{LONG} -s made.long.b -expert x.opts -log @D/r.log", "-long-samseg b/ x/y", f"{LONG} -cp-fp -hemi rh -nolog"],
+        LONG, f"{LONG} -s made.long.b -expert x.opts -log @D/r.log", "-long-samseg b/ x/y", f"{LONG} -cp-fp -hemi rh -nolog", "-long two b", "-long two b -s made.long.b -dontrun", "-long two b -uselongbasectrlvol -nolog"],
 }  # fmt: skip
 
 
@@ -253,8 +258,8 @@ def highlights(results: list[CaseResult]) -> list[str]:
     n = sum(len(v) for v in LINES.values())
     return [
         f"**Compared:** {n} chosen lines and drawn ones on small made heads with FreeSurfer's own programs: the exit status, both streams, every volume, transform and log; and how recon-all began a recorded time point.",
-        "**Not compared here yet:** what needs `mri_concatenate_lta`, `mri_diff` or `mri_map_cpdat`, which have no clean room: a base (`rca-base-init` but for its messages and `-nobase-init`), a time point of several runs, `-conf2hires`, control points. Those lines end with "
-        "larmorx's message that names the program (counted apart in \"how they compare\"). With FreeSurfer's own programs in the place of the missing ones every volume, transform and log line of the probe's real calls is FreeSurfer's, and recon-all's recorded base (ds000114) too.",
+        "Among them a base of one, two and three time points with its registrations, a time point of several runs, one with control points and `-conf2hires`; recon-all's recorded base (ds000114) was compared by hand (2026-12-27): "
+        "the three volumes and four transforms, every byte.",
         "**The commands** that each option gives (some 300 calls: every option, message, failing program and file that cannot be written) are compared with stand-ins in the programs' place, by the open probe `validation/investigations/freesurfer-small-scripts-probe/` "
         "and by `validation/investigations/freesurfer-cleanroom-scripts/`.",
     ]  # fmt: skip

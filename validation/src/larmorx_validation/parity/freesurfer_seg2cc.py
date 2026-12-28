@@ -87,7 +87,7 @@ GROUPS: dict[str, tuple[str, list[str]]] = {
         *(f"{S} {x}" for x in ("--log @D/my.log", "--log my.log", "--log none/x.log", "--log d", "--nolog", "--no-log", "--tmp @D/t", "--tmpdir @D/new/t --cleanup", "--nocleanup", "--nolog --nocleanup")), "--s s1 --log my.log") + [
         f"SUBJECTS_DIR={d} FREESURFER_HOME=@D/fs TZ=UTC {S} --log @D/my.log --tmp @D/t" for d in (".", "@D/./", "d/..")] + [f"PBS_JOBID=7.a SLURM_JOB_ID=8 {lines(S)[0]}", f"FS_TIME_ALLOW=0 {lines(S)[0]}", f"FSTIME_LOAD=0 {lines(S)[0]}"]),
     "callosum": ("a head whose callosum is found", lines("--s whole", "--s whole --n norm --cc with --log @D/my.log --tmp @D/t")),
-    # (its other lines wait for `mri_label2vol`: a relative `--tmp` or SUBJECTS_DIR takes this path with `reproduce` alone, FS-1279)
+    # (not written yet; a relative `--tmp` or SUBJECTS_DIR takes this path with `reproduce` alone, FS-1279)
     "other path": ("segmentations that are not conformed", lines("--s flat", "--s flat -lh")),
 }  # fmt: skip
 
@@ -179,7 +179,7 @@ def highlights(results: list[CaseResult]) -> list[str]:
     n = sum(len(v) for _, v in GROUPS.values())
     return [
         f"**Compared:** {n} chosen lines (every option, message and failure of the specification) and drawn ones on small made subjects, and recon-all's steps on the recorded heads: "
-        "the segmentation with the callosum, every voxel, the transform, every line of the log. A segmentation that is not conformed waits for the clean room of `mri_label2vol`.",
+        "the segmentation with the callosum, every voxel, the transform, every line of the log. A segmentation that is not conformed is not done yet.",
     ]
 
 
@@ -196,6 +196,6 @@ def suite() -> Suite:
         ],
         cases=cases,
         run_case=run_case,
-        notes="The clean room was written from `specs/seg2cc.md` and runs of FreeSurfer's script, which was never opened. The path for a segmentation that is not a cube of voxels as small as its smallest size (recon-all's never is one) waits for the clean room of `mri_label2vol`: larmorx says so.",
+        notes="The clean room was written from `specs/seg2cc.md` and runs of FreeSurfer's script, which was never opened. The path for a segmentation that is not a cube of voxels as small as its smallest size (recon-all's never is one) is not written yet: larmorx says so.",
         highlights=highlights,
     )  # fmt: skip

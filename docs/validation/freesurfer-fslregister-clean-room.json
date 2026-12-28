@@ -2,7 +2,7 @@
  "environment": {
   "cpu": "AMD Ryzen 9 7945HX with Radeon Graphics",
   "larmorx": "0.1.0rc1",
-  "larmorx_commit": "08d618f02c40",
+  "larmorx_commit": "50d01ffb4a90",
   "larmorx_testdata_commit": "c9e326c56e38",
   "logical_cpus": 32,
   "os": "Linux-6.8.0-138-generic-x86_64-with-glibc2.35",
@@ -38,7 +38,7 @@
    "reported": {
     "how they compare": 35
    },
-   "seconds": 10.426,
+   "seconds": 6.145,
    "status": "pass"
   },
   {
@@ -54,7 +54,7 @@
    "reported": {
     "how they compare": 1
    },
-   "seconds": 30.986,
+   "seconds": 16.731,
    "status": "pass"
   },
   {
@@ -70,7 +70,7 @@
    "reported": {
     "how they compare": 6
    },
-   "seconds": 30.109,
+   "seconds": 9.304,
    "status": "pass"
   },
   {
@@ -86,7 +86,7 @@
    "reported": {
     "how they compare": 10
    },
-   "seconds": 48.287,
+   "seconds": 20.437,
    "status": "pass"
   },
   {
@@ -102,7 +102,7 @@
    "reported": {
     "how they compare": 0
    },
-   "seconds": 12.849,
+   "seconds": 7.948,
    "status": "pass"
   },
   {
@@ -118,7 +118,7 @@
    "reported": {
     "how they compare": 0
    },
-   "seconds": 55.264,
+   "seconds": 35.816,
    "status": "pass"
   },
   {
@@ -132,11 +132,11 @@
    },
    "reason": "",
    "reported": {
-    "fix (4 threads)": 7.1,
-    "freesurfer (4 threads)": 14.0,
-    "reproduce (4 threads)": 14.1
+    "fix (4 threads)": 2.3,
+    "freesurfer (4 threads)": 9.5,
+    "reproduce (4 threads)": 8.9
    },
-   "seconds": 35.235,
+   "seconds": 21.031,
    "status": "pass"
   },
   {
@@ -150,11 +150,11 @@
    },
    "reason": "",
    "reported": {
-    "fix (1 threads)": 9.8,
-    "freesurfer (1 threads)": 17.8,
-    "reproduce (1 threads)": 14.0
+    "fix (1 threads)": 7.2,
+    "freesurfer (1 threads)": 11.1,
+    "reproduce (1 threads)": 11.2
    },
-   "seconds": 41.669,
+   "seconds": 29.574,
    "status": "pass"
   }
  ],

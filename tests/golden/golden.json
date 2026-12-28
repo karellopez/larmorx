@@ -1,6 +1,6 @@
 {
  "about": "SHA-256 of larmorx's outputs on Linux x86_64 for the golden cases in registry.py; every platform must reproduce them (docs/validation/golden.md). Written by scripts/record_golden.py; do not edit by hand.",
- "recorded": {"commit": "37c312813b201e989a3ee66362c4db0b794b9fa6", "date": "2026-12-27", "numpy": "2.3.5", "parity": "passed (pytest tests/parity, smoke tier)", "platform": "Linux x86_64", "python": "3.12.16"},
+ "recorded": {"commit": "fa982bcedc4b15584c9476c8d90995e388f0aeac", "date": "2026-12-28", "numpy": "2.3.5", "parity": "passed (pytest tests/parity, smoke tier)", "platform": "Linux x86_64", "python": "3.12.16"},
  "cases": {
   "cli.afni.3dAutomask": {
    "depth:data": {"dtype": "<i2", "sample": "00000000020000000000020000000000", "sha256": "5eb371e03027e458585e506ca5feeb8a4a1673ee77a63e6a8442b5b23c1c3c85", "shape": [24, 20, 16], "sum": "2792.0"},
@@ -1865,10 +1865,10 @@
    "14:status": {"dtype": "<f8", "sample": "000000000000f03f", "sha256": "6c3c396ed6b5c36dcae172271f462051b1266b851e92df3deea8ac65478fd712", "shape": [], "sum": "1.0"},
    "14:stderr": {"bytes": 0, "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"},
    "14:stdout": {"bytes": 38, "sha256": "9dcc989d9edb1131ccfc150d492db82f7bc19279c7d6dfc03a3d626c77ac9e55"},
-   "15:d/scripts/log/label-cortex.lh.<minute>.log": {"dtype": "|u1", "sample": "4c6d30627a2a720a", "sha256": "e2e6042dc67d0d8a79591543aba99622a9c90796f3d0ee9c3cc40370e8df76a1", "shape": [7629], "sum": "629435.0"},
+   "15:d/scripts/log/label-cortex.lh.<minute>.log": {"dtype": "|u1", "sample": "4c6d30627a2a720a", "sha256": "434909a5b3cf191636cdb221d98cc7ee96e6eb9140138140ecaf5b46107717c4", "shape": [7629], "sum": "629435.0"},
    "15:status": {"dtype": "<f8", "sample": "000000000000f03f", "sha256": "6c3c396ed6b5c36dcae172271f462051b1266b851e92df3deea8ac65478fd712", "shape": [], "sum": "1.0"},
    "15:stderr": {"bytes": 313, "sha256": "b006f2f316c14e1c6233fbd7dfb54d8777a7a14cba7ccaeb844181e35c60e77c"},
-   "15:stdout": {"bytes": 7688, "sha256": "014bff07d83426b14f131dfbf32d6d165cf4e28e2dfb104b06fcea6f39604c06"},
+   "15:stdout": {"bytes": 7688, "sha256": "2a8b0b0f973e721fe2b4390dba1ff91ef6fcda8e5dede7e30bdf90dc2f357c7f"},
    "16:status": {"dtype": "<f8", "sample": "000000000000f03f", "sha256": "6c3c396ed6b5c36dcae172271f462051b1266b851e92df3deea8ac65478fd712", "shape": [], "sum": "1.0"},
    "16:stderr": {"bytes": 40, "sha256": "21c0180637821b296c0a3cde052b9ef96618173fce7905ea8675e9c08b17c77e"},
    "16:stdout": {"bytes": 0, "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"},

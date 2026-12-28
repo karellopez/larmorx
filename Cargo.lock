@@ -348,6 +348,7 @@ dependencies = [
  "larmorx-fs-core",
  "larmorx-fs-surf",
  "larmorx-fs-volumes",
+ "larmorx-fsl",
  "larmorx-io",
  "rayon",
  "sha2",

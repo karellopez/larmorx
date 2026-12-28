@@ -146,6 +146,58 @@ def test_other_files(head: np.ndarray, atlas: Path, tmp_path: Path) -> None:
     assert (tmp_path / "matched.gca").stat().st_size > 1000
 
 
+def test_the_options_recon_all_leaves_out(head: np.ndarray, atlas: Path, tmp_path: Path) -> None:
+    f, image = lx.freesurfer.mri_ca_register, (head, AFFINE)
+    first = f(image, atlas, tmp_path / "first.m3z", levels=1, iterations=2)
+    assert sorted(first.files) == ["morph"]
+    # an earlier morph to start from, with the terms recon-all does not weigh
+    again = f(
+        image,
+        atlas,
+        tmp_path / "again.m3z",
+        previous=tmp_path / "first.m3z",
+        levels=1,
+        iterations=2,
+        distance=1,
+        area=0.5,
+        prior_likelihood=0.2,
+        likelihood=0.1,
+        relabel=True,
+        uncompress=True,
+    )
+    assert sorted(again.files) == ["invalid", "morph", "status"]
+    assert not np.array_equal(again.positions, first.positions)
+    # the atlas's brightness matched before the registration, each structure moved by its own transform
+    before = f(
+        image,
+        atlas,
+        tmp_path / "before.m3z",
+        align_before=True,
+        same_start=True,
+        second_pass=True,
+        atlas_smoothing=2,
+        levels=1,
+        iterations=1,
+    )
+    assert "2nd pass renormalization" in before.log
+    assert "label_intensities" in before.files and before.label_intensities[2].scale > 0
+    tissues = f(
+        image, atlas, renormalize="tissues", white_matter_first=True, levels=1, iterations=1
+    )
+    assert "peak at" in tissues.log and tissues.files == {}
+    # a mask by a T2 image, a structure put into the atlas
+    t2 = np.where(head > 0, 80, 0).astype(np.uint8)
+    masked = f(
+        image,
+        atlas,
+        t2_mask=((t2, AFFINE), 200),
+        insertions=[(17, 80, 8, 8, 8, 1)],
+        levels=1,
+        iterations=1,
+    )
+    assert "inserting label 17" in masked.log
+
+
 def test_what_is_refused(head: np.ndarray, atlas: Path, tmp_path: Path) -> None:
     f = lx.freesurfer.mri_ca_register
     image = (head, AFFINE)
@@ -156,6 +208,11 @@ def test_what_is_refused(head: np.ndarray, atlas: Path, tmp_path: Path) -> None:
         {"integration": "none"},
         {"hemisphere": "top"},
         {"atlas_output": "x.gca"},
+        {"align_after": True, "align_before": True},
+        {"align_before": True},
+        {"previous_transform": "x.lta"},
+        {"renormalize": "all"},
+        {"output": "x.mgz"},
         {"implementation": "best"},
         {"upstream_defects": "maybe"},
     ):
@@ -167,6 +224,8 @@ def test_what_is_refused(head: np.ndarray, atlas: Path, tmp_path: Path) -> None:
         f(tmp_path / "absent.mgz", atlas)
     with pytest.raises(FileNotFoundError, match=r"absent\.lta"):
         f(image, atlas, transform=tmp_path / "absent.lta")
+    with pytest.raises(FileNotFoundError, match=r"absent\.m3z"):
+        f(image, atlas, previous=tmp_path / "absent.m3z")
     broken = tmp_path / "broken.gca"
     broken.write_bytes(b"not an atlas")
     with pytest.raises(RuntimeError, match="could not open GCA"):

@@ -14,13 +14,13 @@ mod common;
 use larmorx_core::defects::UpstreamDefects;
 use sha2::{Digest, Sha256};
 
-/// Recorded 2026-11-25 by `prog.py --golden` from the official program on Linux x64 (the port's
-/// `reproduce` gives the same): ten cases.
-const OFFICIAL_SHA256: &str = "859e66091384e4b7e91201962b8d931e6aa4e92512d8ce17e31dd0fc1beef314";
+/// Recorded 2026-12-27 by `prog.py --golden` from the official program on Linux x64 (the port's
+/// `reproduce` gives the same): twelve cases.
+const OFFICIAL_SHA256: &str = "13f089c211c13363d8ed590f024ad507959e16e2f7debbdfd6146a933fad322e";
 /// The port's default on Linux x64 (`cases_digest(Fix)`): `-lhonly` without a segmentation
 /// refills only the left hemisphere (FS-1301), an error for `-rval` without its value (FS-1292),
 /// status 1 for the unwritten output (FS-1299), an error for the morph cut short (FS-2070).
-const FIX_SHA256: &str = "96981d6944936e231eec1ab2de77abb20b9244863656dee1fc84e6d82ae7d69f";
+const FIX_SHA256: &str = "ff9dd62ef5d574245fba337030bfadab0d8919002284d150497bb1ccf6d63b31";
 
 fn cases_digest(mode: UpstreamDefects) -> String {
     let dir = tempfile::tempdir().expect("a folder");
@@ -50,6 +50,47 @@ fn reproduce_gives_the_official_outputs() {
 #[test]
 fn fix_gives_the_recorded_outputs() {
     assert_eq!(cases_digest(UpstreamDefects::Fix), FIX_SHA256);
+}
+
+/// FS-1296: what never ends in FreeSurfer (seen: 40 s without an end, where the other cases take less than one) is an
+/// error in both modes: one value, or two that differ by 1, for sides that overlap; a side "filled" with 0 in a volume so
+/// small that the box of nothing holds voxels. The same settings where FreeSurfer ends are cases 10 and 11.
+#[test]
+fn what_never_ends_is_an_error() {
+    let dir = tempfile::tempdir().expect("a folder");
+    let small = common::small_volume(dir.path());
+    let calls: [&[&str]; 3] = [
+        &["-lval", "7", "-rval", "7", "wm.mgz", "out.mgz"],
+        &["-lval", "300", "-rval", "301", "wm.mgz", "out.mgz"],
+        &[
+            "-T",
+            "27",
+            "-fillonly",
+            "-lval",
+            "0",
+            "-rval",
+            "0",
+            "-lhv",
+            "10",
+            "4",
+            "8",
+            "-rhv",
+            "3",
+            "4",
+            "8",
+            &small,
+            "out.mgz",
+        ],
+    ];
+    for c in calls {
+        let args: Vec<String> = c.iter().map(|w| (*w).to_owned()).collect();
+        for mode in [UpstreamDefects::Reproduce, UpstreamDefects::Fix] {
+            let (status, text) = common::run_args(dir.path(), &args, &[], mode);
+            assert_eq!(status, 252, "{args:?}");
+            assert!(text.contains("would never end"), "{args:?}: {text}");
+            assert!(!dir.path().join("out.mgz").exists());
+        }
+    }
 }
 
 /// Prints both values (run on Linux x64 to record them: `cargo test --test mri_fill_golden --

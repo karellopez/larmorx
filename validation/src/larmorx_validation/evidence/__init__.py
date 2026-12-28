@@ -49,7 +49,9 @@ TOOLS: dict[str, str] = {
     "confounds": "confounds",
     # FreeSurfer's pages: the pilot of 2026-12-24 (mri_normalize, mris_sphere), whose form the user approved
     "freesurfer-mri-edit-wm-with-aseg": "freesurfer_edit_wm",
+    "freesurfer-mri-fill": "freesurfer_mri_fill",
     "freesurfer-mri-normalize": "freesurfer_mri_normalize",
+    "freesurfer-mri-segment": "freesurfer_mri_segment",
     "freesurfer-mris-inflate": "freesurfer_mris_inflate",
     "freesurfer-mris-smooth": "freesurfer_mris_smooth",
     "freesurfer-mris-curvature": "freesurfer_mris_curvature",

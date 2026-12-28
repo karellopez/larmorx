@@ -26,10 +26,7 @@ fn body(name: &str) -> Option<Body> {
 }
 
 /// The programs of which this crate has what the scripts ask for.
-const PARTS: &[(&str, Body)] = &[
-    ("mri_fwhm", crate::parts::smooth_only),
-    ("mri_surf2surf", crate::parts::distances),
-];
+const PARTS: &[(&str, Body)] = &[("mri_fwhm", crate::parts::smooth_only)];
 
 pub(crate) fn known(name: &str) -> bool {
     body(name).is_some()

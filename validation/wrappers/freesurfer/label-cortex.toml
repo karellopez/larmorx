@@ -35,3 +35,15 @@ rh = { is = "label: The right hemisphere's label.", path = "{subjects_dir}/{subj
 "--o" = "another folder for the labels: use the command line"
 "--gii" = "surfaces in GIFTI files: use the command line"
 "--dontrun, --no-run, --nolog, --no-log, --tmp, --tmpdir, --cleanup, --nocleanup, --debug" = "for looking at its work"
+
+[clean_room]
+crate = "larmorx-fs-scripts"
+record = "freesurfer-label-cortex-clean-room"
+about = """
+The script is a function here: no shell and no other program is started. The label is FreeSurfer's, byte for byte, on the recorded heads, and so is every
+line of the log, by default too.
+
+**Speed**, a first estimate on a busy machine: a hemisphere of a recorded head in 0.3 s (FreeSurfer: 10 to 11 s).
+
+`fix_ga` (recon-all's call in version 8's stream) needs `mris_convert` and `mri_cor2label`, whose clean rooms are not written yet: the program says so before
+it writes anything. `--hip-amyg` with a folder of its own (`--o`) makes the second label where FreeSurfer's script forgets it (FS-2514)."""

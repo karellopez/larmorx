@@ -1,14 +1,14 @@
 # Parity: FreeSurfer mris_register: the clean room
 
-**All cases agree.** 58 cases on the `standard` tier: 58 pass, 0 rejected by both, 0 expected divergences, 0 failures.
+**All cases agree.** 69 cases on the `standard` tier: 69 pass, 0 rejected by both, 0 expected divergences, 0 failures.
 
 - **Validated:** larmorx freesurfer mris_register (the clean room, crates/larmorx-fs-surfaces)
 - **Reference:** FreeSurfer 8.2.0's mris_register, run beside larmorx in a folder made for the case; recon-all's own files
 - **Test data:** larmorx-testdata `c9e326c56e38`, tier `standard`
-- **Generated:** 2026-12-25 on Linux x86_64, with `python -m larmorx_validation parity freesurfer-register --tier standard`
-- **Original programs:** 364 runs: 0 from the oracle cache, 364 run (364 never cached: the original varies); cache `<workspace>/oracles/cache`, mode `use`
+- **Generated:** 2026-12-27 on Linux x86_64, with `python -m larmorx_validation parity freesurfer-register --tier standard`
+- **Original programs:** 395 runs: 0 from the oracle cache, 395 run (395 never cached: the original varies); cache `<workspace>/oracles/cache`, mode `use`
 
-**Compared:** 208 chosen lines (every option the clean room has, kinds of sphere and failures), seeded subjects, maps and options, every energy the program computes among them, and recon-all's call on the recorded heads.
+**Compared:** 238 chosen lines (every option the clean room has, kinds of sphere and failures), seeded subjects, maps and options, every energy the program computes among them, and recon-all's call on the recorded heads.
 
 ## Thresholds
 
@@ -23,15 +23,15 @@
 
 | Category | Cases | Pass | Both reject | Expected divergence | Fail |
 |---|---|---|---|---|---|
-| lines | 11 | 11 | 0 | 0 | 0 |
+| lines | 13 | 13 | 0 | 0 | 0 |
 | random | 2 | 2 | 0 | 0 | 0 |
-| recorded | 45 | 45 | 0 | 0 | 0 |
+| recorded | 54 | 54 | 0 | 0 | 0 |
 
 ## Environment
 
 | Component | Version |
 |---|---|
-| larmorx | 0.1.0rc1 (50c6733a3ebd) |
+| larmorx | 0.1.0rc1 (22f718c2e6ae) |
 | larmorx-testdata | c9e326c56e38 |
 | Python | 3.12.16 |
 | Platform | Linux x86_64 (Linux-6.8.0-138-generic-x86_64-with-glibc2.35) |
@@ -55,6 +55,8 @@ The clean room was written from `specs/freesurfer-mris-register.md`, `specs/mris
 | `surfaces` | pass | 2/2 | recon-all's call on every kind of sphere, and other maps |
 | `transform` | pass | 2/2 | the rotation of a transform first (-reg) |
 | `fields` | pass | 2/2 | several fields: files by their numbers, overlays, distances, each with a place in the atlas and its weights |
+| `regions` | pass | 2/2 | the medial wall left out (-annot), labels a classifier holds in place (-L, -E) |
+| `older` | pass | 2/2 | the older search for the first rotation, which the environment asks for |
 | `unasked` | pass | 2/2 | the exact way without an energy told: it then works out only what a step needs |
 | `files` | pass | 2/2 | names, and what cannot be written |
 | `random-smoke` | pass | 2/2 | 6 lines drawn with volumes made for them |
@@ -64,9 +66,18 @@ The clean room was written from `specs/freesurfer-mris-register.md`, `specs/mris
 | `exact-ds005454-sub-16-classic` | pass | 1/1 | recon-all's call on a recorded head, with reproduce |
 | `near-ds005454-sub-16-classic-1thread-lh` | pass | 4/4 | recon-all's call on a recorded head |
 | `near-ds005454-sub-16-classic-1thread-rh` | pass | 4/4 | recon-all's call on a recorded head |
+| `near-ds000114-sub-01-classic-tp1-lh` | pass | 4/4 | recon-all's call on a recorded head |
+| `near-ds000114-sub-01-classic-tp1-rh` | pass | 4/4 | recon-all's call on a recorded head |
+| `exact-ds000114-sub-01-classic-tp1` | pass | 1/1 | recon-all's call on a recorded head, with reproduce |
 | `near-ds000256-sub-CTS203-classic-t2pial-lh` | pass | 4/4 | recon-all's call on a recorded head |
 | `near-ds000256-sub-CTS203-classic-t2pial-rh` | pass | 4/4 | recon-all's call on a recorded head |
 | `exact-ds000256-sub-CTS203-classic-t2pial` | pass | 1/1 | recon-all's call on a recorded head, with reproduce |
+| `near-ds000114-sub-01-classic-base-lh` | pass | 4/4 | recon-all's call on a recorded head |
+| `near-ds000114-sub-01-classic-base-rh` | pass | 4/4 | recon-all's call on a recorded head |
+| `near-ds000114-sub-01-classic-long-lh` | pass | 4/4 | recon-all's call on a recorded head |
+| `near-ds000114-sub-01-classic-long-rh` | pass | 4/4 | recon-all's call on a recorded head |
+| `near-ds000114-sub-01-classic-tp2-lh` | pass | 4/4 | recon-all's call on a recorded head |
+| `near-ds000114-sub-01-classic-tp2-rh` | pass | 4/4 | recon-all's call on a recorded head |
 | `near-ds005454-sub-16-v8-lh` | pass | 4/4 | recon-all's call on a recorded head |
 | `near-ds005454-sub-16-v8-rh` | pass | 4/4 | recon-all's call on a recorded head |
 | `near-ds000228-sub-pixar008-v8-lh` | pass | 4/4 | recon-all's call on a recorded head |

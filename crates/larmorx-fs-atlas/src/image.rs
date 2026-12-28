@@ -155,8 +155,8 @@ impl Image {
             + fx * fy * fz * ix(q[0], q[1], q[2])
     }
 
-    /// The gradient at `p`: six trilinear samples at `p +- 1` per axis (at `p` itself where the
-    /// neighbour is not inside `[0, extent - 1]`), `(plus - minus) / (2 size)`.
+    /// The gradient at `p`: six trilinear samples at `p +- 1` per axis (0 where the neighbour is past
+    /// the volume), `(plus - minus) / (2 size)`.
     ///
     /// FREE (relay 38): away from the faces the six samples share their fractions, so each axis's
     /// difference is one sample of the voxels' differences: eight weights once, 32 voxels read once.
@@ -262,15 +262,8 @@ impl Image {
         let centre = [self.axis(0, p[0]), self.axis(1, p[1]), self.axis(2, p[2])];
         let mut g = [0.0f64; 3];
         for a in 0..3 {
-            let ext = (self.dims[a] - 1) as f64;
-            let side = |c: f64| {
-                if c >= 0.0 && c <= ext {
-                    self.axis(a, c)
-                } else {
-                    centre[a]
-                }
-            };
-            let (plus, minus) = (side(p[a] + 1.0), side(p[a] - 1.0));
+            // (a neighbour past the volume samples as 0)
+            let (plus, minus) = (self.axis(a, p[a] + 1.0), self.axis(a, p[a] - 1.0));
             let with = |s: &Axis| {
                 let mut v = [&centre[0], &centre[1], &centre[2]];
                 v[a] = s;
@@ -300,20 +293,11 @@ impl Image {
     ) -> [f64; 3] {
         let mut g = [0.0f64; 3];
         for a in 0..3 {
-            let ext = (self.dims[a] - 1) as f64;
             let mut pp = p;
             pp[a] = p[a] + 1.0;
-            let plus = if pp[a] >= 0.0 && pp[a] <= ext {
-                self.sample_by(pp, step, at)
-            } else {
-                self.sample_by(p, step, at)
-            };
+            let plus = self.sample_by(pp, step, at);
             pp[a] = p[a] - 1.0;
-            let minus = if pp[a] >= 0.0 && pp[a] <= ext {
-                self.sample_by(pp, step, at)
-            } else {
-                self.sample_by(p, step, at)
-            };
+            let minus = self.sample_by(pp, step, at);
             g[a] = (plus - minus) / (2.0 * self.sizes[a]);
         }
         g

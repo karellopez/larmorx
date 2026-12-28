@@ -44,7 +44,8 @@ pub(crate) struct Options {
     /// The weights of the intensities, the normals' dots, the curvatures and the volume.
     pub weights: [f64; 4],
     pub resolution: i32,
-    /// Patches a generation, generations without a change, generations at most (-1: no limit).
+    /// Patches a generation, generations without a change, generations at most (-1: no limit), which is also the number of the random
+    /// search's patches after its first (`-niters`, `-random`).
     pub patches: i32,
     pub unchanged: i32,
     pub generations: i32,
@@ -62,8 +63,16 @@ pub(crate) struct Options {
     pub divide: bool,
     /// The folder a defect's files go to, and which defect's (below 0: every one's).
     pub save: Option<(Vec<u8>, i32)>,
-    /// The first option given that this program does not do yet.
-    pub missing: Option<String>,
+    /// A surface more of each patch that is looked at (`-movie`), the patches' faces that cross counted (`-intersect`), several maps
+    /// (`-mappings`).
+    pub movie: bool,
+    pub count_crossings: bool,
+    pub mappings: bool,
+    /// The state of the defects' vertices written too (`-diag`); the end after the defects' files (`-diagonly`).
+    pub diag: bool,
+    pub diag_only: bool,
+    /// The vertex whose way through the soap bubble is told (`-v`).
+    pub watched: i32,
 }
 
 impl Default for Options {
@@ -86,7 +95,7 @@ impl Default for Options {
             smooth_after: 5,
             search: Search::Greedy,
             weights: [1.0; 4],
-            resolution: -1,
+            resolution: 2,
             patches: 10,
             unchanged: 10,
             generations: -1,
@@ -97,13 +106,18 @@ impl Default for Options {
             edge_table: false,
             smooth: 0,
             fit: false,
-            verbose: 1,
+            verbose: 0,
             uncross: true,
             only: -1,
             write_inflated: false,
             divide: true,
             save: None,
-            missing: None,
+            movie: false,
+            count_crossings: false,
+            mappings: false,
+            diag: false,
+            diag_only: false,
+            watched: -1,
         }
     }
 }
@@ -197,10 +211,6 @@ pub(crate) fn parse<'a>(
         let mut printed: Vec<u8> = Vec::new();
         let quoted =
             |a: &str, n: &[u8], b: &str| [a.as_bytes(), b"'", n, b"'", b.as_bytes()].concat();
-        let missing = |o: &mut Options| {
-            let what = String::from_utf8_lossy(arg).into_owned();
-            o.missing.get_or_insert(what);
-        };
         match lower.as_str() {
             "-help" | "-usage" => return Err(help(p)),
             "-version" | "version" => {
@@ -251,9 +261,6 @@ pub(crate) fn parse<'a>(
                 };
                 o.verbose = n;
                 said = t.into();
-                if n > 2 {
-                    missing(&mut o);
-                }
             }
             "sphere_smooth" => {
                 o.sphere_smooth = w.int(p)?;
@@ -265,18 +272,18 @@ pub(crate) fn parse<'a>(
             }
             "int" => o.uncross = false,
             "movie" => {
-                missing(&mut o);
+                o.movie = true;
                 said = b"movie mode on".to_vec();
             }
             "intersect" => {
-                if w.int(p)? != 0 {
-                    missing(&mut o);
+                o.count_crossings = w.int(p)? != 0;
+                if o.count_crossings {
                     said = b"check if the final surface self-intersects".to_vec();
                 }
             }
             "mappings" => {
-                if w.int(p)? != 0 {
-                    missing(&mut o);
+                o.mappings = w.int(p)? != 0;
+                if o.mappings {
                     said = b"generate several different mappings".to_vec();
                 }
             }
@@ -371,7 +378,7 @@ pub(crate) fn parse<'a>(
             }
             "random" => {
                 let n = w.int(p)?;
-                o.search = Search::Random;
+                (o.search, o.generations) = (Search::Random, n);
                 said = format!("using random search with {n} iterations to retessellate").into();
             }
             "variable" => {
@@ -407,11 +414,11 @@ pub(crate) fn parse<'a>(
                 };
             }
             "diag" => {
-                missing(&mut o);
+                o.diag = true;
                 printed = b"saving diagnostic information....".to_vec();
             }
             "diagonly" => {
-                missing(&mut o);
+                (o.diag, o.diag_only) = (true, true);
                 printed = b"saving diagnostic information and exiting....".to_vec();
             }
             "sdir" => {
@@ -462,8 +469,7 @@ pub(crate) fn parse<'a>(
                 }
                 Some(b'?' | b'h' | b'u') => return Err(help(p)),
                 Some(b'v') => {
-                    w.int(p)?;
-                    missing(&mut o);
+                    o.watched = w.int(p)?;
                 }
                 _ => {
                     p.put_err(&[b"unknown option ", &arg[..], b"\n"].concat());
@@ -480,25 +486,7 @@ pub(crate) fn parse<'a>(
             p.put_out(&printed);
         }
     }
-    let rest = w.rest;
-    // (what is not there yet, whatever the order of the options)
-    let not_yet = [
-        (
-            o.search != Search::Genetic,
-            "a search other than the genetic one (-ga)",
-        ),
-        (o.variable, "-variable"),
-        (o.edge_table, "-edge_table"),
-        (!matches!(o.smooth, 1..=2), "this form of -smooth"),
-        (o.divide, "the division of long edges (-add)"),
-        (o.smooth_after > 0, "the soap bubble (-s)"),
-    ];
-    for (is, what) in not_yet {
-        if is && o.missing.is_none() {
-            o.missing = Some(what.into());
-        }
-    }
-    Ok((o, rest))
+    Ok((o, w.rest))
 }
 
 /// The parameters as the program reports them (§1.1).

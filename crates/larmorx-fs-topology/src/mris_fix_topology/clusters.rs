@@ -6,7 +6,7 @@ use larmorx_core::defects::FS_1562;
 use larmorx_fs_core::Process;
 
 use super::arcs::Arc;
-use super::bench::Bench;
+use super::bench::{Bench, Crossing};
 use super::draws::Draws;
 use super::statistics::nearest;
 use super::table::Kind;
@@ -185,13 +185,29 @@ pub(crate) fn clusters(p: &mut Process, b: &Bench) -> Vec<Vec<u32>> {
     left
 }
 
-/// Every place of an order looked at, one in ten of them exchanged with any other.
-pub(crate) fn mutate(order: &mut [u32], g: &mut Draws) {
+/// Every place of an order looked at, one in ten of them exchanged with any other; where the edges' lists of those that cross them are
+/// there and whole, with that of one of these where there is any (observed).
+pub(crate) fn mutate(order: &mut [u32], crossing: Option<&[Crossing]>, g: &mut Draws) {
     let last = order.len() as f64 - 0.1;
+    // where each edge stands
+    let mut place = vec![0u32; if crossing.is_some() { order.len() } else { 0 }];
+    for (i, e) in order.iter().enumerate().take(place.len()) {
+        place[*e as usize] = i as u32;
+    }
     for i in 0..order.len() {
-        if g.next(0.0, 1.0) < 0.1 {
-            let j = g.next(0.0, last) as usize;
-            order.swap(i, j);
+        if g.next(0.0, 1.0) >= 0.1 {
+            continue;
+        }
+        match crossing.map(|c| &c[order[i] as usize]) {
+            Some(c) if c.whole && !c.edges.is_empty() => {
+                let k = g.next(0.0, c.edges.len() as f64 - 0.0001) as usize;
+                let j = place[c.edges[k] as usize] as usize;
+                order.swap(i, j);
+                place[order[i] as usize] = i as u32;
+                place[order[j] as usize] = j as u32;
+            }
+            // (where an edge goes this way is not noted, so it is looked for later where it was: observed)
+            _ => order.swap(i, g.next(0.0, last) as usize),
         }
     }
 }
@@ -201,6 +217,7 @@ pub(crate) fn first_order(
     i: usize,
     edges: usize,
     clusters: &[Vec<u32>],
+    crossing: Option<&[Crossing]>,
     g: &mut Draws,
 ) -> Vec<u32> {
     let mut order: Vec<u32> = (0..edges as u32).collect();
@@ -208,7 +225,7 @@ pub(crate) fn first_order(
         return order;
     }
     if clusters.is_empty() {
-        mutate(&mut order, g);
+        mutate(&mut order, crossing, g);
         return order;
     }
     let n = clusters.len();
@@ -231,7 +248,7 @@ pub(crate) fn first_order(
     }
     new.extend(order.into_iter().filter(|&e| !taken[e as usize]));
     if last != i + 1 {
-        mutate(&mut new, g);
+        mutate(&mut new, crossing, g);
     }
     new
 }

@@ -30,7 +30,7 @@ program: 0.8 s on one thread, 0.4 on four, 0.3 on eight (FreeSurfer: about 6, 3.
 (FreeSurfer: 184).
 
 It reads and writes surfaces in FreeSurfer's binary triangles and quadrangles, GIFTI, VTK, text (`.asc`), `.geo`, `.tri` and
-`.ico` and STL. Not in the clean room yet: the snapshots of `-explode` (an error says so).
+`.ico` and STL. The snapshots of `-explode` (a surface, a patch and a curvature file) are written from the specification alone.
 
 ## Python
 

@@ -292,7 +292,8 @@ fn fs440_a_full_disk() {
 #[test]
 fn fs441_no_frames() {
     let d = Dir::new("441");
-    for mode in [Fix, Reproduce] {
+    // (FreeSurfer writes the frames' tag with nothing in it: a number and a length)
+    for (mode, tag) in [(Fix, 0), (Reproduce, 12)] {
         let (mut p, _, _) = proc(mode);
         let mut m = p
             .mri_alloc_sequence(2, 1, 1, types::UCHAR, 0)
@@ -301,7 +302,7 @@ fn fs441_no_frames() {
         assert_eq!(p.mgh_write(&mut m, &n, -1, -1).expect("written"), 0);
         assert!(noted(&p, "FS-441"));
         // the header, the scan parameters, the direction's and the field strength's tags
-        assert_eq!(held(&n).len(), 284 + 20 + 19 + 16);
+        assert_eq!(held(&n).len(), 284 + 20 + 19 + 16 + tag);
     }
 }
 

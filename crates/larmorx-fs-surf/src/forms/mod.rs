@@ -9,7 +9,7 @@ pub(crate) mod ico;
 pub(crate) mod stl;
 pub(crate) mod vtk;
 
-use larmorx_core::cscan::{is_c_space, strtof, strtol10};
+use larmorx_core::cscan::{is_c_space, strtod, strtof, strtol10};
 use larmorx_core::defects::{Defect, FS_147, FS_150};
 use larmorx_fs_core::io::CFile;
 use larmorx_fs_core::process::{Process, Stop, codes};
@@ -83,6 +83,14 @@ impl Text<'_> {
     pub fn float(&mut self) -> Option<f32> {
         self.blanks();
         let (v, n) = strtof(self.0);
+        self.0 = &self.0[n..];
+        (n > 0).then_some(v)
+    }
+
+    /// `%lf`.
+    pub fn double(&mut self) -> Option<f64> {
+        self.blanks();
+        let (v, n) = strtod(self.0);
         self.0 = &self.0[n..];
         (n > 0).then_some(v)
     }

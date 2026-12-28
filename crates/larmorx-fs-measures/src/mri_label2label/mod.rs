@@ -7,14 +7,16 @@
 
 use larmorx_core::defects::{FS_07, FS_1454, FS_1458, FS_1459, FS_2023};
 use larmorx_fs_core::clib::printf::sprintf_f64;
-use larmorx_fs_core::clib::strerror;
 use larmorx_fs_core::files::path_of;
-use larmorx_fs_core::io::errno_of;
 use larmorx_fs_core::labels::{Label, label::coords};
 use larmorx_fs_core::mri::VolGeom;
 use larmorx_fs_core::process::codes;
 use larmorx_fs_core::{Process, Stop};
-use larmorx_fs_surf::{Surface, read};
+use larmorx_fs_surf::Surface;
+use larmorx_fs_surf::read::mris_read;
+
+use crate::held::held;
+use crate::on_surface::label_of;
 
 mod alone;
 mod cortex;
@@ -30,7 +32,6 @@ const PROGRAM: &[u8] = b"mri_label2label";
 const USAGE: &[u8] = include_bytes!("usage.txt");
 const HELP: &[u8] = include_bytes!("help.txt");
 
-const EINVAL: i32 = 22;
 const ENOENT: i32 = 2;
 
 /// C's `%g`.
@@ -59,19 +60,25 @@ pub(crate) fn program(p: &mut Process, argv: &[Vec<u8>]) -> Result<i32, Stop> {
         Asked::Done(status) => return Ok(status),
         Asked::Mapping(o) => o,
     };
-    let folder = settings(p, &o)?;
-    let source = source_label(p, &o)?;
+    // (what stands in the C library's buffer is lost when FreeSurfer crashes)
+    held(p, |p| mapped(p, &o))
+}
+
+/// The mapping asked for, and what it leaves.
+fn mapped(p: &mut Process, o: &Options) -> Result<i32, Stop> {
+    let folder = settings(p, o)?;
+    let source = source_label(p, o)?;
     if let Some([from, to]) = &o.direct {
-        return surface::direct(p, &o, &folder, from, to);
+        return surface::direct(p, o, &folder, from, to);
     }
     let mut target = match o.method {
-        Some(Method::Volume) => volume::map(p, &o, &source)?,
-        _ => surface::map(p, &o, &folder, source)?,
+        Some(Method::Volume) => volume::map(p, o, &source)?,
+        _ => surface::map(p, o, &folder, source)?,
     };
     if o.scanner {
         target.space = b"scanner".to_vec();
     }
-    finish(p, &o, &mut target)
+    finish(p, o, &mut target)
 }
 
 /// `none` as C prints a text that is not there.
@@ -163,29 +170,6 @@ fn settings(p: &mut Process, o: &Options) -> Result<Vec<u8>, Stop> {
     Ok(folder)
 }
 
-/// The label of a file. FreeSurfer's message about one that does not open tells `errno` after another call has changed it
-/// (`Invalid argument`; observed).
-fn label_of(p: &mut Process, file: &[u8]) -> Result<Option<Label>, Stop> {
-    let whole = if file.windows(6).any(|w| w == b".label") {
-        file.to_vec()
-    } else {
-        [file, b".label"].concat()
-    };
-    let opened = |f: &[u8]| std::fs::File::open(path_of(f)).map_err(|e| errno_of(&e));
-    match opened(&whole).or_else(|e| opened(file).map_err(|_| e)) {
-        Ok(_) => p.label_read(None, file),
-        Err(e) => {
-            p.put_err(format!("{}\n", strerror(e)).as_bytes());
-            p.errno = EINVAL;
-            p.error_printf(
-                codes::NO_FILE,
-                &[PROGRAM, b": could not open label file ", &whole[..]].concat(),
-            );
-            Ok(None)
-        }
-    }
-}
-
 /// The source label, its points in tkregister coordinates when that is asked for.
 fn source_label(p: &mut Process, o: &Options) -> Result<Label, Stop> {
     let file = o.source_label.clone().unwrap_or_default();
@@ -246,7 +230,7 @@ fn finish(p: &mut Process, o: &Options, target: &mut Label) -> Result<i32, Stop>
         return Ok(0);
     }
     if let Some(name) = &o.sample {
-        let Some(s) = read::mris_read(p, name, true)? else {
+        let Some(s) = mris_read(p, name, true)? else {
             if !path_of(name).exists() {
                 p.errno = ENOENT;
             }
@@ -254,7 +238,7 @@ fn finish(p: &mut Process, o: &Options, target: &mut Label) -> Result<i32, Stop>
                 p.note(&FS_1458, "FreeSurfer's message");
                 p.error_exit(
                     codes::NO_FILE,
-                    &[&name[..], b": could not load sampling surface (null) "].concat(),
+                    &[&name[..], b": could not load sampling surface (null)"].concat(),
                 )?;
             } else {
                 p.note(&FS_1458, "the program and the surface named");
@@ -294,7 +278,7 @@ fn finish(p: &mut Process, o: &Options, target: &mut Label) -> Result<i32, Stop>
 
 /// A surface that the program does not go on without.
 fn needed(p: &mut Process, file: &[u8], standard_output: bool) -> Result<Surface, Stop> {
-    if let Some(s) = read::mris_read(p, file, true)? {
+    if let Some(s) = mris_read(p, file, true)? {
         return Ok(s);
     }
     let t = [b"ERROR: could not read ", file, b"\n"].concat();

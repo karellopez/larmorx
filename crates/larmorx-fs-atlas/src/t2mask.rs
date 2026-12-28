@@ -201,14 +201,16 @@ pub fn mask(
                 &FS_615,
                 "a T2 mask without a segmentation: no voxel is too near to the brain",
             );
-            if p.mode().reproduce() {
-                p.flush();
-                return Ok(Some(139));
-            }
             None
         }
     };
     let mut kept = dark.inverted();
+    // (the crash is at the first voxel that the dark region leaves)
+    let without = far.is_none() && p.mode().reproduce();
+    if without && kept.v.iter().any(|&v| v != 0) {
+        p.flush();
+        return Ok(Some(139));
+    }
     let bright = Bits::of(t2, |v| v >= thresh as f32);
     let [w, h, d] = kept.dims;
     let plane = w * h;
@@ -265,6 +267,11 @@ pub fn mask(
     }
     if tells {
         p.put_out(b"MRImask(): AllowDiffGeom = 1\n");
+    }
+    if without {
+        p.flush();
+        p.errno = 0;
+        p.error_printf(codes::BAD_PARM, b"MRIfree: null pointer\n");
     }
     let size = input.bytes_per_vox as usize;
     if let Some(v) = input.voxels.as_deref_mut() {

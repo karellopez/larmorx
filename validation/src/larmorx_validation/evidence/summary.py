@@ -281,12 +281,30 @@ PAGES = [
         ],
     ),
     (
+        "/evidence/freesurfer-mri-segment/",
+        "mri_segment",
+        "freesurfer",
+        [
+            ("replica", "freesurfer-mri-segment", "experimental", None, None),
+            ("clean room", "freesurfer-segment", "experimental", None, None),
+        ],
+    ),
+    (
         "/evidence/freesurfer-mri-edit-wm-with-aseg/",
         "mri_edit_wm_with_aseg",
         "freesurfer",
         [
             ("replica", "freesurfer-mri-edit-wm-with-aseg", "experimental", None, None),
             ("clean room", "freesurfer-edit-wm", "experimental", None, None),
+        ],
+    ),
+    (
+        "/evidence/freesurfer-mri-fill/",
+        "mri_fill",
+        "freesurfer",
+        [
+            ("replica", "freesurfer-mri-fill", "experimental", None, None),
+            ("clean room", "freesurfer-fill", "experimental", None, None),
         ],
     ),
     (

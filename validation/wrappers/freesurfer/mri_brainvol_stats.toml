@@ -24,3 +24,10 @@ table = { is = "stats: The volumes.", path = "{subjects_dir}/{subject}/stats/bra
 
 [left_out]
 "--sd" = "`subjects_dir`"
+
+[clean_room]
+crate = "larmorx-fs-measures"
+record = "freesurfer-brainvol-stats"
+about = """
+Its table is FreeSurfer's, to the last of its twelve decimals: that of recon-all's call on the recorded heads, and of made heads with every kind of label. The
+voxels are counted once, a slice a thread, and the counts are whole numbers: the same table for any number of threads."""

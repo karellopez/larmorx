@@ -88,13 +88,14 @@ fn parse(text: &str) -> Option<File> {
     Some(out)
 }
 
-/// The atlas scaled by the subjects of the acquisition most like `input`'s.
+/// The atlas scaled by the subjects of the acquisition most like `input`'s; `base`: what the scales' file is
+/// named after.
 pub fn normalize(
     p: &mut Process,
     atlas: &mut Atlas,
     input: &Mri,
     priors: &[f32],
-    place: &Place,
+    (base, place): (&[u8], &Place),
 ) -> Result<(), End> {
     let shipped = p.env.get("FREESURFER_HOME").map(|home| {
         let mut name = home.to_vec();
@@ -102,10 +103,23 @@ pub fn normalize(
         name.extend_from_slice(FILE.as_bytes());
         name
     });
-    let text = [Some(FILE.as_bytes().to_vec()), shipped]
-        .into_iter()
-        .flatten()
-        .find_map(|name| std::fs::read_to_string(place.path(&name)).ok());
+    let names = [Some(FILE.as_bytes().to_vec()), shipped];
+    let mut text = None;
+    let mut missing = (Vec::new(), 2);
+    for name in names.into_iter().flatten() {
+        match std::fs::read(place.path(&name)) {
+            Ok(b) => {
+                text = Some(String::from_utf8_lossy(&b).into_owned());
+                break;
+            }
+            Err(e) => missing = (name, e.raw_os_error().unwrap_or(2)),
+        }
+    }
+    if text.is_none() {
+        p.errno = missing.1;
+        let text = [b"lhRead: could not open file ", missing.0.as_slice()].concat();
+        return Err(fatal(p, codes::NO_FILE, &text));
+    }
     let Some(file) = text.as_deref().and_then(parse) else {
         p.errno = 0;
         let text = format!("-histo-norm: could not read {FILE}");
@@ -181,7 +195,7 @@ pub fn normalize(
         }
     }
     sc.computed.fill(true);
-    let name = renorm::intensities_name(b"ca_label");
+    let name = renorm::intensities_name(base);
     let mut told = b"saving intensity scales to ".to_vec();
     told.extend_from_slice(&name);
     line(p, told);

@@ -1,14 +1,14 @@
 # Parity: FreeSurfer mris_autodet_gwstats: the clean room
 
-**All cases agree.** 19 cases on the `standard` tier: 19 pass, 0 rejected by both, 0 expected divergences, 0 failures.
+**All cases agree.** 23 cases on the `standard` tier: 23 pass, 0 rejected by both, 0 expected divergences, 0 failures.
 
 - **Validated:** larmorx freesurfer mris_autodet_gwstats (the clean room, crates/larmorx-fs-surfaces)
 - **Reference:** FreeSurfer 8.2.0's mris_autodet_gwstats, run beside larmorx in a folder made for the case; recon-all's own files and log
 - **Test data:** larmorx-testdata `c9e326c56e38`, tier `standard`
-- **Generated:** 2026-12-25 on Linux x86_64, with `python -m larmorx_validation parity freesurfer-gwstats --tier standard`
-- **Original programs:** 220 runs: 0 from the oracle cache, 220 run (220 never cached: the original varies); cache `<workspace>/oracles/cache`, mode `use`
+- **Generated:** 2026-12-27 on Linux x86_64, with `python -m larmorx_validation parity freesurfer-gwstats --tier standard`
+- **Original programs:** 288 runs: 0 from the oracle cache, 288 run (288 never cached: the original varies); cache `<workspace>/oracles/cache`, mode `use`
 
-**Compared:** 62 chosen lines on 6 made heads seeded heads with seeded limits, and recon-all's calls on the recorded heads: exit status, both streams and the file written.
+**Compared:** 130 chosen lines on 6 made heads seeded heads with seeded limits, and recon-all's calls on the recorded heads: exit status, both streams and the file written.
 
 ## Thresholds
 
@@ -22,15 +22,15 @@
 
 | Category | Cases | Pass | Both reject | Expected divergence | Fail |
 |---|---|---|---|---|---|
-| lines | 4 | 4 | 0 | 0 | 0 |
+| lines | 5 | 5 | 0 | 0 | 0 |
 | random | 2 | 2 | 0 | 0 | 0 |
-| recorded | 13 | 13 | 0 | 0 | 0 |
+| recorded | 16 | 16 | 0 | 0 | 0 |
 
 ## Environment
 
 | Component | Version |
 |---|---|
-| larmorx | 0.1.0rc1 (12cfb3e521c9) |
+| larmorx | 0.1.0rc1 (897f8a8dc971) |
 | larmorx-testdata | c9e326c56e38 |
 | Python | 3.12.16 |
 | Platform | Linux x86_64 (Linux-6.8.0-138-generic-x86_64-with-glibc2.35) |
@@ -48,11 +48,15 @@ The clean room was written from `specs/mris_autodet_gwstats.md` and runs of Free
 | `messages` | pass | 2/2 | the command line: the help, versions, unknown options, missing values, the checks in their order |
 | `calls` | pass | 2/2 | recon-all's call on every kind of head, one surface or two |
 | `limits` | pass | 2/2 | limits given, sensible or not |
+| `endless` | pass | 2/2 | limits without end, or that are no numbers |
 | `volumes` | pass | 2/2 | volumes and files that are not what they should be |
 | `random-smoke` | pass | 2/2 | 8 lines drawn with volumes made for them |
 | `random-standard` | pass | 2/2 | 150 lines drawn with volumes made for them |
 | `calls-ds000005-sub-01-classic` | pass | 4/4 | recon-all's calls on a recorded head |
 | `calls-ds000005-sub-01-v8` | pass | 4/4 | recon-all's calls on a recorded head |
+| `calls-ds000114-sub-01-classic-base` | pass | 4/4 | recon-all's calls on a recorded head |
+| `calls-ds000114-sub-01-classic-tp1` | pass | 4/4 | recon-all's calls on a recorded head |
+| `calls-ds000114-sub-01-classic-tp2` | pass | 4/4 | recon-all's calls on a recorded head |
 | `calls-ds000228-sub-pixar008-classic` | pass | 4/4 | recon-all's calls on a recorded head |
 | `calls-ds000228-sub-pixar008-v8` | pass | 4/4 | recon-all's calls on a recorded head |
 | `calls-ds000256-sub-CTS203-classic-t2pial` | pass | 4/4 | recon-all's calls on a recorded head |

@@ -104,17 +104,43 @@ const CASES: &[(&str, &str)] = &[
         "-distance 21.5 -w lh.a",
         "b64c431f8b08911e2533ab8235c7cb8a9817c96dd800537f5ffdc69cb545222d",
     ),
+    (
+        "-p -w -neg -max lh.patch",
+        "e9a1dd114ceaad2c4f1fd1da201fbd86b8e8edfd9f45c19fd6025883c6b43988",
+    ),
+    (
+        "-p -seed 5 -distances 5 4 -stretch -w lh.part.asc",
+        "457e86e98ac037ff02ddc4f68bd7b03cb9fcf50565df0f1811194bd4bd9c90bc",
+    ),
+    (
+        "-curvs lh.a 2 lh.out",
+        "4e6ed48be91859494686229a19a47dff5335982e03b0492c0d47b7c0e09fdd4c",
+    ),
+    (
+        "-nparam -n#1 -param lh.map.mgh lh.sphere",
+        "df3b3503c47d57065d6ad1b5dfea528ac6a7547987fe6e9dd58b472934b967bb",
+    ),
+];
+
+/// What the calls read.
+const GIVEN: &[&str] = &[
+    "lh.a",
+    "lh.orig",
+    "lh.sphere",
+    "lh.smoothwm",
+    "lh.patch",
+    "lh.part.asc",
+    "lh.map.mgh",
 ];
 
 /// A call in `dir`: its status, its streams and the files it left, taken away again.
 fn curvature(dir: &Path, words: &str, threads: usize) -> (i32, String, Vec<(String, Vec<u8>)>) {
     let (out, err) = (Text::default(), Text::default());
-    let given =
-        |p: &Path| p.ends_with("lh.a") || p.ends_with("lh.sphere") || p.ends_with("lh.smoothwm");
+    let given = |p: &Path| GIVEN.iter().any(|g| p.ends_with(g));
     let args: Vec<Vec<u8>> = words
         .split(' ')
         .map(|w| {
-            if w == "lh.a" {
+            if w.starts_with("lh.") {
                 dir.join(w).to_str().unwrap().into()
             } else {
                 w.into()
@@ -151,7 +177,31 @@ fn curvature(dir: &Path, words: &str, threads: usize) -> (i32, String, Vec<(Stri
 fn fill(dir: &Path) {
     let (at, faces) = surface(12, 3);
     let less = |by: f32| at.iter().map(|p| p.map(|c| c * by)).collect::<Vec<_>>();
-    std::fs::write(dir.join("lh.a"), file(&at, &faces)).unwrap();
+    for name in ["lh.a", "lh.orig"] {
+        std::fs::write(dir.join(name), file(&at, &faces)).unwrap();
+    }
+    // a patch: half the surface, the vertices beside the cut with numbers below 0; as numbers and as text
+    let mut binary = (-1i32).to_be_bytes().to_vec();
+    let (mut lines, mut count) = (String::new(), 0);
+    for (v, p) in (1i32..).zip(&at).filter(|(_, p)| p[2] > 0.5) {
+        let v = if p[2] < 1.5 { -v } else { v };
+        lines += &format!("{v}\n{} {} {}\n", p[0], p[1], p[2]);
+        count += 1;
+        binary.extend(v.to_be_bytes());
+        binary.extend(p.iter().flat_map(|c| c.to_be_bytes()));
+    }
+    binary.splice(4..4, i32::to_be_bytes(count));
+    std::fs::write(dir.join("lh.patch"), binary).unwrap();
+    let text = format!("#!ascii version of a patch\n{count} 0\n{lines}");
+    std::fs::write(dir.join("lh.part.asc"), text).unwrap();
+    // a map on the sphere: 8 columns, 16 rows, 3 frames of numbers above 0
+    let mut map = [1i32, 8, 16, 3, 1, 3, 0]
+        .iter()
+        .flat_map(|n| n.to_be_bytes())
+        .collect::<Vec<u8>>();
+    map.resize(284, 0);
+    map.extend((0..384u16).flat_map(|k| (f32::from(k * 37 % 101 + 1) / 8.0).to_be_bytes()));
+    std::fs::write(dir.join("lh.map.mgh"), map).unwrap();
     std::fs::write(dir.join("lh.smoothwm"), file(&less(0.875), &faces)).unwrap();
     std::fs::write(dir.join("lh.sphere"), file(&surface(12, 1).0, &faces)).unwrap();
 }

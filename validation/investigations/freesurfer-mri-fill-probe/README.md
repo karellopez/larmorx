@@ -16,8 +16,8 @@ no FreeSurfer code: the official program is run, never read. The behaviour it ch
   prints the licence file from a diagnostic level of 1); the probe refuses such a case.
   (`-debug_voxel` neither, since 2026-12-24: no option of debugging is given to an
   official program; `-D` writes the cutting planes' statistics.) No case runs a
-  setting on which the official program never ends (`-T 27` or more without a segmentation, equal
-  fill values for overlapping hemispheres: FS-1296).
+  setting on which the official program never ends (equal fill values, or two that differ by 1, for overlapping hemispheres; `-T 27`
+  or more with a fill value of 0 in a volume of fewer than 20 columns and rows: FS-1296).
 - The candidate: `--candidate '<command line>'`, the program to check, given the case's arguments
   after its own; `{mode}` in it becomes `reproduce` (FreeSurfer's results, which it must give) and
   then `fix` (the default, which may differ only where it prints a `larmorx: upstream defect`
@@ -45,7 +45,7 @@ infinities, spacing 0 and below 0, cut short, without nodes) and a folder in `$F
 place (`home/average/<atlas>_<side>_ventricle.mgz`: five frames of bytes; others of `float`s, `int`s,
 another extent, four frames).
 
-It runs 146 command lines: no arguments, one, three; the help and version options; unknown
+It runs 157 command lines: no arguments, one, three; the help and version options; unknown
 options; each missing or unreadable input, transform and colour table; an output into a missing
 folder and a read-only folder; every option that takes values given without them (FS-1292); the
 segmentation's path (recon-all's) with the segmentation as `int`, bytes, without callosum labels,
@@ -60,14 +60,16 @@ of 1,024 bytes and more), 1 mm voxels, the `float` white matter (NaNs as they ar
 planes found, `-xform`, `-ccmask`, `-C`/`-P` and `-CV`/`-PV` seeds, a pons seed outside, `-lhonly`
 and `-rhonly` (FS-1301), `-T 0`, the logs with `-D`, `-F`, 1 mm voxels, an empty volume, 2^3);
 `-fillonly` (from the default voxel, `-rhv`, `-lhv` with `-lval 300`, one slice: FS-1302),
-`-findrhv`, `-findlhv`, `-pointset` (none, one, a missing points file, a missing volume).
+`-findrhv`, `-findlhv`, `-pointset` (none, one, a missing points file, a missing volume); the hole filling with `-T` 26,
+27, 40 and 100 and fill values that a byte does not keep or below 5 (146 to 156: FreeSurfer ends on each).
 
-`--heads` adds 22 cases on recorded heads (`oracles/freesurfer-8.2.0/runs/ds000005-sub-01-classic`
+`--heads` adds 26 cases on recorded heads (`oracles/freesurfer-8.2.0/runs/ds000005-sub-01-classic`
 and `ds004173-sub-603309-v8`: their `wm.mgz`, `aseg.presurf.mgz`, `norm.mgz`, `filled.mgz` and an
 edited copy, `transforms/talairach.lta`, the colour table): the fill without a segmentation (with
 and without `-ccmask -T 3`), `-topofix`, `-lhonly`, `-rhonly -rval 120`, Talairach seeds `-C`/`-P`
 with the logs and `-D`, `-CV`, `-fillonly -rhv`, `-auto-man` with `-ctab`; `-atlas` with an atlas made
-from the head's own segmentation and its T1 as a COR folder, with and without `-segmentation`.
+from the head's own segmentation and its T1 as a COR folder, with and without `-segmentation`; `-fillven 1 -T 100` and
+`-T 27 -lval 258 -rval 0` (1022 to 1025).
 
 `--more` adds 11 cases (numbered from 2000) for two options whose text came later (`specs/mri_fill.md` §4.5, §6): `-topofix`
 where single voxels of one side lie inside the other, with odd and equal fill values and without a segmentation

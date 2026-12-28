@@ -6,6 +6,7 @@ use larmorx_fs_core::clib::atoi;
 use larmorx_fs_core::io::ftype;
 use larmorx_fs_core::mri::VolGeom;
 use larmorx_fs_core::{Process, Stop};
+use larmorx_fs_volumes::formats::AnyFormat;
 
 use super::{HELP, PROGRAM, USAGE, alone, cortex};
 
@@ -149,7 +150,7 @@ fn scan_whole(word: &[u8], v: &mut i32) {
 
 /// The volume whose header `--to-scanner` and `--to-tkr` take.
 fn header(p: &mut Process, name: &[u8]) -> Result<VolGeom, Stop> {
-    let m = p.mri_read_header(name, ftype::UNKNOWN)?;
+    let m = p.read_header(name, ftype::UNKNOWN)?;
     m.map(|m| m.geom).ok_or(Stop::Exit(1))
 }
 

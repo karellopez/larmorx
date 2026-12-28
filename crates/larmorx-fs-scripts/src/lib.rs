@@ -1,0 +1,72 @@
+// SPDX-License-Identifier: Apache-2.0
+//! FreeSurfer 8.2.0's scripts, clean rooms: what recon-all starts beside its programs.
+//!
+//! In FreeSurfer each is a text for a shell that starts a program for every line it prints and every step it makes. Here a script is a
+//! function of a [`Process`] (its streams, environment and defects' mode) and its arguments, as every other program is, and its steps are
+//! the clean rooms of the programs it runs, called as functions ([`steps`]): nothing is started, and nothing is written that nobody
+//! reads. Each is written from its spec (`specs/<script>.md`) and from black-box runs of the official script. [`PROGRAMS`] lists them,
+//! [`run`] runs one with FreeSurfer's arguments.
+//!
+//! | Script | Spec | Module |
+//! |---|---|---|
+//! | `label-cortex` | `specs/label-cortex.md` | [`label_cortex`] |
+//! | `mri_mergelabels` | `specs/mri_mergelabels.md` | [`mri_mergelabels`] |
+//! | `pctsurfcon` | `specs/pctsurfcon.md` | [`pctsurfcon`] |
+//! | `rca-surfreg` | `specs/rca-surfreg.md` | [`rca_surfreg`] |
+//!
+//! What they share: the shell's and the system's small programs ([`shell`]), the log, its first and its last lines ([`frame`]), the
+//! options' files ([`experts`]).
+#![forbid(unsafe_code)]
+
+mod experts;
+mod frame;
+pub mod label_cortex;
+pub mod mri_mergelabels;
+pub mod pctsurfcon;
+pub mod rca_surfreg;
+mod shell;
+mod steps;
+
+use std::io::Write;
+
+use larmorx_core::defects::UpstreamDefects;
+use larmorx_fs_core::romp::thread_count;
+use larmorx_fs_core::{Environment, Process, Stop};
+
+/// The exit statuses of a program that FreeSurfer ends by a crash (a segmentation fault, an abort).
+const CRASHED: i32 = 139;
+const ABORTED: i32 = 134;
+
+/// A program's body: its arguments, the program's name first, to its exit status (or the call that ended it).
+pub type Body = fn(&mut Process, &[Vec<u8>]) -> Result<i32, Stop>;
+
+/// The scripts, by FreeSurfer's names.
+pub const PROGRAMS: &[(&str, Body)] = &[
+    ("label-cortex", label_cortex::program),
+    ("mri_mergelabels", mri_mergelabels::program),
+    ("pctsurfcon", pctsurfcon::program),
+    ("rca-surfreg", rca_surfreg::program),
+];
+
+/// Runs the script `name` with FreeSurfer's arguments: its exit status, `None` for a script this crate does not have. The
+/// notices of the defects met are written on standard error at the end.
+pub fn run(
+    name: &str,
+    args: &[Vec<u8>],
+    env: Environment,
+    mode: UpstreamDefects,
+    out: Box<dyn Write + Send>,
+    err: Box<dyn Write + Send>,
+) -> Option<i32> {
+    let (_, body) = PROGRAMS.iter().find(|(n, _)| *n == name)?;
+    let mut argv = vec![name.as_bytes().to_vec()];
+    argv.extend_from_slice(args);
+    let mut process = Process::new(env, mode, out, err);
+    process.progname = argv[0].clone();
+    process.set_io_threads(thread_count(process.env.get("OMP_NUM_THREADS")));
+    let status = body(&mut process, &argv).unwrap_or_else(Stop::status);
+    let notices = process.take_notices();
+    notices.print(process.err());
+    process.flush();
+    Some(status)
+}

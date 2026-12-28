@@ -234,13 +234,13 @@ impl Reg<'_> {
         // (a comparison with NaN, a volume the node does not have, is false)
         let mask = (a1 <= 0.0 && o1 > 0.0) || (a2 <= 0.0 && o2 > 0.0);
         let below = a1 < 0.0 || a2 < 0.0;
-        let negative = is_negative(a1, a2, o1, o2);
+        let negative = self.counts(i) && is_negative(a1, a2, o1, o2);
         u8::from(negative) * NEGATIVE + u8::from(mask) * MASK + u8::from(below) * BELOW
     }
 
     /// Whether node `i` has neither parallelepiped (§4.4.1: area-invalid).
     fn area_invalid(&self, i: usize) -> bool {
-        self.a1o[i].is_nan() && self.a2o[i].is_nan()
+        !self.counts(i) || (self.a1o[i].is_nan() && self.a2o[i].is_nan())
     }
 
     /// The mean position of node `i`'s neighbours that are not area-invalid, if there is one.

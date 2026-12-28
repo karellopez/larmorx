@@ -7,6 +7,7 @@
 //! The result depends on the last bit of every number, so the arithmetic is FreeSurfer's, operation by operation; how the work is laid out
 //! is larmorx's own.
 
+use std::sync::OnceLock;
 use std::time::Instant;
 
 use larmorx_core::defects::{
@@ -22,13 +23,14 @@ use larmorx_fs_core::process::codes;
 use larmorx_fs_core::{Process, Stop};
 use larmorx_fs_surf::patches::Patches;
 use larmorx_fs_surf::shape::{Four, Shape, columns, fours};
-use larmorx_fs_surf::threads::team;
+use larmorx_fs_surf::threads::{beside, each, pieces, team};
 use larmorx_fs_surf::{Columns, Surface, positions, read, write};
 
 mod annotation;
 mod buckets;
 mod contrast;
 mod cover;
+mod early;
 mod edges;
 mod fit;
 mod freeze;
@@ -54,12 +56,13 @@ mod targets;
 use crate::mris_autodet_gwstats::detect::{Given, Sides, detect};
 use annotation::Annotation;
 use contrast::Second;
+use early::Early;
 use edges::Edges;
 use freeze::{Freeze, within};
 use grid::{Grid, Voxel, Way};
 use options::{Kind, Map, Options, parse};
 use points::Points;
-use position::Scale;
+use position::{Scale, Stood, measure_whole};
 use prepare::{Prepared, Volumes};
 use pull::{Field, Other, Terms};
 use refine::Refine;
@@ -192,16 +195,31 @@ pub(crate) fn program(p: &mut Process, argv: &[Vec<u8>]) -> Result<i32, Stop> {
     let threads = o.threads(p);
     // (one team of threads for all of it: there are many short loops)
     team(threads, || {
-        placed(p, &o, kind, (input, output), cover, threads, started)
+        let volumes = [&o.volume, &o.segmentation, &o.white_matter];
+        let early = Early::new(p, volumes.into_iter().flatten(), o.still_surface.as_ref());
+        beside(early.work(), || {
+            placed(
+                p,
+                &o,
+                kind,
+                (input, output),
+                &early,
+                cover,
+                threads,
+                started,
+            )
+        })
     })
 }
 
 /// The placement of a surface, its options checked.
+#[allow(clippy::too_many_arguments)]
 fn placed(
     p: &mut Process,
     o: &Options,
     kind: Kind,
     (input, output): (&[u8], &[u8]),
+    early: &Early,
     cover: Option<Mri>,
     threads: usize,
     started: Instant,
@@ -231,16 +249,27 @@ fn placed(
 
     say(p, &[b"Reading in input surface ", input]);
     let mut surface = needed(read::mris_read(p, input, true)?)?;
-    let mut s = Shape::measured(p, &surface, threads)?;
-    s.set_hops(p, 2)?;
-    s.measure(p)?;
+    let mut stood = None;
+    let mut s = if surface.ripped.is_some() || surface.mesh.faces().is_empty() {
+        // (FreeSurfer's own way: it ends here for a surface nobody has a neighbour in)
+        let mut s = Shape::measured(p, &surface, threads)?;
+        s.set_hops(p, 2)?;
+        s
+    } else {
+        // (the same without the third ring and the distances, which nothing here asks for)
+        let mut s = Shape::with_neighbours(&surface, 2, threads);
+        measure_whole(p, &mut s, &mut stood)?;
+        s.reset_hops(p, 2)?;
+        s
+    };
+    measure_whole(p, &mut s, &mut stood)?;
     if let Some((of, name)) = &o.blend {
         let theirs = needed(positions_of(p, &surface, name)?)?;
         let (of, rest) = (*of as f32, (1.0 - *of) as f32);
         for (own, theirs) in s.at.iter_mut().flatten().zip(theirs.iter().flatten()) {
             *own = of * theirs + rest * *own;
         }
-        s.measure(p)?;
+        measure_whole(p, &mut s, &mut stood)?;
     }
     if o.smooth > 0 {
         if !o.smooth_late {
@@ -251,16 +280,31 @@ fn placed(
     } else {
         p.put_out(b"Not smoothing input surface\n");
     }
-    s.measure(p)?;
+    measure_whole(p, &mut s, &mut stood)?;
     let marked = s.remove_crossings(p);
     let before = s.at.clone();
-    s.measure(p)?;
+    measure_whole(p, &mut s, &mut stood)?;
     // T:surface
-    quality::tell(p, &s, &before);
+    // (what the steps need of the surface as it lies in space is made beside the lines about it)
+    let (skin, layout) = (OnceLock::new(), OnceLock::new());
+    let make_skin = || Patches::new(&s.mesh, &s.at, threads);
+    let make_layout = || moves::Layout::new(&s);
+    let aside: Vec<Box<dyn FnOnce() + Send + '_>> = vec![
+        Box::new(|| {
+            skin.get_or_init(make_skin);
+        }),
+        Box::new(|| {
+            layout.get_or_init(make_layout);
+        }),
+    ];
+    beside(aside, || quality::tell(p, &s, &before));
+    skin.get_or_init(make_skin);
+    layout.get_or_init(make_layout);
+    let (skin, layout) = (skin.into_inner().flatten(), layout.into_inner());
     if s.at != before {
         // (each of the four lines measures the surface anew: a neighbour of a vertex that was pushed away has its new normal then)
         for _ in 0..3 {
-            s.measure(p)?;
+            measure_whole(p, &mut s, &mut stood)?;
         }
     }
     drop(before);
@@ -292,14 +336,14 @@ fn placed(
     }
     say(p, &[b"Reading in input volume ", volume]);
     // T:v-before
-    let mut brain = needed(p.mri_read_whole(volume)?)?;
+    let mut brain = needed(early.volume(p, volume)?)?;
     // T:v-read
     let mut labels = None;
     let segmentation = match &o.segmentation {
         None => None,
         Some(name) => {
             say(p, &[b"Reading in seg volume ", name]);
-            let m = needed(p.mri_read_whole(name)?)?;
+            let m = needed(early.volume(p, name)?)?;
             // T:v-read
             let way = Way::new(p, &surface.geometry, &m)?;
             // (a target is looked for so far, and 1 mm further)
@@ -322,7 +366,7 @@ fn placed(
     let mut wm = None;
     if let Some(name) = &o.white_matter {
         say(p, &[b"Reading in wm volume ", name]);
-        wm = Some(needed(p.mri_read_whole(name)?)?);
+        wm = Some(needed(early.volume(p, name)?)?);
     }
     let beside = o.second.is_some() || o.refine.is_some();
     // (without a volume of the white matter nothing is prepared, and nothing written: observed)
@@ -374,13 +418,16 @@ fn placed(
         targets: vec![Target::NONE; s.vertices()],
         refused: vec![false; s.vertices()],
         made: vec![[0.0; 4]; s.vertices()],
-        freeze: Freeze::new(o, kind, side, regions, marked),
+        freeze: Freeze::new(o, early, kind, side, regions, marked),
         second: None,
         refine: None,
         points: None,
         cover,
         low: None,
         left: Vec::new(),
+        stood,
+        skin,
+        layout,
         geometry: surface.geometry.clone(),
         segmentation,
         white: white.unwrap_or_else(|| s.at.clone()),
@@ -772,6 +819,11 @@ struct Placement<'a> {
     low: Option<(Vec<bool>, f64)>,
     /// What the searches leave of the intensities along the last vertices' lines (FS-1552).
     left: Vec<f32>,
+    /// Where the vertices stood when the surface was last measured.
+    stood: Stood,
+    /// What the steps are made with, from before the first.
+    skin: Option<Patches>,
+    layout: Option<moves::Layout>,
     /// The geometry of the volume the surface was made from.
     geometry: VolGeom,
     segmentation: Option<Segmentation>,
@@ -923,15 +975,34 @@ impl Placement<'_> {
         // (the slopes are taken of the volume with 0 for 255, when it is one of bytes: the same one where there is none)
         let first = &volumes.first;
         let bright = |v: T| T::BYTES && v.number() == 255.0;
-        let without = first.voxels.iter().any(|&v| bright(v)).then(|| Grid {
-            outside: 0.0,
-            size: first.size,
-            voxels: (first.voxels.iter())
-                .map(|&v| if bright(v) { T::of(0.0) } else { v })
-                .collect(),
+        const SOME: usize = 1 << 18;
+        let mut is_there = vec![false; first.voxels.len().div_ceil(SOME)];
+        each(s.threads, pieces(&mut is_there, 1), |(k, to)| {
+            let some = first.voxels[k * SOME..].chunks(64).take(SOME / 64);
+            to[0] = some.fold(false, |a, v| {
+                a | v.iter().fold(false, |a, &v| a | bright(v))
+            });
+        });
+        let without = is_there.contains(&true).then(|| {
+            let mut voxels = first.voxels.clone();
+            each(s.threads, pieces(&mut voxels, SOME), |(_, some)| {
+                for v in some {
+                    *v = if bright(*v) { T::of(0.0) } else { *v };
+                }
+            });
+            Grid {
+                outside: 0.0,
+                size: first.size,
+                voxels,
+            }
         });
         let slopes = without.as_ref().unwrap_or(first);
-        let steepest = profile::steepest(first).max(profile::steepest(slopes));
+        let steepest = {
+            let most = |g| profile::steepest(g, s.threads);
+            without
+                .as_ref()
+                .map_or(most(first), |w| most(first).max(most(w)))
+        };
         let field = Field {
             volume: volumes.second.as_ref().unwrap_or(&volumes.first),
             way: &{ self.way },
@@ -951,7 +1022,7 @@ impl Placement<'_> {
         };
         // (the resting length asks for the surface's measures: the normals are those of a surface smoothed late, observed)
         if terms.stretch > 0.0 {
-            s.measure(p)?;
+            measure_whole(p, s, &mut self.stood)?;
         }
         let edges = if terms.stretch > 0.0 || terms.hinge > 0.0 {
             let edges = Edges::new(s);
@@ -974,10 +1045,13 @@ impl Placement<'_> {
             Some(m) => Some((Grid::new(p, m, |v| v)?, Way::new(p, &self.geometry, m)?)),
             None => None,
         };
+        // T:p-before
         let mut held = position::Held {
-            skin: Patches::new(&s.mesh, &s.at, s.threads),
-            ..position::Held::default()
+            skin: self.skin.take(),
+            layout: self.layout.take().unwrap_or_default(),
+            stood: self.stood.take(),
         };
+        // T:p-skin
         let mut sigma = FIRST_SIGMA;
         let mut steps = 0;
         // (the pial surface's targets are never without an average)
@@ -999,6 +1073,7 @@ impl Placement<'_> {
             if number == 1 && self.o.shrink >= 0.0 {
                 // (before its midline)
                 shrink::shrink(p, s, self.o.shrink)?;
+                held.stood = None;
             }
             if self.freeze.is_repeated() {
                 p.put_out(b"Freezing midline and others\n");
@@ -1030,6 +1105,8 @@ impl Placement<'_> {
                 let voxel = self.voxel.into();
                 let (at, targets) = (&self.white, &mut self.targets);
                 second.find(p, s, at, self.side, &self.geometry, voxel, targets)?;
+                // (it leaves the measures of a smoothed surface)
+                held.stood = None;
             } else if self.o.darkest {
                 cover::darkest(p, s, first, &self.way, self.voxel, &mut self.targets);
             } else {

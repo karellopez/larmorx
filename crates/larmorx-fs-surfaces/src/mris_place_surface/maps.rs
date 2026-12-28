@@ -233,7 +233,7 @@ impl<'a> Nearest<'a> {
         Nearest {
             s,
             at,
-            near: Buckets::new(at, CUBE, |_| true),
+            near: Buckets::new(at, CUBE, |_| true, 1),
         }
     }
 

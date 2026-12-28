@@ -117,17 +117,17 @@ pub(crate) fn learn(
 /// How the usual values of a distribution (those that are a hundredth as frequent as the most frequent one, or more) scatter.
 fn scatter(h: &Histogram) -> f64 {
     let top = h.counts.iter().fold(0f32, |m, &c| m.max(c));
-    let (mut s, mut s2, mut n) = (0f64, 0f64, 0f64);
+    // (the sums in single precision: observed)
+    let (mut s, mut s2, mut n) = (0f32, 0f32, 0f32);
     for (&b, &c) in h.bins.iter().zip(&h.counts) {
         if f64::from(c) >= 0.01 * f64::from(top) {
-            let (b, c) = (f64::from(b), f64::from(c));
             s += b * c;
             s2 += b * b * c;
             n += c;
         }
     }
     let m = s / n;
-    (s2 / n - m * m).max(0.0).sqrt()
+    f64::from((s2 / n - m * m).max(0.0)).sqrt()
 }
 
 /// The two means of a distribution of pairs, added up in single precision, the first of a pair outermost.
@@ -183,11 +183,11 @@ impl Known {
     /// FreeSurfer's lines about a defect.
     pub fn told(&self, n: i32, list: &[u32], at: &[Four], a: &Around) -> String {
         let mut middle = [0f64; 3];
-        let mut sum = 0f64;
+        let mut sum = 0f32;
         for &v in list {
             let q = at[v as usize];
             (0..3).for_each(|k| middle[k] += f64::from(q[k]));
-            sum += self.image.at([q[0].into(), q[1].into(), q[2].into()]);
+            sum += self.image.at([q[0].into(), q[1].into(), q[2].into()]) as f32;
         }
         let many = list.len() as f64;
         let [x, y, z] = self
@@ -195,7 +195,7 @@ impl Known {
             .way
             .of(middle.map(|c| c / many))
             .map(|c| c as i32);
-        let average = text("%3.3f", sum / many);
+        let average = text("%3.3f", (sum / list.len() as f32).into());
         let two = |v: f64| text("%2.2f", v);
         let line = |[w, g]: [Mean; 2]| {
             let [w, g] = [w, g].map(|(m, s)| format!("( {} , {} )", two(m), two(s)));

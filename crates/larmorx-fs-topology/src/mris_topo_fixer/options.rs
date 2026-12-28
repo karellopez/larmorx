@@ -132,11 +132,11 @@ pub(crate) fn parse<'a>(
             "mri" => format!("setting l_mri = {}", two(atof(value) as f32 as f64)),
             "qcurv" => format!("setting l_qcurv = {}", two(atof(value) as f32 as f64)),
             "curv" => {
-                o.curvature = f64::from(atof(value) as f32);
+                o.curvature = atof(value);
                 format!("setting l_curv = {}", two(o.curvature))
             }
             "unmri" => {
-                o.volume = f64::from(atof(value) as f32);
+                o.volume = atof(value);
                 format!("setting l_unmri = {}", two(o.volume))
             }
             "pct" => {

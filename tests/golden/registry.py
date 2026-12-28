@@ -15433,7 +15433,9 @@ def _(ctx: Context) -> dict[str, Any]:
     room: dict[str, Any] = {"implementation": "clean-room"}
     r = lx.freesurfer.mris_remove_intersection(ctx.dir / "lh.crossed", fill_holes=True, **room)
     again = lx.freesurfer.mris_remove_intersection(r.output, **room)
-    return {"vertices": r.output.vertices, "faces": r.output.faces, "log": _letters(r.log), "again": again.output.vertices, "log_again": _letters(again.log)}  # fmt: skip
+    # (the last line names the temporary file the surface comes back by)
+    first, second = (_letters(re.sub(r"(corrected surface to ).*", r"\1", str(x.log))) for x in (r, again))  # fmt: skip
+    return {"vertices": r.output.vertices, "faces": r.output.faces, "log": first, "again": again.output.vertices, "log_again": second}  # fmt: skip
 
 
 @case("py.freesurfer.first_surface", covers=("lx.freesurfer.mri_tessellate", "lx.freesurfer.mris_extract_main_component", "lx.freesurfer.mris_euler_number", "lx.freesurfer.mris_defects_pointset"))  # fmt: skip

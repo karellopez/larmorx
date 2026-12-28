@@ -142,7 +142,7 @@ pub fn find(
         if white.value < csf {
             let [first, stars] = [43, 47].map(|n| "*".repeat(n));
             let text = format!(
-                "\n\n\n{first}\n{stars}\n{stars}\nWhite matter intensity {} is lower than CSF intensity {csf}.\nPlease examine input images.  Will terminate ...\n{stars}\n{stars}\n{stars}\n",
+                "\n\n\n\n{first}\n{stars}\n{stars}\nWhite matter intensity {} is lower than CSF intensity {csf}.\nPlease examine input images.  Will terminate ...\n{stars}\n{stars}\n{stars}\n",
                 white.value
             );
             p.put_out(text.as_bytes());

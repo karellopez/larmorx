@@ -49,11 +49,6 @@ pub fn fitted(p: &mut Process, s: &Subject, size: Size) -> Result<Vec<u8>, Stop>
     }
     if let (Some(guide), true, Some(weight)) = (guide, o.weighted, o.weight) {
         p.put_out(b"Weighting the input with prior template \n");
-        let weight = if std::env::var("LX_W").is_ok() {
-            0.82
-        } else {
-            weight
-        };
         guide.weigh(&mut source, size, weight, threads);
     }
     p.put_out(b"\n****************TEMPLATE DEFORMATION****************\n");

@@ -395,13 +395,15 @@ fn the_fluid(p: &mut Process, counts: &mut Counts, c3: i32) -> Result<Tissue, St
         Some(z) => least = ((least as f32 + z.max(0.0)) / 2.0) as i32,
         None => p.put_out(b"\n Problem with the least square interpolation for CSF_MIN"),
     }
-    let a = 1.0 / (max - c3) as f32;
-    let b = c3 as f32 / (c3 - max) as f32;
-    for k in max.max(0)..=c3.min(255) {
-        // (whole weights: 1 at most at the largest value itself, 0 after it)
-        counts[k as usize] *= (a * k as f32 + b) as u64;
-    }
-    counts[(c3 + 1).max(max).clamp(0, 256) as usize..].fill(0);
+    // (from the largest value on there is no fluid; at the value itself a rounding of its weight, a line from 1 there to 0
+    // at three times the fluid's value, decides)
+    let first = max.clamp(0, 256) as usize;
+    let kept = first < c3.clamp(0, 256) as usize && {
+        let a = 1.0 / (max - c3) as f32;
+        let b = c3 as f32 / (c3 - max) as f32;
+        a * max as f32 + b >= 1.0
+    };
+    counts[first + usize::from(kept)..].fill(0);
     Ok(Tissue {
         least,
         fluid: peak,

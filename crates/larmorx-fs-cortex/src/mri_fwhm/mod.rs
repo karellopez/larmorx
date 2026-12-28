@@ -29,7 +29,7 @@ use larmorx_fs_core::romp::thread_count;
 use larmorx_fs_core::sse::{add64, div64, mul32, mul64, narrow, sqrt64, sub64, widen};
 use larmorx_fs_core::volume::{Dst, VolOut};
 use larmorx_fs_core::{Process, Stop};
-use larmorx_fs_surf::threads::each;
+use larmorx_fs_surf::threads::{each, pieces};
 use larmorx_fs_volumes::formats::AnyFormat;
 
 use crate::files;
@@ -389,11 +389,14 @@ impl Run<'_> {
         let voxels = self.voxels().max(1);
         let frames = self.m.nframes.max(1) as f64;
         let mut sums = vec![0f64; voxels];
-        for f in numbers(&self.m).chunks(voxels) {
-            for (s, v) in sums.iter_mut().zip(f) {
-                *s += f64::from(f32::from_le_bytes(*v));
+        let values = numbers(&self.m);
+        each(self.threads, pieces(&mut sums, 4096), |(first, sums)| {
+            for f in values.chunks_exact(voxels) {
+                for (s, v) in sums.iter_mut().zip(&f[first..]) {
+                    *s += f64::from(f32::from_le_bytes(*v));
+                }
             }
-        }
+        });
         let mut whole = sums.iter().sum::<f64>();
         if whole.is_nan() {
             // (which of several that are no numbers gives the sum its sign)

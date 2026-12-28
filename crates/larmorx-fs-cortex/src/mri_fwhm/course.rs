@@ -8,7 +8,7 @@ use larmorx_core::wide::{self, Kernel};
 use larmorx_fs_core::maths::matrix::Matrix;
 use larmorx_fs_core::sse::{add32, div32, mul32, sub32};
 use larmorx_fs_core::{Process, Stop};
-use larmorx_fs_surf::threads::{each, pieces};
+use larmorx_fs_surf::threads::each;
 
 use super::gauss::{Gauss, LARGE};
 use super::grid::{Number, Part, get};
@@ -141,10 +141,19 @@ impl Trend {
             |m: &Matrix| (1..=m.rows).any(|r| (1..=m.cols).any(|c| !within(m.at(r, c), STEEP)));
         let mut odd = odd || steep(&x) || steep(&solve);
         let mut weights = vec![0f32; count * voxels];
-        for (k, of) in weights.chunks_mut(voxels.max(1)).enumerate() {
-            each(threads, pieces(of, TILE), |(first, to)| {
-                for f in 0..frames {
-                    let from = &values[f * voxels + first..][..to.len()];
+        // (some voxels' weights of every regressor together: the series goes by once)
+        let mut jobs: Vec<Vec<&mut [f32]>> =
+            (0..voxels.div_ceil(TILE)).map(|_| Vec::new()).collect();
+        for of in weights.chunks_mut(voxels.max(1)) {
+            for (job, part) in jobs.iter_mut().zip(of.chunks_mut(TILE)) {
+                job.push(part);
+            }
+        }
+        let jobs = jobs.into_iter().enumerate().collect();
+        each(threads, jobs, |(tile, mut of): (usize, Vec<&mut [f32]>)| {
+            for f in 0..frames {
+                for (k, to) in of.iter_mut().enumerate() {
+                    let from = &values[f * voxels + tile * TILE..][..to.len()];
                     let by = solve.at(k as i32 + 1, f as i32 + 1);
                     if odd {
                         for (to, v) in to.iter_mut().zip(from) {
@@ -154,8 +163,8 @@ impl Trend {
                         wide::run(Add { from, by, to });
                     }
                 }
-            });
-        }
+            }
+        });
         odd |= weights.iter().any(|w| !within(*w, LARGE));
         Ok(Trend {
             of: x,

@@ -101,7 +101,8 @@ fn all(at: &Path) {
     odd[voxels + 3 * 72 + 23] = f32::NAN;
     odd[2 * voxels + 2 * 72 + 50] = f32::NEG_INFINITY;
     write("odd.mgh", &mgh(N, SIZES, 3, &odd));
-    let inside = |i: usize| i % 9 > 0 && i / 9 % 8 > 0 && !(i.is_multiple_of(71));
+    let on_edge = |i: usize| i.is_multiple_of(9) || (i / 9).is_multiple_of(8);
+    let inside = |i: usize| !on_edge(i) && !i.is_multiple_of(71);
     let mask: Vec<f32> = (0..voxels).map(|i| f32::from(inside(i))).collect();
     write("m.mgh", &mgh(N, SIZES, 0, &mask));
     write("m2.mgh", &mgh(N, [2.0; 3], 0, &mask));
@@ -209,7 +210,7 @@ fn cases() -> Vec<(String, &'static str)> {
         format!("{F} --fwhmf 3000 --tr 1500 --sqr --sum2 @/o/q"),
         format!("{F} --synth --seed 5 --fwhm 4 --sum @/o/s {O}"),
         format!("--i @/odd.mgh --mask @/m3.mgh --fwhm 4 {MAPS} {O}"),
-        format!("--soap @/one.mgh @/m.mgh 5 @/o/o.mgh"),
+        "--soap @/one.mgh @/m.mgh 5 @/o/o.mgh".to_string(),
         format!("{M} --to-fwhm 2"),
         format!("{F} --mask @/m2.mgh --mask-inv --gstd 2 --save-unmasked --dat @/o/d {O}"),
         "--g2 2 3".to_string(),

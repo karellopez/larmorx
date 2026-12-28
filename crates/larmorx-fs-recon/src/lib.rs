@@ -73,6 +73,7 @@ fn whole(
         p.put_out(&text![records::build(&home), b"\n"]);
         return Ok(0);
     }
+    let parameters = start::parameters(p, &home, args)?;
     let o = match parse(p, args) {
         Ok(o) => o,
         Err(Unread::Stop(stop)) => return Err(stop),
@@ -91,11 +92,11 @@ fn whole(
             return Err(records::early_exit(p, subject.map(Vec::as_slice)));
         }
     };
-    let mut s = start::start(p, programs, o, args, home)?;
-    let done = s
-        .volumes()
-        .and_then(|()| s.surfaces())
-        .and_then(|()| s.tables());
+    let mut s = start::start(p, programs, o, args, home, parameters)?;
+    if s.o.versions_only {
+        return Ok(0);
+    }
+    let done = s.volumes().and_then(|()| s.surfaces()).and_then(|()| s.tables()).and_then(|()| s.last_scripts());
     if done.is_ok() {
         s.end(args);
     }

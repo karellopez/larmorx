@@ -20,8 +20,7 @@ pub(crate) fn start<'a>(
     programs: &'a dyn Programs,
     mut o: Options,
     args: &[Vec<u8>],
-    home: Vec<u8>,
-) -> Result<Stage<'a>, Stop> {
+    home: Vec<u8>, parameters: [Option<Vec<u8>>; 2]) -> Result<Stage<'a>, Stop> {
     let reproduce = p.mode().reproduce();
     files(p, &mut o)?;
     if o.t2pial && o.flairpial {
@@ -137,16 +136,43 @@ pub(crate) fn start<'a>(
         experts: Vec::new(),
         threads: count,
         last: Vec::new(),
-        begun,
-        running: Vec::new(),
+        begun, parameters, running: Vec::new(),
         later: std::cell::RefCell::default(),
     };
     let _ = std::fs::create_dir_all(path_of(&s.own));
     s.version()?;
     s.call()?;
+    if s.o.super_clean {
+        s.super_clean();
+    }
     s.folders();
     s.first_lines(args)?;
     Ok(s)
+}
+
+/// `rca-config`: the texts of the parameters and of the arguments that are none, or the end where it refuses the call.
+pub(crate) fn parameters(p: &mut Process, home: &[u8], args: &[Vec<u8>]) -> Result<[Option<Vec<u8>>; 2], Stop> {
+    let source = text![home, b"/etc/recon-config.yaml"];
+    if !path_of(&source).exists() {
+        let all: Vec<u8> = args.iter().flat_map(|a| text![a, b"\n"]).collect();
+        return Ok([None, Some(all)]);
+    }
+    let names = ["config", "unknown"].map(|n| crate::temporary(p, n));
+    let argv = [words![source, names.to_vec()], args.to_vec()].concat();
+    let mut env = p.env.clone();
+    env.set(b"FS_RECON_VERSION", &crate::records::version(home));
+    let (_, said, status) = crate::script(&env, p.mode(), "rca-config", &argv);
+    let texts = names.map(|n| {
+        let text = std::fs::read(path_of(&n)).ok();
+        let _ = std::fs::remove_file(path_of(&n));
+        text
+    });
+    if status != 0 {
+        p.put_err(&said);
+        p.put_out(b"ERROR: could not configure recon-all parameters\n");
+        return Err(Stop::Exit(1));
+    }
+    Ok(texts)
 }
 
 /// The files that the call names, by their whole names.
@@ -300,9 +326,6 @@ impl Stage<'_> {
         if g.fix_ga && !g.fix_ento {
             return Err(self.refused("ERROR: --fix-ento-wm is necessary with --fix-ga"));
         }
-        if self.o.steps.is_empty() && !self.asks_more() {
-            return Err(self.refused(texts::NOTHING.trim_end()));
-        }
         let w = &self.o.watershed;
         if w.less && w.more {
             return Err(self.refused("ERROR: cannot specify both -wsmore and -wsless"));
@@ -323,6 +346,9 @@ impl Stage<'_> {
                 return Err(self.refused("ERROR: cannot specify both -mprage and -washu_mprage"));
             }
             self.o.mprage = false;
+        }
+        if self.o.steps.is_empty() && !self.asks_more() {
+            return Err(self.refused(texts::NOTHING.trim_end()));
         }
         if self.o.parallel && self.o.one_side().is_some() {
             return Err(self.refused("ERROR: cannot use -parallel with a single hemi"));
@@ -347,7 +373,7 @@ impl Stage<'_> {
             || o.flairpial
             || o.conf2hires
             || o.parallel
-            || !o.clean.is_empty()
+            || o.surface_volume || o.clean.iter().any(|c| !matches!(c, Clean::Lta | Clean::FinalSurfs | Clean::T2 | Clean::Flair))
             || o.super_clean
             || o.show_edits
             || o.versions_only
@@ -433,7 +459,7 @@ impl Stage<'_> {
             &build,
         );
         let _ = std::fs::write(path_of(&self.at("scripts/patchdir.txt")), b"\n");
-        self.parameters(args)?;
+        self.parameters_kept();
         let log_before = path_of(&self.at("scripts/recon-all.log")).exists();
         self.p.put_out(&text![
             b"INFO: SUBJECTS_DIR is ",
@@ -458,37 +484,19 @@ impl Stage<'_> {
             ],
         );
         self.experts()?;
-        self.points();
         if self.o.dry {
             self.say(To::BOTH, texts::DRY.trim_end());
         }
+        self.points();
         Ok(())
     }
 
-    /// `rca-config`: the parameters' record, and the arguments that are none.
-    fn parameters(&mut self, args: &[Vec<u8>]) -> Result<(), Stop> {
-        let source = text![self.home, b"/etc/recon-config.yaml"];
-        let (made, unknown) = (
-            self.at("scripts/recon-config.yaml"),
-            self.at("scripts/unknown-args.txt"),
-        );
-        if !path_of(&source).exists() {
-            let _ = std::fs::write(
-                path_of(&unknown),
-                args.iter()
-                    .flat_map(|a| text![a, b"\n"])
-                    .collect::<Vec<u8>>(),
-            );
-            return Ok(());
-        }
-        let argv = [words![source, made, unknown], args.to_vec()].concat();
-        let mut env = self.env.clone();
-        env.set(b"FS_RECON_VERSION", &crate::records::version(&self.home));
-        let status = self.ask_with(&env, "rca-config", &argv).1;
-        if status == 0 {
-            Ok(())
-        } else {
-            Err(self.refused("ERROR: could not configure recon-all parameters"))
+    /// The parameters' record, and the arguments that are none.
+    fn parameters_kept(&mut self) {
+        for (name, text) in ["scripts/recon-config.yaml", "scripts/unknown-args.txt"].into_iter().zip(self.parameters.clone()) {
+            if let Some(text) = text {
+                let _ = std::fs::write(path_of(&self.at(name)), text);
+            }
         }
     }
 
@@ -521,9 +529,10 @@ impl Stage<'_> {
 
     /// The seed points and the wide field of view, kept for later runs.
     fn points(&mut self) {
-        for (k, name) in ["pons", "cc", "lh", "rh"].into_iter().enumerate() {
-            if let Some(point) = self.o.seeds[k].clone() {
-                let file = self.at(&format!("scripts/seed-{name}.crs.man.dat"));
+        for (k, (file, name)) in [("pons", "Pons"), ("cc", "CC"), ("lh", "LH"), ("rh", "RH"), ("ws", "watershed")].into_iter().enumerate() {
+            let watershed = self.o.watershed.seeds.last().cloned();
+            if let Some(point) = self.o.seeds.get(k).cloned().unwrap_or(watershed) {
+                let file = self.at(&format!("scripts/seed-{file}.crs.man.dat"));
                 let _ = std::fs::write(
                     path_of(&file),
                     text![
@@ -639,6 +648,8 @@ pub(crate) fn cleaned(kind: Clean) -> &'static [&'static str] {
         Clean::T2 => &["mri/T2.mgz"],
         Clean::Flair => &["mri/FLAIR.mgz"],
         Clean::Experts => &["scripts/expert-options"],
+        Clean::Filled => &["mri/filled.mgz"],
+        Clean::Inferior => &["tmp/twm.dat"],
     }
 }
 

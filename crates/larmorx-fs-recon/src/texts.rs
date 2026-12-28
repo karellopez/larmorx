@@ -24,6 +24,12 @@ pub(crate) const TALAIRACH_FAILED: &str = "\n\nManual Talairach alignment may be
 
 pub(crate) const MASK_KEPT: &str = "\nINFO: brainmask.mgz already exists!\nThe new brainmask.auto.mgz will not be copied to brainmask.mgz.\nThis is done to retain any edits made to brainmask.mgz.\nAdd the -clean-bm flag to recon-all to overwrite brainmask.mgz.\n\n";
 
+pub(crate) const OWN_MASK_KEPT: &str = "\nINFO: brainmask.mgz already exists!\nIt will not be overwritten.\nThis is done to retain any edits made to brainmask.mgz.\nAdd the -clean-bm flag to recon-all to overwrite brainmask.mgz.\n\n";
+
+pub(crate) const BRAINSTEM: &str = " \nERROR: the brainstem module is now a separate script: segmentBS.sh\n \nFor help, please execute the script with the flag --help: \n \n     segmentBS.sh --help\n \nor visit the following page: \n \nhttps://surfer.nmr.mgh.harvard.edu/fswiki/BrainstemSubstructures\n \n";
+
+pub(crate) const HIPPOCAMPUS: &str = " \nERROR: the hippocampal subfield module is now in separate scripts:\n  segmentHA_T1.sh\n  segmentHA_T2.sh\n  segmentHA_T1_long.sh\n \nFor help, please execute the corresponding script  with the flag --help: \n \n     segmentHA_T1.sh --help\n     segmentHA_T2.sh --help\n     segmentHA_T1_long.sh --help\n \nor visit the following page: \n \nhttps://surfer.nmr.mgh.harvard.edu/fswiki/HippocampalSubfieldsAndNucleiOfAmygdala\n \n";
+
 pub(crate) const GCUT: &str = "\nINFO: Care must be taken to thoroughly inspect your data\n      when using mri_gcut. In particular, inspect the edges of\n      gm and cerebellum for over-aggressive cutting.\n      Add -segmentation brainmask.gcuts.mgz to the tkmedit\n      command string to view the voxels which gcut has removed.\n\n";
 
 /// A subject that is a base, called as any other.

@@ -209,6 +209,10 @@ fn main() {
     }
     let _ = std::io::stdout().flush();
     eprintln!("{program}: said on standard error");
+    if let Some(file) = after(&args, "--count", 1).first() {
+        // (`mri_binarize`'s count)
+        let _ = std::fs::write(file, said(&format!("{program} --count")).unwrap_or_else(|| "7 100 7.0 7.0".into()) + "\n");
+    }
     if status == 0 {
         for file in outputs(&program, &args) {
             let text = format!("{program} {}\n", args.join(" "));

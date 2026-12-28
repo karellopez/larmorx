@@ -66,7 +66,7 @@ pub(crate) fn error_exit(s: &mut Stage) {
     let log = text![b"For more details, see the log file ", s.texts.log_name];
     s.say(To::OUT, log);
     s.say(To::BOTH, HELP);
-    s.say(To::BOTH, "");
+    s.say(To::OUT, "");
     let machine = who();
     let record = text![
         b"------------------------------\nSUBJECT ",

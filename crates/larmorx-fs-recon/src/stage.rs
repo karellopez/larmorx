@@ -84,6 +84,8 @@ pub(crate) struct Stage<'a> {
     pub begun: i64,
     /// The notices of the programs' defects, each once, and what the small scripts said on standard error.
     pub running: Vec<Vec<u8>>,
+    /// The texts of `recon-config.yaml` and `unknown-args.txt`.
+    pub parameters: [Option<Vec<u8>>; 2],
     pub later: std::cell::RefCell<Vec<u8>>,
 }
 
@@ -265,6 +267,13 @@ impl Stage<'_> {
 
     /// Runs a command without its clock, tells what it says and gives it back, with its status.
     pub fn listen(&mut self, line: &Line) -> Result<(Vec<u8>, i32), Stop> {
+        let (said, status) = self.heard(line)?;
+        self.put(To::BOTH, &said);
+        Ok((said, status))
+    }
+
+    /// Runs a command without its clock and gives back what it says, untold, with its status.
+    pub fn heard(&mut self, line: &Line) -> Result<(Vec<u8>, i32), Stop> {
         let mut said = Vec::new();
         let (programs, env, folder, mode) = (
             self.programs,
@@ -279,7 +288,6 @@ impl Stage<'_> {
             mode,
         };
         let ended = programs.run(&call, &mut |_, text| said.extend_from_slice(text));
-        self.put(To::BOTH, &said);
         let ended = self.ended(line, ended)?;
         Ok((said, ended.status))
     }
@@ -314,6 +322,10 @@ impl Stage<'_> {
     pub fn work(&mut self, line: &Line) -> Result<(), Stop> {
         if self.o.dry {
             return Ok(());
+        }
+        let name = String::from_utf8_lossy(&line[0]).into_owned();
+        if !own_work(line) && !self.programs.has(&name) {
+            return Err(self.lacking(&name));
         }
         let ended = if own_work(line) {
             self.system(line)?
@@ -372,12 +384,28 @@ impl Stage<'_> {
         }
     }
 
+    /// [`Stage::next`] and [`Stage::beside`] for what runs side by side without `-parallel` too.
+    pub fn next_always(&self, together: &mut Together) {
+        together.0.push(Vec::new());
+    }
+
+    pub fn beside_always(&mut self, together: &mut Together, line: &Line) {
+        self.show(line);
+        if let Some(job) = together.0.last_mut().filter(|_| !self.o.dry) {
+            job.push(line.clone());
+        }
+    }
+
     /// Runs what was put together; the texts of each stand one after the other when all have ended.
     pub fn all(&mut self, mut together: Together) -> Result<(), Stop> {
         together.0.retain(|j| !j.is_empty());
         let jobs = together.0;
         if jobs.is_empty() {
             return Ok(());
+        }
+        let lacking = jobs.iter().flatten().map(|l| String::from_utf8_lossy(&l[0]).into_owned()).find(|n| !self.programs.has(n));
+        if let Some(name) = lacking {
+            return Err(self.lacking(&name));
         }
         let first = std::process::id();
         let numbers: Vec<String> = (1..=jobs.len())

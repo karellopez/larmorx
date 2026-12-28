@@ -31,6 +31,7 @@ pub(crate) struct Options {
     /// What is moved to the trash first.
     pub clean: Vec<Clean>,
     pub super_clean: bool,
+    pub surface_volume: bool,
     pub show_edits: bool,
     // the texts
     pub log: Option<Vec<u8>>,
@@ -145,6 +146,8 @@ pub(crate) enum Clean {
     T2,
     Flair,
     Experts,
+    Filled,
+    Inferior,
 }
 
 /// What becomes of the expert options of an earlier call.
@@ -236,6 +239,7 @@ impl Options {
             skip_done: false,
             clean: Vec::new(),
             super_clean: false,
+            surface_volume: false,
             show_edits: false,
             log: None,
             status: None,
@@ -345,7 +349,7 @@ impl Values<'_> {
     fn two(&mut self, p: &mut Process, flag: &[u8]) -> Result<(Vec<u8>, Vec<u8>), Stop> {
         match (self.rest.next(), self.rest.next()) {
             (Some(a), Some(b)) => Ok((a.clone(), b.clone())),
-            _ => Err(short(p, flag, "two argument")),
+            _ => Err(short(p, flag, "one argument")),
         }
     }
 
@@ -463,7 +467,7 @@ fn switch(o: &mut Options, flag: &[u8]) -> bool {
         b"-rh" | b"-rh-only" => o.sides = vec!["rh"],
         b"-parallel" => o.parallel = true,
         b"-dontrun" => o.dry = true,
-        b"-force" | b"-force-update" => o.force = true,
+        b"-force-update" => o.force = true,
         b"-clean" => o.clean = ALL.to_vec(),
         b"-clean-seed" => o.clean.push(Clean::Seeds),
         b"-clean-cw256" => o.clean.push(Clean::Cw256),
@@ -489,7 +493,7 @@ fn switch(o: &mut Options, flag: &[u8]) -> bool {
         b"-xopts-clean" => o.experts.cleaned = true,
         b"-xopts-overwrite" => o.experts.overwritten = true,
         b"-cm" => o.least = true,
-        b"-hires" => (o.least, o.hires) = (true, true),
+        b"-hires" => (o.least, o.hires, o.given.decimate) = (true, true, true),
         b"-conf2hires" => {
             o.conf2hires = true;
         }
@@ -533,6 +537,7 @@ fn switch(o: &mut Options, flag: &[u8]) -> bool {
         b"-gcut" => o.gcut = true,
         b"-nogcut" | b"-no-gcut" => o.gcut = false,
         b"-multistrip" => {
+            o.clean.push(Clean::PreFlood);
             o.steps.put(Step::SkullStrip, true);
             o.multistrip = true;
         }
@@ -576,26 +581,16 @@ fn switch(o: &mut Options, flag: &[u8]) -> bool {
             o.check_version = false
         }
         // (they say nothing about the steps)
-        b"-surfvolume" | b"-allowcoredump" | b"-brainstem-structures" | b"-time" | b"-notime" => {}
+        b"-surfvolume" => o.surface_volume = true,
+        b"-allowcoredump" | b"-time" | b"-notime" => {}
         _ => return false,
     }
     true
 }
 
-const ALL: [Clean; 13] = [
-    Clean::Seeds,
-    Clean::Cw256,
-    Clean::Talairach,
-    Clean::Lta,
-    Clean::PreFlood,
-    Clean::BrainMask,
-    Clean::Aseg,
-    Clean::ControlPoints,
-    Clean::WhiteMatter,
-    Clean::FinalSurfs,
-    Clean::T2,
-    Clean::Flair,
-    Clean::Experts,
+pub(crate) const ALL: [Clean; 13] = [
+    Clean::Seeds, Clean::Cw256, Clean::Talairach, Clean::Lta, Clean::PreFlood, Clean::BrainMask, Clean::Aseg, Clean::WhiteMatter, Clean::Filled,
+    Clean::ControlPoints, Clean::Inferior, Clean::FinalSurfs, Clean::Experts,
 ];
 
 /// The parameters of `recon-config.yaml`.
@@ -657,8 +652,8 @@ fn valued(p: &mut Process, o: &mut Options, flag: &[u8], v: &mut Values) -> Resu
         }
         b"-sd" => o.subjects = Some(v.one(p, flag)?),
         b"-i" => o.inputs.push(v.one(p, flag)?),
-        b"-T2" => o.t2 = Some(v.one(p, flag)?),
-        b"-FLAIR" => o.flair = Some(v.one(p, flag)?),
+        b"-T2" => (o.t2, o.t2pial) = (Some(v.one(p, flag)?), true),
+        b"-FLAIR" => (o.flair, o.flairpial) = (Some(v.one(p, flag)?), true),
         b"-xmask" => o.xmask = Some(v.one(p, flag)?),
         b"-hemi" => o.sides = vec![side(p, flag, v)?],
         b"-autorecon-hemi" => {
@@ -740,6 +735,11 @@ fn valued(p: &mut Process, o: &mut Options, flag: &[u8], v: &mut Values) -> Resu
             let (base, name) = v.two(p, flag)?;
             o.subject = Some(last_part(&name).to_vec());
             o.long_samseg = Some(last_part(&base).to_vec());
+        }
+        b"-brainstem-structures" => p.put_out(crate::texts::BRAINSTEM.as_bytes()),
+        b"-hippocampal-subfields-T1" | b"-hippocampal-subfields-T2" | b"-hippocampal-subfields-T1T2" => {
+            p.put_out(crate::texts::HIPPOCAMPUS.as_bytes());
+            return Err(Stop::Exit(1));
         }
         b"-restart" => o.restart = Some(v.one(p, flag)?),
         b"-waitfor" => {

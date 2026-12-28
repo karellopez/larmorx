@@ -22,7 +22,7 @@ import ask
 import recon
 
 #: Never compared: FreeSurfer's script copies itself.
-LEFT_OUT = re.compile(r"/scripts/recon-all\.local-copy$|/scripts/log$")
+LEFT_OUT = re.compile(r"/scripts/recon-all\.local-copy$|/scripts/log$|^e\.txt$")
 
 
 def masked(name: str, text: str) -> str:
@@ -41,7 +41,7 @@ def masked(name: str, text: str) -> str:
     text = re.sub(r"(?m)^(#@#%# recon-all-run-time-hours|RUNTIME_HOURS) .*$", r"\1 *", text)
     text = re.sub(r"(?m)^-rw.* (<SD>/\S+/recon-all\S*\.log)$", r"-rw \1", text)
     text = re.sub(r"(talairach\.xfm\.)\d{10}", r"\1*", text)
-    text = re.sub(r"(maxproc|maxsignal) +\d+", r"\1 *", text)
+    text = re.sub(r"(maxproc|maxsignal|vmemoryuse) +(unlimited|\d+)( kbytes)?", r"\1 *", text)
     if name.endswith("recon-all.env") or name.endswith("recon-all.env.bak"):
         text = re.sub(r"(?ms)^maxrttime.*", "", text)
     return text

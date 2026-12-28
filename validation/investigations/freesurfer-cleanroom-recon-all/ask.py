@@ -72,7 +72,7 @@ def main() -> None:
                 print(line, "->", answer[:300])
                 continue
             known[line] = answer
-    a.answers.write_text(json.dumps(known))
+            a.answers.write_text(json.dumps(known))
     print(f"{len(lines)} asked, {len(known)} known")
 
 

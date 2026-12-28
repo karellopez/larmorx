@@ -1,17 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The surfaces that the strip writes (`specs/mri_watershed.md` §5.9).
 
-use larmorx_core::defects::FS_1666;
+use larmorx_core::defects::{FS_1665, FS_1666};
 use larmorx_fs_core::mri::VolGeom;
 use larmorx_fs_core::{Process, Stop};
+use larmorx_fs_surf::read;
 use larmorx_fs_surf::shape::columns;
 use larmorx_fs_surf::write::mris_write;
 
-use super::balloon::{Balloon, Until, V3, pulled, three};
+use super::balloon::{Around, Balloon, Grid, Until, pulled, three};
 use super::fitted::Samples;
 use super::options::Options;
 use super::template::smoothed;
-use super::tissues::{self, Tissue};
+use super::tissues::Tissue;
+use super::white::White;
+use crate::text::doubles;
 
 /// FreeSurfer's buffer for a name.
 const BUFFER: usize = 512;
@@ -52,7 +55,7 @@ pub fn write(
     Ok(())
 }
 
-/// What the skin is looked for with.
+/// What the other surfaces are looked for with.
 pub struct Head<'a> {
     pub input: &'a [u8],
     pub geometry: &'a VolGeom,
@@ -60,7 +63,7 @@ pub struct Head<'a> {
     /// The brain's middle in the surface's coordinates.
     pub middle: [f64; 3],
     pub tissue: Tissue,
-    pub white: i32,
+    pub white: White,
 }
 
 /// A surface smoothed so many times, then moved along its normals.
@@ -74,76 +77,167 @@ fn moved(p: &mut Process, b: &mut Balloon, times: usize, by: f32) {
     }
 }
 
-fn copy(b: &Balloon) -> Balloon {
-    Balloon {
-        shape: b.shape.clone(),
-        surface: b.surface.clone(),
-        grid: b.grid.clone(),
-    }
-}
-
-/// The surfaces that the options ask for.
-pub fn save(p: &mut Process, o: &Options, brain: &Balloon, head: &Head) -> Result<(), Stop> {
+/// The surfaces that the options ask for, drawn into `on` when there is one; with `-LABEL` the volume of the tissues between
+/// them.
+pub fn save(
+    p: &mut Process,
+    o: &Options,
+    brain: &Balloon,
+    head: &Head,
+    mut on: Option<&mut [u8]>,
+) -> Result<Option<Vec<u8>>, Stop> {
     let g = head.geometry;
     // (one name for all of them: the last that was given)
     let Some(name) = &o.name else {
-        return Ok(());
+        return Ok(None);
     };
     if o.brain_surface {
-        write(p, o, brain, g, name, "_brain_surface")?;
+        write(p, o, brain, g, name, SURFACES[3])?;
     }
-    let mut b = copy(brain);
+    let mut b = brain.clone();
     if o.shrunk.is_some() || o.surfaces {
         moved(p, &mut b, 5, 0.0);
     }
     if let Some(by) = o.shrunk {
         moved(p, &mut b, 0, -by);
-        write(p, o, &b, g, name, "_brain_surface")?;
+        write(p, o, &b, g, name, SURFACES[3])?;
     }
     if !o.surfaces {
-        return Ok(());
+        return Ok(None);
     }
-    write(p, o, &b, g, name, "_brain_surface")?;
+    let mut done = |p: &mut Process, b: &Balloon, which: usize| {
+        write(p, o, b, g, name, SURFACES[which])?;
+        // (the brain's was drawn before it was smoothed)
+        if let (Some(on), true) = (&mut on, which != 3) {
+            b.draw(on);
+        }
+        Ok::<_, Stop>(())
+    };
+    done(p, &b, 3)?;
     moved(p, &mut b, 0, 3.0);
     moved(p, &mut b, 5, 0.0);
-    write(p, o, &b, g, name, "_inner_skull_surface")?;
+    done(p, &b, 2)?;
     let mut skin = skin(p, brain, head)?;
     moved(p, &mut skin, 3, 0.0);
-    write(p, o, &skin, g, name, "_outer_skin_surface")?;
+    done(p, &skin, 0)?;
     moved(p, &mut skin, 3, -3.0);
     moved(p, &mut skin, 5, 0.0);
-    write(p, o, &skin, g, name, "_outer_skull_surface")
+    done(p, &skin, 1)?;
+    if o.labels {
+        return labels(p, o, brain, head, name).map(Some);
+    }
+    Ok(None)
+}
+
+/// The surfaces' endings, from the outside in.
+const SURFACES: [&str; 4] = [
+    "_outer_skin_surface",
+    "_outer_skull_surface",
+    "_inner_skull_surface",
+    "_brain_surface",
+];
+
+/// The labels of what lies within each of them, and of what is found by its value.
+const SKIN: u8 = 1;
+const BONE: u8 = 2;
+const FLUID: u8 = 3;
+const GREY: u8 = 4;
+const WHITE: u8 = 5;
+const FAT: u8 = 6;
+
+/// `-LABEL` (§5.10): what lies between the surfaces' files.
+fn labels(
+    p: &mut Process,
+    o: &Options,
+    brain: &Balloon,
+    head: &Head,
+    name: &[u8],
+) -> Result<Vec<u8>, Stop> {
+    p.put_out(b"\n      tissue label process");
+    let mut to = vec![0u8; head.input.len()];
+    for (ending, label) in SURFACES.iter().zip([SKIN, BONE, FLUID, GREY]) {
+        let file = [name, ending.as_bytes()].concat();
+        let read = read::read_shape(p, &file, true, brain.threads)?;
+        let (surface, shape) = read.ok_or(Stop::Exit(1))?;
+        let mut b = Balloon {
+            shape,
+            surface,
+            ..brain.clone()
+        };
+        let c = head.geometry.c;
+        if c != [0.0; 3] && !o.surface_ras {
+            let reproduce = p.mode().reproduce();
+            let what = if reproduce {
+                "shifted by the volume's centre"
+            } else {
+                "in the volume's own space"
+            };
+            p.note(&FS_1665, what);
+            if !reproduce {
+                b.grid = Grid::of(p, head.geometry, true)?;
+            }
+        }
+        let mut within = vec![true; to.len()];
+        let outside = b.outside(-1.0);
+        outside.places().for_each(|k| within[k] = false);
+        p.put_out(b"\n      mri_strip_skull: done peeling brain");
+        let mut n = 0u64;
+        for (to, within) in to.iter_mut().zip(within) {
+            if within {
+                *to = label;
+                n += 1;
+            }
+        }
+        if label == BONE {
+            let g = head.geometry;
+            let voxel = f64::from(g.xsize * g.ysize * g.zsize);
+            p.put_out(&doubles(
+                &format!("\n\nSkull Size = {n} voxels, voxel volume = %2.3f mm3\n           = %2.0f mmm3 = %2.3f cm3\n"),
+                &[voxel, n as f64 * voxel, f64::from(n as f32 / 1000.0) * voxel],
+            ));
+        }
+    }
+    let t = &head.tissue;
+    let dark = (2 * t.max + t.transition) / 3;
+    let bright = (t.grey + head.white.min - 10) / 2;
+    for (to, &v) in to.iter_mut().zip(head.input) {
+        let v = i32::from(v);
+        *to = match *to {
+            GREY if v < dark => FLUID,
+            GREY if v > bright => WHITE,
+            BONE if v > bright => FAT,
+            label => label,
+        };
+    }
+    Ok(to)
 }
 
 /// A sphere fitted to the skin.
 fn skin(p: &mut Process, brain: &Balloon, head: &Head) -> Result<Balloon, Stop> {
-    let mut b = Balloon::read(p, "ic5.tri", brain.grid.clone())?;
+    let mut b = Balloon::read(p, "ic5.tri", brain.grid.clone(), brain.threads)?;
     let scale = f64::from((1.8 * f64::from(head.radius)) as f32);
     b.place([scale; 3], head.middle);
     p.put_out(b"\n      outer skin surface matching...");
-    let bone = (head.white / 3).min(head.tissue.max);
+    let bone = (head.white.value / 3).min(head.tissue.max);
     let transition = head.tissue.transition;
     let until = Until {
         measure: 1.0,
         least: 20,
         most: 200,
         more: 0,
-        longest: 1.0,
     };
-    let planes = std::cell::RefCell::new(Vec::new());
+    let pull = |_: &(), b: &Balloon, v: usize, around: &Around| {
+        let (x, n) = (three(&b.shape.at[v]), three(&b.shape.normal[v]));
+        let f = Samples::of(b, head.input, x, n).skin(bone, transition);
+        pulled(around.tangent, around.normal, n, f as f32)
+    };
     let passes = b.fit(
         p,
         &until,
-        |b, v, around, _| {
-            let (x, n): (V3, V3) = (three(&b.shape.at[v]), three(&b.shape.normal[v]));
-            let samples = Samples::of(b, head.input, x, n, planes.borrow()[v]);
-            let f = samples.skin(bone, transition);
-            pulled(around.tangent, around.normal, n, f as f32)
-        },
-        |b, _, _| {
-            *planes.borrow_mut() = tissues::planes(b);
-            Ok(())
-        },
+        &mut (),
+        |_, _, _| Ok(()),
+        pull,
+        |_, _, _, _| Ok(()),
     )?;
     p.put_out(format!("{passes} iterations").as_bytes());
     Ok(b)

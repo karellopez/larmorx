@@ -6,6 +6,7 @@ use larmorx_fs_core::mri::VolGeom;
 use larmorx_fs_core::process::codes;
 use larmorx_fs_core::{Process, Stop};
 use larmorx_fs_surf::shape::Four;
+use larmorx_fs_surf::threads::{each, filled, pieces};
 use larmorx_fs_surf::{Shape, Surface, read};
 
 use super::guide::Rows;
@@ -93,11 +94,28 @@ pub fn along(x: V3, h: f32, n: V3) -> V3 {
 }
 
 /// A sphere on its way.
+#[derive(Clone)]
 pub struct Balloon {
     pub shape: Shape,
     pub surface: Surface,
     pub grid: Grid,
+    pub threads: usize,
 }
+
+/// A vertex on its way.
+#[derive(Clone, Copy, Default)]
+struct Walk {
+    /// The step of the last pass.
+    step: V3,
+    /// Its last four places.
+    places: [V3; 4],
+    /// How far its neighbours are, how far its last places lie from each other.
+    far: f32,
+    error: f64,
+}
+
+/// The vertices of one job.
+const PIECE: usize = 512;
 
 /// What a vertex's neighbours say.
 pub struct Around {
@@ -118,8 +136,6 @@ pub struct Until {
     pub most: i32,
     /// The passes that follow.
     pub more: i32,
-    /// How far a vertex moves in a pass at most, mm.
-    pub longest: f32,
 }
 
 pub fn three(v: &Four) -> V3 {
@@ -128,7 +144,7 @@ pub fn three(v: &Four) -> V3 {
 
 impl Balloon {
     /// One of the spheres that FreeSurfer has.
-    pub fn read(p: &mut Process, name: &str, grid: Grid) -> Result<Balloon, Stop> {
+    pub fn read(p: &mut Process, name: &str, grid: Grid, threads: usize) -> Result<Balloon, Stop> {
         let Some(home) = p.env.get("FREESURFER_HOME") else {
             let text = "\n\nCannot find the environment variable FREESURFER_HOME\n";
             return Err(error(p, text));
@@ -138,12 +154,13 @@ impl Balloon {
             p.put_out(b"Could not open the file (null)\n");
             return Err(Stop::Exit(codes::NO_FILE & 0xff));
         }
-        let read = read::read_shape(p, &file, true, 1)?;
+        let read = read::read_shape(p, &file, true, threads)?;
         let (surface, shape) = read.ok_or(Stop::Exit(1))?;
         Ok(Balloon {
             shape,
             surface,
             grid,
+            threads,
         })
     }
 
@@ -193,65 +210,60 @@ impl Balloon {
     /// A number a vertex as the mean of it and its neighbours', so many times.
     pub fn averaged(&self, v: &mut Vec<f32>, times: usize) {
         for _ in 0..times {
-            *v = (0..v.len())
-                .map(|i| {
-                    let near = self.shape.rings.within(i, 1);
-                    let sum = near.iter().fold(v[i], |s, &j| s + v[j as usize]);
-                    sum / (near.len() + 1) as f32
-                })
-                .collect();
+            let now = &*v;
+            *v = filled(self.threads, now.len(), |i| {
+                let near = self.shape.rings.within(i, 1);
+                let sum = near.iter().fold(now[i], |s, &j| s + now[j as usize]);
+                sum / (near.len() + 1) as f32
+            });
         }
     }
 
-    /// Passes of `pull`, each moving every vertex at once, until the surface stands; their count. `each` looks at the surface
-    /// before a pass.
-    pub fn fit(
+    /// Passes of `pull`, each moving every vertex at once, until the surface stands; their count. `before` looks at the surface
+    /// before a pass, `after` when it has moved; both may change what `pull` reads.
+    pub fn fit<S: Sync>(
         &mut self,
         p: &mut Process,
         until: &Until,
-        mut pull: impl FnMut(&Balloon, usize, &Around, V3) -> V3,
-        mut each: impl FnMut(&mut Balloon, &mut Process, i32) -> Result<(), Stop>,
+        state: &mut S,
+        mut before: impl FnMut(&mut S, &Balloon, &mut Process) -> Result<(), Stop>,
+        pull: impl Fn(&S, &Balloon, usize, &Around) -> V3 + Sync,
+        mut after: impl FnMut(&mut S, &Balloon, &mut Process, i32) -> Result<(), Stop>,
     ) -> Result<i32, Stop> {
         let n = self.vertices();
-        let mut last = vec![[0f32; 3]; n];
-        // the last four places of each vertex, the last ten numbers of the surface
-        let mut places = vec![[[0f32; 3]; 4]; n];
+        let mut walks = vec![Walk::default(); n];
+        // the last ten numbers of the surface
         let (mut lengths, mut errors) = ([0f64; 10], [0f64; 10]);
-        let mut before = 0f64;
+        let mut last = 0f64;
         let mut end = None;
         self.normals(p);
-        let mut i = 0;
-        loop {
-            each(self, p, i)?;
-            let mut steps = Vec::with_capacity(n);
+        for i in 0.. {
+            before(state, self, p)?;
+            let (b, state_now) = (&*self, &*state);
+            each(b.threads, pieces(&mut walks, PIECE), |(first, walks)| {
+                for (v, w) in (first..).zip(walks) {
+                    let around = b.around(v);
+                    let d = pull(state_now, b, v, &around);
+                    w.step = held([0, 1, 2].map(|a| 0.8 * w.step[a] + 0.9 * d[a]));
+                    w.far = around.far;
+                    w.places[i as usize % 4] = three(&b.shape.at[v]);
+                    let places = &w.places;
+                    let mean = [0, 1, 2]
+                        .map(|a| places.iter().fold(0f64, |s, p| s + f64::from(p[a])) / 4.0);
+                    w.error = places.iter().fold(0f64, |s, q| {
+                        let d = [0, 1, 2].map(|a| f64::from(q[a]) - mean[a]);
+                        s + (d[0] * d[0] + d[1] * d[1] + d[2] * d[2]) / 4.0
+                    });
+                }
+            });
             let (mut far, mut error) = (0f32, 0f64);
-            for v in 0..n {
-                let around = self.around(v);
-                far += around.far;
-                let d = pull(self, v, &around, last[v]);
-                let step = [0, 1, 2].map(|a| 0.8 * last[v][a] + 0.9 * d[a]);
-                let step = if length(step) > until.longest {
-                    held(step)
-                } else {
-                    step
-                };
-                steps.push(step);
-                let place = &mut places[v];
-                place[i as usize % 4] = three(&self.shape.at[v]);
-                let mean =
-                    [0, 1, 2].map(|a| place.iter().fold(0f64, |s, p| s + f64::from(p[a])) / 4.0);
-                for q in place.iter() {
-                    let d = [0, 1, 2].map(|a| f64::from(q[a]) - mean[a]);
-                    error += (d[0] * d[0] + d[1] * d[1] + d[2] * d[2]) / 4.0;
-                }
+            for (at, w) in self.shape.at.iter_mut().zip(&walks) {
+                (0..3).for_each(|a| at[a] += w.step[a]);
+                far += w.far;
+                error += w.error;
             }
-            for (at, step) in self.shape.at.iter_mut().zip(&steps) {
-                for a in 0..3 {
-                    at[a] += step[a];
-                }
-            }
-            last = steps;
             self.normals(p);
+            after(state, self, p, i)?;
             lengths[i as usize % 10] = f64::from(far / n as f32);
             errors[i as usize % 10] = error / n as f64;
             let spread = |t: &[f64; 10]| {
@@ -259,8 +271,8 @@ impl Balloon {
                 t.iter().fold(0.0, |s, v| s + (v - mean) * (v - mean))
             };
             let now = spread(&lengths) + 10.0 * spread(&errors);
-            let measure = (before + now) / 2.0;
-            before = now;
+            let measure = (last + now) / 2.0;
+            last = now;
             if end.is_none()
                 && ((i > until.least && 10_000.0 * measure < until.measure) || i > until.most)
             {
@@ -269,8 +281,8 @@ impl Balloon {
             if end == Some(i) {
                 return Ok(i + 1);
             }
-            i += 1;
         }
+        Ok(0)
     }
 
     /// The voxels that the triangles go through, the surface moved by `h` along its normals.
@@ -306,6 +318,18 @@ impl Balloon {
             }
         }
         bits
+    }
+
+    /// The surface drawn into a volume of bytes (`-surf_debug`): its triangles, then its vertices.
+    pub fn draw(&self, on: &mut [u8]) {
+        const TRIANGLES: u8 = 255;
+        const VERTICES: u8 = 80;
+        self.drawn(0.0).places().for_each(|k| on[k] = TRIANGLES);
+        for at in &self.shape.at {
+            if let Some(at) = self.grid.voxel(three(at)) {
+                on[self.grid.place(at)] = VERTICES;
+            }
+        }
     }
 
     /// The voxels outside the surface (§5.2), drawn `h` further out.

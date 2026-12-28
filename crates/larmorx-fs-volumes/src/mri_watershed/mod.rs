@@ -19,6 +19,7 @@ mod tissues;
 mod white;
 
 use larmorx_core::defects::{FS_1668, FS_1669, FS_1670};
+use larmorx_fs_atlas::gca::Atlas;
 use larmorx_fs_core::io::transform::Map;
 use larmorx_fs_core::maths::Returned;
 use larmorx_fs_core::maths::matrix::Matrix;
@@ -28,6 +29,7 @@ use larmorx_fs_core::romp::thread_count;
 use larmorx_fs_core::{Process, Stop};
 
 use crate::input::{Reader, is_conformed};
+use crate::text::doubles;
 use basins::Watershed;
 use guide::Guide;
 use options::{Options, Template};
@@ -179,11 +181,11 @@ struct Way {
 struct Space {
     volume: VolGeom,
     matrix: Matrix,
-    atlas: larmorx_fs_atlas::gca::Atlas,
+    atlas: Atlas,
 }
 
 impl Way {
-    fn with(self, atlas: larmorx_fs_atlas::gca::Atlas) -> Space {
+    fn with(self, atlas: Atlas) -> Space {
         let Way { volume, matrix } = self;
         Space {
             volume,
@@ -200,15 +202,10 @@ fn product(p: &mut Process, a: &Matrix, b: &Matrix) -> Result<Matrix, Stop> {
     }
 }
 
-/// §2.4: the transform between voxels.
-fn voxel_to_voxel(
-    _p: &mut Process,
-    atlas: &larmorx_fs_atlas::gca::Atlas,
-    lta: Lta,
-    m: &Mri,
-) -> Result<Way, Stop> {
+/// The space of an atlas's volume.
+fn space_of(atlas: &Atlas) -> VolGeom {
     let g = &atlas.geometry;
-    let volume = VolGeom {
+    VolGeom {
         valid: 1,
         ras_good_flag: 1,
         width: g.width,
@@ -222,15 +219,61 @@ fn voxel_to_voxel(
         z: g.cosines[2],
         c: g.centre,
         ..VolGeom::default()
-    };
+    }
+}
+
+/// §2.4: the transform between voxels. One between scanner coordinates becomes one, and the atlas takes the input's grid.
+fn voxel_to_voxel(p: &mut Process, atlas: &Atlas, lta: Lta, m: &Mri) -> Result<Way, Stop> {
+    let atlas = space_of(atlas);
     let kind = lta.kind;
     let first = lta.xforms.into_iter().next().ok_or(CRASHED)?;
     let matrix = first.m_l.ok_or(CRASHED)?;
     if kind == lta_type::LINEAR_VOX_TO_VOX {
-        return Ok(Way { volume, matrix });
+        return Ok(Way {
+            volume: atlas,
+            matrix,
+        });
     }
-    let _ = (m, &FS_1668);
-    Err(CRASHED)
+    p.put_out(b"INFO: original RAS-to-RAS transform\n");
+    p.matrix_print(Some(false), Some(&matrix), 5);
+    let mut volume = m.geom.clone();
+    if volume.c != first.dst.c {
+        let reproduce = p.mode().reproduce();
+        let what = if reproduce {
+            "the input's centre"
+        } else {
+            "the target's centre"
+        };
+        p.note(&FS_1668, what);
+        if !reproduce {
+            volume.c = first.dst.c;
+        }
+    }
+    let from_ras = p.extract_i_to_r(&volume)?;
+    let from_ras = p.inverse_of(&from_ras)?.ok_or(Stop::Exit(1))?;
+    let to_ras = p.extract_i_to_r(&m.geom)?;
+    let half = product(p, &matrix, &to_ras)?;
+    let matrix = product(p, &from_ras, &half)?;
+    p.put_out(b"INFO: modified VOX-to-VOX transform\n");
+    p.matrix_print(Some(false), Some(&matrix), 5);
+    let sides = [
+        ("width", atlas.width, volume.width),
+        ("height", atlas.height, volume.height),
+        ("depth", atlas.depth, volume.depth),
+    ];
+    for (what, from, to) in sides.into_iter().filter(|s| s.1 != s.2) {
+        p.put_out(format!("gca {what} modified from {from} to {to}\n").as_bytes());
+    }
+    let sizes = [
+        ("xsize", atlas.xsize, volume.xsize),
+        ("ysize", atlas.ysize, volume.ysize),
+        ("zsize", atlas.zsize, volume.zsize),
+    ];
+    for (what, from, to) in sizes.into_iter().filter(|s| s.1 != s.2) {
+        let text = format!("gca {what} modified from %.3f to %.3f\n");
+        p.put_out(&doubles(&text, &[from, to].map(f64::from)));
+    }
+    Ok(Way { volume, matrix })
 }
 
 /// §3 to §5: the brain of a volume of bytes; none where it was not found.
@@ -252,16 +295,24 @@ fn strip(
     let Some(found) = basins::find(p, o, &mut v, size, guide, m, threads)? else {
         return Ok(None);
     };
-    let on = if o.template == Template::None {
-        alone(&found, &v, size)
+    let result = if o.template == Template::None {
+        let on = alone(&found, &v, size);
+        input.iter().zip(on).map(|(v, on)| v * on).collect()
     } else {
-        fitted::fitted(p, o, &found, input, size, m, guide, threads)?
+        drop(v);
+        let subject = fitted::Subject {
+            options: o,
+            found: &found,
+            input,
+            volume: m,
+            guide,
+            threads,
+        };
+        fitted::fitted(p, &subject, size)?
     };
     let mut out = crate::voxels::like(p, m, types::UCHAR, 1)?;
     let voxels = out.voxels.as_deref_mut().ok_or(CRASHED)?;
-    for ((to, v), on) in voxels.iter_mut().zip(input).zip(on) {
-        *to = v * on;
-    }
+    voxels[..result.len()].copy_from_slice(&result);
     Ok(Some(out))
 }
 

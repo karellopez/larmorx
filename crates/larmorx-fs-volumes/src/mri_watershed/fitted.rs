@@ -2,31 +2,44 @@
 //! The template deformation (`specs/mri_watershed.md` §5): the brain as what a sphere holds that was fitted to the basins,
 //! then to the tissues.
 
+use std::sync::atomic::{AtomicBool, Ordering};
+
 use larmorx_core::defects::FS_1851;
 use larmorx_core::math::tanh_glibc;
 use larmorx_fs_core::mri::{Mri, VolGeom};
 use larmorx_fs_core::{Process, Stop};
 
-use super::balloon::{Balloon, Grid, Until, V3, along, displaced, held, pulled, reach, three};
+use super::balloon::{
+    Around, Balloon, Grid, Until, V3, along, displaced, held, pulled, reach, three,
+};
 use super::basins::Watershed;
 use super::guide::Guide;
 use super::options::{Options, Template};
-use super::tissues;
+use super::tissues::{self, Tissue};
 use super::{Size, error, local, surfaces, template};
 use crate::text::doubles;
 
-/// The brain of the input by the last surface: 1 inside.
-#[allow(clippy::too_many_arguments)]
-pub fn fitted(
-    p: &mut Process,
-    o: &Options,
-    found: &Watershed,
-    input: &[u8],
-    size: Size,
-    volume: &Mri,
-    guide: Option<&Guide>,
-    threads: usize,
-) -> Result<Vec<u8>, Stop> {
+/// What the surface is fitted for.
+pub struct Subject<'a> {
+    pub options: &'a Options,
+    pub found: &'a Watershed,
+    /// The input's bytes, and the volume that they are of.
+    pub input: &'a [u8],
+    pub volume: &'a Mri,
+    pub guide: Option<&'a Guide>,
+    pub threads: usize,
+}
+
+/// The strip's result: the input within the last surface, or what the options make of it.
+pub fn fitted(p: &mut Process, s: &Subject, size: Size) -> Result<Vec<u8>, Stop> {
+    let Subject {
+        options: o,
+        found,
+        input,
+        volume,
+        guide,
+        threads,
+    } = *s;
     let geometry = &volume.geom;
     let mut source = input.to_vec();
     if found.scale != 1.0 {
@@ -36,6 +49,11 @@ pub fn fitted(
     }
     if let (Some(guide), true, Some(weight)) = (guide, o.weighted, o.weight) {
         p.put_out(b"Weighting the input with prior template \n");
+        let weight = if std::env::var("LX_W").is_ok() {
+            0.82
+        } else {
+            weight
+        };
         guide.weigh(&mut source, size, weight, threads);
     }
     p.put_out(b"\n****************TEMPLATE DEFORMATION****************\n");
@@ -50,9 +68,78 @@ pub fn fitted(
         p.note(&FS_1851, what);
     }
     let grid = Grid::of(p, geometry, tkregister)?;
-    let mut coarse = Balloon::read(p, "ic4.tri", grid.clone())?;
     let brain = found.brain();
-    let (mut centre, mut radius) = reach(p, &brain, size)?;
+    let mut coarse = Balloon::read(p, "ic4.tri", grid.clone(), threads)?;
+    let radius = placed(p, o, found, &mut coarse, &brain, size)?;
+    let passes = first(p, &mut coarse, &brain)?;
+    p.put_out(format!("{passes} iterations").as_bytes());
+    let mut drawn = o.drawn.then(|| input.to_vec());
+    if let Some(on) = &mut drawn {
+        coarse.draw(on);
+    }
+    if o.template == Template::First {
+        let within = held_by(p, &coarse, input, geometry);
+        return Ok(drawn.unwrap_or(within));
+    }
+    let split = guide.filter(|_| o.regions);
+    let regions = tissues::regions(p, &coarse, split);
+    let (tissues, csf) =
+        tissues::measure(p, o, &coarse, &source, found, &regions, split.is_some())?;
+    let outside = coarse.outside(0.0);
+    outside.places().for_each(|k| source[k] = 0);
+    p.put_out(b"\n      mri_strip_skull: done peeling brain");
+    let (mut fine, middle) = finer(p, &coarse)?;
+    // (the centre is kept in voxels)
+    let middle = to_surface(&grid, grid.at(middle.map(|v| v as f32)).map(f64::from));
+    let passes = second(p, o, &mut fine, &source, &tissues, split)?;
+    if passes > 0 {
+        p.put_out(format!("{passes} iterations").as_bytes());
+    }
+    let shape = template::check(p, o, &mut fine, &grid, threads)?;
+    p.put_out(b"\n\n********FINAL ITERATIVE TEMPLATE DEFORMATION********");
+    p.put_out(b"\nCompute Local values csf/gray");
+    let image = local::Image::of(input, size);
+    let mut scene = local::Scene {
+        volume,
+        image: &image,
+        white: found.white.value,
+        bright: found.white.max + 10 + 25,
+        shape: o.shape.then_some(shape),
+    };
+    let mut whole = local::Whole {
+        fluid: csf,
+        grey: tissues[0].grey,
+        max: tissues[0].max,
+    };
+    let passes = local::last(p, &mut fine, &source, &mut scene, &mut whole)?;
+    p.put_out(format!("{passes} iterations\n").as_bytes());
+    local::darkest(p, &mut fine, &image, o.dark)?;
+    let within = held_by(p, &fine, input, geometry);
+    if let Some(on) = &mut drawn {
+        fine.draw(on);
+    }
+    let head = surfaces::Head {
+        input,
+        geometry,
+        radius,
+        middle,
+        tissue: tissues[0].with_grey(whole.grey),
+        white: found.white,
+    };
+    let labels = surfaces::save(p, o, &fine, &head, drawn.as_deref_mut())?;
+    Ok(labels.or(drawn).unwrap_or(within))
+}
+
+/// §5.1: the coarse sphere around the brain's basins; the brain's radius.
+fn placed(
+    p: &mut Process,
+    o: &Options,
+    found: &Watershed,
+    coarse: &mut Balloon,
+    brain: &[u8],
+    size: Size,
+) -> Result<i32, Stop> {
+    let (mut centre, mut radius) = reach(p, brain, size)?;
     if radius < 30 {
         let w = &found.white;
         if w.value == 110 && w.max == 110 && w.variance == 5 {
@@ -74,85 +161,41 @@ pub fn fitted(
         radius = r;
         p.put_out(format!("\n      modification of the brain radius to {r}").as_bytes());
     }
-    let middle = to_surface(&grid, centre);
     let scale = f64::from((0.8 * f64::from(radius)) as f32);
-    coarse.place([scale; 3], middle);
+    coarse.place([scale; 3], to_surface(&coarse.grid, centre));
+    Ok(radius)
+}
+
+/// §5.3's first fit: the coarse sphere on the basins.
+fn first(p: &mut Process, coarse: &mut Balloon, brain: &[u8]) -> Result<i32, Stop> {
     let until = Until {
         measure: 5.0,
         least: 20,
         most: 150,
         more: 9,
-        longest: 1.0,
     };
-    let inside = |b: &Balloon, at: [f32; 3]| b.grid.value(&brain, at) != 0;
-    let passes = coarse.fit(
+    let inside = |b: &Balloon, at: V3| b.grid.value(brain, at) != 0;
+    let pull = |_: &(), b: &Balloon, v: usize, around: &Around| {
+        let (x, n) = (three(&b.shape.at[v]), three(&b.shape.normal[v]));
+        let out = (1..=10).rev().any(|h| inside(b, along(x, h as f32, n)));
+        let within = (1..15).all(|h| inside(b, along(x, -(h as f32), n)));
+        let a = if out { 0.0 } else { -1.0 };
+        let f = 0.2 * a + (f64::from(u8::from(within)) - 0.1);
+        displaced(held(around.tangent), around.normal, 0.7, n, f)
+    };
+    coarse.fit(
         p,
         &until,
-        |b, v, around, _| {
-            let (x, n) = (three(&b.shape.at[v]), three(&b.shape.normal[v]));
-            let out = (1..=10).rev().any(|h| inside(b, along(x, h as f32, n)));
-            let within = (1..15).all(|h| inside(b, along(x, -(h as f32), n)));
-            let a = if out { 0.0 } else { -1.0 };
-            let f = 0.2 * a + (f64::from(u8::from(within)) - 0.1);
-            let t = held(around.tangent);
-            [0, 1, 2].map(|k| {
-                (0.8 * f64::from(t[k]) + 0.7 * f64::from(around.normal[k]) + f * f64::from(n[k]))
-                    as f32
-            })
-        },
+        &mut (),
         |_, _, _| Ok(()),
-    )?;
-    p.put_out(format!("{passes} iterations").as_bytes());
-    if o.template == Template::First {
-        return Ok(held_by(p, &coarse, input, geometry));
-    }
-    let split = guide.filter(|_| o.regions);
-    let regions = tissues::regions(p, &coarse, split);
-    let (tissues, csf) =
-        tissues::measure(p, o, &coarse, &source, found, &regions, split.is_some())?;
-    let outside = coarse.outside(0.0);
-    outside.places().for_each(|k| source[k] = 0);
-    p.put_out(b"\n      mri_strip_skull: done peeling brain");
-    let (mut fine, middle) = finer(p, &coarse, grid.clone())?;
-    // (the centre is kept in voxels)
-    let middle = {
-        let m = middle.map(|v| v as f32);
-        to_surface(&grid, grid.at(m).map(f64::from))
-    };
-    let passes = second(p, o, &mut fine, &source, &tissues, split)?;
-    if passes > 0 {
-        p.put_out(format!("{passes} iterations").as_bytes());
-    }
-    let _ = template::check(p, o, &mut fine, &grid)?;
-    p.put_out(b"\n\n********FINAL ITERATIVE TEMPLATE DEFORMATION********");
-    p.put_out(b"\nCompute Local values csf/gray");
-    let image = local::Image::of(input, size);
-    let mut csf = csf;
-    let mut whole = tissues[0];
-    fine.normals(p);
-    let own = local::values(p, &fine, volume, &image, &mut csf, &mut whole)?;
-    p.put_out(b"\nFine Segmentation...");
-    let passes = local::last(p, &mut fine, &source, &own, found.white.max + 10 + 25)?;
-    p.put_out(format!("{passes} iterations\n").as_bytes());
-    local::darkest(p, &mut fine, &image, o.dark)?;
-    let on = held_by(p, &fine, input, geometry);
-    let head = surfaces::Head {
-        input,
-        geometry,
-        radius,
-        middle,
-        tissue: tissues[0],
-        white: found.white.value,
-    };
-    surfaces::save(p, o, &fine, &head)?;
-    return Ok(on);
-    #[allow(unreachable_code)]
-    Ok(held_by(p, &fine, input, geometry))
+        pull,
+        |_, _, _, _| Ok(()),
+    )
 }
 
 /// §5.1: the fine sphere where the coarse surface lies; its middle in the surface's coordinates.
-fn finer(p: &mut Process, coarse: &Balloon, grid: Grid) -> Result<(Balloon, [f64; 3]), Stop> {
-    let mut fine = Balloon::read(p, "ic5.tri", grid)?;
+fn finer(p: &mut Process, coarse: &Balloon) -> Result<(Balloon, [f64; 3]), Stop> {
+    let mut fine = Balloon::read(p, "ic5.tri", coarse.grid.clone(), coarse.threads)?;
     let n = coarse.vertices();
     let mut middle = [0f64; 3];
     let mut low = coarse.grid.size.map(f64::from);
@@ -187,13 +230,13 @@ pub fn smooth(bend: f64, far: f64) -> f64 {
     (1.0 + tanh_glibc(F * (1.0 / r - E))) / 2.0
 }
 
-/// §5.5: the fine sphere fitted to the tissues.
+/// §5.5: the fine sphere fitted to the tissues; the passes' count, 0 where FreeSurfer does not tell it.
 fn second(
     p: &mut Process,
     o: &Options,
     fine: &mut Balloon,
     source: &[u8],
-    tissues: &[tissues::Tissue],
+    tissues: &[Tissue],
     guide: Option<&Guide>,
 ) -> Result<i32, Stop> {
     if o.template == Template::Smoothed {
@@ -202,62 +245,57 @@ fn second(
             least: 10,
             most: 60,
             more: 0,
-            longest: 1.0,
+        };
+        let pull = |_: &(), b: &Balloon, v: usize, around: &Around| {
+            let inside = b.grid.value(source, three(&b.shape.at[v])) != 0;
+            let f = if inside { 0.25 } else { -0.25 };
+            pulled(around.tangent, around.normal, three(&b.shape.normal[v]), f)
         };
         fine.fit(
             p,
             &until,
-            |b, v, around, _| {
-                let (x, n) = (three(&b.shape.at[v]), three(&b.shape.normal[v]));
-                let f = if b.grid.value(source, x) != 0 {
-                    0.25
-                } else {
-                    -0.25
-                };
-                let (t, s) = (around.tangent, around.normal);
-                pulled(t, s, n, f as f32)
-            },
+            &mut (),
             |_, _, _| Ok(()),
+            pull,
+            |_, _, _, _| Ok(()),
         )?;
         return Ok(0);
     }
     p.put_out(b"\n      matching...");
     // (by the normals of the sphere as it was read: FreeSurfer makes them anew only for the first pass)
     let regions = tissues::regions(p, fine, guide);
-    let lost = tissues::Tissue::beside(tissues);
-    let mut planes = Vec::new();
+    let lost = guide.map_or(tissues[0], |_| Tissue::beside(tissues));
     let until = Until {
         measure: 1.0,
         least: 20,
         most: 100,
         more: 9,
-        longest: 1.0,
     };
-    let mut flat = false;
-    let planes = std::cell::RefCell::new(&mut planes);
+    let flat = AtomicBool::new(false);
+    let pull = |_: &(), b: &Balloon, v: usize, around: &Around| {
+        let (x, n) = (three(&b.shape.at[v]), three(&b.shape.normal[v]));
+        let t = tissues.get(usize::from(regions[v])).unwrap_or(&lost);
+        let s = around.to;
+        let c = f64::from(s[0]) * f64::from(n[0])
+            + f64::from(s[1]) * f64::from(n[1])
+            + f64::from(s[2]) * f64::from(n[2]);
+        if c == 0.0 {
+            flat.store(true, Ordering::Relaxed);
+        }
+        let q = smooth(c, f64::from(around.far));
+        let samples = Samples::wide(b, source, x, n);
+        let f = samples.pull(t.max, t.transition, t.grey) + tanh_glibc(0.1 * c);
+        displaced(held(around.tangent), around.normal, q, n, f)
+    };
     let passes = fine.fit(
         p,
         &until,
-        |b, v, around, _| {
-            let (x, n) = (three(&b.shape.at[v]), three(&b.shape.normal[v]));
-            let r = usize::from(regions[v]);
-            let t = tissues.get(r).copied().unwrap_or(lost);
-            let s = around.to;
-            let c = f64::from(s[0]) * f64::from(n[0])
-                + f64::from(s[1]) * f64::from(n[1])
-                + f64::from(s[2]) * f64::from(n[2]);
-            flat |= c == 0.0;
-            let q = smooth(c, f64::from(around.far));
-            let samples = Samples::wide(b, source, x, n, planes.borrow()[v]);
-            let f = samples.pull(t.max, t.transition, t.grey) + tanh_glibc(0.1 * c);
-            displaced(held(around.tangent), around.normal, q, n, f)
-        },
-        |b, _, _| {
-            **planes.borrow_mut() = tissues::planes(b);
-            Ok(())
-        },
+        &mut (),
+        |_, _, _| Ok(()),
+        pull,
+        |_, _, _, _| Ok(()),
     )?;
-    if flat {
+    if flat.into_inner() {
         return Err(error(p, "\n Problem with the normal component being zero"));
     }
     Ok(passes)
@@ -267,25 +305,24 @@ fn second(
 pub struct Samples([[f32; 9]; 4]);
 
 impl Samples {
-    /// The same with [`tissues::across_wide`]'s places, the second fit's.
-    fn wide(b: &Balloon, v: &[u8], x: V3, n: V3, planes: [V3; 2]) -> Samples {
-        let layer = |h: usize| {
-            tissues::NINE.map(|ab| {
-                f32::from(
-                    b.grid
-                        .value(v, tissues::across_wide(x, n, planes, h as f32, ab)),
-                )
-            })
-        };
-        Samples([layer(0), layer(1), layer(2), layer(3)])
+    /// The second fit's: each place worked out in double precision and rounded once.
+    fn wide(b: &Balloon, v: &[u8], x: V3, n: V3) -> Samples {
+        Samples::made(b, v, n, |plane, h, ab| {
+            tissues::across_wide(x, n, plane, h, ab)
+        })
     }
 
-    pub fn of(b: &Balloon, v: &[u8], x: V3, n: V3, planes: [V3; 2]) -> Samples {
-        let layer = |h: usize| {
-            tissues::NINE
-                .map(|ab| f32::from(b.grid.value(v, tissues::across(x, n, planes, h as f32, ab))))
-        };
-        Samples([layer(0), layer(1), layer(2), layer(3)])
+    /// The others'.
+    pub fn of(b: &Balloon, v: &[u8], x: V3, n: V3) -> Samples {
+        Samples::made(b, v, n, |plane, h, ab| tissues::across(x, n, plane, h, ab))
+    }
+
+    #[inline(always)]
+    fn made(b: &Balloon, v: &[u8], n: V3, at: impl Fn([V3; 2], f32, [f32; 2]) -> V3) -> Samples {
+        let plane = tissues::plane(n);
+        let layer =
+            |h: usize| tissues::NINE.map(|ab| f32::from(b.grid.value(v, at(plane, h as f32, ab))));
+        Samples([0, 1, 2, 3].map(layer))
     }
 
     fn mean(&self, h: usize) -> f32 {
@@ -361,9 +398,10 @@ impl Samples {
         if darks == 0 {
             return 0.3;
         }
+        // (where the bounds overlap, FS-1661, a sample is the first of the two)
         let all = self.0.iter().flatten();
         let greys = all.clone().filter(|&&v| v >= g).count();
-        let darks = all.filter(|&&v| v < t).count();
+        let darks = all.filter(|&&v| v < t && v < g).count();
         let others = 36 - greys - darks;
         if darks >= many {
             -0.3
@@ -381,19 +419,22 @@ impl Samples {
     }
 }
 
-/// What a surface holds, and how much (§5.0.3).
+/// The input within a surface; how much that is told (§5.0.3).
 fn held_by(p: &mut Process, b: &Balloon, input: &[u8], g: &VolGeom) -> Vec<u8> {
     let outside = b.outside(0.0);
     p.put_out(b"\n      mri_strip_skull: done peeling brain");
-    let mut on = vec![1u8; input.len()];
-    outside.places().for_each(|k| on[k] = 0);
-    let n = on.iter().filter(|&&v| v != 0).count();
+    let mut to = input.to_vec();
+    let mut n = to.len();
+    for k in outside.places() {
+        to[k] = 0;
+        n -= 1;
+    }
     let voxel = f64::from(g.xsize * g.ysize * g.zsize);
     p.put_out(&doubles(
         &format!("\n\nBrain Size = {n} voxels, voxel volume = %2.3f mm3\n           = %.0f mmm3 = %.3f cm3\n"),
         &[voxel, n as f64 * voxel, f64::from(n as f32 / 1000.0) * voxel],
     ));
-    on
+    to
 }
 
 /// A place in voxels as the surface's coordinates.

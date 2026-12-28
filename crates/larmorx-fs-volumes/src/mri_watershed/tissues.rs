@@ -2,6 +2,8 @@
 //! The values of the fluid and of the grey matter at the brain's surface (`specs/mri_watershed.md` §5.4), of the whole brain
 //! and of each region that an atlas tells.
 
+use std::sync::LazyLock;
+
 use larmorx_core::defects::{FS_1661, FS_1662, FS_1663};
 use larmorx_fs_core::{Process, Stop};
 
@@ -47,6 +49,10 @@ impl Tissue {
         Tissue::given([other.half, other.grey, other.grey_least])
     }
 
+    pub fn with_grey(self, grey: i32) -> Tissue {
+        Tissue { grey, ..self }
+    }
+
     pub fn given([max, transition, grey]: [i32; 3]) -> Tissue {
         Tissue {
             max,
@@ -57,40 +63,35 @@ impl Tissue {
     }
 }
 
-/// The planes across the normals: two unit vectors a vertex.
-pub fn planes(b: &Balloon) -> Vec<[V3; 2]> {
-    let mut directions = Vec::with_capacity(26);
-    for x in -1..=1 {
-        for y in -1..=1 {
-            for z in -1..=1 {
-                if [x, y, z] != [0, 0, 0] {
-                    let v = [x, y, z].map(|v| v as f32);
-                    let l = length(v);
-                    directions.push(v.map(|v| v / l));
-                }
-            }
+/// The 26 directions to a voxel's neighbours, of unit length.
+static DIRECTIONS: LazyLock<[V3; 26]> = LazyLock::new(|| {
+    let mut to = [[0.0; 3]; 26];
+    let all = (0..27).filter(|&k| k != 13);
+    for (to, k) in to.iter_mut().zip(all) {
+        let v = [k / 9 - 1, k / 3 % 3 - 1, k % 3 - 1].map(|v| v as f32);
+        let l = length(v);
+        *to = v.map(|v| v / l);
+    }
+    to
+});
+
+/// The plane across a normal: two unit vectors.
+pub fn plane(n: V3) -> [V3; 2] {
+    let mut best = (f32::MAX, [0.0; 3]);
+    for &d in &*DIRECTIONS {
+        let s = dot(d, n).abs();
+        if s < best.0 {
+            best = (s, d);
         }
     }
-    (0..b.vertices())
-        .map(|v| {
-            let n = three(&b.shape.normal[v]);
-            let mut best = (f32::MAX, [0.0; 3]);
-            for &d in &directions {
-                let s = dot(d, n).abs();
-                if s < best.0 {
-                    best = (s, d);
-                }
-            }
-            let a = best.1;
-            let c = [
-                n[1] * a[2] - n[2] * a[1],
-                n[2] * a[0] - n[0] * a[2],
-                n[0] * a[1] - n[1] * a[0],
-            ];
-            let l = length(c);
-            [a, c.map(|v| v / l)]
-        })
-        .collect()
+    let a = best.1;
+    let c = [
+        n[1] * a[2] - n[2] * a[1],
+        n[2] * a[0] - n[0] * a[2],
+        n[0] * a[1] - n[1] * a[0],
+    ];
+    let l = length(c);
+    [a, c.map(|v| v / l)]
 }
 
 /// The same, each sum in double precision and rounded once.
@@ -122,16 +123,16 @@ pub fn regions(p: &mut Process, b: &Balloon, guide: Option<&Guide>) -> Vec<u8> {
     let Some(guide) = guide else {
         return vec![region::WHOLE; b.vertices()];
     };
-    let planes = planes(b);
     let reproduce = p.mode().reproduce();
     let mut lost = false;
     let out = (0..b.vertices())
         .map(|v| {
             let (x, n) = (three(&b.shape.at[v]), three(&b.shape.normal[v]));
+            let plane = plane(n);
             for h in 0..=25 {
                 for c in 0..4 {
                     for ab in NINE {
-                        let at = across(x, n, planes[v], (h + c) as f32, ab);
+                        let at = across(x, n, plane, (h + c) as f32, ab);
                         let Some(place) = b.grid.voxel(at) else {
                             continue;
                         };
@@ -213,7 +214,6 @@ pub fn measure(
     regions: &[u8],
     split: bool,
 ) -> Result<([Tissue; region::COUNT], i32), Stop> {
-    let planes = planes(b);
     let white = &found.white;
     let c3 = 3 * found.csf;
     let brightest = found.brightest;
@@ -242,7 +242,7 @@ pub fn measure(
             }
         }
         if i32::from(darkest.0) < c3 {
-            let [one, mut other] = planes[v];
+            let [one, mut other] = plane(n);
             for ab in NINE {
                 let at = b.grid.voxel(across(x, n, [one, other], darkest.1, ab));
                 if let Some(at) = at {
@@ -291,12 +291,13 @@ pub fn measure(
         // (FS-1661: a vertex without a region reads and counts in what stands beside the regions' numbers)
         let lost = regions[v] == region::NONE;
         let (x, n) = (three(&b.shape.at[v]), three(&b.shape.normal[v]));
+        let plane = plane(n);
         let mut deep = None;
         for h in 0..=25 {
             let mut values = [0f32; 36];
             for c in 0..4 {
                 for (k, ab) in NINE.into_iter().enumerate() {
-                    let at = across(x, n, planes[v], (h + c) as f32, ab);
+                    let at = across(x, n, plane, (h + c) as f32, ab);
                     values[c as usize * 9 + k] = f32::from(b.grid.value(source, at));
                 }
             }
@@ -336,7 +337,7 @@ pub fn measure(
         }
         for h in outer..inner {
             for ab in NINE {
-                let at = across(x, n, planes[v], h as f32, ab);
+                let at = across(x, n, plane, h as f32, ab);
                 let value = b.grid.value(source, at);
                 if i32::from(value) > lowest / 4 && i32::from(value) < below {
                     grey[0][usize::from(value)] += 1;
@@ -486,8 +487,7 @@ fn the_grey(
         }
     }
     let g = t.grey;
-    // (a quarter of the float that the search left)
-    let low = end(&both, g, -1, f64::from(best / 4.0), -1);
+    let low = end(&both, g, -1, both[g as usize] / 4.0, -1);
     let low = (3 * low / 2 - g / 2).max(0);
     match zero((low..=g).map(|k| (k, both[k as usize]))) {
         Some(z) => t.grey_least = z.max(0.0) as i32,

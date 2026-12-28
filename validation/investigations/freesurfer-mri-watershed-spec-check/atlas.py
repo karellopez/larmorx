@@ -416,7 +416,9 @@ def passes(d, vol, near):
     lin = tab(d, "localin")
     lout = tab(d, "localout")
     words = [
-        re.findall(r" (-?(?:nan|[0-9][-0-9.e+]*))", line) for line in t if line.startswith("local missing")
+        re.findall(r" (-?(?:nan|[0-9][-0-9.e+]*))", line)
+        for line in t
+        if line.startswith("local missing")
     ]
     wm = float(
         re.search(r"wm_int (\d+)", next(line for line in t if line.startswith("state"))).group(1)

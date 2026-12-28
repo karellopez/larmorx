@@ -1,0 +1,1192 @@
+pctsurfcon: FreeSurfer 8.2.0's answers (compare.py --program pctsurfcon --table)
+
+## none
+$ pctsurfcon
+status 1
+|
+| pctsurfcon - compute surface-wise gray/white contrast
+|
+| Required Arguments:
+|
+|   --s subject  : FreeSurfer subject name
+|
+| Other Arguments:
+|
+|   --fsvol fsvol : use fsvol instead of rawavg
+|   --b outbase : use outbase instead of w-g.pct (?h.w-g.pct.mgh)
+|   --lh-only, --no-rh : compute lh only
+|   --rh-only, --no-lh : compute rh only
+|   --gm-proj-frac frac : GM projection fraction (default, 0.3)
+|   --gm-proj-abs  dist : GM projection distance (default is to use frac)
+|   --wm-proj-abs  dist : WM projection distance (default is 1 mm)
+|   --neg : compute G-W instead of W-G
+|   --no-mask : do not mask out non-cortical regions
+|   --pial : use pial surface as base (instead of white) to compute gray/CSF contrast
+|
+| Even more arguments
+|
+|  --mgz : extension, default ext is mgh
+|  --nii.gz : extension, default ext is mgh
+|
+|   --tmp tmpdir  : temporary dir (implies --nocleanup)
+|   --nocleanup  : do not delete temporary files
+|   --version : print version and exit
+|   --help    : print help and exit
+|
+
+## help
+$ pctsurfcon --s s1 --help
+status 1
+|
+| pctsurfcon - compute surface-wise gray/white contrast
+|
+| Required Arguments:
+|
+|   --s subject  : FreeSurfer subject name
+|
+| Other Arguments:
+|
+|   --fsvol fsvol : use fsvol instead of rawavg
+|   --b outbase : use outbase instead of w-g.pct (?h.w-g.pct.mgh)
+|   --lh-only, --no-rh : compute lh only
+|   --rh-only, --no-lh : compute rh only
+|   --gm-proj-frac frac : GM projection fraction (default, 0.3)
+|   --gm-proj-abs  dist : GM projection distance (default is to use frac)
+|   --wm-proj-abs  dist : WM projection distance (default is 1 mm)
+|   --neg : compute G-W instead of W-G
+|   --no-mask : do not mask out non-cortical regions
+|   --pial : use pial surface as base (instead of white) to compute gray/CSF contrast
+|
+| Even more arguments
+|
+|  --mgz : extension, default ext is mgh
+|  --nii.gz : extension, default ext is mgh
+|
+|   --tmp tmpdir  : temporary dir (implies --nocleanup)
+|   --nocleanup  : do not delete temporary files
+|   --version : print version and exit
+|   --help    : print help and exit
+|
+|
+| Computes the vertex-by-vertex percent contrast between white and gray
+| matter. The computation is:
+|
+|          100*(W-G)
+|    pct = ---------
+|          0.5*(W+G)
+|
+| The white matter is sampled 1mm below the white surface. This distance
+| is changeable with --wm-proj-abs. The gray matter is sampled 30% the
+| thickness into the cortex. This fraction is changeable with
+| --gm-proj-frac. The volume that is sampled is rawavg.mgz, but this
+| can be changed with --fsvol.
+|
+| The output is stored in the surf dir of the given subject as
+| ?h.w-g.pct.mgh. This can be changed to ?h.outbase.mgh with <
+| --o outbase.
+|
+| Note: the non-cortex region is zeroed-out by default. This can be
+| overridden with the --no-mask flag.
+|
+| Example:
+|
+| pctsurfcon --s subject
+|
+
+## version
+$ pctsurfcon --s s1 --version --help
+status 0
+| pctsurfcon 8.2.0
+
+## no-value
+$ pctsurfcon --fsvol
+status 1
+| ERROR: flag --fsvol requires one argument
+
+## unknown
+$ pctsurfcon --s s1 --both x
+status 1
+| ERROR: Flag --both unrecognized.
+| --s s1 --both x
+
+## no-subject
+$ pctsurfcon --no-mask
+status 1
+| ERROR: must spec a subject id
+
+## no-such-subject
+$ pctsurfcon --s s1
+status 1
+| ERROR: cannot find s1 in @DIR@
+
+## no-volume
+$ pctsurfcon --s s1
+status 1
+| ERROR: cannot find @DIR@/s1/mri/rawavg.mgz
+
+## no-such-mov
+$ pctsurfcon --mov x.mgz --reg y.lta
+status 1
+| ERROR: cannot find x.mgz
+
+## no-such-reg
+$ pctsurfcon --reg y.lta --mov x.mgz
+status 1
+| ERROR: cannot find y.lta
+
+## all
+$ pctsurfcon --s s1
+status 0
+| Log file is @DIR@/s1/scripts/pctsurfcon.log
+| <date>
+| setenv SUBJECTS_DIR @DIR@
+| cd @DIR@
+| @FS@/bin/pctsurfcon
+| pctsurfcon 8.2.0
+| <uname -a>
+| FREESURFER_HOME @FS@
+| mri_vol2surf --mov @DIR@/s1/mri/rawavg.mgz --hemi lh --noreshape --interp trilinear --projdist -1 --o @DIR@/s1/surf/tmp.pctsurfcon.<n>/lh.wm.mgh --regheader s1 --cortex
+| stand-in mri_vol2surf --mov @DIR@/s1/mri/rawavg.mgz --hemi lh --noreshape --interp trilinear --projdist -1 --o @DIR@/s1/surf/tmp.pctsurfcon.<n>/lh.wm.mgh --regheader s1 --cortex
+| mri_vol2surf --mov @DIR@/s1/mri/rawavg.mgz --hemi lh --noreshape --interp trilinear --o @DIR@/s1/surf/tmp.pctsurfcon.<n>/lh.gm.mgh --projfrac 0.3 --regheader s1 --cortex
+| stand-in mri_vol2surf --mov @DIR@/s1/mri/rawavg.mgz --hemi lh --noreshape --interp trilinear --o @DIR@/s1/surf/tmp.pctsurfcon.<n>/lh.gm.mgh --projfrac 0.3 --regheader s1 --cortex
+| mri_concat @DIR@/s1/surf/tmp.pctsurfcon.<n>/lh.wm.mgh @DIR@/s1/surf/tmp.pctsurfcon.<n>/lh.gm.mgh --paired-diff-norm --mul 100 --o @DIR@/s1/surf/lh.w-g.pct.mgh
+| stand-in mri_concat @DIR@/s1/surf/tmp.pctsurfcon.<n>/lh.wm.mgh @DIR@/s1/surf/tmp.pctsurfcon.<n>/lh.gm.mgh --paired-diff-norm --mul 100 --o @DIR@/s1/surf/lh.w-g.pct.mgh
+| mri_segstats --in @DIR@/s1/surf/lh.w-g.pct.mgh --annot s1 lh aparc --sum @DIR@/s1/stats/lh.w-g.pct.stats --snr
+| stand-in mri_segstats --in @DIR@/s1/surf/lh.w-g.pct.mgh --annot s1 lh aparc --sum @DIR@/s1/stats/lh.w-g.pct.stats --snr
+| mri_vol2surf --mov @DIR@/s1/mri/rawavg.mgz --hemi rh --noreshape --interp trilinear --projdist -1 --o @DIR@/s1/surf/tmp.pctsurfcon.<n>/rh.wm.mgh --regheader s1 --cortex
+| stand-in mri_vol2surf --mov @DIR@/s1/mri/rawavg.mgz --hemi rh --noreshape --interp trilinear --projdist -1 --o @DIR@/s1/surf/tmp.pctsurfcon.<n>/rh.wm.mgh --regheader s1 --cortex
+| mri_vol2surf --mov @DIR@/s1/mri/rawavg.mgz --hemi rh --noreshape --interp trilinear --o @DIR@/s1/surf/tmp.pctsurfcon.<n>/rh.gm.mgh --projfrac 0.3 --regheader s1 --cortex
+| stand-in mri_vol2surf --mov @DIR@/s1/mri/rawavg.mgz --hemi rh --noreshape --interp trilinear --o @DIR@/s1/surf/tmp.pctsurfcon.<n>/rh.gm.mgh --projfrac 0.3 --regheader s1 --cortex
+| mri_concat @DIR@/s1/surf/tmp.pctsurfcon.<n>/rh.wm.mgh @DIR@/s1/surf/tmp.pctsurfcon.<n>/rh.gm.mgh --paired-diff-norm --mul 100 --o @DIR@/s1/surf/rh.w-g.pct.mgh
+| stand-in mri_concat @DIR@/s1/surf/tmp.pctsurfcon.<n>/rh.wm.mgh @DIR@/s1/surf/tmp.pctsurfcon.<n>/rh.gm.mgh --paired-diff-norm --mul 100 --o @DIR@/s1/surf/rh.w-g.pct.mgh
+| mri_segstats --in @DIR@/s1/surf/rh.w-g.pct.mgh --annot s1 rh aparc --sum @DIR@/s1/stats/rh.w-g.pct.stats --snr
+| stand-in mri_segstats --in @DIR@/s1/surf/rh.w-g.pct.mgh --annot s1 rh aparc --sum @DIR@/s1/stats/rh.w-g.pct.stats --snr
+| Cleaning up
+files:
+  calls.txt: the calls
+  s1/scripts/pctsurfcon.log:
+  | Logfile for pctsurfcon
+  | <date>
+  | setenv SUBJECTS_DIR @DIR@
+  | cd @DIR@
+  | @FS@/bin/pctsurfcon
+  | pctsurfcon 8.2.0
+  | <uname -a>
+  | FREESURFER_HOME @FS@
+  | Cleaning up
+  s1/stats/lh.w-g.pct.stats:
+  | mri_segstats
+  s1/stats/rh.w-g.pct.stats:
+  | mri_segstats
+  s1/surf/lh.w-g.pct.mgh:
+  | mri_concat
+  s1/surf/rh.w-g.pct.mgh:
+  | mri_concat
+
+## a-log-before
+$ pctsurfcon --s s1
+status 0
+| Log file is @DIR@/s1/scripts/pctsurfcon.log
+| <date>
+| setenv SUBJECTS_DIR @DIR@
+| cd @DIR@
+| @FS@/bin/pctsurfcon
+| pctsurfcon 8.2.0
+| <uname -a>
+| FREESURFER_HOME @FS@
+| mri_vol2surf --mov @DIR@/s1/mri/rawavg.mgz --hemi lh --noreshape --interp trilinear --projdist -1 --o @DIR@/s1/surf/tmp.pctsurfcon.<n>/lh.wm.mgh --regheader s1 --cortex
+| stand-in mri_vol2surf --mov @DIR@/s1/mri/rawavg.mgz --hemi lh --noreshape --interp trilinear --projdist -1 --o @DIR@/s1/surf/tmp.pctsurfcon.<n>/lh.wm.mgh --regheader s1 --cortex
+| mri_vol2surf --mov @DIR@/s1/mri/rawavg.mgz --hemi lh --noreshape --interp trilinear --o @DIR@/s1/surf/tmp.pctsurfcon.<n>/lh.gm.mgh --projfrac 0.3 --regheader s1 --cortex
+| stand-in mri_vol2surf --mov @DIR@/s1/mri/rawavg.mgz --hemi lh --noreshape --interp trilinear --o @DIR@/s1/surf/tmp.pctsurfcon.<n>/lh.gm.mgh --projfrac 0.3 --regheader s1 --cortex
+| mri_concat @DIR@/s1/surf/tmp.pctsurfcon.<n>/lh.wm.mgh @DIR@/s1/surf/tmp.pctsurfcon.<n>/lh.gm.mgh --paired-diff-norm --mul 100 --o @DIR@/s1/surf/lh.w-g.pct.mgh
+| stand-in mri_concat @DIR@/s1/surf/tmp.pctsurfcon.<n>/lh.wm.mgh @DIR@/s1/surf/tmp.pctsurfcon.<n>/lh.gm.mgh --paired-diff-norm --mul 100 --o @DIR@/s1/surf/lh.w-g.pct.mgh
+| mri_segstats --in @DIR@/s1/surf/lh.w-g.pct.mgh --annot s1 lh aparc --sum @DIR@/s1/stats/lh.w-g.pct.stats --snr
+| stand-in mri_segstats --in @DIR@/s1/surf/lh.w-g.pct.mgh --annot s1 lh aparc --sum @DIR@/s1/stats/lh.w-g.pct.stats --snr
+| mri_vol2surf --mov @DIR@/s1/mri/rawavg.mgz --hemi rh --noreshape --interp trilinear --projdist -1 --o @DIR@/s1/surf/tmp.pctsurfcon.<n>/rh.wm.mgh --regheader s1 --cortex
+| stand-in mri_vol2surf --mov @DIR@/s1/mri/rawavg.mgz --hemi rh --noreshape --interp trilinear --projdist -1 --o @DIR@/s1/surf/tmp.pctsurfcon.<n>/rh.wm.mgh --regheader s1 --cortex
+| mri_vol2surf --mov @DIR@/s1/mri/rawavg.mgz --hemi rh --noreshape --interp trilinear --o @DIR@/s1/surf/tmp.pctsurfcon.<n>/rh.gm.mgh --projfrac 0.3 --regheader s1 --cortex
+| stand-in mri_vol2surf --mov @DIR@/s1/mri/rawavg.mgz --hemi rh --noreshape --interp trilinear --o @DIR@/s1/surf/tmp.pctsurfcon.<n>/rh.gm.mgh --projfrac 0.3 --regheader s1 --cortex
+| mri_concat @DIR@/s1/surf/tmp.pctsurfcon.<n>/rh.wm.mgh @DIR@/s1/surf/tmp.pctsurfcon.<n>/rh.gm.mgh --paired-diff-norm --mul 100 --o @DIR@/s1/surf/rh.w-g.pct.mgh
+| stand-in mri_concat @DIR@/s1/surf/tmp.pctsurfcon.<n>/rh.wm.mgh @DIR@/s1/surf/tmp.pctsurfcon.<n>/rh.gm.mgh --paired-diff-norm --mul 100 --o @DIR@/s1/surf/rh.w-g.pct.mgh
+| mri_segstats --in @DIR@/s1/surf/rh.w-g.pct.mgh --annot s1 rh aparc --sum @DIR@/s1/stats/rh.w-g.pct.stats --snr
+| stand-in mri_segstats --in @DIR@/s1/surf/rh.w-g.pct.mgh --annot s1 rh aparc --sum @DIR@/s1/stats/rh.w-g.pct.stats --snr
+| Cleaning up
+files:
+  calls.txt: the calls
+  s1/scripts/pctsurfcon.log:
+  | Logfile for pctsurfcon
+  | <date>
+  | setenv SUBJECTS_DIR @DIR@
+  | cd @DIR@
+  | @FS@/bin/pctsurfcon
+  | pctsurfcon 8.2.0
+  | <uname -a>
+  | FREESURFER_HOME @FS@
+  | Cleaning up
+  s1/scripts/pctsurfcon.log.old:
+  | before
+  s1/stats/lh.w-g.pct.stats:
+  | mri_segstats
+  s1/stats/rh.w-g.pct.stats:
+  | mri_segstats
+  s1/surf/lh.w-g.pct.mgh:
+  | mri_concat
+  s1/surf/rh.w-g.pct.mgh:
+  | mri_concat
+
+## subject-slash
+$ pctsurfcon --s s1/
+status 0
+| Log file is @DIR@/s1/scripts/pctsurfcon.log
+| <date>
+| setenv SUBJECTS_DIR @DIR@
+| cd @DIR@
+| @FS@/bin/pctsurfcon
+| pctsurfcon 8.2.0
+| <uname -a>
+| FREESURFER_HOME @FS@
+| mri_vol2surf --mov @DIR@/s1/mri/rawavg.mgz --hemi lh --noreshape --interp trilinear --projdist -1 --o @DIR@/s1/surf/tmp.pctsurfcon.<n>/lh.wm.mgh --regheader s1 --cortex
+| stand-in mri_vol2surf --mov @DIR@/s1/mri/rawavg.mgz --hemi lh --noreshape --interp trilinear --projdist -1 --o @DIR@/s1/surf/tmp.pctsurfcon.<n>/lh.wm.mgh --regheader s1 --cortex
+| mri_vol2surf --mov @DIR@/s1/mri/rawavg.mgz --hemi lh --noreshape --interp trilinear --o @DIR@/s1/surf/tmp.pctsurfcon.<n>/lh.gm.mgh --projfrac 0.3 --regheader s1 --cortex
+| stand-in mri_vol2surf --mov @DIR@/s1/mri/rawavg.mgz --hemi lh --noreshape --interp trilinear --o @DIR@/s1/surf/tmp.pctsurfcon.<n>/lh.gm.mgh --projfrac 0.3 --regheader s1 --cortex
+| mri_concat @DIR@/s1/surf/tmp.pctsurfcon.<n>/lh.wm.mgh @DIR@/s1/surf/tmp.pctsurfcon.<n>/lh.gm.mgh --paired-diff-norm --mul 100 --o @DIR@/s1/surf/lh.w-g.pct.mgh
+| stand-in mri_concat @DIR@/s1/surf/tmp.pctsurfcon.<n>/lh.wm.mgh @DIR@/s1/surf/tmp.pctsurfcon.<n>/lh.gm.mgh --paired-diff-norm --mul 100 --o @DIR@/s1/surf/lh.w-g.pct.mgh
+| mri_segstats --in @DIR@/s1/surf/lh.w-g.pct.mgh --annot s1 lh aparc --sum @DIR@/s1/stats/lh.w-g.pct.stats --snr
+| stand-in mri_segstats --in @DIR@/s1/surf/lh.w-g.pct.mgh --annot s1 lh aparc --sum @DIR@/s1/stats/lh.w-g.pct.stats --snr
+| mri_vol2surf --mov @DIR@/s1/mri/rawavg.mgz --hemi rh --noreshape --interp trilinear --projdist -1 --o @DIR@/s1/surf/tmp.pctsurfcon.<n>/rh.wm.mgh --regheader s1 --cortex
+| stand-in mri_vol2surf --mov @DIR@/s1/mri/rawavg.mgz --hemi rh --noreshape --interp trilinear --projdist -1 --o @DIR@/s1/surf/tmp.pctsurfcon.<n>/rh.wm.mgh --regheader s1 --cortex
+| mri_vol2surf --mov @DIR@/s1/mri/rawavg.mgz --hemi rh --noreshape --interp trilinear --o @DIR@/s1/surf/tmp.pctsurfcon.<n>/rh.gm.mgh --projfrac 0.3 --regheader s1 --cortex
+| stand-in mri_vol2surf --mov @DIR@/s1/mri/rawavg.mgz --hemi rh --noreshape --interp trilinear --o @DIR@/s1/surf/tmp.pctsurfcon.<n>/rh.gm.mgh --projfrac 0.3 --regheader s1 --cortex
+| mri_concat @DIR@/s1/surf/tmp.pctsurfcon.<n>/rh.wm.mgh @DIR@/s1/surf/tmp.pctsurfcon.<n>/rh.gm.mgh --paired-diff-norm --mul 100 --o @DIR@/s1/surf/rh.w-g.pct.mgh
+| stand-in mri_concat @DIR@/s1/surf/tmp.pctsurfcon.<n>/rh.wm.mgh @DIR@/s1/surf/tmp.pctsurfcon.<n>/rh.gm.mgh --paired-diff-norm --mul 100 --o @DIR@/s1/surf/rh.w-g.pct.mgh
+| mri_segstats --in @DIR@/s1/surf/rh.w-g.pct.mgh --annot s1 rh aparc --sum @DIR@/s1/stats/rh.w-g.pct.stats --snr
+| stand-in mri_segstats --in @DIR@/s1/surf/rh.w-g.pct.mgh --annot s1 rh aparc --sum @DIR@/s1/stats/rh.w-g.pct.stats --snr
+| Cleaning up
+files:
+  calls.txt: the calls
+  s1/scripts/pctsurfcon.log:
+  | Logfile for pctsurfcon
+  | <date>
+  | setenv SUBJECTS_DIR @DIR@
+  | cd @DIR@
+  | @FS@/bin/pctsurfcon
+  | pctsurfcon 8.2.0
+  | <uname -a>
+  | FREESURFER_HOME @FS@
+  | Cleaning up
+  s1/stats/lh.w-g.pct.stats:
+  | mri_segstats
+  s1/stats/rh.w-g.pct.stats:
+  | mri_segstats
+  s1/surf/lh.w-g.pct.mgh:
+  | mri_concat
+  s1/surf/rh.w-g.pct.mgh:
+  | mri_concat
+
+## fsvol
+$ pctsurfcon --s s1 --fsvol nu --b nu.pct
+status 0
+| Log file is @DIR@/s1/scripts/pctsurfcon.log
+| <date>
+| setenv SUBJECTS_DIR @DIR@
+| cd @DIR@
+| @FS@/bin/pctsurfcon
+| pctsurfcon 8.2.0
+| <uname -a>
+| FREESURFER_HOME @FS@
+| mri_vol2surf --mov @DIR@/s1/mri/nu.mgz --hemi lh --noreshape --interp trilinear --projdist -1 --o @DIR@/s1/surf/tmp.pctsurfcon.<n>/lh.wm.mgh --regheader s1 --cortex
+| stand-in mri_vol2surf --mov @DIR@/s1/mri/nu.mgz --hemi lh --noreshape --interp trilinear --projdist -1 --o @DIR@/s1/surf/tmp.pctsurfcon.<n>/lh.wm.mgh --regheader s1 --cortex
+| mri_vol2surf --mov @DIR@/s1/mri/nu.mgz --hemi lh --noreshape --interp trilinear --o @DIR@/s1/surf/tmp.pctsurfcon.<n>/lh.gm.mgh --projfrac 0.3 --regheader s1 --cortex
+| stand-in mri_vol2surf --mov @DIR@/s1/mri/nu.mgz --hemi lh --noreshape --interp trilinear --o @DIR@/s1/surf/tmp.pctsurfcon.<n>/lh.gm.mgh --projfrac 0.3 --regheader s1 --cortex
+| mri_concat @DIR@/s1/surf/tmp.pctsurfcon.<n>/lh.wm.mgh @DIR@/s1/surf/tmp.pctsurfcon.<n>/lh.gm.mgh --paired-diff-norm --mul 100 --o @DIR@/s1/surf/lh.nu.pct.mgh
+| stand-in mri_concat @DIR@/s1/surf/tmp.pctsurfcon.<n>/lh.wm.mgh @DIR@/s1/surf/tmp.pctsurfcon.<n>/lh.gm.mgh --paired-diff-norm --mul 100 --o @DIR@/s1/surf/lh.nu.pct.mgh
+| mri_segstats --in @DIR@/s1/surf/lh.nu.pct.mgh --annot s1 lh aparc --sum @DIR@/s1/stats/lh.nu.pct.stats --snr
+| stand-in mri_segstats --in @DIR@/s1/surf/lh.nu.pct.mgh --annot s1 lh aparc --sum @DIR@/s1/stats/lh.nu.pct.stats --snr
+| mri_vol2surf --mov @DIR@/s1/mri/nu.mgz --hemi rh --noreshape --interp trilinear --projdist -1 --o @DIR@/s1/surf/tmp.pctsurfcon.<n>/rh.wm.mgh --regheader s1 --cortex
+| stand-in mri_vol2surf --mov @DIR@/s1/mri/nu.mgz --hemi rh --noreshape --interp trilinear --projdist -1 --o @DIR@/s1/surf/tmp.pctsurfcon.<n>/rh.wm.mgh --regheader s1 --cortex
+| mri_vol2surf --mov @DIR@/s1/mri/nu.mgz --hemi rh --noreshape --interp trilinear --o @DIR@/s1/surf/tmp.pctsurfcon.<n>/rh.gm.mgh --projfrac 0.3 --regheader s1 --cortex
+| stand-in mri_vol2surf --mov @DIR@/s1/mri/nu.mgz --hemi rh --noreshape --interp trilinear --o @DIR@/s1/surf/tmp.pctsurfcon.<n>/rh.gm.mgh --projfrac 0.3 --regheader s1 --cortex
+| mri_concat @DIR@/s1/surf/tmp.pctsurfcon.<n>/rh.wm.mgh @DIR@/s1/surf/tmp.pctsurfcon.<n>/rh.gm.mgh --paired-diff-norm --mul 100 --o @DIR@/s1/surf/rh.nu.pct.mgh
+| stand-in mri_concat @DIR@/s1/surf/tmp.pctsurfcon.<n>/rh.wm.mgh @DIR@/s1/surf/tmp.pctsurfcon.<n>/rh.gm.mgh --paired-diff-norm --mul 100 --o @DIR@/s1/surf/rh.nu.pct.mgh
+| mri_segstats --in @DIR@/s1/surf/rh.nu.pct.mgh --annot s1 rh aparc --sum @DIR@/s1/stats/rh.nu.pct.stats --snr
+| stand-in mri_segstats --in @DIR@/s1/surf/rh.nu.pct.mgh --annot s1 rh aparc --sum @DIR@/s1/stats/rh.nu.pct.stats --snr
+| Cleaning up
+files:
+  calls.txt: the calls
+  s1/scripts/pctsurfcon.log:
+  | Logfile for pctsurfcon
+  | <date>
+  | setenv SUBJECTS_DIR @DIR@
+  | cd @DIR@
+  | @FS@/bin/pctsurfcon
+  | pctsurfcon 8.2.0
+  | <uname -a>
+  | FREESURFER_HOME @FS@
+  | Cleaning up
+  s1/stats/lh.nu.pct.stats:
+  | mri_segstats
+  s1/stats/rh.nu.pct.stats:
+  | mri_segstats
+  s1/surf/lh.nu.pct.mgh:
+  | mri_concat
+  s1/surf/rh.nu.pct.mgh:
+  | mri_concat
+
+## mov
+$ pctsurfcon --s s1 --mov other.mgz --fsvol none
+status 0
+| Log file is @DIR@/s1/scripts/pctsurfcon.log
+| <date>
+| setenv SUBJECTS_DIR @DIR@
+| cd @DIR@
+| @FS@/bin/pctsurfcon
+| pctsurfcon 8.2.0
+| <uname -a>
+| FREESURFER_HOME @FS@
+| mri_vol2surf --mov other.mgz --hemi lh --noreshape --interp trilinear --projdist -1 --o @DIR@/s1/surf/tmp.pctsurfcon.<n>/lh.wm.mgh --regheader s1 --cortex
+| stand-in mri_vol2surf --mov other.mgz --hemi lh --noreshape --interp trilinear --projdist -1 --o @DIR@/s1/surf/tmp.pctsurfcon.<n>/lh.wm.mgh --regheader s1 --cortex
+| mri_vol2surf --mov other.mgz --hemi lh --noreshape --interp trilinear --o @DIR@/s1/surf/tmp.pctsurfcon.<n>/lh.gm.mgh --projfrac 0.3 --regheader s1 --cortex
+| stand-in mri_vol2surf --mov other.mgz --hemi lh --noreshape --interp trilinear --o @DIR@/s1/surf/tmp.pctsurfcon.<n>/lh.gm.mgh --projfrac 0.3 --regheader s1 --cortex
+| mri_concat @DIR@/s1/surf/tmp.pctsurfcon.<n>/lh.wm.mgh @DIR@/s1/surf/tmp.pctsurfcon.<n>/lh.gm.mgh --paired-diff-norm --mul 100 --o @DIR@/s1/surf/lh.w-g.pct.mgh
+| stand-in mri_concat @DIR@/s1/surf/tmp.pctsurfcon.<n>/lh.wm.mgh @DIR@/s1/surf/tmp.pctsurfcon.<n>/lh.gm.mgh --paired-diff-norm --mul 100 --o @DIR@/s1/surf/lh.w-g.pct.mgh
+| mri_segstats --in @DIR@/s1/surf/lh.w-g.pct.mgh --annot s1 lh aparc --sum @DIR@/s1/stats/lh.w-g.pct.stats --snr
+| stand-in mri_segstats --in @DIR@/s1/surf/lh.w-g.pct.mgh --annot s1 lh aparc --sum @DIR@/s1/stats/lh.w-g.pct.stats --snr
+| mri_vol2surf --mov other.mgz --hemi rh --noreshape --interp trilinear --projdist -1 --o @DIR@/s1/surf/tmp.pctsurfcon.<n>/rh.wm.mgh --regheader s1 --cortex
+| stand-in mri_vol2surf --mov other.mgz --hemi rh --noreshape --interp trilinear --projdist -1 --o @DIR@/s1/surf/tmp.pctsurfcon.<n>/rh.wm.mgh --regheader s1 --cortex
+| mri_vol2surf --mov other.mgz --hemi rh --noreshape --interp trilinear --o @DIR@/s1/surf/tmp.pctsurfcon.<n>/rh.gm.mgh --projfrac 0.3 --regheader s1 --cortex
+| stand-in mri_vol2surf --mov other.mgz --hemi rh --noreshape --interp trilinear --o @DIR@/s1/surf/tmp.pctsurfcon.<n>/rh.gm.mgh --projfrac 0.3 --regheader s1 --cortex
+| mri_concat @DIR@/s1/surf/tmp.pctsurfcon.<n>/rh.wm.mgh @DIR@/s1/surf/tmp.pctsurfcon.<n>/rh.gm.mgh --paired-diff-norm --mul 100 --o @DIR@/s1/surf/rh.w-g.pct.mgh
+| stand-in mri_concat @DIR@/s1/surf/tmp.pctsurfcon.<n>/rh.wm.mgh @DIR@/s1/surf/tmp.pctsurfcon.<n>/rh.gm.mgh --paired-diff-norm --mul 100 --o @DIR@/s1/surf/rh.w-g.pct.mgh
+| mri_segstats --in @DIR@/s1/surf/rh.w-g.pct.mgh --annot s1 rh aparc --sum @DIR@/s1/stats/rh.w-g.pct.stats --snr
+| stand-in mri_segstats --in @DIR@/s1/surf/rh.w-g.pct.mgh --annot s1 rh aparc --sum @DIR@/s1/stats/rh.w-g.pct.stats --snr
+| Cleaning up
+files:
+  calls.txt: the calls
+  s1/scripts/pctsurfcon.log:
+  | Logfile for pctsurfcon
+  | <date>
+  | setenv SUBJECTS_DIR @DIR@
+  | cd @DIR@
+  | @FS@/bin/pctsurfcon
+  | pctsurfcon 8.2.0
+  | <uname -a>
+  | FREESURFER_HOME @FS@
+  | Cleaning up
+  s1/stats/lh.w-g.pct.stats:
+  | mri_segstats
+  s1/stats/rh.w-g.pct.stats:
+  | mri_segstats
+  s1/surf/lh.w-g.pct.mgh:
+  | mri_concat
+  s1/surf/rh.w-g.pct.mgh:
+  | mri_concat
+
+## reg-lta
+$ pctsurfcon --mov other.mgz --reg r.lta
+status 0
+| Log file is @DIR@/s2/scripts/pctsurfcon.log
+| <date>
+| setenv SUBJECTS_DIR @DIR@
+| cd @DIR@
+| @FS@/bin/pctsurfcon
+| pctsurfcon 8.2.0
+| <uname -a>
+| FREESURFER_HOME @FS@
+| mri_vol2surf --mov other.mgz --hemi lh --noreshape --interp trilinear --projdist -1 --o @DIR@/s2/surf/tmp.pctsurfcon.<n>/lh.wm.mgh --reg r.lta --cortex
+| stand-in mri_vol2surf --mov other.mgz --hemi lh --noreshape --interp trilinear --projdist -1 --o @DIR@/s2/surf/tmp.pctsurfcon.<n>/lh.wm.mgh --reg r.lta --cortex
+| mri_vol2surf --mov other.mgz --hemi lh --noreshape --interp trilinear --o @DIR@/s2/surf/tmp.pctsurfcon.<n>/lh.gm.mgh --projfrac 0.3 --reg r.lta --cortex
+| stand-in mri_vol2surf --mov other.mgz --hemi lh --noreshape --interp trilinear --o @DIR@/s2/surf/tmp.pctsurfcon.<n>/lh.gm.mgh --projfrac 0.3 --reg r.lta --cortex
+| mri_concat @DIR@/s2/surf/tmp.pctsurfcon.<n>/lh.wm.mgh @DIR@/s2/surf/tmp.pctsurfcon.<n>/lh.gm.mgh --paired-diff-norm --mul 100 --o @DIR@/s2/surf/lh.w-g.pct.mgh
+| stand-in mri_concat @DIR@/s2/surf/tmp.pctsurfcon.<n>/lh.wm.mgh @DIR@/s2/surf/tmp.pctsurfcon.<n>/lh.gm.mgh --paired-diff-norm --mul 100 --o @DIR@/s2/surf/lh.w-g.pct.mgh
+| mri_segstats --in @DIR@/s2/surf/lh.w-g.pct.mgh --annot s2 lh aparc --sum @DIR@/s2/stats/lh.w-g.pct.stats --snr
+| stand-in mri_segstats --in @DIR@/s2/surf/lh.w-g.pct.mgh --annot s2 lh aparc --sum @DIR@/s2/stats/lh.w-g.pct.stats --snr
+| mri_vol2surf --mov other.mgz --hemi rh --noreshape --interp trilinear --projdist -1 --o @DIR@/s2/surf/tmp.pctsurfcon.<n>/rh.wm.mgh --reg r.lta --cortex
+| stand-in mri_vol2surf --mov other.mgz --hemi rh --noreshape --interp trilinear --projdist -1 --o @DIR@/s2/surf/tmp.pctsurfcon.<n>/rh.wm.mgh --reg r.lta --cortex
+| mri_vol2surf --mov other.mgz --hemi rh --noreshape --interp trilinear --o @DIR@/s2/surf/tmp.pctsurfcon.<n>/rh.gm.mgh --projfrac 0.3 --reg r.lta --cortex
+| stand-in mri_vol2surf --mov other.mgz --hemi rh --noreshape --interp trilinear --o @DIR@/s2/surf/tmp.pctsurfcon.<n>/rh.gm.mgh --projfrac 0.3 --reg r.lta --cortex
+| mri_concat @DIR@/s2/surf/tmp.pctsurfcon.<n>/rh.wm.mgh @DIR@/s2/surf/tmp.pctsurfcon.<n>/rh.gm.mgh --paired-diff-norm --mul 100 --o @DIR@/s2/surf/rh.w-g.pct.mgh
+| stand-in mri_concat @DIR@/s2/surf/tmp.pctsurfcon.<n>/rh.wm.mgh @DIR@/s2/surf/tmp.pctsurfcon.<n>/rh.gm.mgh --paired-diff-norm --mul 100 --o @DIR@/s2/surf/rh.w-g.pct.mgh
+| mri_segstats --in @DIR@/s2/surf/rh.w-g.pct.mgh --annot s2 rh aparc --sum @DIR@/s2/stats/rh.w-g.pct.stats --snr
+| stand-in mri_segstats --in @DIR@/s2/surf/rh.w-g.pct.mgh --annot s2 rh aparc --sum @DIR@/s2/stats/rh.w-g.pct.stats --snr
+| Cleaning up
+files:
+  calls.txt: the calls
+  s2/scripts/pctsurfcon.log:
+  | Logfile for pctsurfcon
+  | <date>
+  | setenv SUBJECTS_DIR @DIR@
+  | cd @DIR@
+  | @FS@/bin/pctsurfcon
+  | pctsurfcon 8.2.0
+  | <uname -a>
+  | FREESURFER_HOME @FS@
+  | Cleaning up
+  s2/stats/lh.w-g.pct.stats:
+  | mri_segstats
+  s2/stats/rh.w-g.pct.stats:
+  | mri_segstats
+  s2/surf/lh.w-g.pct.mgh:
+  | mri_concat
+  s2/surf/rh.w-g.pct.mgh:
+  | mri_concat
+
+## reg-dat
+$ pctsurfcon --mov other.mgz --reg r.dat
+status 0
+| Log file is @DIR@/s1/scripts/pctsurfcon.log
+| <date>
+| setenv SUBJECTS_DIR @DIR@
+| cd @DIR@
+| @FS@/bin/pctsurfcon
+| pctsurfcon 8.2.0
+| <uname -a>
+| FREESURFER_HOME @FS@
+| mri_vol2surf --mov other.mgz --hemi lh --noreshape --interp trilinear --projdist -1 --o @DIR@/s1/surf/tmp.pctsurfcon.<n>/lh.wm.mgh --reg r.dat --cortex
+| stand-in mri_vol2surf --mov other.mgz --hemi lh --noreshape --interp trilinear --projdist -1 --o @DIR@/s1/surf/tmp.pctsurfcon.<n>/lh.wm.mgh --reg r.dat --cortex
+| mri_vol2surf --mov other.mgz --hemi lh --noreshape --interp trilinear --o @DIR@/s1/surf/tmp.pctsurfcon.<n>/lh.gm.mgh --projfrac 0.3 --reg r.dat --cortex
+| stand-in mri_vol2surf --mov other.mgz --hemi lh --noreshape --interp trilinear --o @DIR@/s1/surf/tmp.pctsurfcon.<n>/lh.gm.mgh --projfrac 0.3 --reg r.dat --cortex
+| mri_concat @DIR@/s1/surf/tmp.pctsurfcon.<n>/lh.wm.mgh @DIR@/s1/surf/tmp.pctsurfcon.<n>/lh.gm.mgh --paired-diff-norm --mul 100 --o @DIR@/s1/surf/lh.w-g.pct.mgh
+| stand-in mri_concat @DIR@/s1/surf/tmp.pctsurfcon.<n>/lh.wm.mgh @DIR@/s1/surf/tmp.pctsurfcon.<n>/lh.gm.mgh --paired-diff-norm --mul 100 --o @DIR@/s1/surf/lh.w-g.pct.mgh
+| mri_segstats --in @DIR@/s1/surf/lh.w-g.pct.mgh --annot s1 lh aparc --sum @DIR@/s1/stats/lh.w-g.pct.stats --snr
+| stand-in mri_segstats --in @DIR@/s1/surf/lh.w-g.pct.mgh --annot s1 lh aparc --sum @DIR@/s1/stats/lh.w-g.pct.stats --snr
+| mri_vol2surf --mov other.mgz --hemi rh --noreshape --interp trilinear --projdist -1 --o @DIR@/s1/surf/tmp.pctsurfcon.<n>/rh.wm.mgh --reg r.dat --cortex
+| stand-in mri_vol2surf --mov other.mgz --hemi rh --noreshape --interp trilinear --projdist -1 --o @DIR@/s1/surf/tmp.pctsurfcon.<n>/rh.wm.mgh --reg r.dat --cortex
+| mri_vol2surf --mov other.mgz --hemi rh --noreshape --interp trilinear --o @DIR@/s1/surf/tmp.pctsurfcon.<n>/rh.gm.mgh --projfrac 0.3 --reg r.dat --cortex
+| stand-in mri_vol2surf --mov other.mgz --hemi rh --noreshape --interp trilinear --o @DIR@/s1/surf/tmp.pctsurfcon.<n>/rh.gm.mgh --projfrac 0.3 --reg r.dat --cortex
+| mri_concat @DIR@/s1/surf/tmp.pctsurfcon.<n>/rh.wm.mgh @DIR@/s1/surf/tmp.pctsurfcon.<n>/rh.gm.mgh --paired-diff-norm --mul 100 --o @DIR@/s1/surf/rh.w-g.pct.mgh
+| stand-in mri_concat @DIR@/s1/surf/tmp.pctsurfcon.<n>/rh.wm.mgh @DIR@/s1/surf/tmp.pctsurfcon.<n>/rh.gm.mgh --paired-diff-norm --mul 100 --o @DIR@/s1/surf/rh.w-g.pct.mgh
+| mri_segstats --in @DIR@/s1/surf/rh.w-g.pct.mgh --annot s1 rh aparc --sum @DIR@/s1/stats/rh.w-g.pct.stats --snr
+| stand-in mri_segstats --in @DIR@/s1/surf/rh.w-g.pct.mgh --annot s1 rh aparc --sum @DIR@/s1/stats/rh.w-g.pct.stats --snr
+| Cleaning up
+files:
+  calls.txt: the calls
+  s1/scripts/pctsurfcon.log:
+  | Logfile for pctsurfcon
+  | <date>
+  | setenv SUBJECTS_DIR @DIR@
+  | cd @DIR@
+  | @FS@/bin/pctsurfcon
+  | pctsurfcon 8.2.0
+  | <uname -a>
+  | FREESURFER_HOME @FS@
+  | Cleaning up
+  s1/stats/lh.w-g.pct.stats:
+  | mri_segstats
+  s1/stats/rh.w-g.pct.stats:
+  | mri_segstats
+  s1/surf/lh.w-g.pct.mgh:
+  | mri_concat
+  s1/surf/rh.w-g.pct.mgh:
+  | mri_concat
+
+## reg-then-subject
+$ pctsurfcon --reg r.lta --s s1
+status 0
+| Log file is @DIR@/s1/scripts/pctsurfcon.log
+| <date>
+| setenv SUBJECTS_DIR @DIR@
+| cd @DIR@
+| @FS@/bin/pctsurfcon
+| pctsurfcon 8.2.0
+| <uname -a>
+| FREESURFER_HOME @FS@
+| mri_vol2surf --mov @DIR@/s1/mri/rawavg.mgz --hemi lh --noreshape --interp trilinear --projdist -1 --o @DIR@/s1/surf/tmp.pctsurfcon.<n>/lh.wm.mgh --reg r.lta --cortex
+| stand-in mri_vol2surf --mov @DIR@/s1/mri/rawavg.mgz --hemi lh --noreshape --interp trilinear --projdist -1 --o @DIR@/s1/surf/tmp.pctsurfcon.<n>/lh.wm.mgh --reg r.lta --cortex
+| mri_vol2surf --mov @DIR@/s1/mri/rawavg.mgz --hemi lh --noreshape --interp trilinear --o @DIR@/s1/surf/tmp.pctsurfcon.<n>/lh.gm.mgh --projfrac 0.3 --reg r.lta --cortex
+| stand-in mri_vol2surf --mov @DIR@/s1/mri/rawavg.mgz --hemi lh --noreshape --interp trilinear --o @DIR@/s1/surf/tmp.pctsurfcon.<n>/lh.gm.mgh --projfrac 0.3 --reg r.lta --cortex
+| mri_concat @DIR@/s1/surf/tmp.pctsurfcon.<n>/lh.wm.mgh @DIR@/s1/surf/tmp.pctsurfcon.<n>/lh.gm.mgh --paired-diff-norm --mul 100 --o @DIR@/s1/surf/lh.w-g.pct.mgh
+| stand-in mri_concat @DIR@/s1/surf/tmp.pctsurfcon.<n>/lh.wm.mgh @DIR@/s1/surf/tmp.pctsurfcon.<n>/lh.gm.mgh --paired-diff-norm --mul 100 --o @DIR@/s1/surf/lh.w-g.pct.mgh
+| mri_segstats --in @DIR@/s1/surf/lh.w-g.pct.mgh --annot s1 lh aparc --sum @DIR@/s1/stats/lh.w-g.pct.stats --snr
+| stand-in mri_segstats --in @DIR@/s1/surf/lh.w-g.pct.mgh --annot s1 lh aparc --sum @DIR@/s1/stats/lh.w-g.pct.stats --snr
+| mri_vol2surf --mov @DIR@/s1/mri/rawavg.mgz --hemi rh --noreshape --interp trilinear --projdist -1 --o @DIR@/s1/surf/tmp.pctsurfcon.<n>/rh.wm.mgh --reg r.lta --cortex
+| stand-in mri_vol2surf --mov @DIR@/s1/mri/rawavg.mgz --hemi rh --noreshape --interp trilinear --projdist -1 --o @DIR@/s1/surf/tmp.pctsurfcon.<n>/rh.wm.mgh --reg r.lta --cortex
+| mri_vol2surf --mov @DIR@/s1/mri/rawavg.mgz --hemi rh --noreshape --interp trilinear --o @DIR@/s1/surf/tmp.pctsurfcon.<n>/rh.gm.mgh --projfrac 0.3 --reg r.lta --cortex
+| stand-in mri_vol2surf --mov @DIR@/s1/mri/rawavg.mgz --hemi rh --noreshape --interp trilinear --o @DIR@/s1/surf/tmp.pctsurfcon.<n>/rh.gm.mgh --projfrac 0.3 --reg r.lta --cortex
+| mri_concat @DIR@/s1/surf/tmp.pctsurfcon.<n>/rh.wm.mgh @DIR@/s1/surf/tmp.pctsurfcon.<n>/rh.gm.mgh --paired-diff-norm --mul 100 --o @DIR@/s1/surf/rh.w-g.pct.mgh
+| stand-in mri_concat @DIR@/s1/surf/tmp.pctsurfcon.<n>/rh.wm.mgh @DIR@/s1/surf/tmp.pctsurfcon.<n>/rh.gm.mgh --paired-diff-norm --mul 100 --o @DIR@/s1/surf/rh.w-g.pct.mgh
+| mri_segstats --in @DIR@/s1/surf/rh.w-g.pct.mgh --annot s1 rh aparc --sum @DIR@/s1/stats/rh.w-g.pct.stats --snr
+| stand-in mri_segstats --in @DIR@/s1/surf/rh.w-g.pct.mgh --annot s1 rh aparc --sum @DIR@/s1/stats/rh.w-g.pct.stats --snr
+| Cleaning up
+files:
+  calls.txt: the calls
+  s1/scripts/pctsurfcon.log:
+  | Logfile for pctsurfcon
+  | <date>
+  | setenv SUBJECTS_DIR @DIR@
+  | cd @DIR@
+  | @FS@/bin/pctsurfcon
+  | pctsurfcon 8.2.0
+  | <uname -a>
+  | FREESURFER_HOME @FS@
+  | Cleaning up
+  s1/stats/lh.w-g.pct.stats:
+  | mri_segstats
+  s1/stats/rh.w-g.pct.stats:
+  | mri_segstats
+  s1/surf/lh.w-g.pct.mgh:
+  | mri_concat
+  s1/surf/rh.w-g.pct.mgh:
+  | mri_concat
+
+## reg-two-words
+$ pctsurfcon --reg r.dat
+status 1
+standard error:
+| if: Expression Syntax.
+
+## reg-empty
+$ pctsurfcon --reg r.dat
+status 1
+| ERROR: must spec a subject id
+
+## left
+$ pctsurfcon --s s1 --lh-only --no-mask --pial --neg --nearest --nolog
+status 0
+| Log file is /dev/null
+| <date>
+| setenv SUBJECTS_DIR @DIR@
+| cd @DIR@
+| @FS@/bin/pctsurfcon
+| pctsurfcon 8.2.0
+| <uname -a>
+| FREESURFER_HOME @FS@
+| mri_vol2surf --mov @DIR@/s1/mri/rawavg.mgz --hemi lh --noreshape --interp nearest --projdist -1 --o @DIR@/s1/surf/tmp.pctsurfcon.<n>/lh.wm.mgh --regheader s1 --surf pial
+| stand-in mri_vol2surf --mov @DIR@/s1/mri/rawavg.mgz --hemi lh --noreshape --interp nearest --projdist -1 --o @DIR@/s1/surf/tmp.pctsurfcon.<n>/lh.wm.mgh --regheader s1 --surf pial
+| mri_vol2surf --mov @DIR@/s1/mri/rawavg.mgz --hemi lh --noreshape --interp nearest --o @DIR@/s1/surf/tmp.pctsurfcon.<n>/lh.gm.mgh --projfrac 0.3 --regheader s1 --surf pial
+| stand-in mri_vol2surf --mov @DIR@/s1/mri/rawavg.mgz --hemi lh --noreshape --interp nearest --o @DIR@/s1/surf/tmp.pctsurfcon.<n>/lh.gm.mgh --projfrac 0.3 --regheader s1 --surf pial
+| mri_concat @DIR@/s1/surf/tmp.pctsurfcon.<n>/lh.wm.mgh @DIR@/s1/surf/tmp.pctsurfcon.<n>/lh.gm.mgh --paired-diff-norm --mul -100 --o @DIR@/s1/surf/lh.w-g.pct.mgh
+| stand-in mri_concat @DIR@/s1/surf/tmp.pctsurfcon.<n>/lh.wm.mgh @DIR@/s1/surf/tmp.pctsurfcon.<n>/lh.gm.mgh --paired-diff-norm --mul -100 --o @DIR@/s1/surf/lh.w-g.pct.mgh
+| mri_segstats --in @DIR@/s1/surf/lh.w-g.pct.mgh --annot s1 lh aparc --sum @DIR@/s1/stats/lh.w-g.pct.stats --snr
+| stand-in mri_segstats --in @DIR@/s1/surf/lh.w-g.pct.mgh --annot s1 lh aparc --sum @DIR@/s1/stats/lh.w-g.pct.stats --snr
+| Cleaning up
+files:
+  calls.txt: the calls
+  s1/stats/lh.w-g.pct.stats:
+  | mri_segstats
+  s1/surf/lh.w-g.pct.mgh:
+  | mri_concat
+
+## right
+$ pctsurfcon --s s1 --no-lh --pos --trilin --mgz
+status 0
+| Log file is @DIR@/s1/scripts/pctsurfcon.log
+| <date>
+| setenv SUBJECTS_DIR @DIR@
+| cd @DIR@
+| @FS@/bin/pctsurfcon
+| pctsurfcon 8.2.0
+| <uname -a>
+| FREESURFER_HOME @FS@
+| mri_vol2surf --mov @DIR@/s1/mri/rawavg.mgz --hemi rh --noreshape --interp trilinear --projdist -1 --o @DIR@/s1/surf/tmp.pctsurfcon.<n>/rh.wm.mgz --regheader s1 --cortex
+| stand-in mri_vol2surf --mov @DIR@/s1/mri/rawavg.mgz --hemi rh --noreshape --interp trilinear --projdist -1 --o @DIR@/s1/surf/tmp.pctsurfcon.<n>/rh.wm.mgz --regheader s1 --cortex
+| mri_vol2surf --mov @DIR@/s1/mri/rawavg.mgz --hemi rh --noreshape --interp trilinear --o @DIR@/s1/surf/tmp.pctsurfcon.<n>/rh.gm.mgz --projfrac 0.3 --regheader s1 --cortex
+| stand-in mri_vol2surf --mov @DIR@/s1/mri/rawavg.mgz --hemi rh --noreshape --interp trilinear --o @DIR@/s1/surf/tmp.pctsurfcon.<n>/rh.gm.mgz --projfrac 0.3 --regheader s1 --cortex
+| mri_concat @DIR@/s1/surf/tmp.pctsurfcon.<n>/rh.wm.mgz @DIR@/s1/surf/tmp.pctsurfcon.<n>/rh.gm.mgz --paired-diff-norm --mul 100 --o @DIR@/s1/surf/rh.w-g.pct.mgz
+| stand-in mri_concat @DIR@/s1/surf/tmp.pctsurfcon.<n>/rh.wm.mgz @DIR@/s1/surf/tmp.pctsurfcon.<n>/rh.gm.mgz --paired-diff-norm --mul 100 --o @DIR@/s1/surf/rh.w-g.pct.mgz
+| mri_segstats --in @DIR@/s1/surf/rh.w-g.pct.mgz --annot s1 rh aparc --sum @DIR@/s1/stats/rh.w-g.pct.stats --snr
+| stand-in mri_segstats --in @DIR@/s1/surf/rh.w-g.pct.mgz --annot s1 rh aparc --sum @DIR@/s1/stats/rh.w-g.pct.stats --snr
+| Cleaning up
+files:
+  calls.txt: the calls
+  s1/scripts/pctsurfcon.log:
+  | Logfile for pctsurfcon
+  | <date>
+  | setenv SUBJECTS_DIR @DIR@
+  | cd @DIR@
+  | @FS@/bin/pctsurfcon
+  | pctsurfcon 8.2.0
+  | <uname -a>
+  | FREESURFER_HOME @FS@
+  | Cleaning up
+  s1/stats/rh.w-g.pct.stats:
+  | mri_segstats
+  s1/surf/rh.w-g.pct.mgz:
+  | mri_concat
+
+## neither
+$ pctsurfcon --s s1 --no-lh --no-rh
+status 0
+| Log file is @DIR@/s1/scripts/pctsurfcon.log
+| <date>
+| setenv SUBJECTS_DIR @DIR@
+| cd @DIR@
+| @FS@/bin/pctsurfcon
+| pctsurfcon 8.2.0
+| <uname -a>
+| FREESURFER_HOME @FS@
+| Cleaning up
+files:
+  s1/scripts/pctsurfcon.log:
+  | Logfile for pctsurfcon
+  | <date>
+  | setenv SUBJECTS_DIR @DIR@
+  | cd @DIR@
+  | @FS@/bin/pctsurfcon
+  | pctsurfcon 8.2.0
+  | <uname -a>
+  | FREESURFER_HOME @FS@
+  | Cleaning up
+
+## distances
+$ pctsurfcon --s s1 --lh-only --gm-proj-abs 0.5 --wm-proj-abs 2 --nii.gz
+status 0
+| Log file is @DIR@/s1/scripts/pctsurfcon.log
+| <date>
+| setenv SUBJECTS_DIR @DIR@
+| cd @DIR@
+| @FS@/bin/pctsurfcon
+| pctsurfcon 8.2.0
+| <uname -a>
+| FREESURFER_HOME @FS@
+| mri_vol2surf --mov @DIR@/s1/mri/rawavg.mgz --hemi lh --noreshape --interp trilinear --projdist -2 --o @DIR@/s1/surf/tmp.pctsurfcon.<n>/lh.wm.nii.gz --regheader s1 --cortex
+| stand-in mri_vol2surf --mov @DIR@/s1/mri/rawavg.mgz --hemi lh --noreshape --interp trilinear --projdist -2 --o @DIR@/s1/surf/tmp.pctsurfcon.<n>/lh.wm.nii.gz --regheader s1 --cortex
+| mri_vol2surf --mov @DIR@/s1/mri/rawavg.mgz --hemi lh --noreshape --interp trilinear --o @DIR@/s1/surf/tmp.pctsurfcon.<n>/lh.gm.nii.gz --projdist 0.5 --regheader s1 --cortex
+| stand-in mri_vol2surf --mov @DIR@/s1/mri/rawavg.mgz --hemi lh --noreshape --interp trilinear --o @DIR@/s1/surf/tmp.pctsurfcon.<n>/lh.gm.nii.gz --projdist 0.5 --regheader s1 --cortex
+| mri_concat @DIR@/s1/surf/tmp.pctsurfcon.<n>/lh.wm.nii.gz @DIR@/s1/surf/tmp.pctsurfcon.<n>/lh.gm.nii.gz --paired-diff-norm --mul 100 --o @DIR@/s1/surf/lh.w-g.pct.nii.gz
+| stand-in mri_concat @DIR@/s1/surf/tmp.pctsurfcon.<n>/lh.wm.nii.gz @DIR@/s1/surf/tmp.pctsurfcon.<n>/lh.gm.nii.gz --paired-diff-norm --mul 100 --o @DIR@/s1/surf/lh.w-g.pct.nii.gz
+| mri_segstats --in @DIR@/s1/surf/lh.w-g.pct.nii.gz --annot s1 lh aparc --sum @DIR@/s1/stats/lh.w-g.pct.stats --snr
+| stand-in mri_segstats --in @DIR@/s1/surf/lh.w-g.pct.nii.gz --annot s1 lh aparc --sum @DIR@/s1/stats/lh.w-g.pct.stats --snr
+| Cleaning up
+files:
+  calls.txt: the calls
+  s1/scripts/pctsurfcon.log:
+  | Logfile for pctsurfcon
+  | <date>
+  | setenv SUBJECTS_DIR @DIR@
+  | cd @DIR@
+  | @FS@/bin/pctsurfcon
+  | pctsurfcon 8.2.0
+  | <uname -a>
+  | FREESURFER_HOME @FS@
+  | Cleaning up
+  s1/stats/lh.w-g.pct.stats:
+  | mri_segstats
+  s1/surf/lh.w-g.pct.nii.gz:
+  | mri_concat
+
+## fraction
+$ pctsurfcon --s s1 --lh-only --gm-proj-frac 0.5
+status 0
+| Log file is @DIR@/s1/scripts/pctsurfcon.log
+| <date>
+| setenv SUBJECTS_DIR @DIR@
+| cd @DIR@
+| @FS@/bin/pctsurfcon
+| pctsurfcon 8.2.0
+| <uname -a>
+| FREESURFER_HOME @FS@
+| mri_vol2surf --mov @DIR@/s1/mri/rawavg.mgz --hemi lh --noreshape --interp trilinear --projdist -1 --o @DIR@/s1/surf/tmp.pctsurfcon.<n>/lh.wm.mgh --regheader s1 --cortex
+| stand-in mri_vol2surf --mov @DIR@/s1/mri/rawavg.mgz --hemi lh --noreshape --interp trilinear --projdist -1 --o @DIR@/s1/surf/tmp.pctsurfcon.<n>/lh.wm.mgh --regheader s1 --cortex
+| mri_vol2surf --mov @DIR@/s1/mri/rawavg.mgz --hemi lh --noreshape --interp trilinear --o @DIR@/s1/surf/tmp.pctsurfcon.<n>/lh.gm.mgh --projfrac 0.5 --regheader s1 --cortex
+| stand-in mri_vol2surf --mov @DIR@/s1/mri/rawavg.mgz --hemi lh --noreshape --interp trilinear --o @DIR@/s1/surf/tmp.pctsurfcon.<n>/lh.gm.mgh --projfrac 0.5 --regheader s1 --cortex
+| mri_concat @DIR@/s1/surf/tmp.pctsurfcon.<n>/lh.wm.mgh @DIR@/s1/surf/tmp.pctsurfcon.<n>/lh.gm.mgh --paired-diff-norm --mul 100 --o @DIR@/s1/surf/lh.w-g.pct.mgh
+| stand-in mri_concat @DIR@/s1/surf/tmp.pctsurfcon.<n>/lh.wm.mgh @DIR@/s1/surf/tmp.pctsurfcon.<n>/lh.gm.mgh --paired-diff-norm --mul 100 --o @DIR@/s1/surf/lh.w-g.pct.mgh
+| mri_segstats --in @DIR@/s1/surf/lh.w-g.pct.mgh --annot s1 lh aparc --sum @DIR@/s1/stats/lh.w-g.pct.stats --snr
+| stand-in mri_segstats --in @DIR@/s1/surf/lh.w-g.pct.mgh --annot s1 lh aparc --sum @DIR@/s1/stats/lh.w-g.pct.stats --snr
+| Cleaning up
+files:
+  calls.txt: the calls
+  s1/scripts/pctsurfcon.log:
+  | Logfile for pctsurfcon
+  | <date>
+  | setenv SUBJECTS_DIR @DIR@
+  | cd @DIR@
+  | @FS@/bin/pctsurfcon
+  | pctsurfcon 8.2.0
+  | <uname -a>
+  | FREESURFER_HOME @FS@
+  | Cleaning up
+  s1/stats/lh.w-g.pct.stats:
+  | mri_segstats
+  s1/surf/lh.w-g.pct.mgh:
+  | mri_concat
+
+## both-ways
+$ pctsurfcon --s s1 --gm-proj-frac 0.5 --gm-proj-abs 1
+status 1
+| ERROR: cannot --gm-proj-abs and --gm-proj-frac
+
+## tmp
+$ pctsurfcon --s s1 --lh-only --tmp @DIR@/new/t
+status 0
+| Log file is @DIR@/s1/scripts/pctsurfcon.log
+| <date>
+| setenv SUBJECTS_DIR @DIR@
+| cd @DIR@
+| @FS@/bin/pctsurfcon
+| pctsurfcon 8.2.0
+| <uname -a>
+| FREESURFER_HOME @FS@
+| mri_vol2surf --mov @DIR@/s1/mri/rawavg.mgz --hemi lh --noreshape --interp trilinear --projdist -1 --o @DIR@/new/t/lh.wm.mgh --regheader s1 --cortex
+| stand-in mri_vol2surf --mov @DIR@/s1/mri/rawavg.mgz --hemi lh --noreshape --interp trilinear --projdist -1 --o @DIR@/new/t/lh.wm.mgh --regheader s1 --cortex
+| mri_vol2surf --mov @DIR@/s1/mri/rawavg.mgz --hemi lh --noreshape --interp trilinear --o @DIR@/new/t/lh.gm.mgh --projfrac 0.3 --regheader s1 --cortex
+| stand-in mri_vol2surf --mov @DIR@/s1/mri/rawavg.mgz --hemi lh --noreshape --interp trilinear --o @DIR@/new/t/lh.gm.mgh --projfrac 0.3 --regheader s1 --cortex
+| mri_concat @DIR@/new/t/lh.wm.mgh @DIR@/new/t/lh.gm.mgh --paired-diff-norm --mul 100 --o @DIR@/s1/surf/lh.w-g.pct.mgh
+| stand-in mri_concat @DIR@/new/t/lh.wm.mgh @DIR@/new/t/lh.gm.mgh --paired-diff-norm --mul 100 --o @DIR@/s1/surf/lh.w-g.pct.mgh
+| mri_segstats --in @DIR@/s1/surf/lh.w-g.pct.mgh --annot s1 lh aparc --sum @DIR@/s1/stats/lh.w-g.pct.stats --snr
+| stand-in mri_segstats --in @DIR@/s1/surf/lh.w-g.pct.mgh --annot s1 lh aparc --sum @DIR@/s1/stats/lh.w-g.pct.stats --snr
+files:
+  calls.txt: the calls
+  new/t/lh.gm.mgh:
+  | mri_vol2surf
+  new/t/lh.wm.mgh:
+  | mri_vol2surf
+  s1/scripts/pctsurfcon.log:
+  | Logfile for pctsurfcon
+  | <date>
+  | setenv SUBJECTS_DIR @DIR@
+  | cd @DIR@
+  | @FS@/bin/pctsurfcon
+  | pctsurfcon 8.2.0
+  | <uname -a>
+  | FREESURFER_HOME @FS@
+  s1/stats/lh.w-g.pct.stats:
+  | mri_segstats
+  s1/surf/lh.w-g.pct.mgh:
+  | mri_concat
+
+## no-cleanup-one-side
+$ pctsurfcon --s s1 --rh-only --tmpdir @DIR@/t --nocleanup
+status 0
+| Log file is @DIR@/s1/scripts/pctsurfcon.log
+| <date>
+| setenv SUBJECTS_DIR @DIR@
+| cd @DIR@
+| @FS@/bin/pctsurfcon
+| pctsurfcon 8.2.0
+| <uname -a>
+| FREESURFER_HOME @FS@
+| mri_vol2surf --mov @DIR@/s1/mri/rawavg.mgz --hemi rh --noreshape --interp trilinear --projdist -1 --o @DIR@/t/rh.wm.mgh --regheader s1 --cortex
+| stand-in mri_vol2surf --mov @DIR@/s1/mri/rawavg.mgz --hemi rh --noreshape --interp trilinear --projdist -1 --o @DIR@/t/rh.wm.mgh --regheader s1 --cortex
+| mri_vol2surf --mov @DIR@/s1/mri/rawavg.mgz --hemi rh --noreshape --interp trilinear --o @DIR@/t/rh.gm.mgh --projfrac 0.3 --regheader s1 --cortex
+| stand-in mri_vol2surf --mov @DIR@/s1/mri/rawavg.mgz --hemi rh --noreshape --interp trilinear --o @DIR@/t/rh.gm.mgh --projfrac 0.3 --regheader s1 --cortex
+| mri_concat @DIR@/t/rh.wm.mgh @DIR@/t/rh.gm.mgh --paired-diff-norm --mul 100 --o @DIR@/s1/surf/rh.w-g.pct.mgh
+| stand-in mri_concat @DIR@/t/rh.wm.mgh @DIR@/t/rh.gm.mgh --paired-diff-norm --mul 100 --o @DIR@/s1/surf/rh.w-g.pct.mgh
+| mri_segstats --in @DIR@/s1/surf/rh.w-g.pct.mgh --annot s1 rh aparc --sum @DIR@/s1/stats/rh.w-g.pct.stats --snr
+| stand-in mri_segstats --in @DIR@/s1/surf/rh.w-g.pct.mgh --annot s1 rh aparc --sum @DIR@/s1/stats/rh.w-g.pct.stats --snr
+files:
+  calls.txt: the calls
+  s1/scripts/pctsurfcon.log:
+  | Logfile for pctsurfcon
+  | <date>
+  | setenv SUBJECTS_DIR @DIR@
+  | cd @DIR@
+  | @FS@/bin/pctsurfcon
+  | pctsurfcon 8.2.0
+  | <uname -a>
+  | FREESURFER_HOME @FS@
+  s1/stats/rh.w-g.pct.stats:
+  | mri_segstats
+  s1/surf/rh.w-g.pct.mgh:
+  | mri_concat
+  t/rh.gm.mgh:
+  | mri_vol2surf
+  t/rh.wm.mgh:
+  | mri_vol2surf
+
+## no-scripts-folder
+$ pctsurfcon --s s1
+status 1
+| Log file is @DIR@/s1/scripts/pctsurfcon.log
+standard error:
+| @DIR@/s1/scripts/pctsurfcon.log: No such file or directory.
+
+## no-surf-folder
+$ pctsurfcon --s s1
+status 0
+| Log file is @DIR@/s1/scripts/pctsurfcon.log
+| <date>
+| setenv SUBJECTS_DIR @DIR@
+| cd @DIR@
+| @FS@/bin/pctsurfcon
+| pctsurfcon 8.2.0
+| <uname -a>
+| FREESURFER_HOME @FS@
+| mri_vol2surf --mov @DIR@/s1/mri/rawavg.mgz --hemi lh --noreshape --interp trilinear --projdist -1 --o @DIR@/s1/surf/tmp.pctsurfcon.<n>/lh.wm.mgh --regheader s1 --cortex
+| stand-in mri_vol2surf --mov @DIR@/s1/mri/rawavg.mgz --hemi lh --noreshape --interp trilinear --projdist -1 --o @DIR@/s1/surf/tmp.pctsurfcon.<n>/lh.wm.mgh --regheader s1 --cortex
+| mri_vol2surf --mov @DIR@/s1/mri/rawavg.mgz --hemi lh --noreshape --interp trilinear --o @DIR@/s1/surf/tmp.pctsurfcon.<n>/lh.gm.mgh --projfrac 0.3 --regheader s1 --cortex
+| stand-in mri_vol2surf --mov @DIR@/s1/mri/rawavg.mgz --hemi lh --noreshape --interp trilinear --o @DIR@/s1/surf/tmp.pctsurfcon.<n>/lh.gm.mgh --projfrac 0.3 --regheader s1 --cortex
+| mri_concat @DIR@/s1/surf/tmp.pctsurfcon.<n>/lh.wm.mgh @DIR@/s1/surf/tmp.pctsurfcon.<n>/lh.gm.mgh --paired-diff-norm --mul 100 --o @DIR@/s1/surf/lh.w-g.pct.mgh
+| stand-in mri_concat @DIR@/s1/surf/tmp.pctsurfcon.<n>/lh.wm.mgh @DIR@/s1/surf/tmp.pctsurfcon.<n>/lh.gm.mgh --paired-diff-norm --mul 100 --o @DIR@/s1/surf/lh.w-g.pct.mgh
+| mri_segstats --in @DIR@/s1/surf/lh.w-g.pct.mgh --annot s1 lh aparc --sum @DIR@/s1/stats/lh.w-g.pct.stats --snr
+| stand-in mri_segstats --in @DIR@/s1/surf/lh.w-g.pct.mgh --annot s1 lh aparc --sum @DIR@/s1/stats/lh.w-g.pct.stats --snr
+| mri_vol2surf --mov @DIR@/s1/mri/rawavg.mgz --hemi rh --noreshape --interp trilinear --projdist -1 --o @DIR@/s1/surf/tmp.pctsurfcon.<n>/rh.wm.mgh --regheader s1 --cortex
+| stand-in mri_vol2surf --mov @DIR@/s1/mri/rawavg.mgz --hemi rh --noreshape --interp trilinear --projdist -1 --o @DIR@/s1/surf/tmp.pctsurfcon.<n>/rh.wm.mgh --regheader s1 --cortex
+| mri_vol2surf --mov @DIR@/s1/mri/rawavg.mgz --hemi rh --noreshape --interp trilinear --o @DIR@/s1/surf/tmp.pctsurfcon.<n>/rh.gm.mgh --projfrac 0.3 --regheader s1 --cortex
+| stand-in mri_vol2surf --mov @DIR@/s1/mri/rawavg.mgz --hemi rh --noreshape --interp trilinear --o @DIR@/s1/surf/tmp.pctsurfcon.<n>/rh.gm.mgh --projfrac 0.3 --regheader s1 --cortex
+| mri_concat @DIR@/s1/surf/tmp.pctsurfcon.<n>/rh.wm.mgh @DIR@/s1/surf/tmp.pctsurfcon.<n>/rh.gm.mgh --paired-diff-norm --mul 100 --o @DIR@/s1/surf/rh.w-g.pct.mgh
+| stand-in mri_concat @DIR@/s1/surf/tmp.pctsurfcon.<n>/rh.wm.mgh @DIR@/s1/surf/tmp.pctsurfcon.<n>/rh.gm.mgh --paired-diff-norm --mul 100 --o @DIR@/s1/surf/rh.w-g.pct.mgh
+| mri_segstats --in @DIR@/s1/surf/rh.w-g.pct.mgh --annot s1 rh aparc --sum @DIR@/s1/stats/rh.w-g.pct.stats --snr
+| stand-in mri_segstats --in @DIR@/s1/surf/rh.w-g.pct.mgh --annot s1 rh aparc --sum @DIR@/s1/stats/rh.w-g.pct.stats --snr
+| Cleaning up
+files:
+  calls.txt: the calls
+  s1/scripts/pctsurfcon.log:
+  | Logfile for pctsurfcon
+  | <date>
+  | setenv SUBJECTS_DIR @DIR@
+  | cd @DIR@
+  | @FS@/bin/pctsurfcon
+  | pctsurfcon 8.2.0
+  | <uname -a>
+  | FREESURFER_HOME @FS@
+  | Cleaning up
+  s1/stats/lh.w-g.pct.stats:
+  | mri_segstats
+  s1/stats/rh.w-g.pct.stats:
+  | mri_segstats
+  s1/surf/lh.w-g.pct.mgh:
+  | mri_concat
+  s1/surf/rh.w-g.pct.mgh:
+  | mri_concat
+
+## first-fails
+$ FAIL=mri_vol2surf:1 pctsurfcon --s s1 --tmp @DIR@/t
+status 1
+| Log file is @DIR@/s1/scripts/pctsurfcon.log
+| <date>
+| setenv SUBJECTS_DIR @DIR@
+| cd @DIR@
+| @FS@/bin/pctsurfcon
+| pctsurfcon 8.2.0
+| <uname -a>
+| FREESURFER_HOME @FS@
+| mri_vol2surf --mov @DIR@/s1/mri/rawavg.mgz --hemi lh --noreshape --interp trilinear --projdist -1 --o @DIR@/t/lh.wm.mgh --regheader s1 --cortex
+| stand-in mri_vol2surf --mov @DIR@/s1/mri/rawavg.mgz --hemi lh --noreshape --interp trilinear --projdist -1 --o @DIR@/t/lh.wm.mgh --regheader s1 --cortex
+standard error:
+| stand-in mri_vol2surf fails
+files:
+  calls.txt: the calls
+  s1/scripts/pctsurfcon.log:
+  | Logfile for pctsurfcon
+  | <date>
+  | setenv SUBJECTS_DIR @DIR@
+  | cd @DIR@
+  | @FS@/bin/pctsurfcon
+  | pctsurfcon 8.2.0
+  | <uname -a>
+  | FREESURFER_HOME @FS@
+
+## second-side-fails
+$ FAIL=mri_vol2surf:4 pctsurfcon --s s1 --tmp @DIR@/t
+status 1
+| Log file is @DIR@/s1/scripts/pctsurfcon.log
+| <date>
+| setenv SUBJECTS_DIR @DIR@
+| cd @DIR@
+| @FS@/bin/pctsurfcon
+| pctsurfcon 8.2.0
+| <uname -a>
+| FREESURFER_HOME @FS@
+| mri_vol2surf --mov @DIR@/s1/mri/rawavg.mgz --hemi lh --noreshape --interp trilinear --projdist -1 --o @DIR@/t/lh.wm.mgh --regheader s1 --cortex
+| stand-in mri_vol2surf --mov @DIR@/s1/mri/rawavg.mgz --hemi lh --noreshape --interp trilinear --projdist -1 --o @DIR@/t/lh.wm.mgh --regheader s1 --cortex
+| mri_vol2surf --mov @DIR@/s1/mri/rawavg.mgz --hemi lh --noreshape --interp trilinear --o @DIR@/t/lh.gm.mgh --projfrac 0.3 --regheader s1 --cortex
+| stand-in mri_vol2surf --mov @DIR@/s1/mri/rawavg.mgz --hemi lh --noreshape --interp trilinear --o @DIR@/t/lh.gm.mgh --projfrac 0.3 --regheader s1 --cortex
+| mri_concat @DIR@/t/lh.wm.mgh @DIR@/t/lh.gm.mgh --paired-diff-norm --mul 100 --o @DIR@/s1/surf/lh.w-g.pct.mgh
+| stand-in mri_concat @DIR@/t/lh.wm.mgh @DIR@/t/lh.gm.mgh --paired-diff-norm --mul 100 --o @DIR@/s1/surf/lh.w-g.pct.mgh
+| mri_segstats --in @DIR@/s1/surf/lh.w-g.pct.mgh --annot s1 lh aparc --sum @DIR@/s1/stats/lh.w-g.pct.stats --snr
+| stand-in mri_segstats --in @DIR@/s1/surf/lh.w-g.pct.mgh --annot s1 lh aparc --sum @DIR@/s1/stats/lh.w-g.pct.stats --snr
+| mri_vol2surf --mov @DIR@/s1/mri/rawavg.mgz --hemi rh --noreshape --interp trilinear --projdist -1 --o @DIR@/t/rh.wm.mgh --regheader s1 --cortex
+| stand-in mri_vol2surf --mov @DIR@/s1/mri/rawavg.mgz --hemi rh --noreshape --interp trilinear --projdist -1 --o @DIR@/t/rh.wm.mgh --regheader s1 --cortex
+| mri_vol2surf --mov @DIR@/s1/mri/rawavg.mgz --hemi rh --noreshape --interp trilinear --o @DIR@/t/rh.gm.mgh --projfrac 0.3 --regheader s1 --cortex
+| stand-in mri_vol2surf --mov @DIR@/s1/mri/rawavg.mgz --hemi rh --noreshape --interp trilinear --o @DIR@/t/rh.gm.mgh --projfrac 0.3 --regheader s1 --cortex
+standard error:
+| stand-in mri_vol2surf fails
+files:
+  calls.txt: the calls
+  s1/scripts/pctsurfcon.log:
+  | Logfile for pctsurfcon
+  | <date>
+  | setenv SUBJECTS_DIR @DIR@
+  | cd @DIR@
+  | @FS@/bin/pctsurfcon
+  | pctsurfcon 8.2.0
+  | <uname -a>
+  | FREESURFER_HOME @FS@
+  s1/stats/lh.w-g.pct.stats:
+  | mri_segstats
+  s1/surf/lh.w-g.pct.mgh:
+  | mri_concat
+  t/lh.gm.mgh:
+  | mri_vol2surf
+  t/lh.wm.mgh:
+  | mri_vol2surf
+  t/rh.wm.mgh:
+  | mri_vol2surf
+
+## concat-fails
+$ FAIL=mri_concat pctsurfcon --s s1 --tmp @DIR@/t
+status 1
+| Log file is @DIR@/s1/scripts/pctsurfcon.log
+| <date>
+| setenv SUBJECTS_DIR @DIR@
+| cd @DIR@
+| @FS@/bin/pctsurfcon
+| pctsurfcon 8.2.0
+| <uname -a>
+| FREESURFER_HOME @FS@
+| mri_vol2surf --mov @DIR@/s1/mri/rawavg.mgz --hemi lh --noreshape --interp trilinear --projdist -1 --o @DIR@/t/lh.wm.mgh --regheader s1 --cortex
+| stand-in mri_vol2surf --mov @DIR@/s1/mri/rawavg.mgz --hemi lh --noreshape --interp trilinear --projdist -1 --o @DIR@/t/lh.wm.mgh --regheader s1 --cortex
+| mri_vol2surf --mov @DIR@/s1/mri/rawavg.mgz --hemi lh --noreshape --interp trilinear --o @DIR@/t/lh.gm.mgh --projfrac 0.3 --regheader s1 --cortex
+| stand-in mri_vol2surf --mov @DIR@/s1/mri/rawavg.mgz --hemi lh --noreshape --interp trilinear --o @DIR@/t/lh.gm.mgh --projfrac 0.3 --regheader s1 --cortex
+| mri_concat @DIR@/t/lh.wm.mgh @DIR@/t/lh.gm.mgh --paired-diff-norm --mul 100 --o @DIR@/s1/surf/lh.w-g.pct.mgh
+| stand-in mri_concat @DIR@/t/lh.wm.mgh @DIR@/t/lh.gm.mgh --paired-diff-norm --mul 100 --o @DIR@/s1/surf/lh.w-g.pct.mgh
+standard error:
+| stand-in mri_concat fails
+files:
+  calls.txt: the calls
+  s1/scripts/pctsurfcon.log:
+  | Logfile for pctsurfcon
+  | <date>
+  | setenv SUBJECTS_DIR @DIR@
+  | cd @DIR@
+  | @FS@/bin/pctsurfcon
+  | pctsurfcon 8.2.0
+  | <uname -a>
+  | FREESURFER_HOME @FS@
+  t/lh.gm.mgh:
+  | mri_vol2surf
+  t/lh.wm.mgh:
+  | mri_vol2surf
+
+## statistics-fail
+$ FAIL=mri_segstats pctsurfcon --s s1 --tmp @DIR@/t
+status 1
+| Log file is @DIR@/s1/scripts/pctsurfcon.log
+| <date>
+| setenv SUBJECTS_DIR @DIR@
+| cd @DIR@
+| @FS@/bin/pctsurfcon
+| pctsurfcon 8.2.0
+| <uname -a>
+| FREESURFER_HOME @FS@
+| mri_vol2surf --mov @DIR@/s1/mri/rawavg.mgz --hemi lh --noreshape --interp trilinear --projdist -1 --o @DIR@/t/lh.wm.mgh --regheader s1 --cortex
+| stand-in mri_vol2surf --mov @DIR@/s1/mri/rawavg.mgz --hemi lh --noreshape --interp trilinear --projdist -1 --o @DIR@/t/lh.wm.mgh --regheader s1 --cortex
+| mri_vol2surf --mov @DIR@/s1/mri/rawavg.mgz --hemi lh --noreshape --interp trilinear --o @DIR@/t/lh.gm.mgh --projfrac 0.3 --regheader s1 --cortex
+| stand-in mri_vol2surf --mov @DIR@/s1/mri/rawavg.mgz --hemi lh --noreshape --interp trilinear --o @DIR@/t/lh.gm.mgh --projfrac 0.3 --regheader s1 --cortex
+| mri_concat @DIR@/t/lh.wm.mgh @DIR@/t/lh.gm.mgh --paired-diff-norm --mul 100 --o @DIR@/s1/surf/lh.w-g.pct.mgh
+| stand-in mri_concat @DIR@/t/lh.wm.mgh @DIR@/t/lh.gm.mgh --paired-diff-norm --mul 100 --o @DIR@/s1/surf/lh.w-g.pct.mgh
+| mri_segstats --in @DIR@/s1/surf/lh.w-g.pct.mgh --annot s1 lh aparc --sum @DIR@/s1/stats/lh.w-g.pct.stats --snr
+| stand-in mri_segstats --in @DIR@/s1/surf/lh.w-g.pct.mgh --annot s1 lh aparc --sum @DIR@/s1/stats/lh.w-g.pct.stats --snr
+standard error:
+| stand-in mri_segstats fails
+files:
+  calls.txt: the calls
+  s1/scripts/pctsurfcon.log:
+  | Logfile for pctsurfcon
+  | <date>
+  | setenv SUBJECTS_DIR @DIR@
+  | cd @DIR@
+  | @FS@/bin/pctsurfcon
+  | pctsurfcon 8.2.0
+  | <uname -a>
+  | FREESURFER_HOME @FS@
+  s1/surf/lh.w-g.pct.mgh:
+  | mri_concat
+  t/lh.gm.mgh:
+  | mri_vol2surf
+  t/lh.wm.mgh:
+  | mri_vol2surf
+
+## real
+$ pctsurfcon --s s1 --tmp @DIR@/t
+status 0
+(the programs' own lines are left out)
+files:
+  s1/scripts/pctsurfcon.log
+  s1/stats/lh.w-g.pct.stats:
+  | # Title Segmentation Statistics <
+  | # <
+  | # generating_program mri_segstats
+  | # cvs_version 8.2.0
+  | # cmdline mri_segstats --in @DIR@/s1/surf/lh.w-g.pct.mgh --annot s1 lh aparc --sum @DIR@/s1/stats/lh.w-g.pct.stats --snr <
+  | # sysname  <sysname>
+  | # hostname <hostname>
+  | # machine  <machine>
+  | # user     <user>
+  | # anatomy_type surface
+  | # <
+  | # SUBJECTS_DIR @DIR@
+  | # subjectname s1
+  | # Annot s1 lh aparc
+  | # ColorTable /tmp/tmp.<6>.ctab <
+  | # ColorTableTimeStamp <date>
+  | # InVolFile  @DIR@/s1/surf/lh.w-g.pct.mgh <
+  | # InVolFileTimeStamp  <date>
+  | # InVolFrame 0 <
+  | # Only reporting non-empty segmentations
+  | # VertexArea_mm2 3.89559 <
+  | # TableCol  1 ColHeader Index <
+  | # TableCol  1 FieldName Index <
+  | # TableCol  1 Units     NA <
+  | # TableCol  2 ColHeader SegId <
+  | # TableCol  2 FieldName Segmentation Id
+  | # TableCol  2 Units     NA
+  | # TableCol  3 ColHeader NVertices <
+  | # TableCol  3 FieldName Number of Vertices
+  | # TableCol  3 Units     unitless
+  | # TableCol  4 ColHeader Area_mm2
+  | # TableCol  4 FieldName Area
+  | # TableCol  4 Units     mm^2
+  | # TableCol  5 ColHeader StructName
+  | # TableCol  5 FieldName Structure Name
+  | # TableCol  5 Units     NA
+  | # TableCol  6 ColHeader Mean <
+  | # TableCol  6 FieldName Intensity Mean
+  | # TableCol  6 Units     unknown
+  | # TableCol  7 ColHeader StdDev
+  | # TableCol  7 FieldName Intensity StdDev
+  | # TableCol  7 Units     unknown
+  | # TableCol  8 ColHeader Min
+  | # TableCol  8 FieldName Intensity Min
+  | # TableCol  8 Units     unknown
+  | # TableCol  9 ColHeader Max
+  | # TableCol  9 FieldName Intensity Max
+  | # TableCol  9 Units     unknown
+  | # TableCol 10 ColHeader Range
+  | # TableCol 10 FieldName Intensity Range
+  | # TableCol 10 Units     unknown
+  | # TableCol 11 ColHeader SNR
+  | # TableCol 11 FieldName Intensity SNR
+  | # TableCol 11 Units     none
+  | # NRows 2 <
+  | # NTableCols 11 <
+  | # ColHeaders  Index SegId NVertices Area_mm2 StructName Mean StdDev Min Max Range SNR  <
+  |   1 1000       145      554.4  unknown                           10.2703     4.0008     0.0000    13.4811    13.4811     2.5671 <
+  |   2 1001       113      450.6  upper                             10.5347     3.6072     0.0000    13.4811    13.4811     2.9204 <
+  s1/stats/rh.w-g.pct.stats:
+  | # Title Segmentation Statistics <
+  | # <
+  | # generating_program mri_segstats
+  | # cvs_version 8.2.0
+  | # cmdline mri_segstats --in @DIR@/s1/surf/rh.w-g.pct.mgh --annot s1 rh aparc --sum @DIR@/s1/stats/rh.w-g.pct.stats --snr <
+  | # sysname  <sysname>
+  | # hostname <hostname>
+  | # machine  <machine>
+  | # user     <user>
+  | # anatomy_type surface
+  | # <
+  | # SUBJECTS_DIR @DIR@
+  | # subjectname s1
+  | # Annot s1 rh aparc
+  | # ColorTable /tmp/tmp.<6>.ctab <
+  | # ColorTableTimeStamp <date>
+  | # InVolFile  @DIR@/s1/surf/rh.w-g.pct.mgh <
+  | # InVolFileTimeStamp  <date>
+  | # InVolFrame 0 <
+  | # Only reporting non-empty segmentations
+  | # VertexArea_mm2 3.89559 <
+  | # TableCol  1 ColHeader Index <
+  | # TableCol  1 FieldName Index <
+  | # TableCol  1 Units     NA <
+  | # TableCol  2 ColHeader SegId <
+  | # TableCol  2 FieldName Segmentation Id
+  | # TableCol  2 Units     NA
+  | # TableCol  3 ColHeader NVertices <
+  | # TableCol  3 FieldName Number of Vertices
+  | # TableCol  3 Units     unitless
+  | # TableCol  4 ColHeader Area_mm2
+  | # TableCol  4 FieldName Area
+  | # TableCol  4 Units     mm^2
+  | # TableCol  5 ColHeader StructName
+  | # TableCol  5 FieldName Structure Name
+  | # TableCol  5 Units     NA
+  | # TableCol  6 ColHeader Mean <
+  | # TableCol  6 FieldName Intensity Mean
+  | # TableCol  6 Units     unknown
+  | # TableCol  7 ColHeader StdDev
+  | # TableCol  7 FieldName Intensity StdDev
+  | # TableCol  7 Units     unknown
+  | # TableCol  8 ColHeader Min
+  | # TableCol  8 FieldName Intensity Min
+  | # TableCol  8 Units     unknown
+  | # TableCol  9 ColHeader Max
+  | # TableCol  9 FieldName Intensity Max
+  | # TableCol  9 Units     unknown
+  | # TableCol 10 ColHeader Range
+  | # TableCol 10 FieldName Intensity Range
+  | # TableCol 10 Units     unknown
+  | # TableCol 11 ColHeader SNR
+  | # TableCol 11 FieldName Intensity SNR
+  | # TableCol 11 Units     none
+  | # NRows 2 <
+  | # NTableCols 11 <
+  | # ColHeaders  Index SegId NVertices Area_mm2 StructName Mean StdDev Min Max Range SNR  <
+  |   1 2000       145      554.4  unknown                           10.2703     4.0008     0.0000    13.4811    13.4811     2.5671 <
+  |   2 2001       113      450.6  upper                             10.5347     3.6072     0.0000    13.4811    13.4811     2.9204 <
+  s1/surf/lh.w-g.pct.mgh: >f4 (258, 1, 1), 2808816770a0, the last values:counts 13.1853:16 13.2097:1 13.2259:10 13.2462:2 13.2462:2 13.4811:7
+  s1/surf/rh.w-g.pct.mgh: >f4 (258, 1, 1), 2808816770a0, the last values:counts 13.1853:16 13.2097:1 13.2259:10 13.2462:2 13.2462:2 13.4811:7
+  t/lh.gm.mgh: >f4 (258, 1, 1), e1dc659fdc49, the last values:counts 82.4855:12 82.5965:1 82.5965:11 82.6321:12 82.6321:4 82.6942:8
+  t/lh.wm.mgh: >f4 (258, 1, 1), 0866a2d76f96, the last values:counts 91.8897:20 91.9108:40 91.951:20 92:5 92.2704:10 92.2704:10
+  t/rh.gm.mgh: >f4 (258, 1, 1), e1dc659fdc49, the last values:counts 82.4855:12 82.5965:1 82.5965:11 82.6321:12 82.6321:4 82.6942:8
+  t/rh.wm.mgh: >f4 (258, 1, 1), 0866a2d76f96, the last values:counts 91.8897:20 91.9108:40 91.951:20 92:5 92.2704:10 92.2704:10
+
+## real-pial
+$ pctsurfcon --s s1 --lh-only --pial --no-mask --neg --gm-proj-abs 1 --tmp @DIR@/t
+status 0
+(the programs' own lines are left out)
+files:
+  s1/scripts/pctsurfcon.log
+  s1/stats/lh.w-g.pct.stats:
+  | # Title Segmentation Statistics <
+  | # <
+  | # generating_program mri_segstats
+  | # cvs_version 8.2.0
+  | # cmdline mri_segstats --in @DIR@/s1/surf/lh.w-g.pct.mgh --annot s1 lh aparc --sum @DIR@/s1/stats/lh.w-g.pct.stats --snr <
+  | # sysname  <sysname>
+  | # hostname <hostname>
+  | # machine  <machine>
+  | # user     <user>
+  | # anatomy_type surface
+  | # <
+  | # SUBJECTS_DIR @DIR@
+  | # subjectname s1
+  | # Annot s1 lh aparc
+  | # ColorTable /tmp/tmp.<6>.ctab <
+  | # ColorTableTimeStamp <date>
+  | # InVolFile  @DIR@/s1/surf/lh.w-g.pct.mgh <
+  | # InVolFileTimeStamp  <date>
+  | # InVolFrame 0 <
+  | # Only reporting non-empty segmentations
+  | # VertexArea_mm2 3.89559 <
+  | # TableCol  1 ColHeader Index <
+  | # TableCol  1 FieldName Index <
+  | # TableCol  1 Units     NA <
+  | # TableCol  2 ColHeader SegId <
+  | # TableCol  2 FieldName Segmentation Id
+  | # TableCol  2 Units     NA
+  | # TableCol  3 ColHeader NVertices <
+  | # TableCol  3 FieldName Number of Vertices
+  | # TableCol  3 Units     unitless
+  | # TableCol  4 ColHeader Area_mm2
+  | # TableCol  4 FieldName Area
+  | # TableCol  4 Units     mm^2
+  | # TableCol  5 ColHeader StructName
+  | # TableCol  5 FieldName Structure Name
+  | # TableCol  5 Units     NA
+  | # TableCol  6 ColHeader Mean <
+  | # TableCol  6 FieldName Intensity Mean
+  | # TableCol  6 Units     unknown
+  | # TableCol  7 ColHeader StdDev
+  | # TableCol  7 FieldName Intensity StdDev
+  | # TableCol  7 Units     unknown
+  | # TableCol  8 ColHeader Min
+  | # TableCol  8 FieldName Intensity Min
+  | # TableCol  8 Units     unknown
+  | # TableCol  9 ColHeader Max
+  | # TableCol  9 FieldName Intensity Max
+  | # TableCol  9 Units     unknown
+  | # TableCol 10 ColHeader Range
+  | # TableCol 10 FieldName Intensity Range
+  | # TableCol 10 Units     unknown
+  | # TableCol 11 ColHeader SNR
+  | # TableCol 11 FieldName Intensity SNR
+  | # TableCol 11 Units     none
+  | # NRows 2 <
+  | # NTableCols 11 <
+  | # ColHeaders  Index SegId NVertices Area_mm2 StructName Mean StdDev Min Max Range SNR  <
+  |   1 1000       145      554.4  unknown                          -16.4857     0.7098   -17.8427   -15.5904     2.2523   -23.2259 <
+  |   2 1001       113      450.6  upper                            -16.4536     0.7060   -17.8427   -15.5904     2.2523   -23.3070 <
+  s1/surf/lh.w-g.pct.mgh: >f4 (258, 1, 1), de1418a16f65, the last values:counts -15.7578:8 -15.7013:8 -15.7013:8 -15.6322:4 -15.6322:8 -15.5904:8
+  t/lh.gm.mgh: >f4 (258, 1, 1), cfc1788b5c1a, the last values:counts 68.1702:4 68.2427:8 68.2473:8 68.2497:4 68.2497:8 68.2872:16
+  t/lh.wm.mgh: >f4 (258, 1, 1), 063f2a344100, the last values:counts 80.0427:12 80.1704:16 80.1704:8 80.2049:10 80.2049:6 80.2944:8

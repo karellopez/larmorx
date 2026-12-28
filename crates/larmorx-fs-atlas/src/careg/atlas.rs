@@ -149,9 +149,6 @@ pub(crate) fn change(
     if !s.use_variance {
         model::no_variances(atlas);
     }
-    if let Some(sigma) = s.blur {
-        super::inputs::blur(p, input, sigma);
-    }
     if s.no_bright {
         p.note(&FS_2324, "-NOBRIGHT ends the program");
         p.flush();
@@ -187,6 +184,10 @@ pub(crate) fn change(
         )?),
         None => None,
     };
+    // (the voxels that `-TWM` sets are blurred with the others)
+    if let Some(sigma) = s.blur {
+        super::inputs::blur(p, input, sigma);
+    }
     if s.regularize > 0.0 {
         for t in model::regularize_covariances(atlas, s.regularize) {
             line(p, t);

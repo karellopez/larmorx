@@ -104,6 +104,7 @@ CASES = {
     "smooth-atlas": f"{V} -GSMOOTH 4 {END}",
     "left-smooth": f"{V} -LH -NOCEREBELLUM -GSMOOTH 3 {END}",
     "right": f"{V} -RH {END}",
+    "right-given": f"{V} -RH -INSERT 17 100 20 30 30 2 -X h.m3z {GIVEN}",
     "own-variances": f"{V} -USEVAR {END}",
     "regular": f"{V} -REGULARIZE .3 -REGULARIZE_MEAN .4 {END}",
     "intensities": f"{V} -RENORM r.txt {END}",
@@ -144,6 +145,7 @@ CASES = {
     "ventricles-placed": f"{ALONE} -MIN_AVGS 4096 -T h.lta w.mgh p.gca o.m3z",
     "ventricles-placed-float": f"{ALONE} -MIN_AVGS 4096 -T h.lta wf.mgh p.gca o.m3z",
     "ventricles-given": f"{ALONE} -MIN_AVGS 4096 -L h.m3z h.lta w.mgh p.gca o.m3z",
+    "ventricles-likelihood": f"{ALONE} -MIN_AVGS 16384 -LIKELIHOOD .5 wf.mgh w.gca o.m3z",
     # the terms
     "map": f"{V} -MAP .5 {END}",
     "distance": f"{V} -DIST 1 {END}",
@@ -155,7 +157,9 @@ CASES = {
     "likelihood": f"{V} -LIKELIHOOD .5 {END}",
     "likelihood-alone": f"-levels 2 -N 2 -FIXED -VF v.txt -LL 0 -LIKELIHOOD .5 {END}",
     "two-likelihoods": f"{F} -LIKELIHOOD .5 {TWO}",
+    "two-likelihoods-control-points": f"{F} -LIKELIHOOD .5 -TWM points.dat {TWO}",
     "control-points": f"{V} -TWM points.dat {END}",
+    "control-points-blurred": f"{V} -B 1 -TWM points.dat -T h.lta dim.mgh a.gca o.m3z",
     "relabelled": f"-levels 2 -N 2 -FIXED -RELABEL 1 -VF v.txt {END}",
     "relabelled-later": f"-levels 2 -N 2 -FIXED -RELABEL_AVGS 64 -VF v.txt {END}",
     # the schedule
@@ -213,6 +217,7 @@ SEARCHED = {
     "ventricles-placed": (1e-3, 5e-3),
     "ventricles-placed-float": (1e-3, 5e-3),
     "ventricles-given": (1e-3, 5e-3),
+    "ventricles-likelihood": (1e-3, 5e-3),
 }
 
 

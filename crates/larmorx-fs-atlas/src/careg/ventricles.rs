@@ -280,10 +280,12 @@ impl<'a> Shared<'a> {
             .map_init(Vec::new, |v, o| of(o, v).map(|k| (o as u32, k as u8)))
             .flatten_iter()
             .collect();
-        p.note(
+        if found.iter().any(|&(o, _)| image[o as usize].fract() == 0.0) {
+            p.note(
             &FS_20,
             "-bigventricles: the voxels whose value is a bin's own count in the ventricles' and the caudates' histograms (in FreeSurfer's they do not: those of a whole-numbered image stay empty)",
         );
+        }
         let mut fits = [Spread { mean: 0.0, sd: 0.0 }; 2];
         for (k, fit) in fits.iter_mut().enumerate() {
             let Returned::New(mut h) = p.histo_init(None, bins, 0.0, f64::from(bins - 1))? else {
@@ -629,7 +631,7 @@ pub(crate) fn register(
     line(p, "registering ventricular system...");
     let shared = Shared::new(p, run, reg, atlas)?;
     let mut dt = s.dt;
-    reg.whole_rounds = true;
+    let every_size = std::mem::replace(&mut reg.every_size, true);
     for _ in 0..TIMES {
         let held = shared.ventricles(p, run, reg)?;
         let held = Image::new(
@@ -642,7 +644,7 @@ pub(crate) fn register(
         dt = descend(p, reg, &shared, &held, s, dt);
         line(p, "ventricular registration complete");
     }
-    reg.whole_rounds = false;
+    reg.every_size = every_size;
     line(
         p,
         "!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!! resetting metric properties !!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!",

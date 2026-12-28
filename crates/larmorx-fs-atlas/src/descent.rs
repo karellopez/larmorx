@@ -126,12 +126,12 @@ impl Reg<'_> {
         let mut big = fac * centre * 25600.0;
         let close = |a: f64, b: f64| (a - b).abs() < 1e-15;
         let mut round = 0;
-        // FREE (relay 37): a round stops at its first candidate whose RMS is above the one before it
-        // (the RMS along the line rises past its minimum; LARMORX_CAREG_X=FULLSEARCH tries every
-        // candidate up to `B` as before). Not along a direction that is no gradient (`whole_rounds`,
-        // relay 49: the ventricles' pull, the drawn nodes of `-align`): there the first sizes can raise
-        // the RMS, by a last bit too, and larger ones lower it, so a round goes on until one has.
-        let stop_at_rise = !experiment("FULLSEARCH");
+        // FREE (relay 37): a round stops at its first candidate whose RMS is above the one before it:
+        // the RMS along the line rises past its minimum. So it is with the options recon-all uses
+        // (432 of 432 searches); with others, and along the ventricles' pull, it can rise first and fall
+        // later, or have two minima, and every candidate up to `B` is tried (`every_size`, relay 49;
+        // LARMORX_CAREG_X=FULLSEARCH: always).
+        let stop_at_rise = !self.every_size && !experiment("FULLSEARCH");
         // FREE (relay 39): the first round's best is looked for from the previous search's on, one
         // candidate up or down at a time, instead of from the smallest candidate: along the line the
         // RMS falls to one minimum and rises, so both find the same one (432 of 432 searches of two whole
@@ -189,7 +189,7 @@ impl Reg<'_> {
                 if close(dt_best, big) {
                     big *= 10.0;
                 }
-                if stop_at_rise && r > r_prev && (!self.whole_rounds || dt_best > 0.0) {
+                if stop_at_rise && r > r_prev {
                     break;
                 }
                 r_prev = r;

@@ -299,6 +299,7 @@ fn register(
             Gaussians::new(&atlas),
             &image,
         );
+        reg.every_size = !s.usual;
         if let Some(g) = &mut given {
             let (orig, invalid) = (std::mem::take(&mut g.orig), std::mem::take(&mut g.invalid));
             reg.given(orig, g.volume, invalid);
@@ -337,6 +338,7 @@ fn register(
                 );
                 let gauss = Gaussians::new(&atlas);
                 reg = Reg::new(morph.dims, pos, label, class, gauss, &image);
+                reg.every_size = true;
                 reg.atlas = Some(atlas.clone());
                 if ended.len() == reg.pos.len() {
                     reg.pos = ended;

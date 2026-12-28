@@ -395,7 +395,7 @@ def run_command(case: Case, checks: CheckList) -> None:
 #: The small cases of the smoke tier: one of each kind of code.
 SMALL_SMOKE = ("without-transform", "small-input", "aseg-mask", "longitudinal-ras", "white-matter-first", "left-smooth",
                "flash-parameters", "sequence-new", "aligned-twice", "terms-together", "control-points", "relabelled",
-               "aligned-start", "uncompress", "ventricles-then-all", "two-map", "two-aligned-before", "volume-nifti", "another-ending", "inverse-volume")  # fmt: skip
+               "aligned-start", "uncompress", "ventricles-then-all", "ventricles-placed", "two-map", "two-aligned-before", "volume-nifti", "another-ending", "inverse-volume")  # fmt: skip
 #: What the corrected mode does otherwise than FreeSurfer, by small case.
 _WHY = {
     "FS-615: the exterior's voxels are removed; FreeSurfer crashes where a voxel is left": ("t2-mask",),
@@ -417,7 +417,7 @@ _WHY = {
     "FS-2460: the nodes are drawn to where their structures were found; FreeSurfer loses those places after one step": (
         "aligned-start", "aligned-start-float", "aligned-start-loose"),
     "FS-20: the voxels of whole numbers count, so that the ventricles grow; FreeSurfer's histograms stay empty": (
-        "ventricles", "ventricles-none"),
+        "ventricles", "ventricles-none", "ventricles-placed", "ventricles-given"),
     "FS-856: a volume that cannot be written gives its status; FreeSurfer's is 0": ("no-folder-volume",),
 }  # fmt: skip
 BY_DEFAULT = {name: why for why, names in _WHY.items() for name in names}

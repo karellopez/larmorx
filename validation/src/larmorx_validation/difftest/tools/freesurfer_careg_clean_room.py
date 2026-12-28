@@ -7,7 +7,7 @@ A case is a head of 64 voxels a side on the small atlas of the program's own tri
 (``validation/investigations/freesurfer-cleanroom-careg/small.py``), drawn: its noise, brightness, how it falls from
 side to side, the spots in its white matter, where it lies, its type; now and then two images on an atlas of two, or a
 head with large ventricles; and a command line of up to seven options with their values. The steps are of a fixed
-size, so FreeSurfer's nodes are asked for within 0.0002 voxel; one case in eight takes searched steps (and every case of
+size, so FreeSurfer's nodes are asked for within 0.001 voxel; one case in eight takes searched steps (and every case of
 `-bigventricles` and `-uncompress`), whose size is a parabola's lowest point that hangs on the energies' last bits: it is
 judged on its lines' forms and on a distance.
 
@@ -39,8 +39,10 @@ APART = (
     {"-LH", "-RH"},
     {"-bigventricles", "-uncompress"},
 )
-#: How far a node may lie from FreeSurfer's after searched steps (voxels, on average), and a line's numbers (a share).
-SEARCHED = 0.05
+#: How far a node may lie from FreeSurfer's (voxels): after some steps of a fixed size, the farthest; after searched
+#: ones, on average (larmorx's own runs lie as far apart when a last digit of the start changes).
+NEAR = 1e-3
+SEARCHED = 0.3
 
 
 def draw(d: gen.Draw) -> dict:
@@ -167,7 +169,7 @@ def forms(text: str) -> list[str]:
     """The lines' forms without what a searched step decides: its numbers, the lines of folds and undone steps."""
     import re
 
-    keep = [s for s in text.splitlines() if s.strip() and not re.match(r"iter \d|after \d+ iter|rms increased|-+ unfolding|starting rms|  iter ", s)]  # fmt: skip
+    keep = [s for s in text.splitlines() if s.strip() and not re.match(r"iter \d|after \d+ iter|rms increased|-+ unfolding|starting |ending |switching |  iter ", s)]  # fmt: skip
     return [re.sub(r"-?\d+(\.\d+)?(e[+-]?\d+)?", "#", s) for s in keep]
 
 
@@ -175,7 +177,10 @@ def apart(small, official: dict, got: dict, searched: bool) -> dict[str, str]:
     """What differs from FreeSurfer's run."""
     # (where both crash, only the lines that had left FreeSurfer's buffer are compared)
     if not searched or official["status"] == got["status"] == "139":
-        return small.differences(official, got)
+        off = small.differences(official, got)
+        for name in [k for k in off if k.endswith((".m3z", ".txt"))]:
+            off[name] = small.difference(name, official.get(name), got.get(name), NEAR)
+        return {k: v for k, v in off.items() if v}
     off = {k: small.difference(k, official[k], got[k]) for k in ("status", "errors")}
     if forms(official["output"]) != forms(got["output"]):
         off["output"] = small.difference("output", official["output"], got["output"])

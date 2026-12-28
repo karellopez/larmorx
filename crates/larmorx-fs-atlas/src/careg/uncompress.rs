@@ -74,7 +74,12 @@ impl Reg<'_> {
             l_jacobian: 1.0,
             l_smoothness: 0.0,
             l_label: 0.0,
-            extra: Extra::default(),
+            // (`-MAP` and `-LIKELIHOOD` keep their weights in the relief, `-DIST` and `-area` do not)
+            extra: Extra {
+                distance: 0.0,
+                area: 0.0,
+                ..w.extra
+            },
             ..*w
         };
         let rms_at = |reg: &mut Self| {

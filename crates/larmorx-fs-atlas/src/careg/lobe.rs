@@ -33,6 +33,7 @@ pub(crate) fn register(p: &mut Process, run: &Run<'_>, name: &[u8]) -> Result<Ve
         run.image,
     );
     let mut rs = settings(run, &atlas);
+    reg.every_size = true;
     reg.atlas = Some(atlas);
     if run.s.averages <= run.s.relabel_averages {
         reg.labels_of_the_image(p);

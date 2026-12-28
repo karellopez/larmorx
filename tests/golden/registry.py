@@ -15221,6 +15221,8 @@ def _fs_script(ctx: Context, script: str, lines: Sequence[str], left: Sequence[s
             re.sub(_SCRIPT_HIDDEN, r"\1\2 *", text),
         )
         text = re.sub(r"\btmp\.\w{6}\b", "tmp.XXXXXX", text)
+        # (a slow machine's minutes: told only where they are more than one)
+        text = re.sub(r"(?m)^larmorx: .*FS-1504.*\n", "", text)
         # (a line that is the machine's name)
         text = re.sub(r"(?m)^(fslregister 8\.2\.0\n).*$", r"\1<machine>", text)
         # (`uname`'s line begins with the system's name)
@@ -15606,8 +15608,6 @@ def _(ctx: Context) -> dict[str, Any]:
     for script, asked in lines.items():
         for name, value in _fs_script(ctx, script, asked, ["made/mri/*.mgz", "r.cmd", "up.mgz"] if script != "rca-long-tp-init" else [*kept, "r.cmd"]).items():  # fmt: skip
             if isinstance(value, str):
-                # (a slow machine's minutes: told only where they are more than one)
-                value = re.sub(r"(?m)^larmorx: .*FS-1504.*\n", "", value)
                 value = re.sub(r"tmp\.make_upright\.[\d.]+", "tmp.make_upright.*", value)
             elif name.endswith((".cmd", ".touch")):
                 # (the commands, whose names are whole where the subjects' folder is not)

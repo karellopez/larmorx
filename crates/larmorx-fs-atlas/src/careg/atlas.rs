@@ -192,8 +192,25 @@ pub(crate) fn change(
             line(p, t);
         }
     }
+    Ok(points)
+}
+
+/// What follows the making of the morph: `-RH`'s line and `-INSERT`. With an earlier morph (`given`) the line's point goes
+/// through that morph's inverse, which has nothing outside the image: 0.
+pub(crate) fn insert(
+    p: &mut Process,
+    s: &Settings,
+    atlas: &mut Atlas,
+    input: &Mri,
+    l: &Rows,
+    given: bool,
+) {
     if s.rh {
-        let wide = l.map(|r| r.map(f64::from));
+        let wide = if given {
+            [[0.0; 4]; 4]
+        } else {
+            l.map(|r| r.map(f64::from))
+        };
         line(p, options::rh_mapping_line(atlas.geometry.width, &wide));
     }
     let extent = [input.geom.width, input.geom.height, input.geom.depth].map(|v| v as usize);
@@ -222,7 +239,6 @@ pub(crate) fn change(
             }
         }
     }
-    Ok(points)
 }
 
 /// `-histo-norm`, then the atlas scaled by the input's histograms (`-cross-sequence-new`, or `-cross-sequence` and

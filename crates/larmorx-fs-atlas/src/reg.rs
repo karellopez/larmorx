@@ -160,6 +160,8 @@ pub struct Reg<'a> {
     pub(crate) drawn_to: Vec<[f32; 3]>,
     /// What pulls at the nodes besides the terms while `-bigventricles` registers the ventricles (empty: nothing).
     pub(crate) pulled: Vec<D3>,
+    /// The steps' direction is no gradient of the energy: a search's round does not end before a size has lowered it.
+    pub(crate) whole_rounds: bool,
     /// Whether the nodes have other labels than the atlas's own.
     pub(crate) relabelled: bool,
     /// `-TWM`'s points, and the positions of the last gradient that read them.
@@ -372,6 +374,7 @@ impl<'a> Reg<'a> {
             failed: None,
             drawn_to: Vec::new(),
             pulled: Vec::new(),
+            whole_rounds: false,
             relabelled: false,
             temporal: None,
             temporal_at: Vec::new(),

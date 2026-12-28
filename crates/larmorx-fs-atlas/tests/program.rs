@@ -63,6 +63,17 @@ fn ventricles_at(x: i32, y: i32, z: i32) -> Vec<(i32, f32)> {
     ]
 }
 
+/// [`ventricles_at`] with a tissue in the ventricles' lower half that so few subjects have there that no class of it was
+/// trained.
+fn ventricles_and_plexus_at(x: i32, y: i32, z: i32) -> Vec<(i32, f32)> {
+    let mut at = ventricles_at(x, y, z);
+    if in_a_ventricle([x, y, z], 2, 0) && y >= 4 {
+        at[0].1 = 0.79;
+        at.push((if x >= 4 { 31 } else { 63 }, 0.01));
+    }
+    at
+}
+
 /// The atlas of `classes` (at every point the same ones, their means and variances a little different).
 fn atlas_bytes_of(classes: &[(i32, f32)], priors_at: Priors) -> Vec<u8> {
     let mut b = Vec::new();
@@ -635,11 +646,28 @@ fn searched_starts_golden_and_threads() {
     std::env::set_current_dir(&dir).unwrap();
     let mut hashes = Vec::new();
     let usual = (atlas_bytes(), volume_bytes(false));
+    let with_plexus: Vec<(i32, f32)> = (classes.iter().copied())
+        .chain([(31, 45.0), (63, 45.0)])
+        .collect();
+    let placed = (
+        atlas_bytes_of(&with_plexus, ventricles_and_plexus_at),
+        head.clone(),
+    );
     let ventricles = (atlas_bytes_of(&classes, ventricles_at), head);
+    std::fs::write(
+        dir.join("placed.lta"),
+        "type      = 0\nnxforms   = 1\nmean      = 0.0 0.0 0.0\nsigma     = 1.0\n1 4 4\n1.03 0.05 0.0 -0.4\n-0.05 0.97 0.02 0.7\n0.0 -0.02 1.01 0.3\n0 0 0 1\n",
+    )
+    .unwrap();
     for ((atlas, head), options) in [
         (&usual, "-align -levels 2 -N 2"),
         (&usual, "-uncompress -rthresh 0.97 -levels 1 -N 0 -FIXED"),
         (&ventricles, "-bigventricles -MIN_AVGS 1024 -levels 1 -N 1"),
+        // (the voxels follow the affine, the nodes their moves)
+        (
+            &placed,
+            "-bigventricles -MIN_AVGS 4096 -levels 1 -N 0 -T placed.lta",
+        ),
     ] {
         std::fs::write(dir.join("atlas.gca"), atlas).unwrap();
         std::fs::write(dir.join("norm.mgh"), head).unwrap();
@@ -671,6 +699,9 @@ fn searched_starts_golden_and_threads() {
         "00b26d77f52a0faff3d8f5815176a748e87921982276fb6e12ef77d24747c829 13cdc3025d86ae0aae018d1d67c18a1669a5257feaacf87e498e305beaf23626",
         "cfddbd8d652cfa268c5c48269981274077ce6ddbee22ff46b560b0c5d97db179 16935235be1c0f258824f3b28acf28202eb0ba3c22095c6b25fe5e4f60dd0df2",
         "903f029d35fc6b1dc921b2758e13f0e8d7565a614bc4971ba0a2485ca73d2de4 09028a5544dffc1c7eeca3791670e6e529b6b695168ea52a6294f271acf12b86",
+        // (relay 49)
+        "85118086496616451bdec047bcc6e9577e70da82ec67fa5433cc2bf2c7ec3485 7b8d71649d32d98ed0059b67631706378e4937918ef14d9834bf7984e4cd279f",
+        "788497d15ca953976f332622a1f32365496b61aaa487825921dc6a371a476a2a 7ee54eaa15c3ee13a7f62e24ef04562ac8772f16cf1c8fbe3912b617c2e600af",
     ];
     assert_eq!(hashes, want);
 }

@@ -629,6 +629,7 @@ pub(crate) fn register(
     line(p, "registering ventricular system...");
     let shared = Shared::new(p, run, reg, atlas)?;
     let mut dt = s.dt;
+    reg.whole_rounds = true;
     for _ in 0..TIMES {
         let held = shared.ventricles(p, run, reg)?;
         let held = Image::new(
@@ -641,6 +642,7 @@ pub(crate) fn register(
         dt = descend(p, reg, &shared, &held, s, dt);
         line(p, "ventricular registration complete");
     }
+    reg.whole_rounds = false;
     line(
         p,
         "!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!! resetting metric properties !!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!",
@@ -686,7 +688,7 @@ fn descend(
         l_label: 0.0,
         exp_k: s.exp_k,
         max_grad: s.max_grad,
-        extra: Default::default(),
+        extra: s.extra,
     };
     // (measured with the whole weight of the smoothness)
     let start = rms_at(reg, &weights(1.0));

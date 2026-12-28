@@ -7,8 +7,9 @@ A case is a head of 64 voxels a side on the small atlas of the program's own tri
 (``validation/investigations/freesurfer-cleanroom-careg/small.py``), drawn: its noise, brightness, how it falls from
 side to side, the spots in its white matter, where it lies, its type; now and then two images on an atlas of two, or a
 head with large ventricles; and a command line of up to seven options with their values. The steps are of a fixed
-size, so FreeSurfer's nodes are asked for within 0.0002 voxel; one case in eight takes searched steps, whose size is
-a parabola's lowest point that hangs on the energies' last bits: it is judged on its lines' forms and on a distance.
+size, so FreeSurfer's nodes are asked for within 0.0002 voxel; one case in eight takes searched steps (and every case of
+`-bigventricles` and `-uncompress`), whose size is a parabola's lowest point that hangs on the energies' last bits: it is
+judged on its lines' forms and on a distance.
 
 Judged as the suite judges a small case (``small.differences``): with ``reproduce`` FreeSurfer's exit status, both
 streams and every file; by default the same, or a defect named. FreeSurfer takes 2 to 20 seconds a run. Inputs are
@@ -57,11 +58,12 @@ def draw(d: gen.Draw) -> dict:
     searched = d.chance("searched steps", 0.125)
     steps = d.integer("steps", 1, 6)
     schedule = [
-        group("-levels", "-levels", str(d.choice("levels", (1, 2, 3), (0.6, 0.3, 0.1)))),
-        group("-N", "-N", str(steps)),
+        # (kept while a case is made smaller: without them the whole registration runs)
+        required("-levels", "-levels", str(d.choice("levels", (1, 2, 3), (0.6, 0.3, 0.1)))),
+        required("-N", "-N", str(steps)),
     ]
     if not searched:
-        schedule.append(group("-FIXED", "-FIXED"))
+        schedule.append(required("-FIXED", "-FIXED"))
     number = lambda name, *values: str(d.choice(name, values))  # noqa: E731
     pool = [
         group("-A", "-A", number("averages", 4, 16, 64, 256)),
@@ -115,7 +117,7 @@ def draw(d: gen.Draw) -> dict:
         *schedule,
         group("-VF", "-VF", "v.txt"),
         *options,
-        *([group("start", *start)] if start else []),
+        *([required("start", *start)] if start else []),
         required("files", *files),
     ]
     return {
@@ -171,7 +173,8 @@ def forms(text: str) -> list[str]:
 
 def apart(small, official: dict, got: dict, searched: bool) -> dict[str, str]:
     """What differs from FreeSurfer's run."""
-    if not searched:
+    # (where both crash, only the lines that had left FreeSurfer's buffer are compared)
+    if not searched or official["status"] == got["status"] == "139":
         return small.differences(official, got)
     off = {k: small.difference(k, official[k], got[k]) for k in ("status", "errors")}
     if forms(official["output"]) != forms(got["output"]):
@@ -195,7 +198,9 @@ def _run(case, checks) -> None:
     small = suite._options()
     recipe = case.payload["recipe"]
     words = arguments(recipe)
-    searched = not any(g["name"] == "-FIXED" for g in recipe["groups"])
+    # (the ventricles' own registration and a squeezed node's relief always search)
+    given = {g["name"] for g in recipe["groups"]}
+    searched = "-FIXED" not in given or bool(given & {"-bigventricles", "-uncompress"})
     with tempfile.TemporaryDirectory(prefix="careg-") as tmp:
         folder = Path(tmp) / "s"
 
@@ -238,7 +243,7 @@ def _run(case, checks) -> None:
 def shrink(recipe: dict) -> Iterator[dict]:
     """Without one option, then a simpler head."""
     for i, g in enumerate(recipe["groups"]):
-        if g["name"] not in ("files", "-FIXED", "-levels", "-N", "start"):
+        if g["optional"]:
             r = deep(recipe)
             del r["groups"][i]
             yield r

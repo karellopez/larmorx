@@ -334,7 +334,8 @@ pub(crate) fn by_tissue(
         }
     }
     let [csf, gray, white] = scales;
-    let between = |a: f32| a * gray + (1.0 - a) * white;
+    // (in double precision, kept in single: the means' last bits show it)
+    let between = |a: f64| (a * f64::from(gray) + (1.0 - a) * f64::from(white)) as f32;
     for &l in &labels {
         let most = mode(p, atlas, &|v| v == l);
         if most <= 0 {

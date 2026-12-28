@@ -267,6 +267,11 @@ fn register(
         }
         None => initial_morph(&atlas, &morph::invert4(&l), s.exp_k as f32),
     };
+    careg::atlas::insert(p, s, &mut atlas, &volume, &affine, given.is_some());
+    if !s.insertions.is_empty() {
+        // (the inserted classes stand among the others)
+        (morph.label, morph.class) = model::labels_and_classes_of(&atlas, morph.dims);
+    }
     let mut counters: Option<Counters> = None;
     let mut own_tag = affine;
     if opts.stage == Stage::InitialMorph {
@@ -342,16 +347,18 @@ fn register(
             given: given.is_some(),
             ..run
         };
-        if let Some(status) = registrations(p, &run, &mut atlas, &mut reg, &mut own_tag)? {
-            return Ok(status);
-        }
+        let ended = registrations(p, &run, &mut atlas, &mut reg, &mut own_tag);
+        // (`-TWM`'s volume holds the last gradient's points, where the registration cannot go on too)
         if let Some(points) = reg
             .temporal
             .as_ref()
-            .filter(|_| !reg.temporal_at.is_empty())
+            .filter(|_| !reg.temporal_at.is_empty() && !matches!(ended, Ok(Some(_))))
         {
             let nodes = (&reg.temporal_at[..], reg.dims);
             careg::temporal::write(p, points, nodes, &atlas, place)?;
+        }
+        if let Some(status) = ended? {
+            return Ok(status);
         }
         morph.pos = std::mem::take(&mut reg.pos);
         morph.orig = std::mem::take(&mut reg.orig);

@@ -144,7 +144,11 @@ impl Reg<'_> {
         if !self.several() || w.extra.likelihood == 0.0 {
             return false;
         }
-        p.errno = ERANGE;
+        // (the label term comes first: its densities leave their error number, and `-TWM`'s points are read)
+        p.errno = if w.l_label != 0.0 { ERANGE } else { 0 };
+        if w.l_label != 0.0 && self.temporal.is_some() {
+            self.temporal_at.clone_from(&self.pos);
+        }
         let text = b"vector-based likelihood not written yet";
         self.fails(p, codes::UNSUPPORTED, text);
         true

@@ -182,8 +182,6 @@ impl Stage<'_> {
 
     /// The bias of a longitudinal subject, before the usual normalization.
     pub fn bias_of_point(&mut self) -> Result<(), Stop> {
-        // (its text is written into a file of its own: what stands before it goes into the log first)
-        self.settle()?;
         let distance = if self.o.three_tesla { "50" } else { "200" };
         let g = &self.o.given;
         let line = words![
@@ -215,6 +213,8 @@ impl Stage<'_> {
             return Ok(());
         }
         let clock = crate::system::Clocked::start(self.p, &line);
+        // (its text goes into a file of its own: what stands before it goes into the log first)
+        self.settle()?;
         let before = self.texts.log.take();
         let (said, ended) = self.overheard(&line)?;
         self.texts.log = before;

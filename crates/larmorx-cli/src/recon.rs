@@ -278,8 +278,14 @@ fn send(to: &mut ChildStdin, call: &Call) -> io::Result<()> {
     } else {
         b"fix"
     };
-    let env: Vec<&[u8]> = call
-        .env
+    let mut env = call.env.clone();
+    if call.threads.is_some() {
+        // (a program that takes its number of threads from here has its share of it; its words keep the run's)
+        for name in ["OMP_NUM_THREADS", "ITK_GLOBAL_DEFAULT_NUMBER_OF_THREADS"] {
+            env.set(name.as_bytes(), threads.as_bytes());
+        }
+    }
+    let env: Vec<&[u8]> = env
         .iter()
         .flat_map(|(k, v)| [k, v])
         .chain([defects::ENV.as_bytes(), mode])

@@ -3,7 +3,7 @@
 //! call), says a line on either stream and ends with the status that the test chose. `recon.py` puts one copy, under the programs' names, in front
 //! of FreeSurfer's programs on the search path, and gives larmorx's `recon-all` the same folder: both scripts then run every step in seconds.
 //!
-//! Its environment: `STAND_LIST` (the list), `STAND_FAIL` (`<program>@<k>=<status>`, parted by commas: the k-th call of a program fails, 0: every one),
+//! Its environment: `STAND_SLOW` (a call takes up to so many milliseconds, by its words), `STAND_LIST` (the list), `STAND_FAIL` (`<program>@<k>=<status>`, parted by commas: the k-th call of a program fails, 0: every one),
 //! `STAND_SAY` (`<program>=<text>`, parted by `;`: what a program prints beside its line, for the answers that recon-all reads; `talairach_avi:log`: what
 //! that program's log holds besides).
 use std::io::Write;
@@ -182,6 +182,11 @@ fn main() {
     list.write_all(line.as_bytes()).expect("the list");
     let text = std::fs::read_to_string(&name).unwrap_or_default();
     let calls = text.lines().filter(|l| l.split('\t').nth(2) == Some(&program)).count();
+    if let Some(most) = std::env::var("STAND_SLOW").ok().and_then(|n| n.parse::<u64>().ok()).filter(|&n| n > 0) {
+        // (a time of the call's own, so that calls end in another order than they began)
+        let sum = line.bytes().fold(1469598103934665603_u64, |h, b| (h ^ u64::from(b)).wrapping_mul(1099511628211));
+        std::thread::sleep(std::time::Duration::from_millis(sum % (most + 1)));
+    }
     let mut status = 0;
     for rule in std::env::var("STAND_FAIL").unwrap_or_default().split(',') {
         if let Some((who, s)) = rule.split_once('=') {

@@ -26,6 +26,9 @@ use crate::words::{Line, text};
 /// What runs at once may hold this much together, MiB on a head of 1 mm: what FreeSurfer's largest program (`mri_ca_register`) takes there, and a tenth.
 const MEMORY: u32 = 2300;
 
+/// The variable that says how many threads the commands of a run share; 1: one command after the other, as FreeSurfer's script runs them.
+pub const AT_ONCE: &str = "LARMORX_RECON_ALL_AT_ONCE";
+
 /// The number of a command.
 pub(crate) type Id = usize;
 
@@ -101,7 +104,7 @@ struct Job {
     folder: Vec<u8>,
     env: Environment,
     mode: UpstreamDefects,
-    threads: usize,
+    threads: Option<usize>,
 }
 
 enum Event {
@@ -276,7 +279,7 @@ fn runner(jobs: &Mutex<Receiver<Job>>, events: &Sender<Event>, programs: &dyn Pr
                 folder: &job.folder,
                 env: &job.env,
                 mode: job.mode,
-                threads: Some(job.threads),
+                threads: job.threads,
             };
             programs.run(&call, &mut |from, text| {
                 let _ = events.send(Event::Said(job.id, from, text.to_vec()));
@@ -295,7 +298,12 @@ impl<'a> Stage<'a> {
         threads: usize,
         script: impl FnOnce(&mut Stage<'a>) -> Result<(), Stop>,
     ) -> Result<(), Stop> {
-        if threads < 2 || self.o.dry {
+        // (texts of a relative name go into the folder that the script is in at that moment, FS-1818)
+        let near = |name: &[u8]| !name.is_empty() && !crate::system::whole(name);
+        let moving = self.mode().reproduce()
+            && (near(&self.texts.log_name) || near(&self.texts.status_name));
+        // (what `-parallel` lets go side by side has its order here too)
+        if (threads < 2 && !self.o.parallel) || self.o.dry || moving {
             return script(self);
         }
         let programs = self.programs;
@@ -303,14 +311,14 @@ impl<'a> Stage<'a> {
         let (said, events) = channel();
         let taken = Arc::new(Mutex::new(taken));
         std::thread::scope(|scope| {
-            for _ in 0..threads {
+            for _ in 0..threads.max(1) {
                 let (taken, said) = (Arc::clone(&taken), said.clone());
                 scope.spawn(move || runner(&taken, &said, programs));
             }
             self.engine = Engine {
                 jobs: Some(jobs),
                 events: Some(events),
-                threads,
+                threads: threads.max(1),
                 begun: Some(std::time::Instant::now()),
                 ..Engine::default()
             };
@@ -327,8 +335,11 @@ impl<'a> Stage<'a> {
         })
     }
 
-    /// How many threads the commands of this run share: the call's; with `-parallel` two hemispheres at least.
+    /// How many threads the commands of this run share: the call's; with `-parallel` two hemispheres at least. [`AT_ONCE`] says another number.
     pub fn together(&self) -> usize {
+        if let Some(own) = self.p.env.non_empty(AT_ONCE) {
+            return std::str::from_utf8(own).map_or(1, |n| n.trim().parse().unwrap_or(1));
+        }
         let count = std::str::from_utf8(&self.threads).ok();
         let count = count
             .and_then(|t| t.trim().parse::<usize>().ok())
@@ -586,20 +597,13 @@ impl<'a> Stage<'a> {
         let all = threads >= self.engine.threads;
         let c = &mut self.engine.commands[id];
         (c.state, c.threads, c.clock, c.begun) = (State::Runs, threads, clock, now);
-        let mut env = c.env.clone();
-        if !all {
-            // (a program that takes its number from here has its share of it; its words keep the call's)
-            for name in ["OMP_NUM_THREADS", "ITK_GLOBAL_DEFAULT_NUMBER_OF_THREADS"] {
-                env.set(name.as_bytes(), threads.to_string().as_bytes());
-            }
-        }
         let job = Job {
             id,
             line,
             folder: c.folder.clone(),
-            env,
+            env: c.env.clone(),
             mode: self.p.mode(),
-            threads,
+            threads: (!all).then_some(threads),
         };
         self.engine.running += 1;
         if let Some(jobs) = &self.engine.jobs {

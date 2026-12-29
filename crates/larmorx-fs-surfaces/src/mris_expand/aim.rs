@@ -76,6 +76,8 @@ struct Aim<'a> {
     aparts: Vec<f32>,
     /// The vertices whose neighbours, and theirs, all have a line.
     whole: Vec<bool>,
+    /// The vertices whose face lies near enough to be found again with half the reach.
+    near_face: Vec<bool>,
     /// Two directions a vertex's slope is taken along.
     axes: Vec<[[f32; 3]; 2]>,
     radius: f64,
@@ -123,10 +125,10 @@ fn onto(p: [f32; 3], radius: f64) -> [f32; 3] {
 
 impl Aim<'_> {
     /// The point of the outer surface at a place in the voxels around it, else in the nearest face; `last`: a face near it.
-    fn point(&self, last: u32, q: [f32; 3], reach: i32) -> Option<(u32, [f32; 3])> {
-        let (Place { face, weights }, _) = self.follow.place(last, q, reach)?;
+    fn point(&self, last: u32, q: [f32; 3], reach: i32) -> Option<(u32, [f32; 3], bool)> {
+        let (Place { face, weights }, within) = self.follow.place(last, q, reach)?;
         let to = weighted(&self.pial, &self.faces[face as usize], &weights);
-        Some((face, to))
+        Some((face, to, within))
     }
 
     /// A vertex's own share of the energy: the mean of what its line is off its neighbours'; `own`: its line.
@@ -226,11 +228,17 @@ impl Aim<'_> {
         }));
         let lines = filled(threads, n, |v| {
             let q = &self.at[v];
-            let (face, to) = self.point(self.last[v], [q[0], q[1], q[2]], 8)?;
-            Some((face, line(&self.white[v], to)))
+            let q = [q[0], q[1], q[2]];
+            let (face, to, within) = self.point(self.last[v], q, 8)?;
+            let near = within && self.follow.is_within(face, q, 4);
+            Some((face, line(&self.white[v], to), near))
         });
-        let found: Option<(Vec<_>, Vec<_>)> = lines.into_iter().collect();
-        (self.last, self.lines) = found.ok_or(0)?;
+        if lines.contains(&None) {
+            return Err(0);
+        }
+        for (v, found) in lines.into_iter().flatten().enumerate() {
+            (self.last[v], self.lines[v], self.near_face[v]) = found;
+        }
         self.compare_lines();
         Ok(())
     }
@@ -257,9 +265,25 @@ impl Aim<'_> {
             ));
         }
         let n = self.g.vertices();
+        // (put on the sphere once more, more than half of the vertices are where they are to the last digit: every line is known then)
+        let own = filled(self.g.threads, n, |v| {
+            let aparts = &self.aparts[self.near.places(v)];
+            let sum = aparts.iter().fold(0.0, |s, a| s + f64::from(*a));
+            f64::from((sum / aparts.len() as f64) as f32)
+        });
         let off = filled(self.g.threads, n, |v| {
-            let q = &self.at[v];
-            self.around_at(v, [q[0], q[1], q[2]])
+            let [x, y, z, _] = self.at[v];
+            let q = [x, y, z];
+            let near = self.near.of(v);
+            if self.near_face[v]
+                && self.whole[v]
+                && near.len() <= MANY
+                && onto(q, self.radius) == q
+            {
+                let all = near.iter().fold(own[v], |s, &w| s + own[w as usize]);
+                return (all / (near.len() + 1) as f64) as f32;
+            }
+            self.around_at(v, q)
         });
         // (in the file's order)
         let new_of = self.order.new_of().iter();
@@ -497,13 +521,14 @@ pub(super) fn aim(
         g,
         order,
         faces: mesh.faces(),
-        follow: Follow::new(&table, &mesh, &at, there, radius),
+        follow: Follow::new(&table, &mesh, &at, there, radius, s.threads),
         // (a vertex begins at the corner of a face of its own)
         last: (0..at.len()).map(first).collect(),
         at: Vec::new(),
         white: order.arranged(&s.at),
         pial: order.arranged(pial),
-        lines: Vec::new(),
+        lines: vec![[0.0; 4]; at.len()],
+        near_face: vec![false; at.len()],
         aparts: vec![0.0; near.items.len()],
         near,
         whole: Vec::new(),

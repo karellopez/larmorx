@@ -15452,6 +15452,7 @@ def _fs_script(ctx: Context, script: str, lines: Sequence[str], left: Sequence[s
 
     given = {
         "FREESURFER_HOME": "fsh", "FREESURFER": "fsh", "SUBJECTS_DIR": ".", "FS_TIME_ALLOW": "0", "HOST": "somewhere", "USER": "someone", "HOME": "/nowhere", "TZ": "UTC", "LC_ALL": "C",
+        "LARMORX_OFFLINE": "1",
     }  # fmt: skip
     with _fs_files(ctx):
         for name in (
@@ -15490,6 +15491,13 @@ def _fs_script(ctx: Context, script: str, lines: Sequence[str], left: Sequence[s
                     # (a volume: its content, without the command lines in its tags, which name the machine)
                     b = gzip.decompress(b) if b[:2] == b"\x1f\x8b" else b
                     b = re.sub(rb"\0\0\0\x03.{8}ProgramName: .*?CompilerVersion: [^\0]*", b"<command line>", b, flags=re.DOTALL)  # fmt: skip
+                    for name in sorted(here, key=len, reverse=True):
+                        # (a colour table's file, its name after its length)
+                        named = b".{4}" + re.escape(name.encode()) + rb"[/\\]([^\0]*)\0"
+                        b = re.sub(named, rb"<dir>/\1", b, flags=re.DOTALL)
+                if path.suffix == ".gii":
+                    # (who wrote it, and when)
+                    b = re.sub(rb"(\[(?:UserName|Date)\]\]></Name>\s*<Value><!\[CDATA\[)[^\]]*", rb"\1*", b)  # fmt: skip
                 if path.suffix == ".lta":
                     b = re.sub(rb"(?m)^(#|filename).*\n", b"", b)
                 if path.suffix == ".stats":
@@ -15731,15 +15739,35 @@ def _fs_whole_subject(where: Path) -> None:
         os.utime(path, (10**9, 10**9))
 
 
+def _fs_gifti(path: Path, values: np.ndarray) -> None:
+    """A GIFTI file of a number a vertex, its numbers as text."""
+    numbers = " ".join(f"{float(v):.6f}" for v in values)
+    path.write_bytes(
+        f"""<?xml version="1.0" encoding="UTF-8"?>
+<GIFTI Version="1.0" NumberOfDataArrays="1">
+<DataArray Intent="NIFTI_INTENT_SHAPE" DataType="NIFTI_TYPE_FLOAT32" ArrayIndexingOrder="RowMajorOrder" Dimensionality="1" Dim0="{len(values)}" Encoding="ASCII" Endian="LittleEndian" ExternalFileName="" ExternalFileOffset="">
+<Data>{numbers}</Data>
+</DataArray>
+</GIFTI>
+""".encode()
+    )
+
+
 @case("cli.freesurfer.vertexvol", covers=("cli:freesurfer vertexvol",))
 def _(ctx: Context) -> dict[str, Any]:
     """``larmorx freesurfer vertexvol``: the space between the surfaces and the area times the thickness, other names, what is made already, a folder of the
-    subjects' that is not whole, both ways (FS-1976), GIFTI's names, messages."""
+    subjects' that is not whole, both ways (FS-1976), GIFTI's names and files, a whole name for the volume (FS-2464), messages."""
     _fs_whole_subject(ctx.dir)
+    shutil.copytree(ctx.dir / "s", ctx.dir / "g")
+    for name in ("area", "area.pial", "thickness"):
+        held = (ctx.dir / f"s/surf/lh.{name}").read_bytes()
+        _fs_gifti(ctx.dir / f"g/surf/lh.{name}.gii", np.frombuffer(held, ">f4", -1, 15))
+    (ctx.dir / "x").mkdir()
     return _fs_script(ctx, "vertexvol", [
         "--s d --lh", "--s s --lh", "--s s --rh --no-th3", "--s s --lh --o v --no-th3", "--s s --rh --o rh.v.mgh", "!--s s --lh", "--s d --lh --o area.mid", "FS_GII=.gii --s s --lh --no-th3",
         "", "--help", "--version", "!--s a-help --lh", "--foo x", "--o", "--lh", "--s s", "--s none --lh", "--s fsh --lh", "!--s fsh --lh",
-    ], ["s/surf/*.volume*", "s/surf/*.mid*", "s/surf/*v*.crv", "s/surf/rh.v.mgh", "d/surf/lh.area.mid"])  # fmt: skip
+        "FS_GII=.gii --s g --lh --no-th3", f"--s s --lh --o {ctx.dir.as_posix()}/x/lh.v.mgh",
+    ], ["g/surf/*.mid.gii", "g/surf/*.volume*", "x/*", "s/surf/*.volume*", "s/surf/*.mid*", "s/surf/*v*.crv", "s/surf/rh.v.mgh", "d/surf/lh.area.mid"])  # fmt: skip
 
 
 @case("cli.freesurfer.pctsurfcon", covers=("cli:freesurfer pctsurfcon",))
@@ -15979,7 +16007,8 @@ def _(ctx: Context) -> dict[str, Any]:
 @case("cli.freesurfer.seg2cc", covers=("cli:freesurfer seg2cc",))
 def _(ctx: Context) -> dict[str, Any]:
     """``larmorx freesurfer seg2cc``: a segmentation in which no callosum is found, one that is copied for a hemisphere, what is made already,
-    a volume that is not a cube, the file of options that nothing uses, messages."""
+    a volume that is not a cube (the volumes made to conform are there already), with FreeSurfer's colours and others, the file of options that
+    nothing uses, messages."""
     rng = np.random.default_rng(27)
     for name, depth in (("s", 16), ("flat", 12)):
         (ctx.dir / name / "mri").mkdir(parents=True)
@@ -15989,15 +16018,26 @@ def _(ctx: Context) -> dict[str, Any]:
             path.write_bytes(gzip.compress(path.read_bytes(), mtime=0))
     shutil.copytree(ctx.dir / "s", ctx.dir / "d")
     (ctx.dir / "d/mri/aseg.auto.mgz").write_bytes(b"made\n")
-    for path in (ctx.dir / "d/mri").iterdir():
+    flat = ctx.dir / "flat/mri"
+    for name, made in (("norm", "norm.conf"), ("aseg.auto_noCCseg", "aseg.auto_noCCseg.conf")):
+        shutil.copyfile(ctx.dir / f"s/mri/{name}.mgz", flat / f"{made}.mgz")
+    whole = flat / "aseg.auto.conf.mgz"
+    _fs_grid(whole, rng.choice([0, 2, 41, 251, 252, 253, 254, 255], (16, 16, 16)).astype(np.int32), 1, 1.0)  # fmt: skip
+    whole.write_bytes(gzip.compress(whole.read_bytes(), mtime=0))
+    for path in (*(ctx.dir / "d/mri").iterdir(), *flat.iterdir()):
         os.utime(path, (10**9, 10**9))
     (ctx.dir / "fsh").mkdir()
+    (ctx.dir / "fsh/FreeSurferColorLUT.txt").write_bytes(
+        b"0 Unknown 0 0 0 0\n2 Left 245 245 245 0\n251 Back 0 0 64 0\n255 Front 0 0 255 0\n"
+    )
+    (ctx.dir / "my.ctab").write_bytes(b"0 Nothing 0 0 0 0\n251 Mine 1 2 3 0\n")
     (ctx.dir / "fsh/build-stamp.txt").write_bytes(b"made by larmorx\n")
     (ctx.dir / "twice.txt").write_bytes(b"a 1\na 2\n")
     return _fs_script(ctx, "seg2cc", [
         "--s s -lh", "--s s --force-update", "--s s -rh --cc new --log my.log --tmp t --expert fsh/build-stamp.txt", "--s d", "--s d --force-update --lh-only --nolog", "--s flat --nolog",
         "", "--help", "--version", "!--s a-help", "--foo", "--s", "--cc x", "--s none", "--s s --n none", "!--s s --expert twice.txt", "--s s --expert twice.txt", "!--s s --expert none",
-    ], ["s/mri/aseg.auto.mgz", "s/mri/new.mgz"])  # fmt: skip
+        "--s flat --ctab my.ctab --tmp t", "!--s flat --log my.log",
+    ], ["s/mri/aseg.auto.mgz", "s/mri/new.mgz", "flat/mri/aseg.auto.mgz", "flat/mri/*.noconf.mgz"])  # fmt: skip
 
 
 def _fs_patches(where: Path) -> None:

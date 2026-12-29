@@ -18,7 +18,16 @@ P=validation/investigations/freesurfer-small-scripts-probe
 python -P $P/compare.py --program longmc --candidate 'env LARMORX_UPSTREAM_DEFECTS={mode} target/release/examples/scripts_program longmc' --modes reproduce,fix
 ```
 
-(There `rca-base-init` differs in one file, the stand-ins' own list of calls: larmorx gives `mri_concatenate_lta` its files by their whole names, as its programs stay in the folder that the script starts in.)
+(Since 2026-12-29 larmorx's programs start in the folder that a script is in, as FreeSurfer's do: `rca-base-init` gives its stand-ins the same names too.)
+
+## Times
+
+`times.py`: some of the scripts as recon-all calls them, FreeSurfer's beside them. `page_times.py`: every call that the evidence pages' speed charts show, both programs in turns at 1, 4 and 8 threads, written to
+`page_times.json` (with `--quiet` where nothing else runs on the machine, which the page then says).
+
+```bash
+LARMORX_WORKSPACE=<workspace> scripts/orchestration/boxed.sh 6 python -P validation/investigations/freesurfer-cleanroom-scripts/page_times.py target/release/larmorx <scratch folder> --rounds 3 --quiet
+```
 
 ## The order of a log's lines (2026-12-28)
 

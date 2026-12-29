@@ -226,7 +226,7 @@ impl Work {
         if self.o.dry {
             return Ok(());
         }
-        match f.call(&argv, &self.env, None, Logged::Output, &[])? {
+        match f.call(&argv, &self.env, None, Logged::Output, None)? {
             0 => Ok(()),
             _ => Err(Stop::Exit(1)),
         }

@@ -11,7 +11,7 @@ use larmorx_fs_core::files::{file_exists, is_separator, path_of};
 use larmorx_fs_core::{Environment, Process, Stop, system};
 
 use crate::shell::{Clocked, Folders, date, echo, folder_of, listed, parts_of, real, uname, why};
-use crate::steps::{Ended, Name, Stream, known, launch, launch_called};
+use crate::steps::{Ended, Kept, Stream, known, launch, launch_or};
 
 /// What the scripts give as their version: the mark that the version system would have replaced.
 pub(crate) const VERSION: &[u8] = b"$Id$";
@@ -266,19 +266,13 @@ pub(crate) fn programs(p: &Process) -> Environment {
     env
 }
 
-/// A program with the script's own streams, nothing logged: its status, after what the script's shell says of a crash. `said`: a piece of its
-/// text as the script's reader sees it.
-pub(crate) fn plainly(
-    p: &mut Process,
-    argv: &[Vec<u8>],
-    env: &Environment,
-    said: impl Fn(&[u8]) -> Vec<u8>,
-) -> Result<i32, Stop> {
+/// A program with the script's own streams, nothing logged: its status, after what the script's shell says of a crash.
+pub(crate) fn plainly(p: &mut Process, argv: &[Vec<u8>], env: &Environment) -> Result<i32, Stop> {
     p.flush();
     let mode = p.mode();
     let ended = launch(argv, env, mode, |from, text| match from {
-        Stream::Out => p.put_out(&said(text)),
-        Stream::Err => p.put_err(&said(text)),
+        Stream::Out => p.put_out(text),
+        Stream::Err => p.put_err(text),
     });
     let Some(ended) = ended else {
         return Err(lacking(p, argv));
@@ -653,41 +647,48 @@ impl<'a> Frame<'a> {
     /// A step under `fs_time`, whose lines come after the program's.
     pub fn timed(&mut self, argv: &[Vec<u8>], env: &Environment) -> Result<(), Stop> {
         let clock = Clocked::start(self.p, argv);
-        self.step(argv, env, clock)
+        let status = self.call(argv, env, clock, Logged::Both, None)?;
+        self.checked(status)
     }
 
     /// A step: a program run with both its streams printed and logged. A step that fails ends the script.
     pub fn run(&mut self, argv: &[Vec<u8>], env: &Environment) -> Result<(), Stop> {
-        self.step(argv, env, None)
+        self.run_or(None, argv, env)
     }
 
-    fn step(
+    /// [`Frame::run`], or the turn of a program that has run already.
+    pub fn run_or(
         &mut self,
+        kept: Option<Kept>,
         argv: &[Vec<u8>],
         env: &Environment,
-        clock: Option<Clocked>,
     ) -> Result<(), Stop> {
-        if self.call(argv, env, clock, Logged::Both, &[])? == 0 {
+        let status = self.call(argv, env, None, Logged::Both, kept)?;
+        self.checked(status)
+    }
+
+    fn checked(&mut self, status: i32) -> Result<(), Stop> {
+        if status == 0 {
             Ok(())
         } else {
             Err(self.failed())
         }
     }
 
-    /// A program run through a `tee`: the status of the pipe, which is the program's, or 1 where the log cannot be written. `names`: what
-    /// the script calls names that the program is given whole.
+    /// A program run through a `tee`: the status of the pipe, which is the program's, or 1 where the log cannot be written. `kept`: it
+    /// has run already.
     pub fn call(
         &mut self,
         argv: &[Vec<u8>],
         env: &Environment,
         clock: Option<Clocked>,
         logged: Logged,
-        names: &[Name],
+        kept: Option<Kept>,
     ) -> Result<i32, Stop> {
         self.p.flush();
         let mode = self.p.mode();
         let mut tee = self.opened();
-        let ended = launch_called(argv, env, mode, names, |from, text| {
+        let ended = launch_or(kept, argv, env, mode, |from, text| {
             if logged == Logged::Output && from == Stream::Err {
                 self.p.put_err(text);
             } else {

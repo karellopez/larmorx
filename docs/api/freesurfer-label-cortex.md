@@ -22,7 +22,7 @@ It has **a clean room** too (`crates/larmorx-fs-scripts`, Apache-2.0), in `pip i
 The script is a function here: no shell and no other program is started. The label is FreeSurfer's, byte for byte, on the recorded heads of both streams, by
 default too, and so is every line of the log (in version 8's stream with `upstream_defects="reproduce"`: see below).
 
-**Speed**, a first estimate on a busy machine: a hemisphere of a recorded head in 0.3 s (FreeSurfer: 10 to 11 s).
+**Speed**: a hemisphere of a recorded head in 0.3 s (FreeSurfer: 6 s on the same quiet machine).
 
 `fix_ga` is recon-all's call in version 8's stream: a chain of seven programs that adds the gyrus ambiens, 2 s for a hemisphere on one thread. In it
 `mri_vol2surf` leaves out the last point of its line (FS-2356): by default larmorx takes that point too, some counts in the log differ, and the label of the

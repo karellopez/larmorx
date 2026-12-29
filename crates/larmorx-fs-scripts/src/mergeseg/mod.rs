@@ -231,7 +231,7 @@ impl Work {
     /// A step: its command, then what it says (its errors are not logged).
     fn step(&self, f: &mut Frame, argv: Vec<Vec<u8>>) -> Result<(), Stop> {
         f.tell_words(&argv.iter().map(Vec::as_slice).collect::<Vec<_>>());
-        match f.call(&argv, &self.env, None, Logged::Output, &[])? {
+        match f.call(&argv, &self.env, None, Logged::Output, None)? {
             0 => Ok(()),
             _ => Err(f.failed()),
         }

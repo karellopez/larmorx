@@ -5319,6 +5319,8 @@ defects! {
         "mri_ca_register with an atlas that holds the image's derivatives does not make them: it registers with the first image's values alone, or crashes with several images";
     FS_2460 = "FS-2460", "FreeSurfer", true,
         "mri_ca_register -align (without -no-re-init) draws the nodes to where their structures' affines put them, but loses those places after its first linear step: a tenth of one affine is all the new start makes; larmorx keeps them by default (reproduce: loses them)";
+    FS_2464 = "FS-2464", "FreeSurfer", true,
+        "vertexvol --th3 with an absolute name in --o asks for that name inside the subject's surf folder (<surf folder>/<absolute name>), which mris_convert cannot write: status 1; corrected: the volume is written where the name says, and looked for there";
     FS_2465 = "FS-2465", "FreeSurfer", true,
         "mri_ca_register with an earlier morph (-L, -X): the nodes on the grid's six faces have no volume but an original one, so every unfolding takes them for folded and draws the border inwards round after round; larmorx leaves them where they are by default (reproduce: draws them in), noted";
     FS_2335 = "FS-2335", "FreeSurfer", true,

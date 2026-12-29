@@ -26,6 +26,7 @@ use larmorx_fs_core::romp::thread_count;
 use larmorx_fs_core::sse::narrow;
 use larmorx_fs_core::{Process, Stop};
 
+use crate::formats::AnyFormat;
 use crate::input::Reader;
 use crate::text::doubles;
 use crate::voxels::{PIECE, Reading, in_pieces, like as like_it};
@@ -940,7 +941,7 @@ fn write_volume(p: &mut Process, mut m: Mri, output: &Output) -> Result<i32, Sto
     let of = type_to_string(output.kind);
     let title = [b"Saving result to '", &name[..], b"' (type = ", of, b" )"].concat();
     columns(p, &title, b"")?;
-    if p.mri_write(&mut m, name, -1)? != 0 {
+    if p.write_named(&mut m, name)? != 0 {
         columns(p, b"", b"error")?;
         not_written(p, name)?;
         return Ok(0);

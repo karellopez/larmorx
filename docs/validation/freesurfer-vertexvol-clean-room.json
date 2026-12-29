@@ -2,7 +2,7 @@
  "environment": {
   "cpu": "AMD Ryzen 9 7945HX with Radeon Graphics",
   "larmorx": "0.1.0rc1",
-  "larmorx_commit": "dd5a6d267d95",
+  "larmorx_commit": "67764474e085",
   "larmorx_testdata_commit": "c9e326c56e38",
   "logical_cpus": 32,
   "os": "Linux-6.8.0-138-generic-x86_64-with-glibc2.35",
@@ -38,7 +38,7 @@
    "reported": {
     "how they compare": 25
    },
-   "seconds": 5.806,
+   "seconds": 5.39,
    "status": "pass"
   },
   {
@@ -54,7 +54,7 @@
    "reported": {
     "how they compare": 17
    },
-   "seconds": 6.25,
+   "seconds": 5.561,
    "status": "pass"
   },
   {
@@ -70,7 +70,7 @@
    "reported": {
     "how they compare": 9
    },
-   "seconds": 5.107,
+   "seconds": 5.13,
    "status": "pass"
   },
   {
@@ -84,9 +84,9 @@
    },
    "reason": "",
    "reported": {
-    "how they compare": 0
+    "how they compare": 5
    },
-   "seconds": 4.946,
+   "seconds": 5.003,
    "status": "pass"
   },
   {
@@ -100,9 +100,9 @@
    },
    "reason": "",
    "reported": {
-    "how they compare": 9
+    "how they compare": 8
    },
-   "seconds": 5.683,
+   "seconds": 5.328,
    "status": "pass"
   },
   {
@@ -118,7 +118,7 @@
    "reported": {
     "how they compare": 12
    },
-   "seconds": 5.983,
+   "seconds": 5.743,
    "status": "pass"
   },
   {
@@ -134,7 +134,7 @@
    "reported": {
     "how they compare": 150
    },
-   "seconds": 18.224,
+   "seconds": 21.136,
    "status": "pass"
   },
   {
@@ -144,7 +144,7 @@
    "checks_total": 3,
    "failed_checks": [],
    "reason": "",
-   "seconds": 4.023,
+   "seconds": 4.235,
    "status": "pass"
   },
   {
@@ -157,7 +157,7 @@
    "reported": {
     "--s sub-16 --lh --th3 (reproduce, 1 threads)": 0.09
    },
-   "seconds": 0.107,
+   "seconds": 0.147,
    "status": "pass"
   },
   {
@@ -168,9 +168,9 @@
    "failed_checks": [],
    "reason": "",
    "reported": {
-    "--s sub-16 --rh --th3 (fix, 4 threads)": 0.05
+    "--s sub-16 --rh --th3 (fix, 4 threads)": 0.04
    },
-   "seconds": 0.083,
+   "seconds": 0.085,
    "status": "pass"
   },
   {
@@ -181,9 +181,9 @@
    "failed_checks": [],
    "reason": "",
    "reported": {
-    "--s sub-01_ses-retest --lh --th3 (fix, 4 threads)": 0.07
+    "--s sub-01_ses-retest --lh --th3 (fix, 4 threads)": 0.04
    },
-   "seconds": 0.128,
+   "seconds": 0.185,
    "status": "pass"
   },
   {
@@ -194,9 +194,9 @@
    "failed_checks": [],
    "reason": "",
    "reported": {
-    "--s sub-01_ses-retest --rh --th3 (reproduce, 1 threads)": 0.06
+    "--s sub-01_ses-retest --rh --th3 (reproduce, 1 threads)": 0.08
    },
-   "seconds": 0.109,
+   "seconds": 0.265,
    "status": "pass"
   },
   {
@@ -207,9 +207,9 @@
    "failed_checks": [],
    "reason": "",
    "reported": {
-    "--s sub-01_ses-test --lh --th3 (reproduce, 1 threads)": 0.05
+    "--s sub-01_ses-test --lh --th3 (reproduce, 1 threads)": 0.11
    },
-   "seconds": 0.1,
+   "seconds": 0.336,
    "status": "pass"
   },
   {
@@ -220,9 +220,9 @@
    "failed_checks": [],
    "reason": "",
    "reported": {
-    "--s sub-01_ses-test --rh --th3 (fix, 4 threads)": 0.06
+    "--s sub-01_ses-test --rh --th3 (fix, 4 threads)": 0.07
    },
-   "seconds": 0.102,
+   "seconds": 0.213,
    "status": "pass"
   },
   {
@@ -233,9 +233,9 @@
    "failed_checks": [],
    "reason": "",
    "reported": {
-    "--s sub-01_base --lh --th3 (fix, 4 threads)": 0.06
+    "--s sub-01_base --lh --th3 (fix, 4 threads)": 0.11
    },
-   "seconds": 0.089,
+   "seconds": 0.191,
    "status": "pass"
   },
   {
@@ -246,9 +246,9 @@
    "failed_checks": [],
    "reason": "",
    "reported": {
-    "--s sub-01_base --rh --th3 (reproduce, 1 threads)": 0.06
+    "--s sub-01_base --rh --th3 (reproduce, 1 threads)": 0.11
    },
-   "seconds": 0.093,
+   "seconds": 0.197,
    "status": "pass"
   },
   {
@@ -259,9 +259,9 @@
    "failed_checks": [],
    "reason": "",
    "reported": {
-    "--s sub-01_ses-test.long.sub-01_base --lh --th3 (reproduce, 1 threads)": 0.07
+    "--s sub-01_ses-test.long.sub-01_base --lh --th3 (reproduce, 1 threads)": 0.06
    },
-   "seconds": 0.11,
+   "seconds": 0.187,
    "status": "pass"
   },
   {
@@ -272,9 +272,9 @@
    "failed_checks": [],
    "reason": "",
    "reported": {
-    "--s sub-01_ses-test.long.sub-01_base --rh --th3 (fix, 4 threads)": 0.11
+    "--s sub-01_ses-test.long.sub-01_base --rh --th3 (fix, 4 threads)": 0.06
    },
-   "seconds": 0.146,
+   "seconds": 0.207,
    "status": "pass"
   },
   {
@@ -285,9 +285,9 @@
    "failed_checks": [],
    "reason": "",
    "reported": {
-    "--s sub-CTS203 --lh --th3 (fix, 4 threads)": 0.08
+    "--s sub-CTS203 --lh --th3 (fix, 4 threads)": 0.07
    },
-   "seconds": 0.12,
+   "seconds": 0.126,
    "status": "pass"
   },
   {
@@ -298,9 +298,9 @@
    "failed_checks": [],
    "reason": "",
    "reported": {
-    "--s sub-CTS203 --rh --th3 (reproduce, 1 threads)": 0.07
+    "--s sub-CTS203 --rh --th3 (reproduce, 1 threads)": 0.06
    },
-   "seconds": 0.101,
+   "seconds": 0.146,
    "status": "pass"
   },
   {
@@ -311,9 +311,9 @@
    "failed_checks": [],
    "reason": "",
    "reported": {
-    "--s sub-16 --lh --th3 (reproduce, 1 threads)": 0.13
+    "--s sub-16 --lh --th3 (reproduce, 1 threads)": 0.07
    },
-   "seconds": 0.192,
+   "seconds": 0.285,
    "status": "pass"
   },
   {
@@ -324,9 +324,9 @@
    "failed_checks": [],
    "reason": "",
    "reported": {
-    "--s sub-16 --rh --th3 (fix, 4 threads)": 0.1
+    "--s sub-16 --rh --th3 (fix, 4 threads)": 0.09
    },
-   "seconds": 0.163,
+   "seconds": 0.281,
    "status": "pass"
   },
   {
@@ -337,9 +337,9 @@
    "failed_checks": [],
    "reason": "",
    "reported": {
-    "--s sub-603309 --lh --th3 (fix, 4 threads)": 0.07
+    "--s sub-603309 --lh --th3 (fix, 4 threads)": 0.1
    },
-   "seconds": 0.146,
+   "seconds": 0.15,
    "status": "pass"
   },
   {
@@ -350,9 +350,9 @@
    "failed_checks": [],
    "reason": "",
    "reported": {
-    "--s sub-603309 --rh --th3 (reproduce, 1 threads)": 0.08
+    "--s sub-603309 --rh --th3 (reproduce, 1 threads)": 0.11
    },
-   "seconds": 0.155,
+   "seconds": 0.252,
    "status": "pass"
   },
   {
@@ -365,7 +365,7 @@
    "reported": {
     "--s sub-pixar008 --lh --th3 (reproduce, 1 threads)": 0.07
    },
-   "seconds": 0.123,
+   "seconds": 0.254,
    "status": "pass"
   },
   {
@@ -376,9 +376,9 @@
    "failed_checks": [],
    "reason": "",
    "reported": {
-    "--s sub-pixar008 --rh --th3 (fix, 4 threads)": 0.06
+    "--s sub-pixar008 --rh --th3 (fix, 4 threads)": 0.17
    },
-   "seconds": 0.11,
+   "seconds": 0.398,
    "status": "pass"
   },
   {
@@ -389,9 +389,9 @@
    "failed_checks": [],
    "reason": "",
    "reported": {
-    "--s sub-pixar008 --lh --th3 (fix, 4 threads)": 0.07
+    "--s sub-pixar008 --lh --th3 (fix, 4 threads)": 0.16
    },
-   "seconds": 0.147,
+   "seconds": 0.29,
    "status": "pass"
   },
   {
@@ -402,9 +402,9 @@
    "failed_checks": [],
    "reason": "",
    "reported": {
-    "--s sub-pixar008 --rh --th3 (reproduce, 1 threads)": 0.17
+    "--s sub-pixar008 --rh --th3 (reproduce, 1 threads)": 0.12
    },
-   "seconds": 0.246,
+   "seconds": 0.351,
    "status": "pass"
   },
   {
@@ -415,9 +415,9 @@
    "failed_checks": [],
    "reason": "",
    "reported": {
-    "--s sub-01 --lh --th3 (reproduce, 1 threads)": 0.14
+    "--s sub-01 --lh --th3 (reproduce, 1 threads)": 0.19
    },
-   "seconds": 0.192,
+   "seconds": 0.224,
    "status": "pass"
   },
   {
@@ -428,9 +428,9 @@
    "failed_checks": [],
    "reason": "",
    "reported": {
-    "--s sub-01 --rh --th3 (fix, 4 threads)": 0.09
+    "--s sub-01 --rh --th3 (fix, 4 threads)": 0.14
    },
-   "seconds": 0.127,
+   "seconds": 0.17,
    "status": "pass"
   },
   {
@@ -443,7 +443,7 @@
    "reported": {
     "--s sub-01 --lh --th3 (fix, 4 threads)": 0.15
    },
-   "seconds": 0.255,
+   "seconds": 0.337,
    "status": "pass"
   },
   {
@@ -454,9 +454,9 @@
    "failed_checks": [],
    "reason": "",
    "reported": {
-    "--s sub-01 --rh --th3 (reproduce, 1 threads)": 0.17
+    "--s sub-01 --rh --th3 (reproduce, 1 threads)": 0.09
    },
-   "seconds": 0.261,
+   "seconds": 0.248,
    "status": "pass"
   },
   {
@@ -467,9 +467,9 @@
    "failed_checks": [],
    "reason": "",
    "reported": {
-    "--s sub-603309 --lh --th3 (reproduce, 1 threads)": 0.2
+    "--s sub-603309 --lh --th3 (reproduce, 1 threads)": 0.07
    },
-   "seconds": 0.28,
+   "seconds": 0.323,
    "status": "pass"
   },
   {
@@ -480,9 +480,9 @@
    "failed_checks": [],
    "reason": "",
    "reported": {
-    "--s sub-603309 --rh --th3 (fix, 4 threads)": 0.13
+    "--s sub-603309 --rh --th3 (fix, 4 threads)": 0.12
    },
-   "seconds": 0.209,
+   "seconds": 0.329,
    "status": "pass"
   },
   {
@@ -493,9 +493,9 @@
    "failed_checks": [],
    "reason": "",
    "reported": {
-    "--s sub-02 --lh --th3 (fix, 4 threads)": 0.21
+    "--s sub-02 --lh --th3 (fix, 4 threads)": 0.11
    },
-   "seconds": 0.28,
+   "seconds": 0.345,
    "status": "pass"
   },
   {
@@ -508,7 +508,7 @@
    "reported": {
     "--s sub-02 --rh --th3 (reproduce, 1 threads)": 0.1
    },
-   "seconds": 0.19,
+   "seconds": 0.47,
    "status": "pass"
   },
   {
@@ -519,9 +519,9 @@
    "failed_checks": [],
    "reason": "",
    "reported": {
-    "--s sub-02 --lh --th3 (reproduce, 1 threads)": 0.1
+    "--s sub-02 --lh --th3 (reproduce, 1 threads)": 0.14
    },
-   "seconds": 0.207,
+   "seconds": 0.266,
    "status": "pass"
   },
   {
@@ -532,9 +532,9 @@
    "failed_checks": [],
    "reason": "",
    "reported": {
-    "--s sub-02 --rh --th3 (fix, 4 threads)": 0.22
+    "--s sub-02 --rh --th3 (fix, 4 threads)": 0.15
    },
-   "seconds": 0.303,
+   "seconds": 0.397,
    "status": "pass"
   },
   {
@@ -545,9 +545,9 @@
    "failed_checks": [],
    "reason": "",
    "reported": {
-    "--s sub-RS001 --lh --th3 (fix, 4 threads)": 0.26
+    "--s sub-RS001 --lh --th3 (fix, 4 threads)": 0.25
    },
-   "seconds": 0.372,
+   "seconds": 0.395,
    "status": "pass"
   },
   {
@@ -558,9 +558,9 @@
    "failed_checks": [],
    "reason": "",
    "reported": {
-    "--s sub-RS001 --rh --th3 (reproduce, 1 threads)": 0.2
+    "--s sub-RS001 --rh --th3 (reproduce, 1 threads)": 0.12
    },
-   "seconds": 0.31,
+   "seconds": 0.285,
    "status": "pass"
   },
   {
@@ -571,9 +571,9 @@
    "failed_checks": [],
    "reason": "",
    "reported": {
-    "--s sub-RS001 --lh --th3 (reproduce, 1 threads)": 0.34
+    "--s sub-RS001 --lh --th3 (reproduce, 1 threads)": 0.18
    },
-   "seconds": 0.471,
+   "seconds": 0.485,
    "status": "pass"
   },
   {
@@ -584,9 +584,9 @@
    "failed_checks": [],
    "reason": "",
    "reported": {
-    "--s sub-RS001 --rh --th3 (fix, 4 threads)": 0.22
+    "--s sub-RS001 --rh --th3 (fix, 4 threads)": 0.18
    },
-   "seconds": 0.352,
+   "seconds": 0.423,
    "status": "pass"
   }
  ],

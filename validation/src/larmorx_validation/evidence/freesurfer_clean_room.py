@@ -442,9 +442,10 @@ def implementation(cases: list[dict], p: Program) -> dict:
     )  # fmt: skip
 
 
-def speed(ctx: core.Context, programs: list[Program], title: str) -> dict | None:
-    """First times (``page_times.py`` in the clean room's investigations): both programs in turns, whole programs, the least of the rounds."""
-    path = ctx.repo / TIMES
+def speed(ctx: core.Context, programs: list[Program], title: str, times: str = TIMES) -> dict | None:  # fmt: skip
+    """First times (``page_times.py`` in the clean room's investigations; ``times``: the file it wrote): both programs in turns, whole
+    programs, the least of the rounds."""
+    path = ctx.repo / times
     if not path.is_file():
         return None
     data = json.loads(path.read_text(encoding="utf-8"))
@@ -467,8 +468,8 @@ def speed(ctx: core.Context, programs: list[Program], title: str) -> dict | None
 
 
 def document(ctx: core.Context, tool: str, title: str, programs: list[Program], *, examples: list[dict], entries: list, tables: list[dict],
-             shown: dict[str, dict[str, str]] | None = None) -> dict:  # fmt: skip
-    """The page's JSON. ``shown``: program -> a case of its record -> the example that shows it."""
+             shown: dict[str, dict[str, str]] | None = None, times: str = TIMES) -> dict:  # fmt: skip
+    """The page's JSON. ``shown``: program -> a case of its record -> the example that shows it; ``times``: where its first times stand."""
     cases, impls, records, seen = [], [], [], set()
     for p in programs:
         mine = cases_of(ctx, p, (shown or {}).get(p.name, {}))
@@ -479,18 +480,18 @@ def document(ctx: core.Context, tool: str, title: str, programs: list[Program], 
             records += page.source(ctx, p.record, page.load(ctx, p.record))
     for t in (*tables, *(t for e in examples for t in e.get("tables") or [])):
         judged(t)
-    timed = ctx.repo / TIMES
+    timed = ctx.repo / times
     return {
         "schema": 1, "tool": tool, "title": title,
         "provenance": {
             "exporter": core.tree_hash(ctx.repo, "validation/src/larmorx_validation/evidence"),
             "records": records,
-            "benchmarks": [{"path": TIMES, "sha256": sha256(timed)}] if timed.is_file() else [],
+            "benchmarks": [{"path": times, "sha256": sha256(timed)}] if timed.is_file() else [],
             "cache": [fcache.provenance(x) for x in entries],
             "command": f"python -m larmorx_validation evidence {tool} --site <site>",
         },
         "implementations": impls, "category_labels": CATEGORIES, "cases": cases, "cases_total": len(cases), "tables": tables, "examples": examples,
-        "speed": speed(ctx, programs, f"Speed, clean rooms against the original: FreeSurfer {fs.VERSION}"),
+        "speed": speed(ctx, programs, f"Speed, clean rooms against the original: FreeSurfer {fs.VERSION}", times),
         "presentation": words.PRESENTATION, "fold_same": True,
     }  # fmt: skip
 

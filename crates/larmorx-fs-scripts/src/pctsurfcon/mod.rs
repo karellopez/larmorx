@@ -376,7 +376,7 @@ impl Run {
 fn step(p: &mut Process, argv: &[Vec<u8>], env: &Environment) -> Result<(), Stop> {
     let shown: Vec<&[u8]> = argv.iter().map(Vec::as_slice).collect();
     line(p, &shown);
-    match plainly(p, argv, env, <[u8]>::to_vec)? {
+    match plainly(p, argv, env)? {
         0 => Ok(()),
         _ => Err(Stop::Exit(1)),
     }

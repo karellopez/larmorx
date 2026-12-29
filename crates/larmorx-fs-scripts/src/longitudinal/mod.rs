@@ -14,12 +14,12 @@ use std::fs::{File, OpenOptions};
 use std::io::Write;
 
 use larmorx_core::defects::{FS_1279, FS_1280, FS_1837};
-use larmorx_fs_core::files::{is_separator, last_separator, path_of};
+use larmorx_fs_core::files::{Here, is_separator, last_separator, path_of};
 use larmorx_fs_core::{Environment, Process, Stop, system};
 
 use crate::frame::{Frame, Head, lacking, make_folder, printed, shown, undefined, value};
 use crate::shell::{Clocked, date, number, real, whole, why};
-use crate::steps::{Name, launch_called};
+use crate::steps::launch;
 
 pub(crate) use base::program as rca_base_init;
 pub(crate) use longmc::program as longmc;
@@ -332,39 +332,27 @@ impl<'f, 'p> Pen<'f, 'p> {
 
     /// `pwd`: the line of the folder that the script is in.
     fn say_folder(&mut self, to: &[To]) {
-        let mut folder = real(&self.here(b"."));
-        if cfg!(windows) {
-            // (folders are parted here as in the script's other names)
-            folder
-                .iter_mut()
-                .filter(|c| **c == b'\\')
-                .for_each(|c| *c = b'/');
-        }
+        let folder = real(&self.here(b"."));
         self.write(to, &[&folder[..], b"\n"].concat());
     }
 
     /// Runs a program, both its streams into these texts, under `fs_time` where `timed`: its status, 1 where a text could not be opened.
     fn run(&mut self, to: &[To], argv: &[Vec<u8>], timed: bool) -> Result<i32, Stop> {
-        // (relative names of files are the script's: larmorx's programs run in the folder the script starts in)
-        let mut names: Vec<Name> = Vec::new();
-        let moved = self.f.folders.moved() && argv[0] != b"longmc";
-        let mut there = |word: &Vec<u8>| {
-            let file = word.contains(&b'/') || word.ends_with(b".lta") || word.ends_with(b".mgz");
-            if !moved || !file || whole(word) || word.starts_with(b"-") {
-                return word.clone();
-            }
-            let place = self.f.folders.here_named(word);
-            names.push((place.clone(), word.clone()));
-            place
-        };
-        let real: Vec<Vec<u8>> = argv.iter().map(&mut there).collect();
         self.f.p.flush();
         let mut tees = self.tees(to);
         let clock = timed.then(|| Clocked::start(self.f.p, argv)).flatten();
         let (env, mode) = (self.env.clone(), self.f.p.mode());
-        let ended = launch_called(&real, &env, mode, &names, |_, text| {
-            self.pass(&mut tees, text);
-            self.f.p.flush();
+        // (the program starts in the folder that the script is in)
+        let here = if self.f.folders.moved() {
+            Here::at(&self.here(b".")).unwrap_or_default()
+        } else {
+            Here::now()
+        };
+        let ended = here.enter(|| {
+            launch(argv, &env, mode, |_, text| {
+                self.pass(&mut tees, text);
+                self.f.p.flush();
+            })
         });
         let Some(ended) = ended else {
             return Err(lacking(self.f.p, argv));

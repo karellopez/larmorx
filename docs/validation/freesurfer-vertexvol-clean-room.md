@@ -5,7 +5,7 @@
 - **Validated:** larmorx freesurfer vertexvol (the clean room, crates/larmorx-fs-scripts)
 - **Reference:** FreeSurfer 8.2.0's vertexvol, run beside larmorx in a folder made for the case; recon-all's own files
 - **Test data:** larmorx-testdata `c9e326c56e38`, tier `standard`
-- **Generated:** 2026-12-28 on Linux x86_64, with `python -m larmorx_validation parity freesurfer-vertexvol-clean-room --tier standard`
+- **Generated:** 2026-12-29 on Linux x86_64, with `python -m larmorx_validation parity freesurfer-vertexvol-clean-room --tier standard`
 - **Original programs:** 236 runs: 0 from the oracle cache, 236 run (236 never cached: the original varies); cache `<workspace>/oracles/cache`, mode `use`
 
 **Compared:** 71 chosen lines (every option, message and failure of the specification) and drawn ones on small made subjects, and recon-all's steps on the recorded heads: the area half way and the volume, every byte.
@@ -31,7 +31,7 @@
 
 | Component | Version |
 |---|---|
-| larmorx | 0.1.0rc1 (dd5a6d267d95) |
+| larmorx | 0.1.0rc1 (67764474e085) |
 | larmorx-testdata | c9e326c56e38 |
 | Python | 3.12.16 |
 | Platform | Linux x86_64 (Linux-6.8.0-138-generic-x86_64-with-glibc2.35) |

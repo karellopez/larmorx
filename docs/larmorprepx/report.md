@@ -13,7 +13,7 @@ It is a pilot: nothing makes it unless it is asked for, and its form may change.
 
 ## What was looked at, and what is done otherwise
 
-- **fMRIPrep's** (25.2.6; the recorded reports and the code that draws them, nireports): a page that points to some 35 pictures in a folder beside it. Three rows of seven cuts, two of them laid over each other where a registration is judged (the second appears
+- **fMRIPrep's** (25.2.6; the recorded reports and the code that draws them, nireports): a page that points to 27 to 35 pictures in a folder beside it. Three rows of seven cuts, two of them laid over each other where a registration is judged (the second appears
   under the pointer), a carpet with its traces, two figures about the confounds. Everything a rater needs is there, but only the cuts that were drawn: a place between two of them cannot be seen, nor a volume that a trace
   makes suspicious. It says what each figure is, and nothing about what is usual or too much.
 - **MRIQC's** (its documentation): the same kind of pictures, and numbers of quality for one image, without the values of others beside them on a participant's page; for a group a page of its own.
@@ -68,21 +68,33 @@ them. The page draws nothing of the head in space but the cortex.
 
 ## The verdicts
 
-A limit is a claim, so it is there only where it was measured. `data/report_limits.json` holds, for every number, its value in fMRIPrep's recorded runs (@@HEADS@@ heads, @@RUNS@@ functional runs of public data, among them two children, a stroke, a glioma and a T1w with strong motion; none of 7 tesla), and for three of them a limit:
+A limit is a claim, so it is there only where it was measured. `data/report_limits.json` holds, for every number, its value in fMRIPrep's recorded runs (17 heads, 26 functional runs of public data, among them two children, a stroke, a glioma and a T1w with strong motion; none of 7 tesla), and for three of them a limit:
 
 | Number | How it is measured | The recorded runs | Made wrong on purpose | Limit |
 |---|---|---|---|---|
-@@LIMITS@@
+| Brain mask | overlap with the template's brain once the T1w lies on the template (Dice) | 0.982 to 0.987 (26) | grown or shrunk by 2 or 4 mm, a ball of 30 mm missing at its side: 0.876 to 0.974 (130) | 0.978 |
+| Place on the template | how far a part of the brain would have to move to fit the template best, the median over the brain | 0.35 to 1.38 mm (26; the furthest is the stroke) | moved by 2, 4 or 6 mm, or laid there by the affine part of its way alone: 2.25 to 8.5 mm (260) | 1.8 mm |
+| Place on the T1w | how far a better place for the run lies | 0 to 1.07 mm (43) | moved by 2, 3, 4, 6 or 10 mm, turned as well: 1.5 to 20 mm (1,290) | 1.3 mm |
 
-The first two ask whether *a better place lies nearby*, so they need no opinion about how good an image should look. For a run: the step from white to grey matter, across the T1w's own border of them, is looked at in the run's image (FreeSurfer's boundary-based cost), and the run is moved about, by 4 mm at first and
-0.25 at last, until it is clearest. It finds a run that was moved by 2 to 10 mm to within @@FOUND@@ mm (median). For the T1w on the template: a box of 20 mm around each voxel is compared with the template while it is moved by up to 6 mm along each axis.
+None of the good results lies beyond a limit, and none of the wrong ones within it. (The numbers in brackets: how many results. They count every recording, also those of one head with another field map or with FreeSurfer; the page shows each head and run once.) That the good ones are good was looked at, each of them (`sheet.py`).
+What this does not show: the errors were made by hand, one at a time; a real failure may look otherwise, and such a run is not among the recorded.
 
-The other eight numbers have no limit, and the page says so: contrast, thickness, mended holes, the misfit's worst parts, how much of the brain a run covers, the gain by the field map, motion and steadiness depend on the images and on what they are for. They are shown among the recorded runs.
+The last two ask whether *a better place lies nearby*, so they need no opinion about how good an image should look. For a run: the step from white to grey matter, across the T1w's own border of them, is looked at in the run's image (FreeSurfer's boundary-based cost), and the run is moved about, by 4 mm at first and
+0.25 at last, until it is clearest. It finds a run that was moved by 2 to 10 mm to within 0.14 mm (median; 95 %: 0.6). For the T1w on the template: a box of 20 mm around each voxel is compared with the template while it is moved by up to 6 mm along each axis.
+
+The other eight numbers have no limit, and the page says so: contrast, thickness, mended holes, the misfit's worst parts, how much of the brain a run covers, the gain by the field map, motion and steadiness depend on the images and on what they are for. They are shown among the recorded runs. Beside each number of the anatomy stands how far it moves by itself: between fMRIPrep's recordings of one head, whose threads alone differ (8 heads, 26 recordings), the mask's overlap by up to 0.001, the place on the template by up to 0.2 mm, the contrast by up to 0.03.
 A verdict says *Good* or *Look here*, and where; never that data cannot be used.
 
 ## What it costs
 
-@@COST@@
+| | ds000005-sub-01 (3 runs of 240 volumes) | ds002422-sub-02 (3 runs of 210, 210 and 200 volumes, 2 field maps) |
+|---|---|---|
+| The file | 29.3 MB (22 MB compressed) | 33.6 MB (25 MB compressed) |
+| fMRIPrep's report | 15.9 MB in 28 files | 25.1 MB in 36 files |
+| To make it (2 threads, a busy machine) | 1 min, 1.3 GB of memory | 1 min, 1.2 GB |
+| To open it, from a disk | the words and tables in half a second, each image when it comes on the screen | the same |
+
+Three fifths of it are the films: 5 to 7 MB a run of some 200 volumes at 3 to 4 mm. A long run costs no more than 10 MB, as its voxels are joined; twenty runs share 60 million numbers, about 40 MB.
 
 ## What is not there yet
 

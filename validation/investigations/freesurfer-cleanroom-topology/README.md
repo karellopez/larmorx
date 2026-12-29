@@ -38,7 +38,7 @@ scripts/orchestration/boxed.sh 12 python -P validation/investigations/freesurfer
 ```
 
 - **Which race's faces join the front**: the one that ends first decides, by whether it touches the patch's border and by its own Euler number. The rule before was right on every made ball, and wrong wherever a region with holes of its own
-  was closed off: 23 of 40 seeds of ds005003's defect 19, 26 of 48 of ds004173's defect 23. With it the loops of 20 hemispheres, 12 seeds each, are FreeSurfer's: about 15,000.
+  was closed off: 23 of 40 seeds of ds005003's defect 19, 26 of 48 of ds004173's defect 23. With it the loops of 20 hemispheres, 12 seeds each, are FreeSurfer's: about 10,900.
 - **A defect takes what it encloses before the next one is looked for**: ds000256's left hemisphere lost its largest defect, of 16,718 vertices, for a small one inside it.
 - **The last digits** came from the end: crossing faces are drawn apart by means of neighbours added up in single precision, in the order of a surface put together anew.
 - `defects`: 314 of 314 calls every byte; `caps`: 450, one with a face in more voxels than FreeSurfer's list holds (FS-911, told since).

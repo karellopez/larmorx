@@ -17,7 +17,7 @@
 
 use larmorx_core::wide::{self, Kernel};
 
-use crate::reg::{D3, P3, dot, sub};
+use crate::reg::{D3, P3, along, dot, sub};
 
 /// A slab's fields: the displacements' components; for the energy, their squared length; for a line,
 /// the direction's components and the three products too.
@@ -42,11 +42,23 @@ impl Fields {
 
     /// The displacements `p - orig` and their squared lengths.
     pub fn displacements(&mut self, p: &[P3], orig: &[P3]) {
+        self.of(p, orig, None, false);
+    }
+
+    /// The same as the energy has them, each rounded to single precision (§4.4), at `p` or at `p + dt g` with `line`
+    /// `(g, dt)`.
+    pub fn single(&mut self, p: &[P3], orig: &[P3], line: Option<(&[D3], f64)>) {
+        self.of(p, orig, line, true);
+    }
+
+    fn of(&mut self, p: &[P3], orig: &[P3], line: Option<(&[D3], f64)>, single: bool) {
         self.sized(p.len(), &[D, D + 1, D + 2, DD]);
         let [x, y, z, dd, ..] = &mut self.v;
         wide::run(Displacements {
             p,
             orig,
+            line,
+            single,
             out: [x, y, z, dd],
         });
     }
@@ -67,6 +79,8 @@ impl Fields {
 struct Displacements<'a> {
     p: &'a [P3],
     orig: &'a [P3],
+    line: Option<(&'a [D3], f64)>,
+    single: bool,
     out: [&'a mut [f64]; 4],
 }
 
@@ -76,29 +90,39 @@ impl Kernel for Displacements<'_> {
     #[inline(always)]
     fn run<const BYTES: usize>(self) {
         let [x, y, z, dd] = self.out;
-        displacements(self.p, self.orig, x, y, z, dd);
+        let (p, orig) = (self.p, self.orig);
+        let round = |d: P3| d.map(|c| f64::from(c as f32));
+        match self.line {
+            Some((g, dt)) => {
+                let (g, dt) = (&g[..p.len()], dt as f32);
+                displacements(orig, |i| round(sub(along(p[i], g[i], dt), orig[i])), x, y, z, dd);
+            }
+            None if self.single => {
+                displacements(orig, |i| round(sub(p[i], orig[i])), x, y, z, dd);
+            }
+            None => displacements(orig, |i| sub(p[i], orig[i]), x, y, z, dd),
+        }
     }
 }
 
 #[inline(always)]
 fn displacements(
-    p: &[P3],
     orig: &[P3],
+    of: impl Fn(usize) -> P3,
     x: &mut [f64],
     y: &mut [f64],
     z: &mut [f64],
     dd: &mut [f64],
 ) {
-    let n = p.len();
-    let (orig, x, y, z, dd) = (
-        &orig[..n],
+    let n = orig.len();
+    let (x, y, z, dd) = (
         &mut x[..n],
         &mut y[..n],
         &mut z[..n],
         &mut dd[..n],
     );
     for i in 0..n {
-        let d = sub(p[i], orig[i]);
+        let d = of(i);
         (x[i], y[i], z[i]) = (d[0], d[1], d[2]);
         dd[i] = dot(d, d);
     }

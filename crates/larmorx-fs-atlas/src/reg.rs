@@ -310,7 +310,7 @@ pub struct Energy {
 }
 
 /// An energy's terms, each with its weight (the further ones' sum has them already).
-fn total(w: &Weights, e: &Energy) -> f64 {
+pub(crate) fn total(w: &Weights, e: &Energy) -> f64 {
     // (the likelihood counts once, by the larger of its two weights)
     let likelihood = w.l_ll.max(w.extra.likelihood);
     let sum =
@@ -632,6 +632,38 @@ impl<'a> Reg<'a> {
         t
     }
 
+    /// The smoothness energy at `pos + dt g` with the displacements rounded to single precision (§4.4), as an energy
+    /// computed there whole has it.
+    pub(crate) fn smoothness_at(&self, g: &[D3], dt: f64) -> f64 {
+        let [nx, ny, nz] = self.dims;
+        let plane = ny * nz;
+        let chunk = slab_chunk(nx);
+        let fill = |x: usize, _: Option<&Fields>, f: &mut Fields| {
+            let r = x * plane..(x + 1) * plane;
+            let line = Some((&g[r.clone()], dt));
+            f.single(&self.pos[r.clone()], &self.orig[r], line);
+        };
+        let parts: Vec<Vec<f64>> = (0..nx.div_ceil(chunk))
+            .into_par_iter()
+            .map(|c| {
+                let (x0, x1) = (c * chunk, ((c + 1) * chunk).min(nx));
+                let mut b = self.slab_pool.take(SlabBufs::default);
+                let mut fields = self.fields_pool.take(Ring::default);
+                let mut out = Vec::with_capacity(x1 - x0);
+                for x in x0..x1 {
+                    fields.at(x, x == x0, nx, &fill);
+                    let row = |y: usize| Around::new(fields.slabs(x, nx), y, ny, nz);
+                    let sum: f64 = (0..ny).map(|y| b.smooth.squares(row(y))).sum();
+                    out.push(sum / 26.0);
+                }
+                self.slab_pool.put(b);
+                self.fields_pool.put(fields);
+                out
+            })
+            .collect();
+        parts.into_iter().flatten().sum()
+    }
+
     /// The energy at positions `p`; with `smooth` the smoothness sum is taken as given (the
     /// line search's expansion, [`Reg::smoothness_line`]) instead of computed.
     pub fn energy_with(&mut self, p: &[P3], w: &Weights, smooth: Option<f64>) -> Energy {
@@ -723,7 +755,7 @@ impl<'a> Reg<'a> {
                 panic!("positions for the smoothness sum");
             };
             let r = x * plane..(x + 1) * plane;
-            f.displacements(&p[r.clone()], &this.orig[r]);
+            f.single(&p[r.clone()], &this.orig[r], None);
         };
         let chunks: Vec<Vec<[f64; 4]>> = (0..nx.div_ceil(chunk))
             .into_par_iter()

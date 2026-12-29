@@ -139,6 +139,8 @@ impl Reg<'_> {
         // candidate, or to nothing below the current RMS, the round is made as written, with the
         // energies already known.
         let mut tried: Vec<Option<Energy>> = Vec::new();
+        // every size FreeSurfer tries, in its order: each leaves its rounding in the places ([`Reg::drift`])
+        let mut sizes: Vec<f64> = Vec::new();
         let found = if stop_at_rise && !experiment("NOBRACKET") {
             let last = (0..)
                 .take_while(|&k| b * 4f64.powi(k) <= big)
@@ -163,6 +165,11 @@ impl Reg<'_> {
             self.search_from = k;
             (r_best, dt_best) = (r, b * 4f64.powi(k as i32));
             e_best = tried[k].expect("the energy the walk ended at");
+            let known = |j: usize| match tried.get(j).copied().flatten() {
+                Some(e) => Some(e.negative > 0),
+                None => (j < k).then_some(false),
+            };
+            self.scanned(g, (b, big, 0), rule, known, &mut sizes);
         }
         while found.is_none() {
             round += 1;
@@ -177,8 +184,10 @@ impl Reg<'_> {
                 let (r, neg) = (self.rms(&e), e.negative > 0);
                 // 1.1: a folding first candidate lowers b tenfold and is tried again as it is
                 // (the same positions, so the same energy; FS-1481)
+                sizes.push(dt);
                 while neg && close(dt, b) {
                     b /= 10.0;
+                    sizes.push(dt);
                 }
                 if neg && rule == 1 {
                     break;
@@ -190,6 +199,7 @@ impl Reg<'_> {
                     big *= 10.0;
                 }
                 if stop_at_rise && r > r_prev {
+                    self.scanned(g, (dt, big, 1), rule, |_| None, &mut sizes);
                     break;
                 }
                 r_prev = r;
@@ -209,14 +219,19 @@ impl Reg<'_> {
         }
         if dt_best == 0.0 {
             // the refinement around 0 tries the current positions only, and no parabola is fitted
+            self.drift(g, &sizes);
             crate::prof::add(6, pt);
             return (0.0, e0);
         }
-        let (star, r_star) = (dt_best, r_best);
-        let mut pairs = [(star, r_star); 5];
+        let star = dt_best;
+        self.settle(&mut e_best, g, star, w);
+        r_best = self.rms(&e_best);
+        let mut pairs = [(star, r_best); 5];
         for (j, t) in refinement_sizes(star).into_iter().enumerate() {
-            let e = self.energy_line(g, t, w, sm(t));
+            let mut e = self.energy_line(g, t, w, sm(t));
+            self.settle(&mut e, g, t, w);
             let r = self.rms(&e);
+            sizes.push(t);
             if trace_search() {
                 eprintln!("trace refine {t:.6e} rms {r:.15} neg {}", e.negative);
             }
@@ -226,6 +241,7 @@ impl Reg<'_> {
             }
         }
         if let Some(t) = parabola_minimum(&pairs) {
+            sizes.push(t);
             let e = self.energy_line(g, t, w, sm(t));
             let r = self.rms(&e);
             if trace_search() {
@@ -235,8 +251,66 @@ impl Reg<'_> {
                 (dt_best, e_best) = (t, e);
             }
         }
+        self.drift(g, &sizes);
         crate::prof::add(6, pt);
         (dt_best, e_best)
+    }
+
+    /// The sizes a round's scan tries from its candidate `first` on, `size, 4 size, ...` up to `big`: past the best one
+    /// too, to the first that folds where no folds are allowed (`known(k)`: whether candidate `k` does). The search
+    /// itself needs none of these energies.
+    fn scanned(
+        &self,
+        g: &[D3],
+        (size, big, first): (f64, f64, i32),
+        rule: i32,
+        known: impl Fn(usize) -> Option<bool>,
+        sizes: &mut Vec<f64>,
+    ) {
+        for k in first.. {
+            let dt = size * 4f64.powi(k);
+            if dt > big {
+                break;
+            }
+            sizes.push(dt);
+            let folds = || known(k as usize).unwrap_or_else(|| self.folds(&self.pos, Some((g, dt))));
+            if rule == 1 && folds() {
+                break;
+            }
+        }
+    }
+
+    /// The places as FreeSurfer's search leaves them (§4.7): each size tried is added to the places in double precision
+    /// and taken away again, and a move of thousands of voxels costs a place its last bits. The next step starts from
+    /// there. (FREE: all sizes in one pass over the nodes.)
+    fn drift(&mut self, g: &[D3], sizes: &[f64]) {
+        const TOGETHER: usize = 1 << 10;
+        let sizes: Vec<f32> = sizes.iter().map(|&t| t as f32).collect();
+        (self.pos.as_flattened_mut().par_chunks_mut(TOGETHER))
+            .zip(g.as_flattened().par_chunks(TOGETHER))
+            .with_min_len(16)
+            .for_each(|(p, g)| larmorx_core::wide::run(Drift { p, g, sizes: &sizes }));
+    }
+
+    /// The energy `e` at `pos + t g`, its smoothness from the line's sums, made what a whole energy there is where that
+    /// matters. The parabola reads each RMS in single precision, and FreeSurfer's smoothness sums displacements rounded
+    /// to single precision, which moves an RMS by some 1e-10 of itself: only one that lies that near the middle
+    /// between two single-precision numbers is worth the sums over the grid (FREE).
+    fn settle(&mut self, e: &mut Energy, g: &[D3], t: f64, w: &Weights) {
+        const NEAR: f64 = 2e-10;
+        let r = self.rms(e);
+        let ulp = f64::from((r as f32).next_up()) - f64::from(r as f32);
+        let to_the_middle = 0.5 * ulp - (r - f64::from(r as f32)).abs();
+        let whole = crate::descent::experiment("SETTLEALL");
+        if w.l_smoothness != 0.0 && (to_the_middle < NEAR * r || whole) {
+            let before = e.total;
+            e.smoothness = self.smoothness_at(g, t);
+            e.total = crate::reg::total(w, e);
+            if trace_search() {
+                let share = (e.total - before) / before;
+                eprintln!("trace settled {t:.6e} by {share:.3e}");
+            }
+        }
     }
 
     /// The energy at `pos + dt g` (a candidate of the step search).
@@ -521,9 +595,11 @@ impl Reg<'_> {
                 // §4.6 step 4: retried without momentum at the same size, then halved up to 51 times
                 // (FREE: a size's folds looked for along the line, the step taken at the last one)
                 let mut ok = false;
+                let mut undone = Vec::new();
                 for h in 0..=51 {
                     retries = h;
                     if h > 0 {
+                        undone.push(dt);
                         dt *= 0.5;
                     }
                     if !self.folds(&saved, Some((&g, dt))) {
@@ -531,7 +607,16 @@ impl Reg<'_> {
                         break;
                     }
                 }
-                self.take_step(&saved, &g, dt, None, &mut delta);
+                // (each retry was taken back from where it led, not by the saved places)
+                let mut from = std::mem::take(&mut self.buf_scratch);
+                copy_par(&mut from, &saved);
+                if !undone.is_empty() {
+                    std::mem::swap(&mut self.pos, &mut from);
+                    self.drift(&g, &undone);
+                    std::mem::swap(&mut self.pos, &mut from);
+                }
+                self.take_step(&from, &g, dt, None, &mut delta);
+                self.buf_scratch = from;
                 if !ok {
                     // the saved positions back; the last move stays the last retry's (§4.7,
                     // "Taking a move back")
@@ -736,6 +821,29 @@ impl Reg<'_> {
 /// step; the positions, and so the morph, the same, the time up to five times as long).
 fn is_improving(c: f64, c_prev: f64) -> bool {
     c > 0.0 && c >= c_prev && c.abs() >= f64::from(f32::EPSILON)
+}
+
+/// Numbers `p` to which `t g` was added and taken away again for each of `sizes` (`t g` in single precision).
+struct Drift<'a> {
+    p: &'a mut [f64],
+    g: &'a [f32],
+    sizes: &'a [f32],
+}
+
+impl larmorx_core::wide::Kernel for Drift<'_> {
+    type Out = ();
+
+    #[inline(always)]
+    fn run<const BYTES: usize>(self) {
+        let n = self.p.len();
+        let (p, g) = (&mut self.p[..n], &self.g[..n]);
+        for &t in self.sizes {
+            for i in 0..n {
+                let d = f64::from(t * g[i]);
+                p[i] = (p[i] + d) - d;
+            }
+        }
+    }
 }
 
 /// `dst := src`, copied on threads.

@@ -390,6 +390,16 @@ impl BarrierRows {
         self.run(slabs, row, None).0
     }
 
+    /// Calls `f` with the row's nodes that have a volume at 0 or below.
+    pub fn low(&mut self, slabs: Slabs, row: Row, mut f: impl FnMut(usize)) {
+        self.run(slabs, row, None);
+        let [a1, a2] = &self.0;
+        let low = |z: usize| (a1[z] <= 0.0) | (a2[z] <= 0.0);
+        if (0..row.nz).fold(false, |any, z| any | low(z)) {
+            (0..row.nz).filter(|&z| low(z)).for_each(&mut f);
+        }
+    }
+
     fn run(&mut self, slabs: Slabs, row: Row, k: Option<f64>) -> (usize, f64) {
         for v in &mut self.0 {
             v.resize(row.nz, 0.0);

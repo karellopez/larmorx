@@ -84,13 +84,13 @@ impl Around {
         }
     }
 
-    /// `f` of each node, x slowest.
+    /// `f` of each node, z slowest (the order of FreeSurfer's single-precision sums).
     #[inline(always)]
     fn each(&self, mut f: impl FnMut(usize)) {
         let [xs, ys, zs] = &self.ranges;
-        for x in xs.clone() {
+        for z in zs.clone() {
             for y in ys.clone() {
-                for z in zs.clone() {
+                for x in xs.clone() {
                     f((x * self.dims[1] + y) * self.dims[2] + z);
                 }
             }
@@ -110,15 +110,10 @@ impl Reg<'_> {
         let mut held = vec![false; self.pos.len()];
         let mut flags = vec![0u8; self.pos.len()];
         // the nodes with a flag
-        let mut flagged: Vec<u32> = (0..self.pos.len() as u32)
-            .into_par_iter()
-            .with_min_len(4096)
-            .filter(|&i| self.flags(i) != 0)
-            .collect();
+        let mut flagged = self.flagged();
         for &i in &flagged {
             flags[i as usize] = self.flags(i);
         }
-        // (the grid is scanned in single precision, the nodes counted in double from here on)
         let count = |flagged: &[u32], flags: &[u8]| {
             let negative = flagged
                 .iter()
@@ -172,6 +167,11 @@ impl Reg<'_> {
             for &(i, v) in &moved {
                 self.pos[i as usize] = v;
             }
+            // (every node passes through single precision when an unfolding starts)
+            if rounds == 0 {
+                (self.pos.par_iter_mut().with_min_len(4096))
+                    .for_each(|v| *v = v.map(|c| f64::from(c as f32)));
+            }
             // 3. the means, from the positions as they stand
             near.truncate(masked);
             let mut set = Set::new(dims, &mut held, near);
@@ -187,9 +187,14 @@ impl Reg<'_> {
             }
             moved.extend(means);
             // 4. the flags again, of the nodes moved and of their neighbours, whose volumes they
-            // are corners of; the count
+            // are corners of (after the first round of all that have one: every node was rounded); the
+            // count
             let mut touched = Set::new(dims, &mut held, moved.iter().map(|m| m.0));
             touched.grow(0);
+            if rounds == 0 {
+                let all = self.flagged();
+                flagged.iter().chain(&all).for_each(|&i| touched.add(i));
+            }
             let new: Vec<(u32, u8)> = touched
                 .done()
                 .par_iter()
@@ -232,6 +237,18 @@ impl Reg<'_> {
         n == 0
     }
 
+    /// The nodes with a flag at the current positions, ascending.
+    fn flagged(&self) -> Vec<u32> {
+        if self.faces_in_mask {
+            let all = 0..self.pos.len() as u32;
+            let all = all.into_par_iter().with_min_len(4096);
+            return all.filter(|&i| self.flags(i) != 0).collect();
+        }
+        let mut low = self.low_nodes();
+        low.retain(|&i| self.flags(i) != 0);
+        low
+    }
+
     /// Node `i`'s flags at the current positions.
     fn flags(&self, i: u32) -> u8 {
         let i = i as usize;
@@ -261,28 +278,28 @@ impl Reg<'_> {
 
     /// The mean position of node `i`'s neighbours that are not area-invalid, if there is one.
     fn valid_mean(&self, i: usize) -> Option<P3> {
-        let (mut sum, mut count) = ([0.0f64; 3], 0usize);
+        let (mut sum, mut count) = ([0.0f32; 3], 0usize);
         Around::new(i, self.dims).each(|q| {
             if q != i && !self.area_invalid(q) {
                 for a in 0..3 {
-                    sum[a] += self.pos[q][a];
+                    sum[a] += self.pos[q][a] as f32;
                 }
                 count += 1;
             }
         });
-        (count > 0).then(|| sum.map(|v| v / count as f64))
+        (count > 0).then(|| sum.map(|v| f64::from(v / count as f32)))
     }
 
     /// The mean position of node `i`'s 3 x 3 x 3 neighbourhood.
     fn mean(&self, i: usize) -> P3 {
-        let (mut sum, mut count) = ([0.0f64; 3], 0usize);
+        let (mut sum, mut count) = ([0.0f32; 3], 0usize);
         Around::new(i, self.dims).each(|q| {
             for a in 0..3 {
-                sum[a] += self.pos[q][a];
+                sum[a] += self.pos[q][a] as f32;
             }
             count += 1;
         });
-        sum.map(|v| v / count as f64)
+        sum.map(|v| f64::from(v / count as f32))
     }
 }
 

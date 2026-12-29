@@ -33,6 +33,16 @@ pub struct Form {
 }
 
 impl Form {
+    pub fn new(mean: f32, variance: f32) -> Form {
+        let var = f64::from(variance);
+        Form {
+            mean: f64::from(mean),
+            variance: var,
+            top: -log(var.sqrt()),
+            height: 1.0 / ((2.0 * std::f64::consts::PI).sqrt() * var.sqrt()),
+        }
+    }
+
     /// The squared distance of `v` from the mean in standard deviations, in single precision throughout.
     #[inline(always)]
     pub fn squared(&self, v: f64) -> f64 {
@@ -290,14 +300,6 @@ pub fn forms(a: &Atlas) -> Vec<Form> {
         .par_iter()
         .zip(&a.class_cov)
         .with_min_len(4096)
-        .map(|(&mean, &var)| {
-            let var = f64::from(var);
-            Form {
-                mean: f64::from(mean),
-                variance: var,
-                top: -log(var.sqrt()),
-                height: 1.0 / ((2.0 * std::f64::consts::PI).sqrt() * var.sqrt()),
-            }
-        })
+        .map(|(&mean, &var)| Form::new(mean, var))
         .collect()
 }

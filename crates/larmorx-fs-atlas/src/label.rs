@@ -13,6 +13,7 @@ use std::collections::HashMap;
 
 use rayon::prelude::*;
 
+use crate::ca::table::Form;
 use crate::careg::forms::RegionalOfMore;
 use crate::gca::Atlas;
 use crate::image::Image;
@@ -32,21 +33,19 @@ fn is_thalamus(l: u16) -> bool {
     matches!(l, 10 | 49)
 }
 
-/// A regional classifier (one input): per label (ascending), its mean, variance and log-density
-/// constant; `NaN` for a label whose weights sum to 0 (FS-276).
-#[derive(Clone, Debug)]
+/// A regional classifier (one input): its labels, ascending, and their densities; `NaN` for a label whose weights sum
+/// to 0 (FS-276).
+#[derive(Clone, Debug, Default)]
 pub struct Regional {
     pub label: Vec<u16>,
-    pub mean: Vec<f64>,
-    pub ivar: Vec<f64>,
-    pub half_logdet: Vec<f64>,
+    pub form: Vec<Form>,
 }
 
 impl Regional {
     /// The regional classifier at node-grid point `c` (§4.8 step 1), with ventral DC and brain
-    /// stem classes above 90 relabelled `wm`.
+    /// stem classes above 90 relabelled `wm`. Its sums and quotients in single precision.
     pub fn new(atlas: &Atlas, c: [usize; 3], wm: u16) -> Regional {
-        let mut acc: Vec<(u16, f64, f64, f64)> = Vec::new();
+        let mut acc: Vec<(u16, [f32; 3])> = Vec::new();
         let nd = atlas.node_dims;
         for i in -1i64..=1 {
             for j in -1i64..=1 {
@@ -64,63 +63,54 @@ impl Regional {
                     );
                     for cl in atlas.class_start[n] as usize..atlas.class_start[n + 1] as usize {
                         let l = atlas.class_label[cl];
-                        let w = atlas.prior_weight(pp, l) as f64;
-                        let m = atlas.class_mean[cl * atlas.ninputs] as f64;
-                        let v = atlas.class_cov[cl * atlas.ncov()] as f64;
-                        match acc.iter_mut().find(|e| e.0 == l) {
-                            Some(e) => {
-                                e.1 += w;
-                                e.2 += w * m;
-                                e.3 += w * v;
-                            }
-                            None => acc.push((l, w, w * m, w * v)),
+                        let w = atlas.prior_weight(pp, l);
+                        let m = atlas.class_mean[cl * atlas.ninputs];
+                        let v = atlas.class_cov[cl * atlas.ncov()];
+                        let at = acc.iter().position(|e| e.0 == l).unwrap_or_else(|| {
+                            acc.push((l, [0.0; 3]));
+                            acc.len() - 1
+                        });
+                        for (s, v) in acc[at].1.iter_mut().zip([w, w * m, w * v]) {
+                            *s += v;
                         }
                     }
                 }
             }
         }
         acc.sort_by_key(|e| e.0);
-        let mut r = Regional {
-            label: Vec::new(),
-            mean: Vec::new(),
-            ivar: Vec::new(),
-            half_logdet: Vec::new(),
-        };
-        for (l, w, sm, sv) in acc {
+        let mut r = Regional::default();
+        for (l, [w, sm, sv]) in acc {
             let (m, v) = (sm / w, sv / w);
-            let l = if matches!(l, 16 | 28 | 60) && m > 90.0 {
-                wm
-            } else {
-                l
-            };
-            r.label.push(l);
-            r.mean.push(m);
-            r.ivar.push(1.0 / v);
-            r.half_logdet.push(0.5 * larmorx_core::math::log(v));
+            let bright = matches!(l, 16 | 28 | 60) && m > 90.0;
+            r.label.push(if bright { wm } else { l });
+            r.form.push(Form::new(m, v));
         }
         r
     }
 
     /// The most likely label at `v`: the largest density over the classes in order, a later class
     /// winning ties; an undefined density never wins, unless it is the first class's (FS-276).
+    /// (FREE: their logarithms are compared, the densities themselves where two are all but alike or
+    /// one is too small for a number.)
     pub fn most_likely(&self, v: f64) -> u16 {
-        let mut best_l = 0u16;
-        let mut best = f64::NEG_INFINITY;
-        for i in 0..self.label.len() {
-            let d = v - self.mean[i];
-            let ld = -self.half_logdet[i] - 0.5 * d * d * self.ivar[i];
-            if i == 0 {
-                if ld.is_nan() {
-                    return self.label[0];
-                }
-                best = ld;
-                best_l = self.label[0];
-            } else if ld >= best {
-                best = ld;
-                best_l = self.label[i];
+        const ALIKE: f64 = 1e-9;
+        const TINY: f64 = -690.0;
+        let (mut best, mut most) = (0usize, f64::NEG_INFINITY);
+        for (i, form) in self.form.iter().enumerate() {
+            let log = form.log_density(v);
+            if i == 0 && log.is_nan() {
+                return self.label[0];
+            }
+            let wins = if (log - most).abs() < ALIKE || (log.max(most) < TINY && i > 0) {
+                form.density(v) >= self.form[best].density(v)
+            } else {
+                log > most
+            };
+            if i == 0 || wins {
+                (best, most) = (i, log);
             }
         }
-        best_l
+        self.label.get(best).copied().unwrap_or(0)
     }
 }
 
@@ -235,6 +225,8 @@ impl LabelTerm {
                     _ => 0,
                 };
                 let twm_test = |yv: f64| -> bool {
+                    // (it is given the place in single precision)
+                    let yv = f64::from(yv as f32);
                     let mut count = 0;
                     for k in 1..=5 {
                         let yy = yv - k as f64;
@@ -541,7 +533,8 @@ fn remove_outliers(
                         );
                         let dq = dist[q];
                         if dq != 0.0
-                            && (dq - d).abs() > 3.0
+                            // (their difference in single precision: 2.2 and -0.8 are 3 apart, not more)
+                            && (dq as f32 - d as f32).abs() > 3.0
                             && d.abs() > dq.abs()
                             && dq.signum() != d.signum()
                         {

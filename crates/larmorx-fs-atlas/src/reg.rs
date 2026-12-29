@@ -892,6 +892,37 @@ impl<'a> Reg<'a> {
         found.into_inner()
     }
 
+    /// The nodes that have a volume at 0 or below, ascending.
+    pub(crate) fn low_nodes(&self) -> Vec<u32> {
+        let [nx, ny, nz] = self.dims;
+        let plane = ny * nz;
+        let chunk = slab_chunk(nx);
+        let fill = |x: usize, before: Option<&Plane>, out: &mut Plane| {
+            out.fill(before, nz, &self.pos[x * plane..(x + 1) * plane], None);
+        };
+        let found: Vec<Vec<u32>> = (0..nx.div_ceil(chunk))
+            .into_par_iter()
+            .map(|c| {
+                let (x0, x1) = (c * chunk, ((c + 1) * chunk).min(nx));
+                let mut b = self.slab_pool.take(SlabBufs::default);
+                let mut ring = self.ring_pool.take(Ring::default);
+                let mut low = Vec::new();
+                for x in x0..x1 {
+                    ring.at(x, x == x0, nx, &fill);
+                    for y in 0..ny {
+                        let at = self.idx(x, y, 0) as u32;
+                        b.barrier
+                            .low(ring.around(x, nx), self.row(x, y), |z| low.push(at + z as u32));
+                    }
+                }
+                self.slab_pool.put(b);
+                self.ring_pool.put(ring);
+                low
+            })
+            .collect();
+        found.concat()
+    }
+
     /// The RMS of an energy: `sqrt(E / nodes)`.
     pub fn rms(&self, e: &Energy) -> f64 {
         (e.total / self.pos.len() as f64).sqrt()

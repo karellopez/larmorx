@@ -270,6 +270,9 @@ The changes on `main` since 0.1.0rc1, for the next release.
   FreeSurfer's own sphere bit for bit with `upstream_defects="reproduce"` and for every other option: several fields at once, the medial
   wall left out (`-annot`), labels a classifier holds in place (`-L`), FreeSurfer's older search for the first rotation; `-w`'s log and
   files from the specification.
+- The clean rooms of FreeSurfer's `mris_sphere` and `mris_register` need 13 to 22 % less processor time on four and eight threads (a first
+  estimate on a busy machine; on one thread no gain is shown), every surface the same bit for bit. `mris_register` with a template of too few frames ends with an
+  error that says so (FS-2342; FreeSurfer reads memory past the map).
 - **FreeSurfer's `mris_remesh`** (`larmorx freesurfer mris_remesh`, `lx.freesurfer.mris_remesh`): a clean room of the program that makes a
   surface's triangles even (recon-all's `?h.orig`), with every option. FreeSurfer's own surface, every coordinate and triangle, by default too,
   in about a tenth of its time on one thread (a first estimate on a busy machine).

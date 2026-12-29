@@ -60,10 +60,10 @@ mod tests {
             let name = folder.join(format!("v.{ending}"));
             let name = name.to_str().unwrap().replace('\\', "/").into_bytes();
             assert_eq!(write(&mut p, &mut m, &name, 0).unwrap(), 0, "{ending}");
-            let mut m = read_whole(&mut p, &name).unwrap().expect(ending);
+            let m = read_whole(&mut p, &name).unwrap().expect(ending);
             let sum: f32 = (0..60)
                 .map(|i| {
-                    let v = p.mri_get_vox_val(&mut m, i % 5, i / 5 % 4, i / 20, 0, 0);
+                    let v = p.mri_get_vox_val(&m, i % 5, i / 5 % 4, i / 20, 0, 0);
                     (v.unwrap() - f32::from(voxels[i as usize])).abs()
                 })
                 .sum();

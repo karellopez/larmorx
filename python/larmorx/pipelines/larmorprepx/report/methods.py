@@ -105,7 +105,9 @@ def methods(doc: Mapping[str, Any], record: Mapping[str, Any], dataset: Mapping[
         if any(r.get("FieldMap") for r in runs.values()):
             b.append("The field map was registered to the reference volume, and the distortion along the phase-encoding direction was corrected.")  # fmt: skip
         ways = list(dict.fromkeys(str(r.get("Registration", {}).get("Program")) for r in runs.values())) or ["bbregister"]  # fmt: skip
-        b.append(f"The reference was registered to the T1w with {_ports(tools, *ways)}{t.cite('bbr')} (six degrees of freedom unless stated).")  # fmt: skip
+        free = sorted({r["Registration"]["DegreesOfFreedom"] for r in runs.values() if r.get("Registration", {}).get("DegreesOfFreedom")})  # fmt: skip
+        words = f" ({_list([str(d) for d in free])} degrees of freedom)" if free else ""
+        b.append(f"The reference was registered to the T1w with {_ports(tools, *ways)}{t.cite('bbr')}{words}.")  # fmt: skip
         if "t2smap" in tools:
             b.append(f"Several echoes were combined, weighted by T2*, with {_ports(tools, 't2smap')}{t.cite('tedana')}.")  # fmt: skip
         b.append("Motion, distortion and the registrations were applied in one interpolation (cubic spline).")  # fmt: skip

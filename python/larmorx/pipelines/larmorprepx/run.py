@@ -623,6 +623,7 @@ class _Case:
                     "ReadFromBefore": d.read,
                     "Seconds": d.seconds,
                     "Memory": d.memory,
+                    "Options": dict(d.options),
                 }
                 for name, part in zip(parts, done, strict=True)
                 for d in part.stages

@@ -22,6 +22,7 @@ from __future__ import annotations
 import contextlib
 import dataclasses
 import hashlib
+import inspect
 import json
 import logging
 import os
@@ -140,13 +141,32 @@ def _from_json(value: Any, kind: Any, folder: Path) -> Any:
 class Done:
     """A stage of a run: its ``name``, the ``folder`` of its result, whether that was ``read`` (a
     run before this one made it), the ``seconds`` it took to make, and the ``memory`` it held at the most (GB, Python and what the
-    task still held included; ``None``: not measured, :class:`_Peak`)."""
+    task still held included; ``None``: not measured, :class:`_Peak`), and the ``options`` it was called with: those of its arguments that are plain
+    values, by their names (its files are named by their results' own ``Sources``)."""
 
     name: str
     folder: Path
     read: bool
     seconds: float
     memory: float | None = None
+    options: Mapping[str, Any] = dataclasses.field(default_factory=dict)
+
+
+def _options(function: Callable[..., Any], args: tuple, kwargs: Mapping[str, Any]) -> dict[str, Any]:  # fmt: skip
+    """The plain values among a call's arguments. A template's space by its name; what is not given is left out, as are the settings, which are the
+    whole run's."""
+    given = inspect.signature(function).bind_partial(*args, **kwargs).arguments
+    out: dict[str, Any] = {}
+    for name, value in given.items():
+        if name == "settings":
+            continue
+        if dataclasses.is_dataclass(value) and type(value).__name__ in ("Space", "SurfaceSpace"):
+            value = str(getattr(value, "name", value))
+        if isinstance(value, bool | int | float | str):
+            out[name] = value
+        elif isinstance(value, tuple | list) and value and all(isinstance(v, bool | int | float | str) for v in value):  # fmt: skip
+            out[name] = list(value)
+    return out
 
 
 class _Peak:
@@ -366,6 +386,7 @@ class Work:
         self.reuse = reuse
         #: The stages of this run, in order.
         self.history: list[Done] = []
+        self._asked: dict[str, Any] = {}
 
     def key(self, function: Callable[..., Any], args: tuple, kwargs: Mapping[str, Any]) -> str:
         """The key of a call (64 hexadecimal digits; a folder's name has the first 12)."""
@@ -386,6 +407,7 @@ class Work:
         key = self.key(function, args, kwargs)
         folder = self.folder / f"{name}-{key[:12]}"
         kind = typing.get_type_hints(function)["return"]
+        self._asked = _options(function, args, kwargs)
         if self.reuse and _key_of(folder) == key:
             return self._read(name, folder, kind)
         self.folder.mkdir(parents=True, exist_ok=True)
@@ -437,13 +459,15 @@ class Work:
         _defects.warn([tuple(n) for n in stored.get("notices", [])])
         _LOGGER.info("%s: there already (%s)", name, folder.name)
         self.history.append(
-            Done(name, folder, True, stored.get("seconds", 0.0), stored.get("memory"))
+            Done(name, folder, True, stored.get("seconds", 0.0), stored.get("memory"), self._asked)
         )
         return _from_json(stored["result"], kind, folder)
 
     def _finished(self, name: str, folder: Path, stored: Mapping[str, Any]) -> None:
         _LOGGER.info("%s: %.0f s", name, stored["seconds"])
-        self.history.append(Done(name, folder, False, stored["seconds"], stored["memory"]))
+        self.history.append(
+            Done(name, folder, False, stored["seconds"], stored["memory"], self._asked)
+        )
 
 
 def _made(

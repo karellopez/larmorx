@@ -119,6 +119,7 @@ class Page:
         date = re.match(r"(\d{4}-\d\d-\d\d)", self.log)
         most = [s["Memory"] for s in stages if s.get("Memory")]
         images = d["anatomy"]["images"]
+        again = any(s.get("ReadFromBefore") for s in stages)  # (some were made by an earlier run)
         rows = [
             ("T1-weighted images", None if images is None else _count(len(images), "image")),
             ("Images left out", ", ".join(d["anatomy"]["left_out"] or []) or (None if images is None else "none")),
@@ -128,7 +129,7 @@ class Page:
             ("Surfaces of the cortex", cortex or "none: the volume alone"),
             ("Processed by", self._who()),
             ("Processed on", date[1] if date else None),
-            ("Time it took", _duration(r["Seconds"]) + f" on {_count(r['Threads'], 'processor')}" if r.get("Seconds") else None),
+            ("Its steps took" if again else "Time it took", _duration(sum(s["Seconds"] for s in stages) if again else r["Seconds"]) + f" on {_count(r['Threads'], 'processor')}" + (", one after the other" if again else "") if r.get("Seconds") else None),
             ("Most memory", f"{max(most):.1f} GB" if most else None),
         ]  # fmt: skip
         self.links.append(("overview", "Overview"))
@@ -306,7 +307,7 @@ class Page:
                 again = f'<details><summary>To make the runs of this task alone</summary><code class="code">{e(_joined([*(command or []), "--task-id", task]))}</code><p>The finished steps of the anatomy are read from the working folder.</p></details>' if command else ""  # fmt: skip
             rows = "".join(self._row(f) for f in files)
             out += f'<div class="card files"><h3>{e(name.replace("_", " "))}</h3><details><summary>{_count(len(files), "file")}</summary><div class="scroll"><table><thead><tr><th>File</th><th>Made by</th><th class="n">Time</th><th class="n">Memory</th><th class="n">Size</th></tr></thead><tbody>{rows}</tbody></table></div></details>{again}</div>'  # fmt: skip
-        return self.section("files", "Where each file comes from", "Every file of the output, the programs that made it, and how long the step took and how much memory it held. <i>Clean room</i> and <i>replica</i> are larmorx's two kinds of reimplementation; a program without either word has one alone.", out, "Files")  # fmt: skip
+        return self.section("files", "Where each file comes from", "Every file of the output, the programs that made it with their version, the step's options, how long the step took and how much memory it held. <i>Clean room</i> and <i>replica</i> are larmorx's two kinds of reimplementation; a program without either word has one alone.", out, "Files")  # fmt: skip
 
     def _row(self, f: File) -> str:
         made = (f.about().get("GeneratedBy") or [{}])[0]
@@ -318,7 +319,9 @@ class Page:
         size = f.path.stat().st_size
         shown = f"{size / 1e6:.1f} MB" if size >= 1e5 else f"{size / 1e3:.1f} kB"
         name = f.path.relative_to(self.folder.root / f"sub-{self.folder.label}").as_posix()
-        more = f"<small>{e(', '.join(versions))}{e('; step ' + stage['Name']) if stage else ''}</small>" if versions else ""  # fmt: skip
+        chosen = ", ".join(f"{k} {_said(v)}" for k, v in stage.get("Options", {}).items())
+        said_of = [", ".join(versions), f"step {stage['Name']}" if stage else "", chosen]
+        more = "".join(f"<small>{e(s)}</small>" for s in ("; ".join(s for s in said_of[:2] if s), said_of[2]) if s)  # fmt: skip
         return f'<tr><th scope="row">{e(name)}</th><td>{e(said or "not said")}{more}</td><td class="n">{_duration(seconds) if seconds is not None else ""}</td><td class="n">{f"{memory:.1f} GB" if memory else ""}</td><td class="n">{shown}</td></tr>'  # fmt: skip
 
     def methods(self) -> str:
@@ -365,6 +368,7 @@ class Page:
 <nav aria-label="Parts of the report"><b>sub-{e(self.doc["label"])}</b><div class="links">{links}</div><button type="button" id="theme" hidden></button></nav>
 <main>
 {"".join(parts)}
+<details class="foot"><summary>By keyboard</summary><p>Tab goes from one control to the next. On a cut: the arrow keys move the cross by 1 mm (with Shift, 5), Page Up and Page Down go to the next cut, S switches between the two images. On the figure over time: the arrow keys go to the next volume (with Shift, ten), Home and End to the first and last, Space plays. On the cortex: the arrow keys turn it.</p></details>
 <p class="foot">Made by larmorprepx {e(self.doc["report"])} from the folder of derivatives alone. A pilot: its form may change. This file needs no network and sends nothing anywhere. It names no computer and no person; it holds images of the participant's brain, and is to be handled like them.</p>
 </main>
 <noscript><style>.card > div:empty::after {{ content: "The images of this part need JavaScript."; color: var(--ink-3); }}</style></noscript>
@@ -382,6 +386,13 @@ class Page:
 def _without_notes(code: str) -> str:
     """A script or a style without its first note's licence line repeated: the notes stay, one line says whose they are."""
     return code
+
+
+def _said(value: Any) -> str:
+    """An option's value in words."""
+    if isinstance(value, bool):
+        return "yes" if value else "no"
+    return ", ".join(str(v) for v in value) if isinstance(value, list) else str(value)
 
 
 def _joined(words: Sequence[str]) -> str:

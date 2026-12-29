@@ -106,15 +106,16 @@ def middle(ctx: core.Context, ex_id: str, head: str, hemi: str, *, title: str, s
         source=(f"an input: {source}", "the white surface, on the border between white matter and cortex", {"position": before}, "before"),
         outs=[cortex.Out("position", f"surf/{target}", "position", "Middle surface", "mm", "its x, y, z (mm), here to 0.01 mm", "How far apart A and B put each vertex")],
         runs=runs, effect=("", f"What the program does: it moves each vertex {moved.mean():.2f} mm on average, 99 of 100 by less than {np.percentile(moved, 99):.2f} mm, one by {moved.max():.1f} mm."),
-        shape="own", paint="thickness", vertex=_facing(after, faces, hemi, moved), title=title, summary=summary,
-        shows=f"A vertex moves {moved[use].mean():.2f} mm outwards on average, half of the {thick[use].mean():.2f} mm that the cortex is thick there. {{ports}} FreeSurfer's surface, every coordinate of its {len(before):,} vertices, "
+        shape="own", paint="thickness", vertex=_facing(after, faces, hemi, -np.abs(moved - np.percentile(moved, 90))), title=title, summary=summary,
+        shows=f"A vertex moves {moved[use].mean():.2f} mm outwards on average, half of the {apart(before, pial)[use].mean():.2f} mm to its own point of the pial surface. {{ports}} FreeSurfer's surface, every coordinate of its {len(before):,} vertices, "
         f"also of the {int((off > ELSEWHERE).sum()):,} that FreeSurfer's search puts elsewhere than in the plain middle.",
         command=" ".join(call.argv), where=clean.step_facts({}, "") | {"text": "sMRIPrep's own (no step of recon-all), run for this page on a recorded head's files"},
         times=clean.seconds(PROGRAM, CALLED, entry.info()),
         note=f"Distances in millimetres, over the {len(before):,} vertices; *numbers that differ* counts the coordinates (x, y, z of every vertex) as the files store them. "
         "The record's threshold: every coordinate FreeSurfer's.",
         caption=f"The {cortex.side_name(hemi)} hemisphere's middle surface from its outer side, painted with the cortex's thickness. The first map shows how far the program moved each vertex.",
-        facts=[{"label": "The plain middle", "text": f"{int((off > ELSEWHERE).sum()):,} of {len(before):,} vertices lie more than {ELSEWHERE} mm from the point halfway between the two surfaces, one by {off.max():.2f} mm: a table below"}],
+        facts=[{"label": "Thickness", "text": f"{thick[use].mean():.2f} mm on average. It is measured to the nearest point of the other surface, so it is less than the way to a vertex's own point"},
+               {"label": "The plain middle", "text": f"{int((off > ELSEWHERE).sum()):,} of {len(before):,} vertices lie more than {ELSEWHERE} mm from the point halfway between the two surfaces, one by {off.max():.2f} mm: a table below"}],
         tables=[table], cut=_cut(run, hemi, "Yellow: the white surface; green: the pial one. FreeSurfer's middle surface is the wide light line; the clean room's are the dashes in it: they follow the same line.", target, pial),
     )  # fmt: skip
     return ex, entry

@@ -1141,6 +1141,7 @@ status = "`experimental` ({freesurfer-curvature.pass} of {freesurfer-curvature.c
 id = "freesurfer-expand"
 title = "FreeSurfer's mris_expand, clean room (a surface moved outwards by a distance or a share of the cortex's thickness: the surface in its middle)"
 eco = "freesurfer"
+page = "/evidence/freesurfer-mris-expand/"
 use = ["larmorx freesurfer mris_expand"]
 how = "clean room, `experimental` (2026-12-27: every option, message, exit status and failure case of `specs/mris_expand.md`, but the lines about a vertex of `-v`; `-w`'s log, targets and snapshots are from the specification alone, for FreeSurfer's program is never run with them; the replica in `larmorx-freesurfer`, not released yet; FS-2057 to FS-2068 and FS-2380 corrected by default)"
 validation = "[{freesurfer-expand.pass} of {freesurfer-expand.compared}](record:freesurfer-expand) cases: the same exit status, output, messages and files with `reproduce`; by default the same, or the defect named; sMRIPrep's call on recorded heads, every vertex and every line, in both modes"

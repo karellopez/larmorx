@@ -14,6 +14,7 @@ mod options;
 mod push;
 mod shares;
 mod steps;
+mod watch;
 
 use std::io::Write;
 use std::time::Instant;
@@ -179,6 +180,8 @@ struct Share {
     shares: Option<Vec<f32>>,
     /// The vertices outside the label.
     outside: Option<Vec<bool>>,
+    /// The watched vertex' thickness, mm.
+    thickness: Option<f32>,
 }
 
 fn share(
@@ -240,6 +243,8 @@ fn share(
         wide = 1.0;
     }
     let shares = shares::shares(p, o, s, distance)?;
+    let there = watch::watched(p, s.vertices());
+    let thickness = there.and_then(|v| thickness.curvature.get(v).copied());
     Ok(Share {
         pial,
         sphere,
@@ -247,6 +252,7 @@ fn share(
         wide,
         shares,
         outside,
+        thickness,
     })
 }
 

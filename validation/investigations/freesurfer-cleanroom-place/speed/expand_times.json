@@ -1,0 +1,42 @@
+{
+ "date": "2026-12-29",
+ "quiet": false,
+ "load": 35,
+ "rounds": 2,
+ "calls": [
+  {
+   "label": "half of the thickness (sMRIPrep's call)",
+   "threads": {
+    "1": {
+     "official_s": 825.6,
+     "clean_s": 16.59
+    },
+    "4": {
+     "official_s": 631.27,
+     "clean_s": 7.14
+    },
+    "8": {
+     "official_s": 664.62,
+     "clean_s": 8.34
+    }
+   }
+  },
+  {
+   "label": "2 mm outwards",
+   "threads": {
+    "1": {
+     "official_s": 562.87,
+     "clean_s": 28.66
+    },
+    "4": {
+     "official_s": 343.71,
+     "clean_s": 9.17
+    },
+    "8": {
+     "official_s": 353.72,
+     "clean_s": 14.44
+    }
+   }
+  }
+ ]
+}

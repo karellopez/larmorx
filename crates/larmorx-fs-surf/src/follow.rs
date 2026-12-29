@@ -171,8 +171,7 @@ impl<'a> Follow<'a> {
                 for k in 0..3 {
                     let (a, b) = (own[(k + 1) % 3], own[(k + 2) % 3]);
                     let others = mesh.corners().of(a as usize).iter().map(|c| c.face());
-                    let mut others =
-                        others.filter(|&g| g != f && held[g] && faces[g].contains(&b));
+                    let mut others = others.filter(|&g| g != f && held[g] && faces[g].contains(&b));
                     to[k] = others.next().map_or(NONE, |g| g as u32);
                 }
             }

@@ -288,8 +288,7 @@ def suite() -> Suite:
         cases=cases,
         run_case=run_case,
         notes="The clean room was written from `specs/mris_expand.md` and runs of FreeSurfer's program. Not compared: `-w` (snapshots) and `-v`, with which FreeSurfer's licence check may "
-        "print the licence file (`-v` prints its own line here and nothing about the vertex; `-w`'s log, targets and snapshots are from the "
-        "specification alone); the calls FreeSurfer never ends (`-t 0`, `-navgs 0 0` with "
+        "print the licence file (`-v`'s lines about the vertex, and `-w`'s log, targets and snapshots, are from the specification alone); the calls FreeSurfer never ends (`-t 0`, `-navgs 0 0` with "
         "a share, `-n` with `-a` and a distance, a label of a few vertices with a share); `-tmap random` with a deviation above 0, whose seed is the clock's.",
         highlights=lambda results: [
             f"**Compared:** {sum(len(v) for _, v in LINES.values())} chosen lines on made surfaces of 258 and 1,026 vertices, seeded surfaces with seeded options, and sMRIPrep's call on recorded heads: exit status, both streams and every file written.",

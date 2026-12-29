@@ -429,7 +429,7 @@ fn option(p: &mut Process, o: &mut Options, word: &str, v: &mut Values) -> Resul
         "v" => {
             let n = v.whole(p)?;
             say(p, format!("debugging vertex {n}"));
-            p.put_err(b"larmorx tells nothing about a single vertex: -v changes nothing else\n");
+            p.gdiag_no = n;
         }
         "w" => {
             let n = v.whole(p)?;

@@ -13,6 +13,7 @@ use super::aim::aim;
 use super::hold::Holds;
 use super::options::{Call, Options, refused};
 use super::push::{draw_to_farthest, push};
+use super::watch;
 use super::{Share, icosahedron, numbered, save, snapshot, write_targets};
 use crate::mris_curvature::text;
 use crate::mris_place_surface::moves::{self, Layout, Rule, Tries};
@@ -117,13 +118,39 @@ impl Way<'_> {
                 }
             });
         }
-        s.springs(&mut d, self.spring.into());
-        s.push_hollows(&mut d, w.convexity.into());
-        s.normalized_springs(&mut d, w.normalized_spring.into());
+        if w.location != 0.0 {
+            let by = watch::watched(p, d.len()).zip(self.holds.as_ref());
+            let by = by.map_or(1.0, |(v, h)| h.by[v]);
+            watch::tell_location(p, s, &self.target, &d, by);
+        }
+        let spring: f64 = self.spring.into();
+        s.springs(&mut d, spring);
+        if spring != 0.0 {
+            watch::tell_term(p, s, "spring term:         ", |d| s.springs(d, spring));
+        }
+        let convexity: f64 = w.convexity.into();
+        s.push_hollows(&mut d, convexity);
+        if convexity != 0.0 {
+            watch::tell_term(p, s, "convexity term: ", |d| s.push_hollows(d, convexity));
+        }
+        let normalized: f64 = w.normalized_spring.into();
+        s.normalized_springs(&mut d, normalized);
+        if normalized != 0.0 {
+            watch::tell_term(p, s, "spring norm term: ", |d| {
+                s.normalized_springs(d, normalized);
+            });
+        }
         s.normal_springs(&mut d, w.normal_spring.into());
         push(p, s, &mut d, w.push.into(), self.wide);
         s.curvature_term(p, &mut d, w.curvature.into())?;
-        draw_to_farthest(s, &mut d, w.longest_spring.into());
+        watch::tell_curvature(p, s, w.curvature)?;
+        let longest: f64 = w.longest_spring.into();
+        draw_to_farthest(s, &mut d, longest);
+        if longest != 0.0 {
+            watch::tell_term(p, s, "spring max term:     ", |d| {
+                draw_to_farthest(s, d, longest);
+            });
+        }
         s.tangential_springs(&mut d, w.tangential_spring.into());
         let angle = AreaWeights {
             area: 0.0,
@@ -133,7 +160,9 @@ impl Way<'_> {
             sharpness: 0.0,
         };
         s.pull_to_areas(p, &mut d, &angle);
+        let before = watch::along_normal(p, s, &d);
         s.average_steps(&mut d, averages);
+        watch::tell_averages(p, s, &d, before, averages);
         Ok(d)
     }
 
@@ -146,7 +175,7 @@ impl Way<'_> {
             s.spacing()
         } as f32;
         if let Some(h) = &mut self.holds {
-            h.look(s, &self.start, &mut self.target);
+            h.look(p, s, &self.start, &mut self.target);
         }
         // T:x-measure
         let mut d = self.pull(p, s, averages)?;
@@ -260,6 +289,7 @@ pub(super) fn expand(
     }
     let mut outer = Vec::new();
     let mut shares = None;
+    let thickness = share.as_ref().and_then(|s| s.thickness);
     if let Some(mut share) = share {
         // (the shares of a map are for `-tmap`; after a `-thickness` behind it nobody takes them)
         shares = share.shares.filter(|_| o.own);
@@ -285,6 +315,7 @@ pub(super) fn expand(
         // (the angles to keep are the surface's own from here on, whatever `-o` named: with a share `-angle` changes nothing)
         s.original_angle.clone_from(&s.angle);
     }
+    watch::tell_way(p, s.vertices(), distance, thickness);
     let plan = plan(p, o, distance)?;
     p.put_out(format!("nrounds = {}\n", plan.rounds).as_bytes());
     let across =
@@ -334,12 +365,14 @@ pub(super) fn expand(
             }
             write_targets(p, surface, s, &way.target, output, k - 1)?;
         }
+        watch::tell_target(p, &way.target);
         let mut averages = o.averages[0];
         while averages >= o.averages[1] {
             p.put_out(format!("***************** integrating with averages = {averages}, niter = {}, l_spring = {} ***********************\n", plan.steps, text("%2.3f", plan.spring.into())).as_bytes());
             for _ in 0..plan.steps {
                 done += 1;
-                p.put_out(format!("\rstep {done} of {all}     ").as_bytes());
+                let end = if p.gdiag_no >= 0 { "\n" } else { "" };
+                p.put_out(format!("\rstep {done} of {all}     {end}").as_bytes());
                 if let (0, Some(i)) = (made, &o.intensity) {
                     way.holds = Holds::new(p, i, surface)?;
                 }

@@ -13,6 +13,7 @@ use larmorx_fs_surf::shape::{Four, Shape};
 use larmorx_fs_surf::threads::{each, filled};
 
 use super::options::{CRASH, refused};
+use super::watch;
 use crate::mris_curvature::text;
 use crate::mris_inflate::line::lowest_of;
 
@@ -275,10 +276,7 @@ impl Aim<'_> {
             let [x, y, z, _] = self.at[v];
             let q = [x, y, z];
             let near = self.near.of(v);
-            if self.near_face[v]
-                && self.whole[v]
-                && near.len() <= MANY
-                && onto(q, self.radius) == q
+            if self.near_face[v] && self.whole[v] && near.len() <= MANY && onto(q, self.radius) == q
             {
                 let all = near.iter().fold(own[v], |s, &w| s + own[w as usize]);
                 return (all / (near.len() + 1) as f64) as f32;
@@ -289,6 +287,11 @@ impl Aim<'_> {
         let new_of = self.order.new_of().iter();
         let sum = new_of.fold(0.0, |s, &v| s + f64::from(off[v as usize]));
         let parallel = 0.5 * sum;
+        if let Some(v) = watch::watched(p, n) {
+            let e = off[self.order.new_of()[v] as usize];
+            let t = format!("E_parallel: vno = {v}, E = {}\n", text("%f", e.into()));
+            p.put_out(t.as_bytes());
+        }
         p.put_out(format!("min=0.000, parallel={}, normal=0.0000, spring=0.0000, ashburner=0.000, tsmooth=0.000\n", text("%2.4f", parallel / n as f64)).as_bytes());
         Ok(parallel + area)
     }
@@ -307,6 +310,9 @@ impl Aim<'_> {
         let _ = self.settle();
         let step = 0.1 * self.g.totals.distance;
         let pulls = filled(self.g.threads, d.len(), |v| self.pull_of(v, step));
+        if let Some(v) = watch::watched(p, d.len()) {
+            self.tell(p, v, step);
+        }
         for (d, &v) in d.iter_mut().zip(self.order.new_of()) {
             for (d, p) in d.iter_mut().zip(pulls[v as usize]) {
                 *d += p;
@@ -340,6 +346,44 @@ impl Aim<'_> {
         } else {
             [0.0; 3]
         }
+    }
+}
+
+impl Aim<'_> {
+    /// `-v`: where the watched vertex lies on the sphere, inside and outside, and its slopes.
+    fn tell(&self, p: &mut Process, watched: usize, step: f64) {
+        let v = self.order.new_of()[watched] as usize;
+        let (at, white, line) = (&self.at[v], &self.white[v], &self.lines[v]);
+        let place = self.point(self.last[v], [at[0], at[1], at[2]], 8);
+        let pial = place.unwrap_or_default().1;
+        let (one, three) = (
+            |q: &[f32]| watch::triple("%2.1f", q),
+            |q: &[f32]| watch::triple("%2.3f", q),
+        );
+        let there = |e: &[f32; 3], by: f64| {
+            let c = |k: usize| (f64::from(at[k]) + f64::from(e[k]) * by) as f32;
+            self.around_at(v, [c(0), c(1), c(2)])
+        };
+        let [e1, e2] = &self.axes[v];
+        let slope = |e: &[f32; 3]| f64::from(there(e, step) - there(e, -step)) / (2.0 * step);
+        let pull = self.pull_of(v, step);
+        p.put_out(
+            format!(
+                "v {watched}: C={} W={} P={} DX={}\nl_thick_parallel: v {watched}: E0={}, E1={}, dE = ({}, {}), e1 = {}, e2 = {}, DX = {}\n",
+                one(at),
+                one(white),
+                one(&pial),
+                one(line),
+                text("%f", there(&pull, 0.0).into()),
+                text("%f", there(&pull, AHEAD).into()),
+                text("%2.3f", slope(e1)),
+                text("%2.3f", slope(e2)),
+                one(e1),
+                one(e2),
+                three(&pull)
+            )
+            .as_bytes(),
+        );
     }
 }
 

@@ -7,11 +7,11 @@ use larmorx_fs_core::mri::{Mri, types};
 use larmorx_fs_core::{Process, Stop};
 use rayon::prelude::*;
 
-use super::alike;
 use super::guide::{Guide, Place};
 use super::options::Options;
 use super::white::{self, White};
 use super::{CRASHED, Size, error};
+use super::{alike, flood};
 use crate::text::doubles;
 
 /// Outside every basin.
@@ -27,8 +27,8 @@ pub const T1: u8 = 110;
 #[derive(Clone, Copy, Debug)]
 pub(super) struct Basin {
     /// The one it went into; itself while it stands.
-    up: u32,
-    depth: u8,
+    pub up: u32,
+    pub depth: u8,
     pub size: u32,
     /// The voxel that started it.
     pub own: u32,
@@ -196,41 +196,15 @@ pub fn find(
         seeds.push((k, v[k]));
         v[k] = brightest;
     }
-    let mut w = Watershed {
-        of: vec![NONE; v.len()],
-        basins: vec![
-            Basin {
-                up: 0,
-                depth: 0,
-                size: 0,
-                own: 0,
-            },
-            Basin {
-                up: MAIN,
-                depth: brightest,
-                size: 0,
-                own: 0,
-            },
-        ],
-        flooded: [0; 256],
-        csf,
-        brightest,
-        white,
-        scale: scale as f32,
-    };
     let mut first: Vec<usize> = vec![place_of(top)];
     first.extend(seeds.iter().map(|s| s.0));
     if let Some(main) = &main {
         // (each voxel with its whole neighbourhood in the main component)
         first.extend(main.iter().copied());
     }
-    for k in first {
-        if w.of[k] == NONE {
-            w.of[k] = MAIN;
-            w.basins[MAIN as usize].size += 1;
-        }
-        v[k] = brightest;
-    }
+    first.sort_unstable();
+    first.dedup();
+    first.iter().for_each(|&k| v[k] = brightest);
     if table.constant() == Some(i64::from(T1)) && white.max == i32::from(T1) {
         (white.value, white.variance) = (i32::from(T1), 5);
     }
@@ -256,9 +230,17 @@ pub fn find(
         .as_bytes(),
     );
     white.settle(p, csf);
-    w.white = white;
     p.put_out(format!("\n      preflooding height equal to {} percent", o.height).as_bytes());
-    w.flood(v, size, o);
+    let flooded = flood::flood(v, size, &first, brightest, o.height, white.min, threads);
+    let mut w = Watershed {
+        of: flooded.of,
+        basins: flooded.basins,
+        flooded: flooded.values,
+        csf,
+        brightest,
+        white,
+        scale: scale as f32,
+    };
     p.put_out(b"\ndone.");
     p.put_out(b"\nAnalyze...\n");
     let voxel = {
@@ -555,94 +537,6 @@ fn from_atlas(
 }
 
 impl Watershed {
-    /// §3.5: the basins, from the brightest voxel down.
-    fn flood(&mut self, v: &[u8], size: Size, o: &Options) {
-        let [w, h, _] = size;
-        let counts = histogram(v, size);
-        let brightest = usize::from(self.brightest);
-        let mut start = vec![0usize; brightest + 1];
-        let mut sum = 0;
-        for k in (1..brightest).rev() {
-            start[k] = sum;
-            sum += counts[k] as usize;
-        }
-        let mut order = vec![0u32; sum];
-        for (_, range) in inner(size) {
-            for (k, &v) in range.clone().zip(&v[range]) {
-                let v = usize::from(v);
-                if v > 0 && v < brightest {
-                    order[start[v]] = k as u32;
-                    start[v] += 1;
-                }
-            }
-        }
-        let limit = u32::from(o.height) * u32::from(self.brightest);
-        let steps: [isize; 6] = steps(w, h);
-        // (the voxels of one value lie all over the volume: a few of them are looked at together first, so that the memory
-        // brings what they need at once)
-        const TOGETHER: usize = 64;
-        let mut looked = 0u32;
-        let ahead = |of: &[u32], place: usize| {
-            order[place..].iter().take(TOGETHER).fold(0u32, |any, &k| {
-                let near = |s: isize| of[(k as usize).wrapping_add_signed(s)];
-                any ^ near(steps[0]) ^ near(steps[1]) ^ near(steps[2]) ^ near(steps[3]) ^ near(1)
-            })
-        };
-        for (place, &k) in order.iter().enumerate() {
-            if place % TOGETHER == 0 {
-                looked ^= ahead(&self.of, place);
-            }
-            let k = k as usize;
-            let value = v[k];
-            let mut near = [NONE; 6];
-            let mut n = 0;
-            let mut best = NONE;
-            for s in steps {
-                let b = self.of[k.wrapping_add_signed(s)];
-                if b == NONE {
-                    continue;
-                }
-                let b = if b == MAIN { MAIN } else { self.top(b) };
-                if near[..n].contains(&b) {
-                    continue;
-                }
-                near[n] = b;
-                n += 1;
-                if best == NONE || self.basins[b as usize].depth > self.basins[best as usize].depth
-                {
-                    best = b;
-                }
-            }
-            if best == NONE {
-                let own = self.basins.len() as u32;
-                self.basins.push(Basin {
-                    up: own,
-                    depth: value,
-                    size: 1,
-                    own: k as u32,
-                });
-                self.of[k] = own;
-            } else {
-                for &b in &near[..n] {
-                    if b == best {
-                        continue;
-                    }
-                    let Basin { depth, size, .. } = self.basins[b as usize];
-                    if 100 * u32::from(depth - value) < limit {
-                        self.basins[b as usize].up = best;
-                        self.basins[best as usize].size += size;
-                    }
-                }
-                self.of[k] = best;
-                self.basins[best as usize].size += 1;
-                if best == MAIN && i32::from(value) <= self.white.min {
-                    self.flooded[usize::from(value)] += 1;
-                }
-            }
-        }
-        std::hint::black_box(looked);
-    }
-
     /// §3.6.
     #[allow(clippy::too_many_arguments)]
     fn after(
@@ -769,10 +663,4 @@ impl Watershed {
         }
         Ok(())
     }
-}
-
-fn steps(w: usize, h: usize) -> [isize; 6] {
-    let (y, z) = (w as isize, (w * h) as isize);
-    // (of neighbours equally deep the first here counts)
-    [-z, z, -y, y, -1, 1]
 }

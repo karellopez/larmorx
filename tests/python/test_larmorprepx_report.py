@@ -152,6 +152,8 @@ def derivatives(root: Path, *, by: str = "larmorprepx", func: bool = True) -> Pa
     _save(runs / f"{stem}_desc-coreg_boldref.nii.gz", image.astype(np.float32), small, made)
     _save(runs / f"{stem}_desc-hmc_boldref.nii.gz", np.roll(image, 1, axis=1).astype(np.float32), small, made)  # fmt: skip
     _save(runs / f"{stem}_desc-brain_mask.nii.gz", (held > 0.5).astype(np.uint8), small, made)
+    decay = np.where(held > 0.5, 0.045 + 0.03 * f, 0)
+    _save(runs / f"{stem}_space-boldref_T2starmap.nii.gz", decay.astype(np.float32), small, made)
     _itk(runs / f"{stem}_from-boldref_to-T1w_mode-image_desc-coreg_xfm.txt", WAY)
     _itk(runs / f"{stem}_from-boldref_to-auto00000_mode-image_desc-fmap_xfm.txt", np.eye(4))
     fd = np.abs(rng.normal(0.1, 0.03, VOLUMES))
@@ -356,7 +358,8 @@ def test_freesurfers_own_parcels(tmp_path, templates):
 
 def test_the_words(report):
     """The parts that need no JavaScript: facts, verdicts, where each file comes from, the methods and the messages."""
-    page, _, _ = _doc(report)
+    page, doc, _ = _doc(report)
+    assert "45 ms (median)" in page and np.argmax(doc["runs"][0]["decays"]["counts"]) == 22
     for said in ("Anterior-Posterior (j-)", "bbregister, 6 degrees of freedom", "a phase difference", "fast (clean room)", "61 s", "2.3 GB",
                  "To make all of it again", "doi:10.1109/42.906424", "PIPE-97", "1 of 30 volumes marked", "Among the recorded are"):  # fmt: skip
         assert said in page, said

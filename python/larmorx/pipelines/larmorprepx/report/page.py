@@ -260,6 +260,7 @@ class Page:
             ("place", _more("What to look for", "On the left of the bar is the run, on its right the T1w; the line is the border of the white matter in the T1w. Where the run is dark and bright changes should follow the line, above all at the front, the back and the ventricles.",
                 "<b>Before and after the correction</b>: the tissue should move towards the line, most at the front of the brain and beside the ears. <b>Field map and run</b>: the two images of the same head should lie on each other. <b>Where the components come from</b>: the regions of fluid and white matter should hold no grey matter; the voxels of most variance are often vessels and the brain's edge.",
                 "<b>Steadiness</b> colours each voxel by its signal over its noise in time (tSNR).")),
+            ("decay", _more("What to look for", "At 3 tesla most of the grey matter lies between 30 and 70 ms, at 1.5 tesla higher, at 7 lower. Many voxels near 0, or a heap at the end of the figure, are failed fits. On the image above (<b>T2*</b>) the values are low at the front and beside the ears, where the field is uneven.")),
             ("time", _more("How to read it", "Everything here has one axis, the volumes of the run. Point for the values; click to choose a volume: its image is shown beside. Orange bands are volumes that the table of confounds marks (motion over 0.5 mm or a change over 1.5, unless the run was asked otherwise).",
                 "<b>The carpet</b> has a line for every few voxels, group after group, dark below and bright above their own mean, slow drifts taken out. A band across all groups is a change of the whole image: motion, a breath, the scanner. A band in the grey matter alone may be the brain's. Click a line for its place in the head.",
                 "<b>The volume</b> shows the change of each voxel from its own mean, in per cent of the brain's mean signal. After motion the brain's edge lights up, on one side in red, on the other in blue; stripes from slice to slice are motion within the volume.")),
@@ -287,6 +288,7 @@ class Page:
             ("Registered to the T1w by", f"{way['Program']}, {way['DegreesOfFreedom']} degrees of freedom" + (f", {turned} mm from its first step" if turned is not None else "") if way.get("Program") else None),
             ("Volumes left out at the start", None if "DummyScans" not in a else str(a["DummyScans"]) + ("" if a["DummyScans"] == a.get("DummyScansFound") else f" (found: {a.get('DummyScansFound')})")),
             ("Header", a.get("HeaderNote") or ("nothing to correct" if a else None)),
+            ("T2* of the grey matter", f"{n['t2star_ms']:.0f} ms (median)" if n.get("t2star_ms") else None),
             ("Highest motion between volumes", f"{n['motion']['fd_max']:.2f} mm" if n.get("motion", {}).get("fd_max") is not None else None),
         ]  # fmt: skip
         return _facts(rows)

@@ -133,9 +133,10 @@ LX.Time = class {
     for (const t of this.rows) {
       const lines = t.lines.filter((l) => l[1]), H = t.lines.length > 1 ? 74 : 52; t.plot.replaceChildren();
       if (!lines.length) { t.plot.append(LX.el('p', { class: 'nothing' }, t.here ? 'The run has no voxel under the cross.' : 'Nothing to show.')); continue; }
-      let lo = Infinity, hi = -Infinity; for (const [, v] of lines) for (const x of v) if (Number.isFinite(x)) { lo = Math.min(lo, x); hi = Math.max(hi, x); }
+      let lo = Infinity, hi = -Infinity; const calm = this.run.unsteady || 0;   // (the first volumes, before the signal is steady, would press all others flat)
+      for (const [, v] of lines) for (let i = calm; i < v.length; i++) if (Number.isFinite(v[i])) { lo = Math.min(lo, v[i]); hi = Math.max(hi, v[i]); }
       if (t.zero) lo = 0; if (t.limit) hi = Math.max(hi, t.limit * 1.1); if (hi === lo) hi = lo + 1; t.digits = Math.max(0, Math.min(5, 2 - Math.floor(Math.log10(hi - lo) + 1e-9)));
-      const Y = (v) => H - 5 - (v - lo) / (hi - lo) * (H - 10), g = svg('svg', { width: W, height: H, 'aria-hidden': 'true' });
+      const Y = (v) => Math.max(-9, Math.min(H + 9, H - 5 - (v - lo) / (hi - lo) * (H - 10))), g = svg('svg', { width: W, height: H, 'aria-hidden': 'true' });
       for (const m of this.marked) g.append(svg('rect', { x: m / this.T * W, y: 0, width: Math.max(1, W / this.T), height: H, class: 'mark' }));
       if (lo < 0 && hi > 0) g.append(svg('line', { x1: 0, x2: W, y1: Y(0), y2: Y(0), class: 'grid' }));
       if (t.limit) g.append(svg('line', { x1: 0, x2: W, y1: Y(t.limit), y2: Y(t.limit), class: 'limit' }));

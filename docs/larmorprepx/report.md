@@ -36,6 +36,7 @@ verdict only where a limit was measured; (4) one file, which can be sent, and wh
 | Field map on the run (`fmapCoreg`) | *On the T1w*: "Field map and run" | the same viewer, so any two of the run, the T1w, the run before the correction and the field map |
 | Distortion before and after (`sdc`) | "Before and after the correction" | the field in colour on it |
 | Run on the T1w (`coreg`) | "Run and T1w" | the distance to a better place nearby, in mm; how much of the brain the run covers |
+| T2* of several echoes: a map, a histogram of the grey matter (`t2scomp`, `t2starhist`) | *T2\** in colour on the run; *T2\* of the grey matter* | the value at a place |
 | Regions of the components (`rois`) | "Where the components come from" | each kind on or off; fluid and white matter apart |
 | Variance of the components (`compcorvar`) | *Components of the noise* | one figure in place of four, the rim's curve as well (fMRIPrep's picture lacks it: PIPE-42), and a table |
 | Carpet with global signals, DVARS, displacement | *Over time* | the head's six movements, any other column of the table, the voxel under the cross; the marked volumes; a volume chosen anywhere is chosen everywhere, and its image is shown; a line of the carpet leads to its place in the head |
@@ -64,8 +65,8 @@ An image is kept on its own voxels, with the matrix that lays it in the T1w's sp
 The arrays are written as differences of neighbours, compressed (zlib) and in base64. `data_check.py` unpacks them in Python and in the browser and compares.
 
 **The head's skin.** fMRIPrep's cuts show the face in part; a whole T1w in a file would let anybody make the face in 3D. So the T1w and the field map's reference are kept within 10 mm of the brain, and nothing else of the head is in the file: enough to see whether the mask has
-missed something. `face_check.py` makes the head in 3D from a report's own data: what comes out has the shape of the brain, without a forehead, eyes, nose or ears. The runs' own images are kept whole, as ghosts and signal outside the brain are what they are looked at for; skin gives no signal in
-them. The page draws nothing of the head in space but the cortex.
+missed something. `face_check.py` makes the head in 3D from a report's own data: what comes out has the shape of the brain, without a forehead, eyes, nose or ears. The runs' own images are kept whole, as ghosts and signal outside the brain are what they are looked at for; skin gives little signal in
+them, at voxels of 2 to 4 mm. The page draws nothing of the head in space but the cortex.
 
 **Private things.** No folder, computer or account, mail address or address of a server: every text of a run goes through `private.py`, and a page that still holds one is not written (an error, not a warning). Of the images' metadata only named fields are shown (repetition and echo times, phase encoding); a header's personal fields are never read.
 
@@ -85,7 +86,7 @@ What this does not show: the errors were made by hand, one at a time; a real fai
 The last two ask whether *a better place lies nearby*, so they need no opinion about how good an image should look. For a run: the step from white to grey matter, across the T1w's own border of them, is looked at in the run's image (FreeSurfer's boundary-based cost), and the run is moved about, by 4 mm at first and
 0.25 at last, until it is clearest. It finds a run that was moved by 2 to 10 mm to within 0.14 mm (median; 95 %: 0.6). For the T1w on the template: a box of 20 mm around each voxel is compared with the template while it is moved by up to 6 mm along each axis.
 
-The other eight numbers have no limit, and the page says so: contrast, thickness, mended holes, the misfit's worst parts, how much of the brain a run covers, the gain by the field map, motion and steadiness depend on the images and on what they are for. They are shown among the recorded runs. Beside each number of the anatomy stands how far it moves by itself: between fMRIPrep's recordings of one head, whose threads alone differ (8 heads, 26 recordings), the mask's overlap by up to 0.001, the place on the template by up to 0.2 mm, the contrast by up to 0.03.
+The other eight numbers have no limit, and the page says so: contrast, thickness, mended holes, the misfit's worst parts, how much of the brain a run covers, the gain by the correction, motion and steadiness depend on the images and on what they are for. They are shown among the recorded runs. Beside each number of the anatomy stands how far it moves by itself: between fMRIPrep's recordings of one head, whose threads alone differ (8 heads, 26 recordings), the mask's overlap by up to 0.001, the place on the template by up to 0.2 mm, the contrast by up to 0.03.
 A verdict says *Good* or *Look here*, and where; never that data cannot be used.
 
 ## What it costs
@@ -103,7 +104,6 @@ Three fifths of it are the films: 5 to 7 MB a run of some 200 volumes at 3 to 4 
 
 - When a run is not written in its own space (`--output-spaces func`), its volumes are not in the derivatives: no film, no carpet, no steadiness, and of the components' regions no voxels of most variance. fMRIPrep's report has them, as it draws while it runs. The command should leave what the report needs in
   the output (`figures/`: a few MB a run), whatever spaces are asked for.
-- Several echoes: fMRIPrep's pictures of T2* and its echoes; no such participant was tried.
 - A page for a whole dataset, with every participant's numbers side by side and links to their pages.
 - Notes and ratings of the reader, kept in a file beside the page.
 - Without FreeSurfer the carpet has grey matter, white matter and fluid, and not the cerebellum apart: fMRIPrep takes that from an atlas in the template's space.

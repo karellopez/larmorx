@@ -55,10 +55,12 @@
     if (f && f.reference) presets.push({ id: 'fmap', words: 'Field map and run', a: 'fmap', b: 'run', lines: ['run'], offer: usual });
     if (r.regions) presets.push({ id: 'regions', words: 'Where the components come from', a: 'run', lines: ['fluid', 'wmc', 'most', 'rim'], offer: ['fluid', 'wmc', 'most', 'rim', 'run'] });
     const layers = r.steady ? [{ id: 'steady', words: 'Steadiness', image: r.steady, place, scale: 'cool', note: 'The signal over its noise in time (tSNR)' }] : [];
+    if (r.decay) layers.push({ id: 'decay', words: 'T2*', image: r.decay, place, scale: 'cool', note: 'How fast the signal decays, from the echoes (ms)' });
     if (f) layers.push({ id: 'field', words: 'Field', image: f.field, place: r.fieldmap.place, scale: 'both' });
     const turns = [{ id: 't1w', words: 'the T1w', frame: a.frame }, { id: 'run', words: 'the run\'s slices', frame: r.frame }];
     const v = new LX.Slices({ ...head, pictures: P, a: 'run', b: 't1w', lines: L, layers, presets, turns }); v.preset('place');
     sub('On the T1w', 'place', v.box);
+    if (r.decays) sub('T2* of the grey matter', 'decay', LX.histogram(r.decays, 'ms'));
     /* over time */
     if (r.signals || r.film) {
       const s = sub('Over time', 'time'), grid = el('div', { class: r.film ? 'beside' : '' }), wait = el('p', { class: 'nothing' }, 'Reading the run …'); s.append(grid); grid.append(wait);

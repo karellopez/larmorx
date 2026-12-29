@@ -44,3 +44,16 @@ LX.together = (run, signals) => {
     g0 < 0 ? null : el('div', {}, el('p', { class: 'axis-name' }, 'With the mean signal of the brain: the length is the size of r'), bars));
   LX.painter(box, paint); return box;
 };
+
+/* How often each value is found. h: {counts, width, above}. */
+LX.histogram = (h, unit) => {
+  const { el, svg } = LX, n = h.counts.length, most = Math.max(...h.counts), all = h.counts.reduce((a, b) => a + b, 0) + h.above, plot = el('div', { class: 'plot' }), said = el('p', { class: 'said' }, h.above ? `${h.above.toLocaleString('en')} of ${all.toLocaleString('en')} voxels lie above ${n * h.width} ${unit}.` : `${all.toLocaleString('en')} voxels.`), first = said.textContent;
+  const paint = () => {
+    const W = Math.min(plot.clientWidth, 720), H = 170, b = 22, w = W / n, g = svg('svg', { width: W, height: H, role: 'img', 'aria-label': 'How many voxels have each value' });
+    h.counts.forEach((c, i) => { const t = c / most * (H - b - 8); if (c) g.append(svg('rect', { x: i * w + 1, y: H - b - t, width: Math.max(1, w - 2), height: t, rx: Math.min(2, w / 3), fill: 'var(--s1)' })); });
+    g.append(svg('line', { x1: 0, x2: W, y1: H - b, y2: H - b, class: 'grid' })); for (let i = 0; i <= n; i += 10) g.append(svg('text', { x: Math.min(W - 14, Math.max(4, i * w)), y: H - 6, class: i ? 'tick-x' : '' }, `${i * h.width}`));
+    plot.replaceChildren(g);
+    plot.onpointermove = (e) => { const i = Math.floor((e.clientX - plot.getBoundingClientRect().left) / w); said.textContent = i >= 0 && i < n ? `${i * h.width} to ${(i + 1) * h.width} ${unit}: ${h.counts[i].toLocaleString('en')} voxels` : first; }; plot.onpointerleave = () => { said.textContent = first; };
+  };
+  const box = el('div', {}, el('p', { class: 'axis-name' }, `Voxels by their value (${unit})`), plot, said); LX.painter(box, paint); return box;
+};

@@ -463,6 +463,8 @@ class Gatherer:
         entry["frame"] = frame(place @ reference.affine)
         entry["voxel"] = [_r(v) for v in reference.sizes]
         entry["size"] = list(reference.data.shape)
+        if (decay := grid("T2starmap", space="boldref")) is not None and decay.data.shape == inside.shape:  # fmt: skip
+            entry |= self._decay(key, decay, inside, place, measured)
         for f in run.files:
             if f.suffix == "xfm" and f.entities.get("desc") == "fmap" and f.ending == ".txt":
                 entry["fieldmap"] = {"id": f.entities["to"], "place": _matrix(place @ itk_affine(f.path))}  # fmt: skip
@@ -481,6 +483,19 @@ class Gatherer:
             if f.suffix == "bold" and (tr := f.about().get("RepetitionTime")):
                 return float(tr)
         return None
+
+    def _decay(self, key: str, decay: Grid, inside: np.ndarray, place: np.ndarray, measured: dict[str, Any]) -> dict[str, Any]:  # fmt: skip
+        """T2* of a run with several echoes (ms): its map, and how often each value is found in the grey matter."""
+        ms = decay.data * 1000
+        out: dict[str, Any] = {"decay": self.numbers(f"{key}-decay", decay.like(ms), "T2*", "ms", 0.1, inside & (ms > 0), range=[0, 100])}  # fmt: skip
+        if "GM" in self.maps:
+            grey = sample(self.maps["GM"], centres(ms.shape, place @ decay.affine, inside), n_threads=self.n_threads) > 0.8  # fmt: skip
+            values = ms[inside][grey & (ms[inside] > 0)]
+            if len(values):
+                measured["t2star_ms"] = float(np.median(values))
+                counts, _ = np.histogram(values, bins=50, range=(0, 100))
+                out["decays"] = {"counts": [int(c) for c in counts], "width": 2, "above": int((values > 100).sum())}  # fmt: skip
+        return out
 
     def _signals(self, key: str, file: File, table: Mapping[str, np.ndarray]) -> dict[str, Any]:
         """The run's columns, but those that are other columns' differences and squares and the marks of single volumes."""

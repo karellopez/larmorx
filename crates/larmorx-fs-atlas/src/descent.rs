@@ -100,7 +100,7 @@ impl Reg<'_> {
         centre: f64,
         averages: i32,
         rule: i32,
-        known: Option<(f64, usize)>,
+        known: Option<Known>,
     ) -> (f64, Energy) {
         // the smoothness along the line, once: A + 2 B dt + C dt^2 (FREE: its last bits)
         let pt = crate::prof::start();
@@ -119,6 +119,7 @@ impl Reg<'_> {
         crate::prof::add(5, pt);
         let pt = crate::prof::start();
         let r_start = self.rms(&e0);
+        self.near_the_middle = self.margin(&e0, w, known);
         let mut dt_best = 0.0f64;
         let mut e_best = e0;
         let fac = (averages.max(0) as f64).sqrt() + 1.0;
@@ -159,10 +160,10 @@ impl Reg<'_> {
         };
         // whether two sizes that compete are told apart by the last bits of their sums: then every energy
         // is computed whole, where FreeSurfer has it ([`Reg::whole_at`])
-        let mut whole = false;
+        let mut whole = experiment("WHOLE");
         if let Some((k, r)) = found {
             let others = (0..tried.len()).filter(|&j| j != k);
-            whole = (others.filter_map(|j| tried[j]))
+            whole |= (others.filter_map(|j| tried[j]))
                 .chain([e0])
                 .any(|e| alike(self.rms(&e), r));
             self.search_from = k;
@@ -252,6 +253,21 @@ impl Reg<'_> {
         drift(&mut self.pos, g, &sizes);
         crate::prof::add(14, pt);
         (dt_best, e_best)
+    }
+
+    /// How near the middle of two single-precision numbers an RMS of the search from `e0` is made whole
+    /// ([`Reg::settle`]), as a share of it. What a rounding turns in one squeezed cell falls with the number of nodes
+    /// (4e-9 on 32 x 32 x 32 of them). The displacements' roundings add their squares to the smoothness, and more by
+    /// their products with the differences, which grow with the distance from the start; `known` shows it where the
+    /// search starts.
+    fn margin(&self, e0: &Energy, w: &Weights, known: Option<Known>) -> f64 {
+        let n = self.pos.len() as f64;
+        let off = known.map_or(0.0, |k| (k.smoothness - e0.smoothness).abs());
+        let rounding = self.farthest * f64::from(f32::EPSILON) * 0.3;
+        let products = 2.0 * (2.0 * e0.smoothness / 26.0).sqrt() * rounding;
+        let squares = 2.0 * n * rounding * rounding;
+        let smoothness = w.l_smoothness * (off + products + squares) / e0.total.max(1e-30);
+        1e-10 + 3e-4 / n + 4.0 * smoothness
     }
 
     /// The sizes a round's scan tries, `size, 4 size, ...` up to `big`: past the best one
@@ -360,15 +376,14 @@ impl Reg<'_> {
     /// The energy `e` of the size `t`, made to its last bits where they matter. The parabola reads each RMS in single
     /// precision. FreeSurfer's smoothness sums displacements rounded to single precision, and its places have the
     /// rounding of the sizes tried `before` ([`drift`]), which turns a few of the places that the likelihood rounds:
-    /// both move an RMS by some 1e-10 of itself. So only one that lies that near the middle between two
+    /// both move an RMS by some 1e-10 of itself. So only one that lies that near the middle (`near_the_middle`) between two
     /// single-precision numbers is computed again, whole and where FreeSurfer has it (FREE).
     fn settle(&mut self, e: &mut Energy, g: &[D3], t: f64, w: &Weights, before: &[f64]) {
-        const NEAR: f64 = 1e-10;
         let r = self.rms(e);
         let single = f64::from(r as f32);
         let ulp = f64::from((r as f32).next_up()) - single;
         let to_the_middle = 0.5 * ulp - (r - single).abs();
-        if to_the_middle >= NEAR * r {
+        if to_the_middle >= self.near_the_middle * r {
             return;
         }
         *e = self.whole_at(g, t, w, before);
@@ -575,7 +590,7 @@ impl Reg<'_> {
         let mut rms_last = self.rms(&e);
         // the barrier's sum and the negative nodes of the energy at the current positions (with
         // these weights): the search's starting energy takes them (FREE: the same values)
-        let mut known = Some((e.jacobian, e.negative));
+        let mut known = Some(Known::of(&e));
         line(
             p,
             format!("GCAMRegisterLevel(): init RMS {}", f("%g", rms_last)),
@@ -748,7 +763,7 @@ impl Reg<'_> {
                 e
             });
             let before = known;
-            known = Some((e.jacobian, e.negative));
+            known = Some(Known::of(&e));
             let new_rms = self.rms(&e);
             let mut c = if rms_last.abs() < f64::from(f32::EPSILON) {
                 0.0
@@ -782,7 +797,7 @@ impl Reg<'_> {
                 let pos = std::mem::take(&mut self.pos);
                 let e = self.energy_known(&pos, w, None, again);
                 self.pos = pos;
-                known = Some((e.jacobian, e.negative));
+                known = Some(Known::of(&e));
                 step_rms = self.rms(&e);
             }
             crate::prof::add(9, pt);
@@ -878,6 +893,25 @@ impl Reg<'_> {
 /// step; the positions, and so the morph, the same, the time up to five times as long).
 fn is_improving(c: f64, c_prev: f64) -> bool {
     c > 0.0 && c >= c_prev && c.abs() >= f64::from(f32::EPSILON)
+}
+
+/// What is known of the energy where a search starts: the barrier's sum, the negative nodes, and the smoothness as the
+/// whole energy has it.
+#[derive(Clone, Copy)]
+pub(crate) struct Known {
+    pub jacobian: f64,
+    pub negative: usize,
+    pub smoothness: f64,
+}
+
+impl Known {
+    pub(crate) fn of(e: &Energy) -> Known {
+        Known {
+            jacobian: e.jacobian,
+            negative: e.negative,
+            smoothness: e.smoothness,
+        }
+    }
 }
 
 /// What the search's rounds found: the best size (0: none lowers the RMS), its energy, every size tried in order, and

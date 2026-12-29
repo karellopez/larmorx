@@ -260,7 +260,7 @@ impl Reg<'_> {
             }
             c => forms.pull(c as usize, &of.v, &mut of.pull),
         }
-        if is_unknown(self.label[i]) && of.v.iter().all(|&v| v == 0.0) {
+        if is_unknown(self.label[i]) && of.v.iter().all(|v| v.abs() < f64::from(f32::EPSILON)) {
             of.pull[0] = of.pull[0].min(0.5);
         }
         self.unit_slopes(self.pos[i], &mut of.slopes);

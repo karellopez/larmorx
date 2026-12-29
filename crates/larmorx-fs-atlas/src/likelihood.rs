@@ -168,7 +168,8 @@ impl Kernel for Direction<'_> {
             let p = self.pos[n.at as usize];
             let v = self.image.sample_single(p);
             let mut e = (n.mean - v).clamp(-1000.0, 1000.0) * (1.0 / f64::from(n.var)) as f32;
-            if n.unknown && v == 0.0 {
+            // (nothing there: below the least step of single precision, a brain mask's edge a hair away)
+            if n.unknown && v.abs() < f32::EPSILON {
                 e = e.min(0.5);
             }
             // the direction (relay 34): the gradient of the blurred input as §4.5 step 3 stores it

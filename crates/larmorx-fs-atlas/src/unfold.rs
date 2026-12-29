@@ -276,18 +276,19 @@ impl Reg<'_> {
         !self.counts(i) || (self.a1o[i].is_nan() && self.a2o[i].is_nan())
     }
 
-    /// The mean position of node `i`'s neighbours that are not area-invalid, if there is one.
+    /// The mean position of node `i`'s neighbours that are not area-invalid, if there is one: in double precision, as
+    /// FreeSurfer has it (the means of [`Reg::mean`] are in single).
     fn valid_mean(&self, i: usize) -> Option<P3> {
-        let (mut sum, mut count) = ([0.0f32; 3], 0usize);
+        let (mut sum, mut count) = ([0.0f64; 3], 0usize);
         Around::new(i, self.dims).each(|q| {
             if q != i && !self.area_invalid(q) {
                 for a in 0..3 {
-                    sum[a] += self.pos[q][a] as f32;
+                    sum[a] += self.pos[q][a];
                 }
                 count += 1;
             }
         });
-        (count > 0).then(|| sum.map(|v| f64::from(v / count as f32)))
+        (count > 0).then(|| sum.map(|v| v / count as f64))
     }
 
     /// The mean position of node `i`'s 3 x 3 x 3 neighbourhood.

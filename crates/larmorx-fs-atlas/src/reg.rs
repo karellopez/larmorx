@@ -7,7 +7,7 @@
 //! same for any thread count (rule 5).
 
 use std::sync::Arc;
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
 use std::time::Instant;
 
 use rayon::prelude::*;
@@ -16,6 +16,7 @@ use crate::barrier::{BarrierRows, DirectionBufs, Originals, Plane, Row, Slabs};
 use crate::careg::forms::{Forms, Values};
 use crate::careg::slopes::Slopes;
 use crate::careg::terms::Extra;
+use crate::descent::Known;
 use crate::gca::Atlas;
 use crate::image::{Image, convolve_axis_into, convolve_slowest_swapped, gaussian_kernel};
 use crate::likelihood::Nodes;
@@ -117,6 +118,10 @@ pub struct Reg<'a> {
     pub(crate) invalid: Vec<u8>,
     pub label: Vec<u16>,
     pub class: Vec<u32>,
+    /// How near the middle of two single-precision numbers a search's RMS is computed whole, as a share of it.
+    pub(crate) near_the_middle: f64,
+    /// The farthest a node lies from its start where the last search began.
+    pub(crate) farthest: f64,
     /// Unknown nodes (0, 190, 191, 255) whose 26 neighbours have their own label: left out of the
     /// likelihood.
     pub skip: Vec<bool>,
@@ -344,6 +349,8 @@ impl<'a> Reg<'a> {
             invalid: Vec::new(),
             orig: pos.clone(),
             pos,
+            near_the_middle: 0.0,
+            farthest: 0.0,
             a1o: vec![f32::NAN; n],
             a2o: vec![f32::NAN; n],
             label,
@@ -573,9 +580,12 @@ impl<'a> Reg<'a> {
         let plane = ny * nz;
         let chunk = slab_chunk(nx);
         let this = &*self;
+        // (numbers from 0 on stand in the order of their bits)
+        let farthest = AtomicU64::new(0);
         let fill = |x: usize, _: Option<&Fields>, f: &mut Fields| {
             let r = x * plane..(x + 1) * plane;
-            f.line(&this.pos[r.clone()], &this.orig[r.clone()], &g[r]);
+            let far = f.line(&this.pos[r.clone()], &this.orig[r.clone()], &g[r]);
+            farthest.fetch_max(far.to_bits(), Ordering::Relaxed);
         };
         let parts: Vec<Vec<[f64; 3]>> = (0..nx.div_ceil(chunk))
             .into_par_iter()
@@ -606,6 +616,7 @@ impl<'a> Reg<'a> {
                 t[a] += q[a];
             }
         }
+        self.farthest = f64::from_bits(farthest.into_inner()).sqrt();
         t
     }
 
@@ -623,7 +634,7 @@ impl<'a> Reg<'a> {
         p: &[P3],
         w: &Weights,
         smooth: Option<f64>,
-        known: Option<(f64, usize)>,
+        known: Option<Known>,
     ) -> Energy {
         self.energy_by(Src::Pos(p), w, smooth, known)
     }
@@ -639,12 +650,7 @@ impl<'a> Reg<'a> {
             extra: Extra::default(),
             ..*w
         };
-        let e = self.energy_by(
-            Src::Pos(p),
-            &only,
-            None,
-            Some((known.jacobian, known.negative)),
-        );
+        let e = self.energy_by(Src::Pos(p), &only, None, Some(Known::of(&known)));
         let mut e = Energy {
             ll: known.ll,
             extra: known.extra,
@@ -677,7 +683,7 @@ impl<'a> Reg<'a> {
         src: Src<'_>,
         w: &Weights,
         smooth: Option<f64>,
-        known: Option<(f64, usize)>,
+        known: Option<Known>,
     ) -> Energy {
         let t0 = Instant::now();
         let [nx, ny, nz] = self.dims;
@@ -700,7 +706,7 @@ impl<'a> Reg<'a> {
                 panic!("positions for the smoothness sum");
             };
             let r = x * plane..(x + 1) * plane;
-            f.single(&p[r.clone()], &this.orig[r], None);
+            f.single(&p[r.clone()], &this.orig[r]);
         };
         let chunks: Vec<Vec<[f64; 4]>> = (0..nx.div_ceil(chunk))
             .into_par_iter()
@@ -749,7 +755,12 @@ impl<'a> Reg<'a> {
         if let Some(v) = smooth {
             e.smoothness = v;
         }
-        if let Some((jac, neg)) = known {
+        if let Some(Known {
+            jacobian: jac,
+            negative: neg,
+            ..
+        }) = known
+        {
             e.jacobian = jac;
             e.negative = neg;
         }

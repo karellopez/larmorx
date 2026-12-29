@@ -1,6 +1,6 @@
 {
  "about": "SHA-256 of larmorx's outputs on Linux x86_64 for the golden cases in registry.py; every platform must reproduce them (docs/validation/golden.md). Written by scripts/record_golden.py; do not edit by hand.",
- "recorded": {"commit": "735a1c9b8c3f5b11b56a767b5070bcfc53431a47", "date": "2026-12-29", "numpy": "2.3.5", "parity": "skipped", "platform": "Linux x86_64", "python": "3.12.16"},
+ "recorded": {"commit": "698d3f8a5838f1d03df2ced1c7e30e59d9a0e7b8", "date": "2026-12-29", "numpy": "2.3.5", "parity": "skipped", "platform": "Linux x86_64", "python": "3.12.16"},
  "cases": {
   "cli.afni.3dAutomask": {
    "depth:data": {"dtype": "<i2", "sample": "00000000020000000000020000000000", "sha256": "5eb371e03027e458585e506ca5feeb8a4a1673ee77a63e6a8442b5b23c1c3c85", "shape": [24, 20, 16], "sum": "2792.0"},
@@ -8257,8 +8257,8 @@
    "18:status": {"dtype": "<f8", "sample": "000000000000f03f", "sha256": "6c3c396ed6b5c36dcae172271f462051b1266b851e92df3deea8ac65478fd712", "shape": [], "sum": "1.0"},
    "18:stderr": {"bytes": 39, "sha256": "e85790c6f05b3b62365ca68e787d28a1617cceb2a9544d570f4642add749d12e"},
    "18:stdout": {"bytes": 0, "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"},
-   "19:g/surf/lh.area.mid.gii": {"dtype": "|u1", "sample": "3c5620672043770a", "sha256": "f0cef080d10e17477a222a0b72cda550b08c19ef9fe80b781cf7dc69405f6493", "shape": [1624], "sum": "121360.0"},
-   "19:g/surf/lh.volume.gii": {"dtype": "|u1", "sample": "3c414e202f6e300a", "sha256": "6665234ececfa927e0a352ff33e4fcf5abdbcf444026883efcc8b8eae211c79d", "shape": [2168], "sum": "166199.0"},
+   "19:g/surf/lh.area.mid.gii": {"dtype": "|u1", "sample": "3c20414f616a500a", "sha256": "b07de967e0852787eda9838bbbdb77c37c6573574d4550647c940165038d7684", "shape": [1596], "sum": "119383.0"},
+   "19:g/surf/lh.volume.gii": {"dtype": "|u1", "sample": "3c5b442074344e0a", "sha256": "1011d5f8f893041ceb1a639ac267931a6d4c83531486b9d266b4d02d7511e337", "shape": [2140], "sum": "164222.0"},
    "19:status": {"dtype": "<f8", "sample": "0000000000000000", "sha256": "af5570f5a1810b7af78caf4bc70a660f0df51e42baf91d4de5b2328de0e83dfc", "shape": [], "sum": "0.0"},
    "19:stderr": {"bytes": 383, "sha256": "13b18c6fffdcd110b85d8558c6406c0870cd56f45db31c05713f67279cbac5b3"},
    "19:stdout": {"bytes": 582, "sha256": "e44d7319b7403f75d790b29d6a29d2fd94ede263992edbe83a4b33ef11a8c3ca"},

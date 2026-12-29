@@ -1406,20 +1406,6 @@ reference = "FreeSurfer 8.2.0's `bbregister`, run beside larmorx in a folder mad
 status = "`experimental` ({freesurfer-bbr.pass} of {freesurfer-bbr.compared} cases identical)"
 
 [[tool]]
-id = "freesurfer-recon-all-clean-room"
-title = "FreeSurfer's recon-all itself (the script that makes a head's whole anatomical analysis)"
-eco = "freesurfer"
-use = ["larmorx freesurfer recon-all", "lx.freesurfer.recon_all"]
-how = "clean room, `experimental` (2026-12-29: the classic stream, `-no-v8`, with every flag of its steps, a base and its time points, the second image, the expert options, the records in `scripts/`; larmorx's own programs run in workers; FreeSurfer 8's own stream and its neural networks are refused with a message that names the replica; the defects of `specs/recon-all.md`, FS-1805 to FS-1839 and FS-2080 to FS-2086, with FS-2449 and FS-2450, corrected by default); the replica in `larmorx-freesurfer`, not released yet"
-validation = "[{freesurfer-recon-all-clean-room.pass} of {freesurfer-recon-all-clean-room.compared}](record:freesurfer-recon-all-clean-room) cases: FreeSurfer's script and larmorx's over stand-ins, the same exit status, texts, calls, files and records with `reproduce`; the lists of commands of every recorded classic head line for line"
-
-[[record]]
-id = "freesurfer-recon-all-clean-room"
-larmorx = "`lx.freesurfer.recon_all` and `larmorx freesurfer recon-all` (clean room, `crates/larmorx-fs-recon`)"
-reference = "FreeSurfer 8.2.0's `recon-all`, run beside larmorx with small stand-ins in the place of its programs; the lists of commands of its runs on real heads"
-status = "`experimental` ({freesurfer-recon-all-clean-room.pass} of {freesurfer-recon-all-clean-room.compared} cases identical)"
-
-[[tool]]
 id = "freesurfer-label2vol"
 title = "FreeSurfer's mri_label2vol (labels, an annotation or a segmentation on a volume's grid)"
 eco = "freesurfer"

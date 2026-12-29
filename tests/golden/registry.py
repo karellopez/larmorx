@@ -15457,6 +15457,10 @@ def _fs_script(ctx: Context, script: str, lines: Sequence[str], left: Sequence[s
                     # (a volume: its content, without the command lines in its tags, which name the machine)
                     b = gzip.decompress(b) if b[:2] == b"\x1f\x8b" else b
                     b = re.sub(rb"\0\0\0\x03.{8}ProgramName: .*?CompilerVersion: [^\0]*", b"<command line>", b, flags=re.DOTALL)  # fmt: skip
+                    for name in sorted(here, key=len, reverse=True):
+                        # (a colour table's file, its name after its length)
+                        named = b".{4}" + re.escape(name.encode()) + rb"[/\\]([^\0]*)\0"
+                        b = re.sub(named, rb"<dir>/\1", b, flags=re.DOTALL)
                 if path.suffix == ".lta":
                     b = re.sub(rb"(?m)^(#|filename).*\n", b"", b)
                 if path.suffix == ".stats":
@@ -15892,8 +15896,8 @@ def _(ctx: Context) -> dict[str, Any]:
     return _fs_script(ctx, "seg2cc", [
         "--s s -lh", "--s s --force-update", "--s s -rh --cc new --log my.log --tmp t --expert fsh/build-stamp.txt", "--s d", "--s d --force-update --lh-only --nolog", "--s flat --nolog",
         "", "--help", "--version", "!--s a-help", "--foo", "--s", "--cc x", "--s none", "--s s --n none", "!--s s --expert twice.txt", "--s s --expert twice.txt", "!--s s --expert none",
-        "--s flat --ctab my.ctab --cc other --tmp t", "!--s flat --log my.log",
-    ], ["s/mri/aseg.auto.mgz", "s/mri/new.mgz", "flat/mri/aseg.auto.mgz", "flat/mri/*.noconf.mgz", "flat/mri/other.mgz"])  # fmt: skip
+        "--s flat --ctab my.ctab --tmp t", "!--s flat --log my.log",
+    ], ["s/mri/aseg.auto.mgz", "s/mri/new.mgz", "flat/mri/aseg.auto.mgz", "flat/mri/*.noconf.mgz"])  # fmt: skip
 
 
 def _fs_patches(where: Path) -> None:

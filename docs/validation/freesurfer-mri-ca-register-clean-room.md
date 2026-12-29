@@ -1,23 +1,23 @@
 # Parity: FreeSurfer mri_ca_register: the clean room
 
-**All cases agree.** 194 cases on the `standard` tier: 142 pass, 1 rejected by both, 51 expected divergences, 0 failures.
+**All cases agree.** 195 cases on the `standard` tier: 142 pass, 1 rejected by both, 52 expected divergences, 0 failures.
 
 - **Validated:** larmorx freesurfer mri_ca_register (the clean room, crates/larmorx-fs-atlas)
 - **Reference:** FreeSurfer 8.2.0's mri_ca_register, on the same input (oracle cache)
 - **Test data:** larmorx-testdata `c9e326c56e38`, tier `standard`
-- **Generated:** 2026-12-28 on Linux x86_64, with `python -m larmorx_validation parity freesurfer-mri-ca-register-clean-room --tier standard`
-- **Original programs:** 165 runs: 158 from the oracle cache, 7 run; cache `<workspace>/oracles/cache`, mode `use`
+- **Generated:** 2026-12-29 on Linux x86_64, with `python -m larmorx_validation parity freesurfer-mri-ca-register-clean-room --tier standard`
+- **Original programs:** 166 runs: 159 from the oracle cache, 7 run; cache `<workspace>/oracles/cache`, mode `use`
 
-**The trial** (tag r45, the program at commit 506ad8317): each head's seven runs against FreeSurfer's runs on the same inputs, the means over the seven; in brackets the limit from FreeSurfer's own spread (how far its morphs move when the input's voxels change by one unit, at 95 %). The last column counts the structures whose overlap or volume is outside that spread on this head: the rule allows eleven on a head, because so many checks at 95 % miss now and then by chance, and none on four heads or more:
+**The trial** (tag r50c, the program at commit 3fa8273d2): each head's seven runs against FreeSurfer's runs on the same inputs: how many of its morphs are FreeSurfer's to the last bit of every node, and the means over the seven; in brackets the limit from FreeSurfer's own spread (how far its morphs move when the input's voxels change by one unit, at 95 %). The last column counts the structures whose overlap or volume is outside that spread on this head: the rule allows eleven on a head, because so many checks at 95 % miss now and then by chance, and none on four heads or more:
 
-| Head | Displacement in the brain, mean (mm) | 95th percentile (mm) | Voxels with the same label | Structures outside |
-|---|---|---|---|---|
-| ds000005-sub-01 | 0.4216 (0.6338) | 1.207 (1.667) | 99.783 % | 3 of 35 |
-| ds000228-sub-pixar008 | 0.3994 (0.5806) | 1.359 (2.121) | 99.794 % | 5 of 36 |
-| ds002422-sub-02 | 0.4522 (0.7455) | 1.465 (2.627) | 99.614 % | 1 of 36 |
-| ds004173-sub-603309 | 0.4123 (0.8225) | 1.109 (2.313) | 99.664 % | 1 of 36 |
-| ds005003-sub-RS001 | 0.6564 (0.8744) | 1.949 (2.685) | 99.507 % | 3 of 36 |
-| ds005454-sub-16 | 0.4055 (0.4349) | 1.071 (1.19) | 99.759 % | 3 of 36 |
+| Head | Morphs the same | Displacement in the brain, mean (mm) | 95th percentile (mm) | Voxels with the same label | Structures outside |
+|---|---|---|---|---|---|
+| ds000005-sub-01 | 7 of 7 | 0.0 (0.6338) | 0.0 (1.667) | 100.0 % | 0 of 35 |
+| ds000228-sub-pixar008 | 7 of 7 | 0.0 (0.5806) | 0.0 (2.121) | 100.0 % | 0 of 36 |
+| ds002422-sub-02 | 7 of 7 | 0.0 (0.7455) | 0.0 (2.627) | 100.0 % | 0 of 36 |
+| ds004173-sub-603309 | 5 of 7 | 0.005963 (0.8225) | 0.01467 (2.313) | 99.987 % | 0 of 36 |
+| ds005003-sub-RS001 | 7 of 7 | 0.0 (0.8744) | 0.0 (2.685) | 100.0 % | 0 of 36 |
+| ds005454-sub-16 | 7 of 7 | 0.0 (0.4349) | 0.0 (1.19) | 100.0 % | 0 of 36 |
 
 **Time** (ds000005-sub-01, recon-all's call; 2026-12-22, FreeSurfer's program and the clean room in turns with the same number of threads, medians of three runs, one run at one thread, on a machine that other jobs were using; the clean room's build is an earlier one, 63c05b39, not timed against FreeSurfer's program since: the present build took 457 s where the build just before its speed changes, 24b713d5, took 889 s, both run at the same time on four threads): at 1 thread FreeSurfer 158 min, larmorx 22.5 min, 7.0 times as fast; at 4 threads FreeSurfer 64 min, larmorx 5.3 min, 12.0 times as fast; at 8 threads FreeSurfer 54 min, larmorx 3.4 min, 15.6 times as fast.
 
@@ -29,8 +29,8 @@
 | each structure's overlap (Dice) and volume in mri_ca_label's labels, the same means | within FreeSurfer's own spread, at most 11 structures of a head outside, none on four heads or more |
 | each run | the file's fixed fields FreeSurfer's, no folded node, the messages' forms FreeSurfer's |
 | the first steps' energies | FreeSurfer's to 3 parts in 10,000 |
-| the path (fixed steps, five searched steps, one unsmoothed step) | FreeSurfer's morph, node by node: 1e-4 voxel on average (its file keeps 1e-5 to 5e-5), 1e-3 for 99.99 % of the nodes, 0.05 at most |
-| the options recon-all does not use, on small data (--upstream-defects reproduce) | FreeSurfer's exit status, output and files, bytes; the morph's nodes to 2e-4 voxel, an energy to five digits |
+| the path (fixed steps, five searched steps, one unsmoothed step) | FreeSurfer's morph, every node to the last bit |
+| the options recon-all does not use, on small data (--upstream-defects reproduce) | FreeSurfer's exit status, output and files, bytes; in the cases that `small.py`'s `LAST` names the morph's nodes to a last place or two of single precision |
 | the inverse of a morph (-invert-and-save) | FreeSurfer's file and output, bytes |
 | the command line | FreeSurfer's exit status and output, bytes (with --upstream-defects reproduce) |
 | threads | identical files at 1, 2, 3 and 8 threads |
@@ -44,7 +44,7 @@
 | inverse | 3 | 3 | 0 | 0 | 0 |
 | path | 11 | 11 | 0 | 0 | 0 |
 | program | 1 | 1 | 0 | 0 | 0 |
-| small | 129 | 94 | 0 | 35 | 0 |
+| small | 130 | 94 | 0 | 36 | 0 |
 | steps | 6 | 6 | 0 | 0 | 0 |
 | threads | 1 | 1 | 0 | 0 | 0 |
 | trial | 8 | 8 | 0 | 0 | 0 |
@@ -81,6 +81,7 @@
 | `small-aligned-start-float` | FS-2460: the nodes are drawn to where their structures were found; FreeSurfer loses those places after one step |
 | `small-aligned-start-loose` | FS-2460: the nodes are drawn to where their structures were found; FreeSurfer loses those places after one step |
 | `small-aligned-start-terms` | FS-2460: the nodes are drawn to where their structures were found; FreeSurfer loses those places after one step |
+| `small-aligned-asked-again` | FS-2460: the nodes are drawn to where their structures were found; FreeSurfer loses those places after one step |
 | `small-ventricles` | FS-20: the voxels of whole numbers count, so that the ventricles grow; FreeSurfer's histograms stay empty |
 | `small-ventricles-none` | FS-20: the voxels of whole numbers count, so that the ventricles grow; FreeSurfer's histograms stay empty |
 | `small-ventricles-placed` | FS-20: the voxels of whole numbers count, so that the ventricles grow; FreeSurfer's histograms stay empty |
@@ -115,7 +116,7 @@
 
 | Component | Version |
 |---|---|
-| larmorx | 0.1.0rc1 (bb31c74fb578) |
+| larmorx | 0.1.0rc1 (40460a3bc594) |
 | larmorx-testdata | c9e326c56e38 |
 | Python | 3.12.16 |
 | Platform | Linux x86_64 (Linux-6.8.0-138-generic-x86_64-with-glibc2.35) |
@@ -125,18 +126,18 @@
 
 ## Notes
 
-A program-level clean room: it is judged on the whole program's outputs, not bit for bit. The rule (`specs/freesurfer-mri-ca-register.md` §6.3) was decided by the user before the trial; the runs and the earlier trials: `validation/investigations/freesurfer-cleanroom-careg/README.md`. The replica will be in `larmorx-freesurfer`.
+A program-level clean room, judged on the whole program's outputs by a rule that the user decided before the first trial (`specs/freesurfer-mri-ca-register.md` §6.3). Since trial r50c its morphs are FreeSurfer's to the last bit where no rounding late in some 500 steps goes the other way; the table says how often. The runs and the earlier trials: `validation/investigations/freesurfer-cleanroom-careg/README.md`. The replica is the program of `larmorx-freesurfer`.
 
 ## All cases
 
 | Case | Status | Checks passed | What it tests |
 |---|---|---|---|
-| `trial-ds000005-sub-01` | pass | 8/8 | recon-all's call on seven inputs, the labels made from its morphs |
-| `trial-ds000228-sub-pixar008` | pass | 8/8 | recon-all's call on seven inputs, the labels made from its morphs |
-| `trial-ds002422-sub-02` | pass | 8/8 | recon-all's call on seven inputs, the labels made from its morphs |
-| `trial-ds004173-sub-603309` | pass | 8/8 | recon-all's call on seven inputs, the labels made from its morphs |
-| `trial-ds005003-sub-RS001` | pass | 8/8 | recon-all's call on seven inputs, the labels made from its morphs |
-| `trial-ds005454-sub-16` | pass | 8/8 | recon-all's call on seven inputs, the labels made from its morphs |
+| `trial-ds000005-sub-01` | pass | 9/9 | recon-all's call on seven inputs, the labels made from its morphs |
+| `trial-ds000228-sub-pixar008` | pass | 9/9 | recon-all's call on seven inputs, the labels made from its morphs |
+| `trial-ds002422-sub-02` | pass | 9/9 | recon-all's call on seven inputs, the labels made from its morphs |
+| `trial-ds004173-sub-603309` | pass | 9/9 | recon-all's call on seven inputs, the labels made from its morphs |
+| `trial-ds005003-sub-RS001` | pass | 9/9 | recon-all's call on seven inputs, the labels made from its morphs |
+| `trial-ds005454-sub-16` | pass | 9/9 | recon-all's call on seven inputs, the labels made from its morphs |
 | `trial-whole` | pass | 7/7 | the rule over the six heads (specs/freesurfer-mri-ca-register.md §6.3) |
 | `trial-labels` | pass | 3/3 | the labels of the trial's runs: which program made them, and the two compared |
 | `program-ds000005-sub-01` | pass | 3/3 | recon-all's call through larmorx: the trial's morph |
@@ -146,17 +147,17 @@ A program-level clean room: it is judged on the whole program's outputs, not bit
 | `steps-ds004173-sub-603309` | pass | 7/7 | one step per registration, recon-all's other settings |
 | `steps-ds005003-sub-RS001` | pass | 7/7 | one step per registration, recon-all's other settings |
 | `steps-ds005454-sub-16` | pass | 7/7 | one step per registration, recon-all's other settings |
-| `path-schedule` | pass | 9/9 | the whole schedule in fixed steps: four registrations, six levels, two blurs, the renormalised atlas |
-| `path-label-momentum` | pass | 9/9 | twelve momentum steps with the label term, twelve without |
-| `path-large-steps` | pass | 9/9 | steps twenty times larger on two levels |
-| `path-unfolding` | pass | 9/9 | folds allowed, five of them removed |
-| `path-searched` | pass | 9/9 | five searched steps in each of the four registrations |
-| `path-directions-ds000005-sub-01` | pass | 9/9 | one unsmoothed step: every node's direction, the label term's 731 among them |
-| `path-directions-ds000228-sub-pixar008` | pass | 9/9 | one unsmoothed step: every node's direction, the label term's 731 among them |
-| `path-directions-ds002422-sub-02` | pass | 9/9 | one unsmoothed step: every node's direction, the label term's 731 among them |
-| `path-directions-ds004173-sub-603309` | pass | 9/9 | one unsmoothed step: every node's direction, the label term's 731 among them |
-| `path-directions-ds005003-sub-RS001` | pass | 9/9 | one unsmoothed step: every node's direction, the label term's 731 among them |
-| `path-directions-ds005454-sub-16` | pass | 9/9 | one unsmoothed step: every node's direction, the label term's 731 among them |
+| `path-schedule` | pass | 5/5 | the whole schedule in fixed steps: four registrations, six levels, two blurs, the renormalised atlas |
+| `path-label-momentum` | pass | 5/5 | twelve momentum steps with the label term, twelve without |
+| `path-large-steps` | pass | 5/5 | steps twenty times larger on two levels |
+| `path-unfolding` | pass | 5/5 | folds allowed, five of them removed |
+| `path-searched` | pass | 5/5 | five searched steps in each of the four registrations |
+| `path-directions-ds000005-sub-01` | pass | 5/5 | one unsmoothed step: every node's direction, the label term's 731 among them |
+| `path-directions-ds000228-sub-pixar008` | pass | 5/5 | one unsmoothed step: every node's direction, the label term's 731 among them |
+| `path-directions-ds002422-sub-02` | pass | 5/5 | one unsmoothed step: every node's direction, the label term's 731 among them |
+| `path-directions-ds004173-sub-603309` | pass | 5/5 | one unsmoothed step: every node's direction, the label term's 731 among them |
+| `path-directions-ds005003-sub-RS001` | pass | 5/5 | one unsmoothed step: every node's direction, the label term's 731 among them |
+| `path-directions-ds005454-sub-16` | pass | 5/5 | one unsmoothed step: every node's direction, the label term's 731 among them |
 | `no-arguments` | pass | 2/2 | specs/freesurfer-mri-ca-register.md §6.6: no-arguments |
 | `help-letter` | pass | 2/2 | specs/freesurfer-mri-ca-register.md §6.6: help-letter |
 | `usage-letter` | pass | 2/2 | specs/freesurfer-mri-ca-register.md §6.6: usage-letter |
@@ -238,6 +239,7 @@ A program-level clean room: it is judged on the whole program's outputs, not bit
 | `small-aligned-start-float` | expected-divergence | 3/3 | -levels 2 -N 1 -FIXED -A 16 -VF v.txt -align -T h.lta f.mgh a.gca o.m3z |
 | `small-aligned-start-loose` | expected-divergence | 3/3 | -levels 2 -N 1 -FIXED -tol 1 -align -write_gca q.gca -T h.lta g.mgh a.gca o.m3z |
 | `small-aligned-start-terms` | expected-divergence | 3/3 | -levels 1 -N 2 -FIXED -VF v.txt -align -DIST 1 -area 1 -T h.lta g.mgh a.gca o.m3z |
+| `small-aligned-asked-again` | expected-divergence | 3/3 | -levels 1 -N 1 -FIXED -no-re-init -align -T h.lta g.mgh a.gca o.m3z |
 | `small-uncompress` | pass | 2/2 | -levels 1 -N 2 -FIXED -VF v.txt -uncompress -X q.m3z h.mgh a.gca o.m3z |
 | `small-uncompress-searched` | pass | 2/2 | -levels 2 -N 40 -uncompress -VF v.txt -X q.m3z h.mgh a.gca o.m3z |
 | `small-uncompress-nothing` | pass | 2/2 | -levels 1 -N 2 -FIXED -VF v.txt -uncompress -rthresh .7 -T h.lta h.mgh a.gca o.m3z |

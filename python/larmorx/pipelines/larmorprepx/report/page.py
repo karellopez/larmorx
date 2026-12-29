@@ -70,7 +70,9 @@ def _again(key: str) -> str:
         return ""
     most = f"{about['again']['most'] * about.get('scale', 1):.{about['digits'] + 1}f}"
     unit = f" {about['unit']}" if about["unit"] else ""
-    return e(f". When one head is processed again it moves by up to {most}{unit}.")
+    heads = about["again"]["heads"]
+    seen = "in one head" if heads == 1 else f"in {heads} heads"
+    return e(f". By processing the same images again it moved by up to {most}{unit} ({seen}).")
 
 
 def _verdict(step: Step) -> str:

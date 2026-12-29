@@ -286,12 +286,12 @@ impl Job<'_> {
             &format!("{} ambiguous faces found in tessellation\n", folded.faces),
         );
         say(p, "segmenting defects...\n");
-        let mut all = defects::segments(p, &s.mesh, &folded.vertices)?;
+        // (what a defect encloses is its own before the next one is looked for)
+        let all = defects::segments_and(p, &s.mesh, folded.vertices, |p, d| {
+            enclosed::enclose(p, d, &s.mesh, &s.at)
+        })?;
         if all.len() > 25_000 {
             p.note(&FS_1544, "more than 25,000 defects, all kept");
-        }
-        for d in &mut all {
-            enclosed::enclose(p, d, &s.mesh, &s.at)?;
         }
         say(p, "analyzing defects for overlaps...\n");
         let all = all.into_iter().enumerate().collect();

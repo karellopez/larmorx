@@ -162,9 +162,23 @@ pub(crate) fn folded(
 
 /// The connected regions of the marked vertices, each with the ring around it.
 pub(crate) fn segments(p: &mut Process, mesh: &Mesh, marked: &[bool]) -> Result<Vec<Defect>, Stop> {
+    let all = segments_and(p, mesh, marked.to_vec(), |_, _| Ok(()))?;
+    if all.len() > 25_000 {
+        p.note(&FS_1524, "more than 25,000 defects, all kept");
+    }
+    Ok(all)
+}
+
+/// The same, each region changed as soon as it is found: the vertices it takes in are looked at no more.
+pub(crate) fn segments_and(
+    p: &mut Process,
+    mesh: &Mesh,
+    mut marked: Vec<bool>,
+    mut change: impl FnMut(&mut Process, &mut Defect) -> Result<(), Stop>,
+) -> Result<Vec<Defect>, Stop> {
     const MOST_VERTICES: usize = 899_999;
     let near = mesh.neighbours();
-    let mut open = marked.to_vec();
+    let mut open = marked.clone();
     let mut met = vec![u32::MAX; marked.len()];
     let mut all = Vec::new();
     for v in 0..marked.len() {
@@ -202,10 +216,12 @@ pub(crate) fn segments(p: &mut Process, mesh: &Mesh, marked: &[bool]) -> Result<
             }
         }
         d.kept = vec![true; d.vertices.len()];
+        change(p, &mut d)?;
+        for &u in &d.vertices {
+            marked[u as usize] = true;
+            open[u as usize] = false;
+        }
         all.push(d);
-    }
-    if all.len() > 25_000 {
-        p.note(&FS_1524, "more than 25,000 defects, all kept");
     }
     Ok(all)
 }

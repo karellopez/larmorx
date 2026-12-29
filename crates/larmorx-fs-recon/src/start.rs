@@ -758,8 +758,7 @@ impl Stage<'_> {
     /// What a call asks for that is no step.
     fn asks_more(&self) -> bool {
         let o = &self.o;
-        let files =
-            !o.inputs.is_empty() || o.t2.is_some() || o.flair.is_some() || o.xmask.is_some();
+        let files = !o.inputs.is_empty() || o.t2.is_some() || o.flair.is_some();
         files
             || o.t2pial
             || o.flairpial

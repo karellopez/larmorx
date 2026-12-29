@@ -571,6 +571,10 @@ impl Stage<'_> {
             if !check {
                 return Ok(());
             }
+            if tries == 0 && self.o.young {
+                // (the other atlas was the call's already)
+                tries = 1;
+            }
             let again = make && !self.long() && tries < 2 && !(tries == 1 && self.o.mritotal);
             if self.talairach_check(tries, again)? {
                 return Ok(());
@@ -627,11 +631,11 @@ impl Stage<'_> {
             self.step(&last)?;
         } else {
             let young = self.o.young || tries == 1;
+            // (an atlas of the call's own is tried again, as the script does)
             let atlas = self
                 .o
                 .tal_atlas
                 .clone()
-                .filter(|_| tries == 0)
                 .or_else(|| young.then(|| b"3T18yoSchwartzReactN32_as_orig".to_vec()));
             let atlas = atlas.map(|a| words!["--atlas", a]);
             self.show(&words![
@@ -731,6 +735,7 @@ impl Stage<'_> {
         ] {
             if on {
                 let line = words!["ln", "-sf", "talairach.xfm.lta", name];
+                self.last = line.join(&b' ');
                 self.say(To::ALL, line.join(&b' '));
                 self.work(&line)?;
             }
@@ -1302,13 +1307,10 @@ impl Stage<'_> {
         }
         if self.o.steps.has(Step::GcaReg) && self.o.emreg_aseg && !self.long() {
             let base = self.o.base.is_some();
-            let one = side.clone().into_iter().flat_map(|h| {
-                if base {
-                    words![h]
-                } else {
-                    words![h, ["-spacing", "4", "-s", "7"]]
-                }
-            });
+            let one = side
+                .clone()
+                .into_iter()
+                .flat_map(|h| words![h, ["-spacing", "4", "-s", "7"]]);
             let one: crate::words::Line = one.collect();
             let from = if base { "norm_template.mgz" } else { "nu.mgz" };
             let line = words![
@@ -1457,11 +1459,11 @@ impl Stage<'_> {
         let atlas = self.gca();
         if self.o.steps.has(Step::CaLabel) {
             self.title(CA, "SubCort Seg");
+            self.enter("mri");
+            self.edits()?;
             if self.long() {
                 self.go("mri");
             }
-            self.enter("mri");
-            self.edits()?;
             let fused = if self.long() {
                 self.fused()?
             } else {
@@ -1501,7 +1503,6 @@ impl Stage<'_> {
         }
         if self.o.steps.has(Step::CcSeg) {
             self.title(CA, "CC Seg");
-            self.enter("mri");
             let side = self.side_option();
             self.step(&words!["seg2cc", "--s", &self.subject, side])?;
         }

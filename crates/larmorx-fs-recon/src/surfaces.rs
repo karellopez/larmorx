@@ -403,7 +403,13 @@ impl Stage<'_> {
             at("wm.mgz"),
             at("brain.finalsurfs.mgz"),
         );
-        let filled = [at("filled.auto.mgz"), at("filled.mgz")];
+        // (a longitudinal subject has its base's filled volume)
+        let auto = if self.long() {
+            text![self.base_folder(), b"/mri/filled.auto.mgz"]
+        } else {
+            at("filled.auto.mgz")
+        };
+        let filled = [auto, at("filled.mgz")];
         let sources = words![&aseg, filled.to_vec(), &wm, &brain];
         let (reproduce, due) = (
             self.mode().reproduce(),

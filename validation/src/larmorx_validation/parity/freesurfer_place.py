@@ -428,6 +428,9 @@ def run_head(head: Path, count: int, checks: CheckList) -> None:
                 if w not in made and kept.is_file():
                     shutil.copyfile(kept, sub / "mri" / w)
             env = {"SUBJECTS_DIR": os.fspath(at.where)}
+            if host := re.search(r", host=(\S+), ", text):
+                # (recon-all's shell sets the variable: the letters that the log has of it)
+                env["HOST"] = host.group(1)
             (code, out, err), _ = larmorx(PROGRAM, argv, sub / "mri", env, mode)
             wrong = [] if code == 0 else [f"status {code}: {err[-300:]}"]
             for f in made:

@@ -9,15 +9,43 @@ use larmorx_fs_surf::Mesh;
 use larmorx_fs_surf::shape::Four;
 use larmorx_fs_surf::threads::{each, pieces, team};
 
+/// In which order a vertex's neighbours are added up, which shows in the last digits: as they stand in a surface that was read, or in one
+/// put together anew from its faces, each face's corners in their order.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) enum Order {
+    #[default]
+    Read,
+    Rebuilt,
+}
+
+impl Order {
+    fn near(self, mesh: &Mesh, v: u32) -> Vec<u32> {
+        if self == Order::Read {
+            return mesh.neighbours().of(v as usize).to_vec();
+        }
+        let mut near = Vec::new();
+        for c in mesh.corners().of(v as usize) {
+            for w in mesh.faces()[c.face()] {
+                if w != v && !near.contains(&w) {
+                    near.push(w);
+                }
+            }
+        }
+        near
+    }
+}
+
 /// Vertices given to a thread at a time.
 const PIECE: usize = 2048;
 
 /// `rounds` times each vertex of `free` (in the order of their numbers) to the mean of itself and its first neighbours, all at once.
+#[allow(clippy::too_many_arguments)]
 pub(crate) fn bubble(
     p: &mut Process,
     mesh: &Mesh,
     at: &mut [Four],
     free: &[u32],
+    order: Order,
     rounds: i32,
     watched: i32,
     threads: usize,
@@ -29,18 +57,18 @@ pub(crate) fn bubble(
         );
     }
     let shown = u32::try_from(watched).ok().filter(|v| free.contains(v));
-    let near = mesh.neighbours();
+    let near: Vec<Vec<u32>> = free.iter().map(|&v| order.near(mesh, v)).collect();
     let mut next = vec![[0f32; 4]; free.len()];
     let mut told = shown.map(|v| Watched::new(at.len(), free, v));
     team(threads.min(free.len().div_ceil(PIECE)), || {
         for round in 0..rounds.max(0) {
             if let Some(t) = &told {
-                t.before(p, at, near.of(t.vertex as usize));
+                let i = free.iter().position(|&v| v == t.vertex).unwrap_or(0);
+                t.before(p, at, &near[i]);
             }
             each(threads, pieces(&mut next, PIECE), |(first, to)| {
-                for (to, &v) in to.iter_mut().zip(&free[first..]) {
+                for ((to, &v), list) in to.iter_mut().zip(&free[first..]).zip(&near[first..]) {
                     let mut sum = at[v as usize];
-                    let list = near.of(v as usize);
                     for &w in list {
                         let q = &at[w as usize];
                         for k in 0..3 {

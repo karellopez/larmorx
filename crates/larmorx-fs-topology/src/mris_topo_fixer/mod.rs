@@ -26,6 +26,7 @@ use larmorx_fs_surf::surface::kind;
 use larmorx_fs_surf::threads::team;
 use larmorx_fs_surf::{Mesh, Surface, positions, read, values, write};
 
+use crate::bubble::Order;
 use crate::crossed::{Crossings, Untangling};
 use crate::mris_extract_main_component::{alone, pieces};
 use crate::mris_fix_topology::defects::{self, Defect};
@@ -313,6 +314,12 @@ impl Job<'_> {
                 let how = Untangling {
                     fill: None,
                     watched: p.gdiag_no,
+                    // (a patch put back: the surface is put together anew)
+                    order: if mesh.faces().len() == given.mesh.faces().len() {
+                        Order::Read
+                    } else {
+                        Order::Rebuilt
+                    },
                     threads: self.threads,
                 };
                 how.remove(p, &mesh, &mut at, &found)?;

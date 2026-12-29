@@ -148,7 +148,11 @@ def main() -> None:
             values = [[r["recording"], round(float(r[key]), 4)] for r in cortex]
         else:
             kind = [r for r in rows if (r["of"] == "anatomy") == (key in ("mask_dice", "contrast", "template_shift", "template_worst"))]  # fmt: skip
-            use = kind if key == "correction" else [r for r in kind if first(r)]
+            use = [
+                r
+                for r in kind
+                if first(r) or (key == "correction" and not r["recording"].endswith("-surfaces"))
+            ]
             values = [[name(r), round(v, 4)] for r in use if (v := VALUES[key](r)) is not None]
         entry = {**about, "values": sorted(values, key=lambda v: v[1])}
         if (limit := about.get("limit")) is not None:

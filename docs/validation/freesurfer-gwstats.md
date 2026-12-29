@@ -1,14 +1,14 @@
 # Parity: FreeSurfer mris_autodet_gwstats: the clean room
 
-**All cases agree.** 23 cases on the `standard` tier: 23 pass, 0 rejected by both, 0 expected divergences, 0 failures.
+**All cases agree.** 24 cases on the `standard` tier: 24 pass, 0 rejected by both, 0 expected divergences, 0 failures.
 
 - **Validated:** larmorx freesurfer mris_autodet_gwstats (the clean room, crates/larmorx-fs-surfaces)
 - **Reference:** FreeSurfer 8.2.0's mris_autodet_gwstats, run beside larmorx in a folder made for the case; recon-all's own files and log
 - **Test data:** larmorx-testdata `c9e326c56e38`, tier `standard`
-- **Generated:** 2026-12-27 on Linux x86_64, with `python -m larmorx_validation parity freesurfer-gwstats --tier standard`
-- **Original programs:** 288 runs: 0 from the oracle cache, 288 run (288 never cached: the original varies); cache `<workspace>/oracles/cache`, mode `use`
+- **Generated:** 2026-12-29 on Linux x86_64, with `python -m larmorx_validation parity freesurfer-gwstats --tier standard`
+- **Original programs:** 344 runs: 0 from the oracle cache, 344 run (344 never cached: the original varies); cache `<workspace>/oracles/cache`, mode `use`
 
-**Compared:** 130 chosen lines on 6 made heads seeded heads with seeded limits, and recon-all's calls on the recorded heads: exit status, both streams and the file written.
+**Compared:** 138 chosen lines on 6 made heads seeded heads with seeded limits, and recon-all's calls on the recorded heads: exit status, both streams and the file written.
 
 ## Thresholds
 
@@ -22,7 +22,7 @@
 
 | Category | Cases | Pass | Both reject | Expected divergence | Fail |
 |---|---|---|---|---|---|
-| lines | 5 | 5 | 0 | 0 | 0 |
+| lines | 6 | 6 | 0 | 0 | 0 |
 | random | 2 | 2 | 0 | 0 | 0 |
 | recorded | 16 | 16 | 0 | 0 | 0 |
 
@@ -30,7 +30,7 @@
 
 | Component | Version |
 |---|---|
-| larmorx | 0.1.0rc1 (897f8a8dc971) |
+| larmorx | 0.1.0rc1 (b14ccfe395eb) |
 | larmorx-testdata | c9e326c56e38 |
 | Python | 3.12.16 |
 | Platform | Linux x86_64 (Linux-6.8.0-138-generic-x86_64-with-glibc2.35) |
@@ -47,6 +47,7 @@ The clean room was written from `specs/mris_autodet_gwstats.md` and runs of Free
 |---|---|---|---|
 | `messages` | pass | 2/2 | the command line: the help, versions, unknown options, missing values, the checks in their order |
 | `calls` | pass | 2/2 | recon-all's call on every kind of head, one surface or two |
+| `formats` | pass | 2/2 | volumes in other formats |
 | `limits` | pass | 2/2 | limits given, sensible or not |
 | `endless` | pass | 2/2 | limits without end, or that are no numbers |
 | `volumes` | pass | 2/2 | volumes and files that are not what they should be |

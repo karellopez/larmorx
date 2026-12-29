@@ -19,7 +19,7 @@ use crate::model::{self, NO_CLASS};
 use crate::reg::{D3, P3, PLACE_INVALID, Reg, Weights, along, dot, is_unknown};
 
 /// Linux's number of `Numerical result out of range`.
-const ERANGE: i32 = 34;
+pub(crate) const ERANGE: i32 = 34;
 
 /// The classes' means, inverse covariances and `log det`, in FreeSurfer's precisions (§4.4). With several inputs the
 /// distance's inverse is not the pull's: it leaves out the directions in which a class is ten thousand times narrower

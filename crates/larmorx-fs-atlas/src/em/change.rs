@@ -9,6 +9,7 @@ use std::io::{BufReader, Cursor};
 use larmorx_core::cscan::{is_c_space, strtof, strtol10};
 use larmorx_core::defects::{
     Defect, FS_333, FS_336, FS_1377, FS_1378, FS_1384, FS_1386, FS_1390, FS_1391, FS_1392, FS_1447,
+    FS_2325,
 };
 use larmorx_fs_core::mri::volume::Mri;
 use larmorx_fs_core::process::codes;
@@ -267,7 +268,7 @@ fn renormalize(p: &mut Process, atlas: &mut Atlas, wanted: &[(i32, f32)]) -> Res
             let mut now = own.map_or(0, |l| mode(p, atlas, &|k| k == l)) as f32;
             if now <= 0.0 {
                 // (a label the atlas lacks takes the left lateral ventricle's mean)
-                now = super::model::mean_and_mode(atlas, 4).0 as f32;
+                now = mean_of(atlas, 4);
             }
             if now > 0.0 {
                 line(
@@ -295,6 +296,32 @@ fn renormalize(p: &mut Process, atlas: &mut Atlas, wanted: &[(i32, f32)]) -> Res
         }
     }
     Ok(())
+}
+
+/// The mean of `label`'s classes, each weighted by the label's prior at its node's prior point (`0.1 / t` where that
+/// point does not list it): the weighted means summed in single precision, z outermost and x innermost, the weights in
+/// double.
+fn mean_of(atlas: &Atlas, label: u16) -> f32 {
+    let [nx, ny, nz] = atlas.node_dims;
+    let (mut sum, mut weights) = (0f32, 0f64);
+    for z in 0..nz {
+        for y in 0..ny {
+            for x in 0..nx {
+                let Some(c) = atlas.class_of(atlas.node_index(x, y, z), label) else {
+                    continue;
+                };
+                let of = |v: usize, a: usize| atlas.prior_of_node(v, a);
+                let w = atlas.prior_weight(atlas.prior_index(of(x, 0), of(y, 1), of(z, 2)), label);
+                sum += w * atlas.class_mean[c * atlas.ninputs];
+                weights += f64::from(w);
+            }
+        }
+    }
+    if weights > 0.0 {
+        (f64::from(sum) / weights) as f32
+    } else {
+        0.0
+    }
 }
 
 /// `-example`: the labels' intensities in an example head with its segmentation.
@@ -490,9 +517,48 @@ pub fn tissue_file(
     renormalize(p, atlas, &wanted)
 }
 
+/// `-insert`'s structures put into the atlas, and with several inputs their classes' other means and variances: the
+/// structure's inputs vary by themselves, where FreeSurfer fills the first input's mean and variance alone and leaves
+/// everything else 0 (FS-2325).
+pub fn insert_all(
+    p: &mut Process,
+    atlas: &mut Atlas,
+    all: &[Insertion],
+    l: &Rows,
+    extent: [usize; 3],
+) {
+    let classes = atlas.class_label.len();
+    for one in all {
+        insert(p, atlas, one, l, extent);
+    }
+    let (n, k) = (atlas.ninputs, atlas.ncov());
+    if n == 1 || atlas.class_label.len() == classes {
+        return;
+    }
+    p.note(
+        &FS_2325,
+        "-INSERT with several inputs: the structure's covariance",
+    );
+    let exact = p.mode().reproduce();
+    // (a class of 25 everywhere is an inserted one)
+    let classes = (atlas.class_cov.chunks_mut(k)).zip(atlas.class_mean.chunks_mut(n));
+    for (of, mean) in classes.filter(|(of, _)| of.iter().all(|&v| v == 25.0)) {
+        if exact {
+            of[1..].fill(0.0);
+            mean[1..].fill(0.0);
+            continue;
+        }
+        let mut at = 0;
+        for i in 0..n {
+            of[at + 1..at + n - i].fill(0.0);
+            at += n - i;
+        }
+    }
+}
+
 /// `-insert`: a structure put into the atlas around a voxel of the input, which `l` (input voxels to
 /// atlas voxels) maps there.
-pub fn insert(p: &mut Process, atlas: &mut Atlas, one: &Insertion, l: &Rows, extent: [usize; 3]) {
+fn insert(p: &mut Process, atlas: &mut Atlas, one: &Insertion, l: &Rows, extent: [usize; 3]) {
     line(p, one.text());
     let label = one.label as u16;
     if (0..3).any(|a| {

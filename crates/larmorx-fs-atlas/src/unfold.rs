@@ -367,11 +367,11 @@ mod tests {
                         continue;
                     }
                     let (x, y, z) = (i / (ny * nz), (i / nz) % ny, i % nz);
-                    let mut sum = [0.0f64; 3];
+                    let mut sum = [0.0f32; 3];
                     let mut cnt = 0usize;
-                    for dx in -1i64..=1 {
+                    for dz in -1i64..=1 {
                         for dy in -1i64..=1 {
-                            for dz in -1i64..=1 {
+                            for dx in -1i64..=1 {
                                 let (a, b, c) = (x as i64 + dx, y as i64 + dy, z as i64 + dz);
                                 if (dx, dy, dz) == (0, 0, 0)
                                     || a < 0
@@ -388,17 +388,20 @@ mod tests {
                                     continue;
                                 }
                                 for k in 0..3 {
-                                    sum[k] += self.pos[q][k];
+                                    sum[k] += self.pos[q][k] as f32;
                                 }
                                 cnt += 1;
                             }
                         }
                     }
                     if cnt > 0 {
-                        self.pos[i] = sum.map(|v| v / cnt as f64);
+                        self.pos[i] = sum.map(|v| f64::from(v / cnt as f32));
                     }
                 }
-                // 3. the means, from a copy
+                // 3. the means, from a copy; every node passes through single precision at the start
+                for v in self.pos.iter_mut().filter(|_| rounds == 0) {
+                    *v = v.map(|c| f64::from(c as f32));
+                }
                 copy.clone_from(&self.pos);
                 let src = &copy;
                 self.pos
@@ -408,20 +411,20 @@ mod tests {
                     .filter(|(i, _)| mask[*i] || below[*i])
                     .for_each(|(i, o)| {
                         let (x, y, z) = (i / (ny * nz), (i / nz) % ny, i % nz);
-                        let mut sum = [0.0f64; 3];
+                        let mut sum = [0.0f32; 3];
                         let mut cnt = 0usize;
-                        for a in x.saturating_sub(1)..=(x + 1).min(nx - 1) {
+                        for c in z.saturating_sub(1)..=(z + 1).min(nz - 1) {
                             for b in y.saturating_sub(1)..=(y + 1).min(ny - 1) {
-                                for c in z.saturating_sub(1)..=(z + 1).min(nz - 1) {
+                                for a in x.saturating_sub(1)..=(x + 1).min(nx - 1) {
                                     let q = src[idx(a, b, c)];
                                     for k in 0..3 {
-                                        sum[k] += q[k];
+                                        sum[k] += q[k] as f32;
                                     }
                                     cnt += 1;
                                 }
                             }
                         }
-                        *o = sum.map(|v| v / cnt as f64);
+                        *o = sum.map(|v| f64::from(v / cnt as f32));
                     });
                 // 4. the count again; 5. progress
                 n = self.count_negative();

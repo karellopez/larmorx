@@ -364,9 +364,7 @@ fn register(
         intensity::blur(&mut input, s.blur);
     }
     let extent = [input.geom.width, input.geom.height, input.geom.depth].map(|v| v as usize);
-    for one in &s.insertions {
-        change::insert(p, &mut atlas, one, &l, extent);
-    }
+    change::insert_all(p, &mut atlas, &s.insertions, &l, extent);
     let likely = model::most_likely(&atlas);
     let near = model::Near::new(&atlas, &likely, s.unknown_spacing);
     let snapshots = (s.snapshots != 0).then(|| Snapshots {
@@ -1339,6 +1337,11 @@ fn align(
     let outside = input.outside_val as f32;
     let dt = s.dt * s.weights.intensity;
     let done = if atlas.ninputs > 1 {
+        if p.mode().reproduce() && set.any_singular() {
+            // (FS-2325: an inserted structure's class; a density too small for a number has left its error number)
+            p.errno = crate::careg::forms::ERANGE;
+            return Err(fatal(p, codes::BAD_PARM, b"singular covariance matrix!"));
+        }
         let frames = intensity::frames(input);
         let (at, mode) = (atlas.prior_spacing, p.mode());
         let judge = &Judge::new(Criterion::Mean, set, at, clamp, &frames, extent, mode);

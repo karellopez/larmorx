@@ -169,7 +169,9 @@ impl Reg<'_> {
                 Some(e) => Some(e.negative > 0),
                 None => (j < k).then_some(false),
             };
+            let pt = crate::prof::start();
             self.scanned(g, (b, big, 0), rule, known, &mut sizes);
+            crate::prof::add(15, pt);
         }
         while found.is_none() {
             round += 1;
@@ -252,8 +254,10 @@ impl Reg<'_> {
                 (dt_best, e_best) = (t, e);
             }
         }
-        drift(&mut self.pos, g, &sizes);
         crate::prof::add(6, pt);
+        let pt = crate::prof::start();
+        drift(&mut self.pos, g, &sizes);
+        crate::prof::add(14, pt);
         (dt_best, e_best)
     }
 
@@ -1646,9 +1650,9 @@ mod tests {
             .iter()
             .map(|v| format!("{v:02x}"))
             .collect();
-        // recorded on Linux x64 (relay 29): 4 nodes in 1 round; 4 nodes in 8 rounds, the mask
+        // recorded on Linux x64 (relay 50): 4 nodes in 1 round; 4 nodes in 8 rounds, the mask
         // dilated once; 40 nodes in 2 rounds
-        let want = "0004b2442b242e5ef8c2fd1e5da64dac4ddc9124e6718158d5bf338188b597a4";
+        let want = "5c985b1e1c383e209295d5c9252be55434c69e8715697304d8f371001a120875";
         if want != "RECORD" {
             assert_eq!(got, want);
         } else {
@@ -1768,9 +1772,9 @@ mod fold_tests {
             .iter()
             .map(|v| format!("{v:02x}"))
             .collect();
-        // recorded on Linux x64 (relay 39, the barrier in single precision): 40 negative
+        // recorded on Linux x64 (relay 50, the barrier in FreeSurfer's arithmetic): 40 negative
         // nodes removed in one round
-        let want = "c395207875c08ca740b3514f7809f6dbe239e657f4819b057f7c8d92a8f1dbd8";
+        let want = "a06de822846186dd4f6cde3d67f9473c822735d0ade9f56bc43a26d76b93d30b";
         if want != "RECORD" {
             assert_eq!(got, want);
         } else {

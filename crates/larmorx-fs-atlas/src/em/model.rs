@@ -247,12 +247,8 @@ impl Near {
 }
 
 /// A label's mean and mode over its classes (§4.3 item 1), each class weighted by the label's prior
-/// at its node's own prior point; the mode the first of the highest whole-number bins (0..255).
-pub fn mean_and_mode(atlas: &Atlas, label: u16) -> (f64, i32) {
-    mean_and_mode_of(atlas, label, 0)
-}
-
-/// [`mean_and_mode`] of one of several inputs.
+/// at its node's own prior point; the mode the first of the highest whole-number bins (0..255);
+/// `input`: which of several inputs.
 pub fn mean_and_mode_of(atlas: &Atlas, label: u16, input: usize) -> (f64, i32) {
     let mut bins = [0f32; 256];
     let (mut sum, mut weight) = (0.0f64, 0.0f64);

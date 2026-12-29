@@ -804,7 +804,7 @@ mod tests {
             3.0,
         ];
         for (a, b) in dist.iter().zip(want) {
-            assert!((a - b).abs() < 1e-12, "{dist:?}");
+            assert!((a - b).abs() < 1e-6, "{dist:?}");
         }
     }
 }

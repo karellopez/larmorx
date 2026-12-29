@@ -8,7 +8,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Instant;
 
 /// The timed parts.
-pub const PARTS: [&str; 14] = [
+pub const PARTS: [&str; 16] = [
     "gradient: the label term",
     "gradient: the Jacobian term",
     "gradient: the terms' pass (likelihood, smoothness, Jacobian added)",
@@ -23,6 +23,8 @@ pub const PARTS: [&str; 14] = [
     "the descents (whole)",
     "the registrations",
     "the program",
+    "search: the places' rounding",
+    "search: the sizes past the best",
 ];
 
 static ON: OnceLock<bool> = OnceLock::new();

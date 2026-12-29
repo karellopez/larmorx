@@ -136,6 +136,17 @@ pub struct LabelTerm {
     g: Vec<f64>,
 }
 
+/// A component of the direction with a part added, kept in single precision as FreeSurfer keeps it.
+fn plus(g: f64, part: f64) -> f64 {
+    f64::from((g + part) as f32)
+}
+
+/// The next place of a search: a tenth of a voxel on, added in double and kept in single precision (FreeSurfer's way
+/// of adding: thirty-five of its steps from -10 / 3 end a last place below what single precision alone gives).
+fn a_tenth_on(t: f32) -> f32 {
+    (f64::from(t) + 0.1) as f32
+}
+
 /// One searched node's result.
 struct Found {
     node: usize,
@@ -210,10 +221,10 @@ impl LabelTerm {
             .map(|&(i, cn, _c, wm, gwm)| {
                 let p = reg.pos[i];
                 let lab = reg.label[i];
-                let at = |yv: f64| img.sample([p[0], yv, p[2]]);
+                let at = |yv: f64| f64::from(img.sample_single([p[0], yv, p[2]]));
                 let values = |yv: f64| {
                     let mut v = Vec::new();
-                    reg.values([p[0], yv, p[2]], &mut v);
+                    reg.values_single([p[0], yv, p[2]], &mut v);
                     v
                 };
                 // the region's most likely label where the image has the node's column at `yv`
@@ -288,7 +299,7 @@ impl LabelTerm {
                             best = tt;
                         }
                     }
-                    t += 0.1;
+                    t = a_tenth_on(t);
                 }
                 if nv > 0 && !above {
                     best = big;
@@ -320,7 +331,7 @@ impl LabelTerm {
                         if bt.is_none_or(|(_, b)| s > b) {
                             bt = Some((t as f64, s));
                         }
-                        t += 0.1;
+                        t = a_tenth_on(t);
                     }
                     bt.map(|(t, _)| t)
                 };
@@ -364,12 +375,12 @@ impl LabelTerm {
             if is_wm_like(reg.label[below]) {
                 marked[below] = true;
                 dist[below] = d;
-                g[below] += beside;
+                g[below] = plus(g[below], beside);
                 nodes.push(below);
             }
             marked[up] = true;
             dist[up] = d;
-            g[up] += beside;
+            g[up] = plus(g[up], beside);
             nodes.push(up);
         }
         nodes.sort_unstable();
@@ -385,7 +396,7 @@ impl LabelTerm {
         };
         for &i in &nodes {
             if marked[i] && area_ok(i) {
-                g[i] += l_label * dist[i].clamp(-1.0, 1.0);
+                g[i] = plus(g[i], l_label * dist[i].clamp(-1.0, 1.0));
             }
         }
         // a diagnostic (LARMORX_CAREG_DUMP_LABEL=<file>, relay 39): the label nodes before the check of the
@@ -403,16 +414,17 @@ impl LabelTerm {
             let _ = std::fs::write(&file, text);
         }
         front_back_check(&nodes, marked, dist, &g, [nx, ny, nz]);
-        let mut energy = 0.0;
+        // (the energy is summed in single precision, in the grid's order: §4.4)
+        let mut energy = 0f32;
         for &i in &nodes {
             if !marked[i] {
                 continue;
             }
             if area_ok(i) {
-                g[i] = l_label * dist[i];
-                energy += (l_label * dist[i]).abs();
+                g[i] = f64::from((l_label * dist[i]) as f32);
+                energy += (l_label * dist[i]).abs() as f32;
             } else {
-                energy += dist[i].abs();
+                energy += dist[i].abs() as f32;
             }
         }
         if crate::descent::trace() {
@@ -433,7 +445,7 @@ impl LabelTerm {
         }
         let _ = NO_CLASS;
         (self.nodes, self.g) = (nodes, g);
-        energy
+        f64::from(energy)
     }
 
     /// The label term's part of the gradient at the nodes of `slab`, a run of nodes from `from` on.
@@ -660,7 +672,7 @@ fn fill(
                 }
             }
             if c > 0 {
-                let v = s / c as f64;
+                let v = f64::from((s / c as f64) as f32);
                 change = change.max((v - snapshot[i]).abs());
                 dist[i] = v;
                 newly.push(i);

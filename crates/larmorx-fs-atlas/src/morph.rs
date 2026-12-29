@@ -54,28 +54,6 @@ impl Morph {
     }
 }
 
-/// A 4 x 4 matrix's inverse (`f64`, Gauss-Jordan); the identity when it is singular.
-pub fn invert4(m: &[[f64; 4]; 4]) -> [[f64; 4]; 4] {
-    let flat: Vec<f64> = m.iter().flatten().copied().collect();
-    let (_, inv) = crate::model::det_inverse(&flat, 4);
-    let mut out = [[0.0; 4]; 4];
-    match inv {
-        Some(v) => {
-            for r in 0..4 {
-                for c in 0..4 {
-                    out[r][c] = v[r * 4 + c];
-                }
-            }
-        }
-        None => {
-            for (i, row) in out.iter_mut().enumerate() {
-                row[i] = 1.0;
-            }
-        }
-    }
-    out
-}
-
 /// A geometry block of the morph file (§3.5 item 3): 588 bytes. The name's field held `before` until
 /// the name and its NUL were written over it (`specs/freesurfer-io.md` §2, "Name buffers").
 pub fn geometry_block(g: &Geometry, name: &[u8], before: &[u8], out: &mut Vec<u8>) {

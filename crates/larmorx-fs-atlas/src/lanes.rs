@@ -64,14 +64,20 @@ impl Kernel for Finish<'_> {
     }
 }
 
+/// A direction's component as it is kept after each term, in single precision.
+#[inline(always)]
+fn single(v: f64) -> f64 {
+    f64::from(v as f32)
+}
+
 #[inline(always)]
 fn add_smooth(g: &mut [P3], [x, y, z]: [&[f64]; 3], w: f64) {
     let n = g.len();
     let (x, y, z) = (&x[..n], &y[..n], &z[..n]);
     for i in 0..n {
-        g[i][0] += w * x[i] / 26.0;
-        g[i][1] += w * y[i] / 26.0;
-        g[i][2] += w * z[i] / 26.0;
+        g[i][0] = single(g[i][0] + w * x[i] / 26.0);
+        g[i][1] = single(g[i][1] + w * y[i] / 26.0);
+        g[i][2] = single(g[i][2] + w * z[i] / 26.0);
     }
 }
 
@@ -80,8 +86,8 @@ fn add_barrier(g: &mut [P3], [x, y, z]: [&[f32]; 3], w: f64) {
     let n = g.len();
     let (x, y, z) = (&x[..n], &y[..n], &z[..n]);
     for i in 0..n {
-        g[i][0] += w * f64::from(x[i]);
-        g[i][1] += w * f64::from(y[i]);
-        g[i][2] += w * f64::from(z[i]);
+        g[i][0] = single(g[i][0] + w * f64::from(x[i]));
+        g[i][1] = single(g[i][1] + w * f64::from(y[i]));
+        g[i][2] = single(g[i][2] + w * f64::from(z[i]));
     }
 }

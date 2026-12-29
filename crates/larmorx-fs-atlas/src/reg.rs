@@ -12,7 +12,7 @@ use std::time::Instant;
 
 use rayon::prelude::*;
 
-use crate::barrier::{BarrierRows, DirectionBufs, Originals, Plane, Row, Slabs, Start};
+use crate::barrier::{BarrierRows, DirectionBufs, Originals, Plane, Row, Slabs};
 use crate::careg::forms::Forms;
 use crate::careg::slopes::Slopes;
 use crate::careg::terms::Extra;
@@ -46,12 +46,12 @@ pub(crate) fn dot(a: P3, b: P3) -> f64 {
     a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
 }
 
-/// The classes' Gaussians as the energies use them (one input): mean, inverse variance and
-/// `log det`.
+/// The classes' Gaussians as the energies use them (one input): mean, variance (a class without one
+/// pulls nowhere) and `log det`.
 #[derive(Clone, Debug)]
 pub struct Gaussians {
-    pub mean: Vec<f64>,
-    pub ivar: Vec<f64>,
+    pub mean: Vec<f32>,
+    pub var: Vec<f32>,
     pub logdet: Vec<f64>,
 }
 
@@ -61,14 +61,14 @@ impl Gaussians {
         let n = atlas.class_label.len();
         let mut g = Gaussians {
             mean: Vec::with_capacity(n),
-            ivar: Vec::with_capacity(n),
+            var: Vec::with_capacity(n),
             logdet: Vec::with_capacity(n),
         };
         for c in 0..n {
-            let var = atlas.class_cov[c * atlas.ncov()] as f64;
-            g.mean.push(atlas.class_mean[c * atlas.ninputs] as f64);
-            g.ivar.push(if var != 0.0 { 1.0 / var } else { 0.0 });
-            g.logdet.push(larmorx_core::math::log(var));
+            let var = atlas.class_cov[c * atlas.ncov()];
+            g.mean.push(atlas.class_mean[c * atlas.ninputs]);
+            g.var.push(if var != 0.0 { var } else { f32::INFINITY });
+            g.logdet.push(larmorx_core::math::log(f64::from(var)));
         }
         g
     }
@@ -114,16 +114,14 @@ pub struct Reg<'a> {
     pub dims: [usize; 3],
     pub pos: Vec<P3>,
     pub orig: Vec<P3>,
-    /// The original parallelepipeds' volumes (`NaN`: the node has none).
-    pub a1o: Vec<f64>,
+    /// The original parallelepipeds' volumes, which the barrier measures against (`NaN`: the node has none), in single
+    /// precision as FreeSurfer keeps them.
+    pub a1o: Vec<f32>,
     /// The nodes' mean volumes when the morph was made, where `-align`'s start has moved the ones above.
     pub(crate) area_start: Vec<f64>,
-    pub a2o: Vec<f64>,
-    /// The grid the morph was made with, and what the barrier measures against (from the two above).
-    start: Start,
-    originals: Originals,
+    pub a2o: Vec<f32>,
     /// The same for the barrier's energy and the count of folds, where some nodes have no part in them.
-    counted: Option<Originals>,
+    counted: Option<[Vec<f32>; 2]>,
     /// The nodes' validity where a morph was given: 0, [`AREA_INVALID`] or [`PLACE_INVALID`] (empty: every
     /// node valid).
     pub(crate) invalid: Vec<u8>,
@@ -230,19 +228,21 @@ impl<T> Pool<T> {
 struct Ring<T>([T; 3]);
 
 impl<T> Ring<T> {
-    /// At slab `x` of `nx`, the slab before it (or the task's start) left behind: `fill(x, slab)` makes
-    /// a slab's values.
-    fn at(&mut self, x: usize, start: bool, nx: usize, fill: &impl Fn(usize, &mut T)) {
-        if start {
-            if x > 0 {
-                fill(x - 1, &mut self.0[0]);
-            }
-            fill(x, &mut self.0[1]);
-        } else {
+    /// At slab `x` of `nx`, the slab before it (or the task's start) left behind: `fill(x, before, slab)` makes
+    /// a slab's values, with the slab before it where that is made already.
+    fn at(&mut self, x: usize, start: bool, nx: usize, fill: &impl Fn(usize, Option<&T>, &mut T)) {
+        if !start {
             self.0.rotate_left(1);
         }
+        let [before, at, after] = &mut self.0;
+        if start {
+            if x > 0 {
+                fill(x - 1, None, before);
+            }
+            fill(x, (x > 0).then_some(&*before), at);
+        }
         if x + 1 < nx {
-            fill(x + 1, &mut self.0[2]);
+            fill(x + 1, Some(at), after);
         }
     }
 
@@ -258,10 +258,9 @@ impl<T> Ring<T> {
 }
 
 impl Ring<Plane> {
-    fn around<'a>(&'a self, start: &'a Start, x: usize, nx: usize) -> Slabs<'a> {
+    fn around(&self, x: usize, nx: usize) -> Slabs<'_> {
         let [prev, _, next] = self.slabs(x, nx);
         Slabs {
-            start,
             prev,
             cur: &self.0[1],
             next,
@@ -273,7 +272,7 @@ impl Ring<Plane> {
 /// no such volume): it has a volume, one of its volumes is 0 or below, and its original area (the
 /// mean of its original volumes) is above 0.
 #[inline]
-pub(crate) fn is_negative(a1: f64, a2: f64, o1: f64, o2: f64) -> bool {
+pub(crate) fn is_negative(a1: f32, a2: f32, o1: f32, o2: f32) -> bool {
     let area0 = match (a1.is_nan(), a2.is_nan()) {
         (false, false) => 0.5 * (o1 + o2),
         (false, true) => o1,
@@ -351,15 +350,13 @@ impl<'a> Reg<'a> {
         let n = dims[0] * dims[1] * dims[2];
         let mut r = Reg {
             dims,
-            start: Start::of(&pos, dims),
-            originals: Originals::default(),
             counted: None,
             invalid: Vec::new(),
             orig: pos.clone(),
             pos,
-            a1o: vec![f64::NAN; n],
+            a1o: vec![f32::NAN; n],
             area_start: Vec::new(),
-            a2o: vec![f64::NAN; n],
+            a2o: vec![f32::NAN; n],
             label,
             class,
             skip: vec![false; n],
@@ -477,41 +474,33 @@ impl<'a> Reg<'a> {
         out
     }
 
-    /// The two parallelepipeds of node `(x, y, z)` at positions `p` (`NaN` where it has none).
+    /// The two parallelepipeds of node `(x, y, z)` at positions `p` (`NaN` where it has none), in single precision from
+    /// the edges rounded to it, as [`crate::barrier`] makes a row of them.
     #[inline]
-    pub(crate) fn node_volumes(&self, p: &[P3], x: usize, y: usize, z: usize) -> (f64, f64) {
-        self.node_volumes_by(&|i| p[i], x, y, z)
-    }
-
-    /// [`Reg::node_volumes`] with node `i`'s position given by `at(i)`.
-    #[inline(always)]
-    fn node_volumes_by(
-        &self,
-        at: &impl Fn(usize) -> P3,
-        x: usize,
-        y: usize,
-        z: usize,
-    ) -> (f64, f64) {
+    pub(crate) fn node_volumes(&self, p: &[P3], x: usize, y: usize, z: usize) -> (f32, f32) {
         let [nx, ny, nz] = self.dims;
         let i = self.idx(x, y, z);
-        let c = at(i);
-        let a1 = if x + 1 < nx && y + 1 < ny && z + 1 < nz {
-            let vx = sub(at(self.idx(x + 1, y, z)), c);
-            let vy = sub(at(self.idx(x, y + 1, z)), c);
-            let vz = sub(at(self.idx(x, y, z + 1)), c);
-            dot(cross(vy, vz), vx)
-        } else {
-            f64::NAN
+        // (an edge from the node or to it: the same numbers, FreeSurfer's signs cancel in a product of two)
+        let edge = |q: usize| -> D3 {
+            let (a, b) = if q > i { (p[i], p[q]) } else { (p[q], p[i]) };
+            std::array::from_fn(|k| (b[k] - a[k]) as f32)
         };
-        let a2 = if x > 0 && y > 0 && z > 0 {
-            let vx = sub(c, at(self.idx(x - 1, y, z)));
-            let vy = sub(at(self.idx(x, y - 1, z)), c);
-            let vz = sub(at(self.idx(x, y, z - 1)), c);
-            dot(cross(vy, vz), vx)
-        } else {
-            f64::NAN
+        let volume = |x: usize, y: usize, z: usize| -> f32 {
+            let (x, y, z) = (edge(x), edge(y), edge(z));
+            let across = [
+                y[1] * z[2] - y[2] * z[1],
+                y[2] * z[0] - y[0] * z[2],
+                y[0] * z[1] - y[1] * z[0],
+            ];
+            across[0] * x[0] + across[1] * x[1] + across[2] * x[2]
         };
-        (a1, a2)
+        let first = x + 1 < nx && y + 1 < ny && z + 1 < nz;
+        let second = x > 0 && y > 0 && z > 0;
+        let of = |is: bool, v: &dyn Fn() -> f32| if is { v() } else { f32::NAN };
+        (
+            of(first, &|| volume(i + ny * nz, i + nz, i + 1)),
+            of(second, &|| volume(i - ny * nz, i - nz, i - 1)),
+        )
     }
 
     /// `resetting metric properties` (§4.5 step 2): the original positions (the smoothness term's
@@ -527,12 +516,10 @@ impl<'a> Reg<'a> {
     pub(crate) fn start_here(&mut self) {
         if self.area_start.is_empty() {
             let both = self.a1o.iter().zip(&self.a2o);
-            self.area_start = both
-                .map(|(&a, &b)| crate::careg::terms::mean_volume(a, b))
-                .collect();
+            let of = |(&a, &b): (&f32, &f32)| crate::careg::terms::mean_volume(a, b);
+            self.area_start = both.map(of).collect();
         }
         self.reset_metric();
-        self.start = Start::of(&self.orig, self.dims);
         self.original_volumes();
     }
 
@@ -540,7 +527,7 @@ impl<'a> Reg<'a> {
     /// made with (the affine's placement), computed once for the whole program.
     fn original_volumes(&mut self) {
         let [_, ny, nz] = self.dims;
-        let vols: Vec<(f64, f64)> = (0..self.pos.len())
+        let vols: Vec<(f32, f32)> = (0..self.pos.len())
             .into_par_iter()
             .with_min_len(4096)
             .map(|i| self.node_volumes(&self.orig, i / (ny * nz), (i / nz) % ny, i % nz))
@@ -549,16 +536,14 @@ impl<'a> Reg<'a> {
             self.a1o[i] = a;
             self.a2o[i] = b;
         }
-        self.originals = Originals::new(&self.start, &self.orig, self.dims, &self.a1o, &self.a2o);
     }
 
     /// The registration of a morph that was given: where its nodes started, the volumes the barrier measures
     /// against (one for every parallelepiped, or `None`: those of the nodes' starts) and the nodes that are
     /// not valid. An area-invalid node has no part in the barrier's energy nor in the count of folds; it moves,
     /// and its parallelepipeds push their other corners. One without a place has no part in anything.
-    pub(crate) fn given(&mut self, orig: Vec<P3>, volume: Option<f64>, invalid: Vec<u8>) {
+    pub(crate) fn given(&mut self, orig: Vec<P3>, volume: Option<f32>, invalid: Vec<u8>) {
         let [_, ny, nz] = self.dims;
-        self.start = Start::of(&orig, self.dims);
         self.orig = orig;
         self.invalid = invalid;
         self.original_volumes();
@@ -566,14 +551,14 @@ impl<'a> Reg<'a> {
         for i in 0..self.pos.len() {
             let (x, y, z) = (i / (ny * nz), (i / nz) % ny, i % nz);
             // (a node has a volume where its three neighbours that way exist: all four must have a place)
-            let volume_of = |own: f64, back: bool| {
+            let volume_of = |own: f32, back: bool| {
                 let to = |a: usize| {
                     let mut q = [x, y, z];
                     q[a] = if back { q[a] - 1 } else { q[a] + 1 };
                     self.idx(q[0], q[1], q[2])
                 };
                 if own.is_nan() || !(placed(i) && (0..3).all(|a| placed(to(a)))) {
-                    f64::NAN
+                    f32::NAN
                 } else {
                     volume.unwrap_or(own)
                 }
@@ -581,12 +566,11 @@ impl<'a> Reg<'a> {
             let both = (volume_of(self.a1o[i], false), volume_of(self.a2o[i], true));
             (self.a1o[i], self.a2o[i]) = both;
         }
-        self.originals = Originals::per_node(nz, &self.a1o, &self.a2o);
-        let less = |o: &[f64]| -> Vec<f64> {
-            let of = |(&v, &k): (&f64, &u8)| if k == 0 { v } else { f64::NAN };
+        let less = |o: &[f32]| -> Vec<f32> {
+            let of = |(&v, &k): (&f32, &u8)| if k == 0 { v } else { f32::NAN };
             o.iter().zip(&self.invalid).map(of).collect()
         };
-        self.counted = Some(Originals::per_node(nz, &less(&self.a1o), &less(&self.a2o)));
+        self.counted = Some([less(&self.a1o), less(&self.a2o)]);
         for i in 0..self.pos.len() {
             self.skip[i] |= self.invalid[i] == PLACE_INVALID;
         }
@@ -597,12 +581,6 @@ impl<'a> Reg<'a> {
     #[inline]
     pub(crate) fn counts(&self, i: usize) -> bool {
         self.invalid.get(i).is_none_or(|&v| v == 0)
-    }
-
-    /// The barrier's table from the original volumes as they stand, whatever the grid.
-    #[cfg(test)]
-    pub(crate) fn originals_per_node(&mut self) {
-        self.originals = Originals::per_node(self.dims[2], &self.a1o, &self.a2o);
     }
 
     /// The energy (§4.4) at positions `p`, its terms weighted, and the negative nodes.
@@ -618,7 +596,7 @@ impl<'a> Reg<'a> {
         let plane = ny * nz;
         let chunk = slab_chunk(nx);
         let this = &*self;
-        let fill = |x: usize, f: &mut Fields| {
+        let fill = |x: usize, _: Option<&Fields>, f: &mut Fields| {
             let r = x * plane..(x + 1) * plane;
             f.line(&this.pos[r.clone()], &this.orig[r.clone()], &g[r]);
         };
@@ -732,15 +710,15 @@ impl<'a> Reg<'a> {
         // chunks of x-slabs on threads, each with its ring of three slabs' positions
         let chunk = slab_chunk(nx);
         let (barrier, pos) = (known.is_none(), &this.pos);
-        let fill = |x: usize, out: &mut Plane| {
+        let fill = |x: usize, before: Option<&Plane>, out: &mut Plane| {
             let r = x * plane..(x + 1) * plane;
             let (p, line) = match src {
                 Src::Pos(p) => (&p[r], None),
                 Src::Line { g, dt } => (&pos[r.clone()], Some((&g[r], dt))),
             };
-            out.fill(&this.start, x, nz, p, line);
+            out.fill(before, nz, p, line);
         };
-        let fill_fields = |x: usize, f: &mut Fields| {
+        let fill_fields = |x: usize, _: Option<&Fields>, f: &mut Fields| {
             let Src::Pos(p) = src else {
                 panic!("positions for the smoothness sum");
             };
@@ -769,7 +747,7 @@ impl<'a> Reg<'a> {
                     };
                     let slabs = barrier.then(|| {
                         ring.at(x, x == x0, nx, &fill);
-                        ring.around(&this.start, x, nx)
+                        ring.around(x, nx)
                     });
                     let at = do_smooth.then(|| {
                         fields.at(x, x == x0, nx, &fill_fields);
@@ -855,8 +833,18 @@ impl<'a> Reg<'a> {
 
     /// Row `(x, y)`'s place and what its volumes are measured against.
     fn row(&self, x: usize, y: usize) -> Row<'_> {
-        let table = self.counted.as_ref().unwrap_or(&self.originals);
-        table.row(x, y, [self.dims[1], self.dims[2]])
+        let of = match &self.counted {
+            Some([first, second]) => Originals { first, second },
+            None => self.originals(),
+        };
+        of.row(x, y, [self.dims[1], self.dims[2]])
+    }
+
+    fn originals(&self) -> Originals<'_> {
+        Originals {
+            first: &self.a1o,
+            second: &self.a2o,
+        }
     }
 
     /// §4.4.1's negative nodes at positions `p`: chunks of x-slabs on threads, a row at once.
@@ -875,10 +863,10 @@ impl<'a> Reg<'a> {
         let [nx, ny, nz] = self.dims;
         let plane = ny * nz;
         let chunk = slab_chunk(nx);
-        let fill = |x: usize, out: &mut Plane| {
+        let fill = |x: usize, before: Option<&Plane>, out: &mut Plane| {
             let r = x * plane..(x + 1) * plane;
             let line = line.map(|(g, dt)| (&g[r.clone()], dt));
-            out.fill(&self.start, x, nz, &p[r], line);
+            out.fill(before, nz, &p[r], line);
         };
         let found = AtomicUsize::new(0);
         (0..nx.div_ceil(chunk)).into_par_iter().for_each(|c| {
@@ -892,7 +880,7 @@ impl<'a> Reg<'a> {
                 ring.at(x, x == x0, nx, &fill);
                 let n: usize = (0..ny)
                     .map(|y| {
-                        let slabs = ring.around(&self.start, x, nx);
+                        let slabs = ring.around(x, nx);
                         b.barrier.negative(slabs, self.row(x, y))
                     })
                     .sum();
@@ -1015,11 +1003,11 @@ impl<'a> Reg<'a> {
             || this.several()
             || !(this.drawn_to.is_empty() && this.pulled.is_empty()))
         .then(|| this.extra_direction(w));
-        let fill = |x: usize, q: &mut Plane| {
+        let fill = |x: usize, before: Option<&Plane>, q: &mut Plane| {
             let p = &this.pos[x * plane..(x + 1) * plane];
-            q.fill(&this.start, x, nz, p, None);
+            q.fill(before, nz, p, None);
         };
-        let fill_fields = |x: usize, f: &mut Fields| {
+        let fill_fields = |x: usize, _: Option<&Fields>, f: &mut Fields| {
             let r = x * plane..(x + 1) * plane;
             f.displacements(&this.pos[r.clone()], &this.orig[r]);
         };
@@ -1157,8 +1145,8 @@ impl<'a> Reg<'a> {
         b: &mut DirectionBufs,
     ) {
         let [nx, ny, nz] = self.dims;
-        let how = (&self.originals, [ny, nz], k);
-        let at = ring.around(&self.start, x, nx);
+        let how = (self.originals(), [ny, nz], k);
+        let at = ring.around(x, nx);
         if start {
             let before = at.prev.map(|cur| Slabs {
                 prev: None,
@@ -1195,48 +1183,6 @@ impl<'a> Reg<'a> {
                 }
                 *o = v;
             });
-    }
-}
-
-/// A barrier term's kind (see [`barrier_arg`]).
-const BARRIER_NONE: u8 = 0;
-const BARRIER_LOW: u8 = 1;
-const BARRIER_HIGH0: u8 = 2;
-const BARRIER_HIGH200: u8 = 3;
-const BARRIER_EXP: u8 = 4;
-
-/// A parallelepiped's barrier term (§4.4's `E_J`) before its exponential: none (no volume or
-/// original volume 0), 0 below `e = -30` (as [`barrier`]), `high` above 200 (FS-272: 0 for the
-/// first parallelepiped, 200 for the second), else `log1p(exp(e))` with `e = -k a / a0` returned.
-#[inline]
-fn barrier_arg(a: f64, o: f64, k: f64, high: f64) -> (f64, u8) {
-    if a.is_nan() || o.is_nan() || o == 0.0 {
-        return (0.0, BARRIER_NONE);
-    }
-    let e = -k * a / o;
-    if e > 200.0 {
-        (
-            0.0,
-            if high == 0.0 {
-                BARRIER_HIGH0
-            } else {
-                BARRIER_HIGH200
-            },
-        )
-    } else if e < -30.0 {
-        (0.0, BARRIER_LOW)
-    } else {
-        (e, BARRIER_EXP)
-    }
-}
-
-/// `log(1 + exp(e))` (the barrier's value at `e = -k a / a0`), 0 where it is below `1e-13`.
-#[inline]
-fn barrier(e: f64) -> f64 {
-    if e < -30.0 {
-        0.0
-    } else {
-        larmorx_core::math::log1p(larmorx_core::math::exp(e))
     }
 }
 
@@ -1361,98 +1307,6 @@ impl Reg<'_> {
                 std::hint::black_box(s);
             }),
         ));
-        out.push((
-            "pass: the two volumes per node".into(),
-            ms(&mut || {
-                let s: f64 = (0..nx)
-                    .into_par_iter()
-                    .map(|x| {
-                        let mut s = 0.0;
-                        for y in 0..ny {
-                            for z in 0..nz {
-                                let (a, b) = this.node_volumes(pp, x, y, z);
-                                s += a + b;
-                            }
-                        }
-                        s
-                    })
-                    .sum();
-                std::hint::black_box(s);
-            }),
-        ));
-        let k = w.exp_k;
-        out.push((
-            "pass: the volumes and the barrier".into(),
-            ms(&mut || {
-                let s: f64 = (0..nx)
-                    .into_par_iter()
-                    .map(|x| {
-                        let mut s = 0.0;
-                        for y in 0..ny {
-                            for z in 0..nz {
-                                let i = this.idx(x, y, z);
-                                let (a1, a2) = this.node_volumes(pp, x, y, z);
-                                if !a1.is_nan() && this.a1o[i] != 0.0 {
-                                    s += barrier(-k * a1 / this.a1o[i]);
-                                }
-                                if !a2.is_nan() && this.a2o[i] != 0.0 {
-                                    s += barrier(-k * a2 / this.a2o[i]);
-                                }
-                            }
-                        }
-                        s
-                    })
-                    .sum();
-                std::hint::black_box(s);
-            }),
-        ));
-        for (stage, name) in [
-            (0, "pass: the barrier's arguments alone (volumes, kinds)"),
-            (1, "pass: the barrier's arguments and their exponentials"),
-            (
-                2,
-                "pass: the barrier whole (arguments, exponentials, log1p)",
-            ),
-        ] {
-            out.push((
-                name.into(),
-                ms(&mut || {
-                    let s: f64 = (0..nx)
-                        .into_par_iter()
-                        .map_init(
-                            || (vec![0.0f64; 2 * ny * nz], vec![0u8; 2 * ny * nz]),
-                            |(eb, kind), x| {
-                                let mut s = 0.0;
-                                for y in 0..ny {
-                                    for z in 0..nz {
-                                        let i = this.idx(x, y, z);
-                                        let (a1, a2) = this.node_volumes(pp, x, y, z);
-                                        let j = 2 * (y * nz + z);
-                                        (eb[j], kind[j]) = barrier_arg(a1, this.a1o[i], k, 0.0);
-                                        (eb[j + 1], kind[j + 1]) =
-                                            barrier_arg(a2, this.a2o[i], k, 200.0);
-                                    }
-                                }
-                                if stage >= 1 {
-                                    larmorx_core::math::exp_in_place(eb);
-                                }
-                                for (&v, &c) in eb.iter().zip(kind.iter()) {
-                                    if c == BARRIER_EXP {
-                                        s += if stage >= 2 {
-                                            larmorx_core::math::log1p(v)
-                                        } else {
-                                            v
-                                        };
-                                    }
-                                }
-                                s
-                            },
-                        )
-                        .sum();
-                    std::hint::black_box(s);
-                }),
-            ));
-        }
         out.push((
             "pass: the blurred input's gradient".into(),
             ms(&mut || {

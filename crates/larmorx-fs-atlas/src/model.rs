@@ -34,67 +34,6 @@ pub fn determinant(atlas: &Atlas, c: usize) -> f32 {
     larmorx_core::vnl_fixed::determinant::<f32>(&crate::em::criteria::matrix(tri, n, true), n)
 }
 
-/// The full covariance matrix of class `c` (row-major, `n x n`, `f64`).
-pub fn covariance(atlas: &Atlas, c: usize) -> Vec<f64> {
-    let n = atlas.ninputs;
-    let ncov = atlas.ncov();
-    let tri = &atlas.class_cov[c * ncov..(c + 1) * ncov];
-    let mut m = vec![0.0f64; n * n];
-    let mut k = 0;
-    for r in 0..n {
-        for col in r..n {
-            m[r * n + col] = tri[k] as f64;
-            m[col * n + r] = tri[k] as f64;
-            k += 1;
-        }
-    }
-    m
-}
-
-/// The determinant and inverse of an `n x n` matrix (Gauss-Jordan with partial pivoting, `f64`);
-/// `None` when it is singular.
-pub fn det_inverse(m: &[f64], n: usize) -> (f64, Option<Vec<f64>>) {
-    let mut a = m.to_vec();
-    let mut inv = vec![0.0f64; n * n];
-    for i in 0..n {
-        inv[i * n + i] = 1.0;
-    }
-    let mut det = 1.0f64;
-    for col in 0..n {
-        let piv = (col..n)
-            .max_by(|&x, &y| a[x * n + col].abs().total_cmp(&a[y * n + col].abs()))
-            .unwrap_or(col);
-        let pv = a[piv * n + col];
-        if pv == 0.0 || !pv.is_finite() {
-            return (0.0, None);
-        }
-        if piv != col {
-            for k in 0..n {
-                a.swap(piv * n + k, col * n + k);
-                inv.swap(piv * n + k, col * n + k);
-            }
-            det = -det;
-        }
-        det *= pv;
-        for k in 0..n {
-            a[col * n + k] /= pv;
-            inv[col * n + k] /= pv;
-        }
-        for r in 0..n {
-            if r != col {
-                let f = a[r * n + col];
-                if f != 0.0 {
-                    for k in 0..n {
-                        a[r * n + k] -= f * a[col * n + k];
-                        inv[r * n + k] -= f * inv[col * n + k];
-                    }
-                }
-            }
-        }
-    }
-    (det, Some(inv))
-}
-
 /// Step 4 (`-REGULARIZE r`): the mean diagonal variance per input over the classes with enough
 /// data, printed as `average std[<i>] = %2.1f`, and each covariance becomes
 /// `(1 - r) S + r diag(mean)`. Returns the lines to print.

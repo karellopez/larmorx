@@ -191,7 +191,6 @@ pub(crate) fn draw(
         .count();
     let (mut number, mut first) = (0, true);
     let mut averages = s.averages;
-    let mut held = Vec::new();
     for _ in 0..=s.levels {
         if averages < 1 {
             break;
@@ -200,15 +199,31 @@ pub(crate) fn draw(
             // the nodes together
             loop {
                 let mut t = part_of(&fit(p, &reg.pos, &to)?);
+                if let Some(d) = crate::diag::text("LARMORX_CAREG_LIN") {
+                    let b: Vec<u8> = reg
+                        .pos
+                        .as_flattened()
+                        .iter()
+                        .flat_map(|v| v.to_le_bytes())
+                        .collect();
+                    std::fs::write(format!("{d}/o{number}"), b).unwrap();
+                    let b: Vec<u8> = t
+                        .as_flattened()
+                        .iter()
+                        .flat_map(|v| v.to_le_bytes())
+                        .collect();
+                    std::fs::write(format!("{d}/oT{number}"), b).unwrap();
+                }
                 let (before, _) = reg.rms_now(&together);
-                held.clone_from(&reg.pos);
                 reg.all_by(&t);
                 let (mut rms, mut negative) = reg.rms_now(&together);
                 let gain = percent(before, rms);
                 // (no number is no gain either)
                 if gain.is_nan() || gain <= 0.0 {
                     line(p, "rms increased - undoing step...");
-                    reg.pos.clone_from(&held);
+                    // (undone by the inverse, as FreeSurfer does: the nodes come back but for a rounding, which its
+                    // next steps multiply)
+                    reg.all_by(&single::inverse(&t).unwrap_or(single::IDENTITY));
                     (rms, negative) = reg.rms_now(&whole);
                     t = single::IDENTITY;
                 }
@@ -269,4 +284,46 @@ pub(crate) fn draw(
         averages /= 4;
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests50 {
+    use super::*;
+    #[test]
+    fn t_of_the_author() {
+        let s = std::env::var("LIN50").unwrap();
+        let read = |n: String| -> Vec<f32> {
+            std::fs::read(format!("{s}/{n}"))
+                .unwrap()
+                .chunks(4)
+                .map(|b| f32::from_le_bytes([b[0], b[1], b[2], b[3]]))
+                .collect()
+        };
+        for n in [0, 2, 4, 6] {
+            let pos: Vec<P3> = read(format!("p{n}"))
+                .chunks(3)
+                .map(|c| [c[0], c[1], c[2]].map(f64::from))
+                .collect();
+            let to: Vec<Place> = read(format!("t{n}"))
+                .chunks(3)
+                .map(|c| [c[0], c[1], c[2]])
+                .collect();
+            let want = read(format!("T{n}"));
+            let mut p = Process::silent(
+                Default::default(),
+                larmorx_core::defects::UpstreamDefects::Reproduce,
+            );
+            let t = part_of(&fit(&mut p, &pos, &to).ok().unwrap());
+            let same = t
+                .as_flattened()
+                .iter()
+                .zip(&want)
+                .filter(|(a, b)| a == b)
+                .count();
+            println!(
+                "{n}: {same} of 12\n {:?}\n {want:?}",
+                &t.as_flattened()[..12]
+            );
+        }
+    }
 }

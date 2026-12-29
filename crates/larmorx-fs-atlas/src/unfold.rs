@@ -511,7 +511,7 @@ mod tests {
             let make = |edit: &dyn Fn(&mut Reg)| {
                 let none = Gaussians {
                     mean: Vec::new(),
-                    ivar: Vec::new(),
+                    var: Vec::new(),
                     logdet: Vec::new(),
                 };
                 let mut r = Reg::new(
@@ -543,9 +543,8 @@ mod tests {
                     }
                 }
                 for &(i, v) in &odd {
-                    r.a1o[i] = v;
+                    r.a1o[i] = v as f32;
                 }
-                r.originals_per_node();
             };
             let run = |whole: bool| {
                 let mut r = make(&edit);

@@ -165,7 +165,8 @@ impl Default for Settings {
             exp_k: 20.0,
             momentum: 0.9,
             l_smoothness: None,
-            l_log_likelihood: 0.2,
+            // (the program's own number is a single-precision one, what `-LL` gives a double: seen in the moves)
+            l_log_likelihood: f64::from(0.2f32),
             l_label: 1.0,
             label_dist: 10.0,
             l_jacobian: 1.0,

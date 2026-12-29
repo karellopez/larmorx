@@ -54,13 +54,13 @@ fn add(to: &mut P3, w: f64, v: P3) {
 }
 
 /// The mean of a node's two volumes, or the one it has; 0 without any.
-pub(crate) fn mean_volume(a: f64, b: f64) -> f64 {
-    match (a.is_nan(), b.is_nan()) {
+pub(crate) fn mean_volume(a: f32, b: f32) -> f64 {
+    f64::from(match (a.is_nan(), b.is_nan()) {
         (false, false) => 0.5 * (a + b),
         (false, true) => a,
         (true, false) => b,
         (true, true) => 0.0,
-    }
+    })
 }
 
 impl Reg<'_> {
@@ -167,7 +167,7 @@ impl Reg<'_> {
                 for i in x * plane..((x + 1) * plane).min(p.len()) {
                     // (a label node is left out here as it is in the likelihood)
                     if let Some(atlas) = atlas.filter(|_| self.placed(i) && !self.label_node[i]) {
-                        self.values(p[i], &mut of.v);
+                        self.values_single(p[i], &mut of.v);
                         let sum = self.mixture(atlas, i, of);
                         s[0] -= larmorx_core::math::log(sum);
                     }
@@ -212,7 +212,7 @@ impl Reg<'_> {
                 if let Some(atlas) =
                     atlas.filter(|_| w.map != 0.0 && !(self.mending && self.label_node[i]))
                 {
-                    self.values(p[i], &mut of.v);
+                    self.values_single(p[i], &mut of.v);
                     self.mixture(atlas, i, of);
                     self.along_slopes(p[i], w.map, &of.pull, g);
                 }

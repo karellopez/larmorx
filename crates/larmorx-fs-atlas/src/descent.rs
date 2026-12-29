@@ -355,12 +355,7 @@ impl Reg<'_> {
                 let [_, ny, nz] = self.dims;
                 let (x, y, z) = (i / (ny * nz), (i / nz) % ny, i % nz);
                 let (a1, a2) = self.node_volumes(&self.pos, x, y, z);
-                let mean = |u: f64, v: f64| match (u.is_nan(), v.is_nan()) {
-                    (false, false) => 0.5 * (u + v),
-                    (false, true) => u,
-                    (true, false) => v,
-                    (true, true) => 0.0,
-                };
+                let mean = crate::careg::terms::mean_volume;
                 line(
                     p,
                     format!(
@@ -1422,7 +1417,7 @@ mod tests {
             .collect();
         let gauss = Gaussians {
             mean: Vec::new(),
-            ivar: Vec::new(),
+            var: Vec::new(),
             logdet: Vec::new(),
         };
         let mut reg = Reg::new(
@@ -1454,7 +1449,7 @@ mod tests {
         let e_before = at(&mut reg, &squeezed);
         reg.reset_metric();
         assert_eq!(reg.orig, reg.pos);
-        let same = |a: &[f64], b: &[f64]| a.iter().zip(b).all(|(u, v)| u.to_bits() == v.to_bits());
+        let same = |a: &[f32], b: &[f32]| a.iter().zip(b).all(|(u, v)| u.to_bits() == v.to_bits());
         assert!(same(&reg.a1o, &o1) && same(&reg.a2o, &o2));
         let e_after = at(&mut reg, &squeezed);
         assert_eq!(e_after.to_bits(), e_before.to_bits());
@@ -1484,7 +1479,7 @@ mod tests {
                 .collect();
             let gauss = Gaussians {
                 mean: Vec::new(),
-                ivar: Vec::new(),
+                var: Vec::new(),
                 logdet: Vec::new(),
             };
             let mut reg = Reg::new(dims, pos, vec![0; 216], vec![NO_CLASS; 216], gauss, &image);
@@ -1581,7 +1576,7 @@ mod fold_tests {
             .collect();
         let gauss = Gaussians {
             mean: Vec::new(),
-            ivar: Vec::new(),
+            var: Vec::new(),
             logdet: Vec::new(),
         };
         let mut reg = Reg::new(

@@ -119,6 +119,14 @@ impl Image {
         }
     }
 
+    /// The sample at `p` as the energies read it (§4.4, relay 50): the place rounded to single precision, the
+    /// sample kept in single precision. Near rest a step moves a node by some twenty units of its coordinate's
+    /// last place, so whether a step gained more than the one before (§4.7's rule for small steps) hangs on it.
+    #[inline(always)]
+    pub fn sample_single(&self, p: [f64; 3]) -> f32 {
+        self.sample(p.map(|c| f64::from(c as f32))) as f32
+    }
+
     /// The trilinear sample at `p` with the voxel at index `i` read by `at(i)`.
     #[inline(always)]
     fn sample_by(&self, p: [f64; 3], step: [usize; 3], at: impl Fn(usize) -> f64) -> f64 {

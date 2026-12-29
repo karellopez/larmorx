@@ -13,13 +13,13 @@ use crate::model::NO_CLASS;
 use crate::reg::{D3, Gaussians, P3, along, dot, is_unknown};
 
 /// A node with a likelihood: its place in its slab, whether its label is unknown, its class's mean,
-/// inverse variance and `log det` (0, 1/4 and 0 for a node without a class: `v^2 / 4`).
+/// variance and `log det` (0, 4 and 0 for a node without a class: `v^2 / 4`).
 #[derive(Clone, Copy)]
 struct Node {
     at: u32,
     unknown: bool,
-    mean: f64,
-    ivar: f64,
+    mean: f32,
+    var: f32,
     logdet: f64,
 }
 
@@ -49,18 +49,18 @@ impl Nodes {
                     .filter(|&at| !skip[x * plane + at])
                     .map(|at| {
                         let i = x * plane + at;
-                        let (mean, ivar, logdet) = match class[i] {
-                            NO_CLASS => (0.0, 0.25, 0.0),
+                        let (mean, var, logdet) = match class[i] {
+                            NO_CLASS => (0.0, 4.0, 0.0),
                             c => {
                                 let c = c as usize;
-                                (gauss.mean[c], gauss.ivar[c], gauss.logdet[c])
+                                (gauss.mean[c], gauss.var[c], gauss.logdet[c])
                             }
                         };
                         Node {
                             at: at as u32,
                             unknown: is_unknown(label[i]),
                             mean,
-                            ivar,
+                            var,
                             logdet,
                         }
                     })
@@ -93,7 +93,8 @@ impl Nodes {
     }
 
     /// Slab `x`'s energy: the sum of `(v - mean)^2 / variance + log det` of the image's samples `v` at
-    /// the slab's positions `pos`, or `pos + dt g` with `line` `(g, dt)`.
+    /// the slab's positions `pos`, or `pos + dt g` with `line` `(g, dt)`; the squared distance in single
+    /// precision, the sum in double.
     pub fn energy(&self, x: usize, image: &Image, pos: &[P3], line: Option<(&[D3], f64)>) -> f64 {
         wide::run(Energy {
             nodes: &self.used[x],
@@ -142,8 +143,8 @@ impl Kernel for Energy<'_> {
             if let Some((g, dt)) = self.line {
                 p = along(p, g[i], dt as f32);
             }
-            let d = self.image.sample(p) - n.mean;
-            sum += d * d * n.ivar + n.logdet;
+            let d = self.image.sample_single(p) - n.mean;
+            sum += f64::from(d * d / n.var) + n.logdet;
         }
         sum
     }
@@ -165,8 +166,8 @@ impl Kernel for Direction<'_> {
     fn run<const BYTES: usize>(self) {
         for n in self.nodes {
             let p = self.pos[n.at as usize];
-            let v = self.image.sample(p);
-            let mut e = (n.mean - v).clamp(-1000.0, 1000.0) * n.ivar;
+            let v = self.image.sample_single(p);
+            let mut e = (n.mean - v).clamp(-1000.0, 1000.0) * (1.0 / f64::from(n.var)) as f32;
             if n.unknown && v == 0.0 {
                 e = e.min(0.5);
             }
@@ -175,14 +176,11 @@ impl Kernel for Direction<'_> {
             // FLT_EPSILON, else left as it is
             let g = self.blurred.gradient(p);
             let len = dot(g, g).sqrt();
-            let k = if len >= f32::EPSILON as f64 {
-                e / len
-            } else {
-                e
-            };
+            let k = if len >= f32::EPSILON as f64 { len } else { 1.0 };
             let out = &mut self.out[n.at as usize];
             for a in 0..3 {
-                out[a] += self.weight * g[a] * k;
+                let along = (g[a] / k) as f32 * e;
+                out[a] = f64::from((out[a] + self.weight * f64::from(along)) as f32);
             }
         }
     }

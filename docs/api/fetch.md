@@ -57,8 +57,8 @@ out, and the archive is removed.
 
 **The templates have one fixed version.** TemplateFlow changes files under the same names: on 15 December 2026 the 2 mm T1w of
 MNI152NLin2009cAsym became another image ([what changed](../findings/templateflow-versions.md)). LARMORX's table names the versions
-that its comparisons with fMRIPrep were made with (the volumes' of November 2025, the surfaces' of December 2026), by addresses that
-stay, so a study gives the same results on every computer and next year too. TemplateFlow has newer ones; larmorx moves to them in a
+that the runs of fMRIPrep it is compared with used (the volumes' of November 2025, the surfaces' of December 2026), by addresses that
+stay, so every computer registers to the same templates, next year too. TemplateFlow has newer ones; LARMORX moves to them in a
 planned step, measured first. To use another version now, name a folder of your own: `larmorprepx --templates <folder>`, whose files are taken as they
 are. A template that the table does not have (`--output-spaces MNIPediatricAsym:cohort-3`, ...) comes through TemplateFlow's own client
 in its newest version. The run's record lists every template file with its SHA-256.

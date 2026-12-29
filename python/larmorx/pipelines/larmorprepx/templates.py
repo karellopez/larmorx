@@ -3,8 +3,9 @@
 
 :class:`Templates` finds a file by its entities as ``templateflow.api.get`` does: an entity
 given as ``None`` must be absent from the name, one not given may be anything. With a folder
-(``--templates``) only that folder is read and nothing is fetched; without one TemplateFlow's
-client (the ``[prep]`` extra) finds the file and downloads it on first use.
+(``--templates``) only that folder is read and nothing is fetched. Without one TemplateFlow's
+client (the ``[prep]`` extra) knows the files, and those of larmorx's own table (``larmorx fetch``) come
+in the one version it names, on first use; any other through the client, in TemplateFlow's newest.
 
 The choices are niworkflows' and sMRIPrep's (``get_template_specs``, ``fetch_template_files``,
 ``init_brain_extraction_wf``; Apache-2.0, the NiPreps developers).
@@ -13,6 +14,7 @@ The choices are niworkflows' and sMRIPrep's (``get_template_specs``, ``fetch_tem
 from __future__ import annotations
 
 import json
+import logging
 import os
 import re
 import warnings
@@ -37,6 +39,9 @@ __all__ = [
     "parse_surfaces",
     "templates_of",
 ]
+
+
+_LOGGER = logging.getLogger("larmorx.larmorprepx")
 
 
 class TemplateError(RuntimeError):
@@ -208,28 +213,12 @@ def parse_surfaces(text: str) -> tuple[str, ...]:
 GRAYORDINATES = {"91k": ("32k", "91,282", "2mm", "02"), "170k": ("59k", "170,494", "1.6mm", "06")}
 
 
-_MESHES = "https://raw.githubusercontent.com/Washington-University/HCPpipelines/v5.0.0/global/templates/standard_mesh_atlases"
-#: The HCP pipelines' files that say where fsaverage's vertices lie on fsLR's sphere (sMRIPrep holds the same two).
-ATLAS = tuple(
-    (name, f"{_MESHES}/fs_{h}/{name}", size, sha256)
-    for h, name, size, sha256 in (
-        (
-            "L",
-            "fs_L-to-fs_LR_fsaverage.L_LR.spherical_std.164k_fs_L.surf.gii",
-            4323015,
-            "a92b7c63eff6d04d8ce74b38e9f0060390b88d24b7c109bf13b194f0e8a54221",
-        ),
-        (
-            "R",
-            "fs_R-to-fs_LR_fsaverage.R_LR.spherical_std.164k_fs_R.surf.gii",
-            4320251,
-            "d4b5808a75df1d9499f9f8339931fd385766ba625953823d662cb11f4b5e68cf",
-        ),
-    )
-)
+#: The HCP pipelines' files that say where fsaverage's vertices lie on fsLR's sphere (sMRIPrep holds the same two), by the
+#: names of larmorx's table, which has their addresses and checksums.
+ATLAS = tuple(f"fs_{h}-to-fs_LR_fsaverage.{h}_LR.spherical_std.164k_fs_{h}.surf.gii" for h in "LR")
 
 #: The same pipelines' fsLR sphere with 164,000 vertices and the average depth of the folds on it, a side
-#: after the other: :func:`larmorx.surface.register` knows them as ``"fsLR"``, with their addresses and checksums.
+#: after the other: :func:`larmorx.surface.register` knows them as ``"fsLR"``.
 FINE = tuple(
     f"{name}.164k_fs_LR.{kind}.gii"
     for h in "LR"
@@ -276,9 +265,9 @@ def _is_there(path: Path) -> bool:
 
 @dataclass(frozen=True)
 class Templates:
-    """Where templates come from: ``folder``, or TemplateFlow's client when it is ``None``. ``used``: the files given out so
-    far, by their names below the folder they lie in (a run's record names them with their checksums: TemplateFlow has
-    changed files under the same names)."""
+    """Where templates come from: ``folder``, or larmorx's table and TemplateFlow's client when it is ``None``. ``used``: the
+    files given out so far, by their names below the folder they lie in (a run's record names them with their checksums:
+    TemplateFlow has changed files under the same names)."""
 
     folder: Path | None = None
     used: dict[str, Path] = field(default_factory=dict, repr=False, compare=False)
@@ -347,14 +336,43 @@ class Templates:
             names = ", ".join(p.name for p in found[:4])
             raise TemplateError(f"template {template}: {what} fits {len(found)} files ({names})")
         path = found[0]
-        if not _is_there(path):
-            if self.folder is not None:
+        name = path.relative_to(self.root).as_posix()
+        if name not in self.used:
+            if self.folder is None:
+                path = self._fetched(template, path, name, entities)
+            elif not _is_there(path):
                 raise TemplateError(f"{path} is an empty placeholder: it was never downloaded")
+            self.used[name] = path
+        return self.used[name]
+
+    def _fetched(self, template: str, path: Path, name: str, entities: dict[str, Any]) -> Path:
+        """The file ``name``, which TemplateFlow's folder has as ``path``, perhaps empty. One of larmorx's table: that very version,
+        from there or from larmorx's data cache, fetched if need be. Another: as it is there, fetched by TemplateFlow's client."""
+        from larmorx import _fetch
+
+        if name in _fetch.known("templateflow"):
+            try:
+                there = _fetch.need("templateflow", name, say=_LOGGER.info, home=self.root)
+            except _fetch.FetchError as exc:
+                raise TemplateError(
+                    f"{exc}; or --templates names a folder laid out as TemplateFlow's, whose files are taken as they are"
+                ) from exc
+            return Path(there)
+        if not _is_there(path):
+            if _fetch.offline():
+                raise TemplateError(
+                    f"{name} is not in {self.root}, and LARMORX_OFFLINE is set, so nothing is downloaded: TemplateFlow's client "
+                    "fetches it on a computer with a network"
+                )
             self._client.get(template, **{**entities, "extension": path.name.partition(".")[2]})
             if not _is_there(path):
                 raise TemplateError(f"TemplateFlow could not fetch {path.name}")
-        self.used[path.relative_to(self.root).as_posix()] = path
         return path
+
+    def name_of(self, file: Path) -> str | None:
+        """The name of a template's file that was given out below TemplateFlow's folder, wherever it lies."""
+        names = (n for n, path in self.used.items() if path == file and n.startswith("tpl-"))
+        return next(names, None)
 
     def description(self, template: str) -> dict[str, Any]:
         """The template's ``template_description.json``."""
@@ -498,48 +516,34 @@ class Templates:
         """fsaverage's vertices where fsLR has them: the atlas of the HCP pipelines (Washington University and
         others, under their licence), which TemplateFlow does not hold. In ``folder`` it is read from ``atlases/``; else
         it is fetched once into larmorx's data cache."""
-        from larmorx import _core
-
-        place = _core.surface_standard_files("fsLR")[0].parent / "fsaverage-on-fsLR"
-        left, right = self._atlas("fsaverage's vertices on fsLR", place, ATLAS)
+        left, right = self._atlas(ATLAS)
         return left, right
 
     def _fslr_folds(self) -> tuple[Path, ...]:
         """:data:`FINE`'s files, found as :meth:`_fsaverage_on_fslr`'s are."""
-        from larmorx import _core
+        return self._atlas(FINE, " (--no-msm does without these)")
 
-        place, missing = _core.surface_standard_files("fsLR")
-        known = {name: (name, url, size, sha256) for name, url, size, sha256 in missing}
-        files = [known.get(n, (n, f"{_MESHES}/{n}", 0, "")) for n in FINE]
-        return self._atlas(
-            "fsLR's sphere and the average folds", place, files, " (--no-msm does without these)"
-        )
-
-    def _atlas(
-        self,
-        what: str,
-        place: Path,
-        files: Sequence[tuple[str, str, int, str]],
-        otherwise: str = "",
-    ) -> tuple[Path, ...]:
-        """``files`` (name, address, size, SHA-256) of the HCP pipelines: in ``atlases/`` of ``folder``, or in ``place`` of the
-        data cache, fetched there when missing. ``otherwise``: what a user without them can do."""
+    def _atlas(self, files: Sequence[str], otherwise: str = "") -> tuple[Path, ...]:
+        """``files`` of the HCP pipelines: in ``atlases/`` of ``folder``, or in larmorx's data cache, fetched there when missing.
+        ``otherwise``: what a user without them can do."""
         from larmorx import _fetch
 
-        if self.folder is not None:
-            place = Path(self.folder) / "atlases"
-        missing = [f for f in files if not _is_there(place / f[0])]
-        if missing and self.folder is not None:
-            where = "".join(f"\n  {url}\n    as {place / name}" for name, url, _, _ in missing)
-            raise TemplateError(
-                f"the surfaces need files TemplateFlow does not have{otherwise}:{where}"
-            )
-        try:
-            _fetch.fetch(what, place, missing)
-        except _fetch.FetchError as exc:
-            raise TemplateError(str(exc)) from exc
-        self.used.update({f"atlases/{f[0]}": place / f[0] for f in files})
-        return tuple(place / f[0] for f in files)
+        if self.folder is None:
+            try:
+                found = tuple(Path(_fetch.need("surface", f, say=_LOGGER.info)) for f in files)
+            except _fetch.FetchError as exc:
+                raise TemplateError(str(exc)) from exc
+        else:
+            found = tuple(Path(self.folder) / "atlases" / f for f in files)
+            known = _fetch.known("surface")
+            missing = [p for p in found if not _is_there(p)]
+            if missing:
+                where = "".join(f"\n  {known[p.name][1]}\n    as {p}" for p in missing)
+                raise TemplateError(
+                    f"the surfaces need files TemplateFlow does not have{otherwise}:{where}"
+                )
+        self.used.update({f"atlases/{p.name}": p for p in found})
+        return found
 
     def head(self, space: Space, resolution: int) -> TemplateHead:
         """A space's head and brain mask at ``resolution`` (or the template's first)."""
@@ -555,5 +559,5 @@ class Templates:
 
 
 def templates_of(folder: str | os.PathLike[str] | None) -> Templates:
-    """:class:`Templates` for ``--templates`` (``None``: TemplateFlow's client)."""
+    """:class:`Templates` for ``--templates`` (``None``: larmorx's table and TemplateFlow's client)."""
     return Templates(None if folder is None else Path(folder).absolute())

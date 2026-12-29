@@ -29,9 +29,11 @@ The programs: larmorx (and its short name lx), larmorprepx (a preview: no report
 -all image larmorx-nc, larmorx-gpl and larmorx-nc-tkregister2; Python 3.12 with `import larmorx`.
 
 Under Docker the image runs as root; under Apptainer as you, with your home directory. Caches:
-matplotlib's in /tmp/larmorx-matplotlib; TemplateFlow's templates are downloaded on first use
-into $HOME/.cache/templateflow (TEMPLATEFLOW_HOME to choose another folder; with Docker, mount
-a volume there to keep them).
+matplotlib's in /tmp/larmorx-matplotlib; the files from outside that programs need (atlases,
+standard images, larmorprepx's templates) are downloaded on first use, or all at once by
+`larmorx fetch all`, into $HOME/.cache/larmorx (LARMORX_DATA_DIR to choose another folder);
+TemplateFlow's client keeps its own in $HOME/.cache/templateflow (TEMPLATEFLOW_HOME). With
+Docker, mount a volume at /root/.cache to keep both.
 
 In this image
 -------------

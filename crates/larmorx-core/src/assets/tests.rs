@@ -59,7 +59,30 @@ fn the_table_is_whole() {
         let sets = TABLE.iter().filter(|s| s.family == family);
         sets.map(|s| s.files.len()).sum()
     };
-    assert_eq!(files("freesurfer"), 110);
+    assert_eq!(files("freesurfer"), 114);
+    // TemplateFlow's: each address names one version, which stays when a newer file comes
+    let sets: Vec<&Set> = TABLE
+        .iter()
+        .filter(|s| s.family == "templateflow")
+        .collect();
+    assert!(sets.iter().all(|s| s.installed.unwrap().exact));
+    for f in sets.iter().flat_map(|s| s.files) {
+        let url = f.url().unwrap();
+        let (path, version) = url.split_once("?versionId=").unwrap();
+        assert_eq!(
+            path,
+            format!("https://templateflow.s3.amazonaws.com/{}", f.path)
+        );
+        assert_eq!(version.len(), 32, "{version}");
+        let template = f
+            .path
+            .split('/')
+            .next()
+            .unwrap()
+            .strip_prefix("tpl-")
+            .unwrap();
+        assert!(f.licence.unwrap().starts_with(&format!("{template}: ")));
+    }
 }
 
 fn digits(sum: &str) {
@@ -701,6 +724,7 @@ fn sets(packing: Packing) -> (Server, Vec<Set>) {
         installed: Some(Installed {
             env: "HOME_OF_IT",
             below: "",
+            exact: false,
         }),
         files: Vec::leak(files),
     };
@@ -776,6 +800,138 @@ fn a_program_finds_what_it_needs() {
         assert!(cache.join("home").join("average").join("a").is_file());
         assert!(whole(&["nosuch"]).is_err());
     }
+}
+
+#[test]
+fn an_original_whose_files_change_under_the_same_names() {
+    let (s, mut table) = sets(Packing::Gzip);
+    for set in &mut table {
+        set.installed.as_mut().unwrap().exact = true;
+    }
+    let tmp = tempfile::tempdir().unwrap();
+    let (cache, home) = (tmp.path().join("cache"), tmp.path().join("installed"));
+    let theirs = home.join("average").join("a");
+    std::fs::create_dir_all(theirs.parent().unwrap()).unwrap();
+    let both = [(CACHE_ENV, cache.as_path()), ("HOME_OF_IT", home.as_path())];
+    let off = [both[0], both[1], (OFFLINE_ENV, Path::new("1"))];
+    let need = |vars: &[(&str, &Path)]| {
+        let (r, _) = with(vars, &table, tools(), |s| s.need("freesurfer", "average/a"));
+        r.map_err(|e| e.to_string())
+    };
+    let count = || s.requests.lock().unwrap().len();
+    // the same file: taken; another one of the same size, and the empty one that stands for it: not
+    std::fs::write(&theirs, "a's bytes").unwrap();
+    assert_eq!((need(&both).unwrap(), count()), (theirs.clone(), 0));
+    std::fs::write(&theirs, "a's BYTES").unwrap();
+    let said = need(&off).unwrap_err();
+    assert!(
+        said.contains(&format!(
+            "HOME_OF_IT {} (another version); larmorx's",
+            theirs.display()
+        )),
+        "{said}"
+    );
+    assert!(!said.contains("names an installed original"), "{said}");
+    std::fs::write(&theirs, "").unwrap();
+    let said = need(&off).unwrap_err();
+    assert!(
+        said.contains(&format!("HOME_OF_IT {}; larmorx's", theirs.display())),
+        "{said}"
+    );
+    assert_eq!(
+        (need(&both).unwrap(), count()),
+        (cache.join("home").join("average").join("a"), 1)
+    );
+    // a folder that the call names stands in the place of the variable's
+    let other = tmp.path().join("other");
+    std::fs::create_dir_all(other.join("average")).unwrap();
+    std::fs::write(other.join("average").join("a"), "a's bytes").unwrap();
+    let (r, _) = with(&both, &table, tools(), |s| {
+        s.set_home(Some(other.clone()));
+        s.need("freesurfer", "average/a")
+    });
+    assert_eq!(r.unwrap(), other.join("average").join("a"));
+    // the whole original: its names are not enough
+    let whole = |home: &Path| {
+        let vars = [both[0], ("HOME_OF_IT", home)];
+        with(&vars, &table, tools(), |s| s.installed_whole(&table[0])).0
+    };
+    for name in ["b", "stamp"] {
+        std::fs::write(home.join(name), "").unwrap();
+        let bytes = if name == "b" { "b's bytes" } else { "text\n" };
+        std::fs::write(other.join(name), bytes).unwrap();
+    }
+    assert_eq!((whole(&home), whole(&other)), (None, Some(other.clone())));
+}
+
+#[test]
+fn a_server_that_wants_pauses_is_announced() {
+    fn slow(_: &str) -> Manners {
+        Manners {
+            pause: Duration::from_secs(20),
+            ..quick("")
+        }
+    }
+    // (twelve files at one server, which the call has not asked when it says so: the first cannot be had)
+    let s = server(vec![("/0", vec![], vec![Does::Refuses(404)])]);
+    let files: Vec<File> = (0..12)
+        .map(|i| {
+            let url = Source::Url(leak(format!("{}/{i}", s.url)));
+            file(leak(i.to_string()), 1_000_000, sum(b"x"), url, None)
+        })
+        .collect();
+    let set = Set {
+        files: Vec::leak(files),
+        ..sets(Packing::Gzip).1[0]
+    };
+    let host = host(&s.url).to_owned();
+    let time = |m: &str, n: u32| {
+        format!(
+            "which takes {m} or more: {host} is asked {n} times, with 20 seconds between two requests, as it \
+             refuses a computer that asks quickly"
+        )
+    };
+    let tmp = tempfile::tempdir().unwrap();
+    let say = |vars: &[(&str, &Path)], several: bool| {
+        // (no request before this one, so that the test itself waits for nothing)
+        let _ = std::fs::remove_dir_all(tmp.path().join("downloads"));
+        with(vars, &[set], tools(), |s| {
+            s.manners = slow;
+            if several {
+                s.announce(&[&set]);
+            }
+            s.fetch(&set).unwrap_err();
+        })
+        .1
+    };
+    let here = [(CACHE_ENV, tmp.path())];
+    let said = say(&here, false);
+    assert_eq!(
+        said[1],
+        format!("  12 MB, {}", time("4 minutes", 12)),
+        "{said:?}"
+    );
+    assert!(said[0].starts_with("fetching a test's files (12 files, 12 MB) from "));
+    // before several sets: once, first
+    let said = say(&here, true);
+    assert_eq!(
+        said[0],
+        format!("12 MB to fetch in all, {}", time("4 minutes", 12))
+    );
+    assert_eq!(said.iter().filter(|l| l.contains("which takes")).count(), 1);
+    // what is there is not counted; a short wait is not worth a word; nor is one that never comes
+    std::fs::create_dir_all(tmp.path().join("home")).unwrap();
+    for i in 1..10 {
+        std::fs::write(
+            tmp.path().join("home").join(i.to_string()),
+            vec![0; 1_000_000],
+        )
+        .unwrap();
+    }
+    assert!(say(&here, true)[0].contains("which takes a minute or more: "));
+    std::fs::write(tmp.path().join("home").join("10"), vec![0; 1_000_000]).unwrap();
+    assert!(!say(&here, true)[0].contains("which takes"));
+    assert!(say(&[here[0], (OFFLINE_ENV, Path::new("1"))], true).is_empty());
 }
 
 #[test]

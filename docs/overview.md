@@ -96,9 +96,10 @@ exact AFNI replicas (Apache-2.0). The others:
   exists; `pip install "larmorx==0.1.0rc1"` (or `pip install --pre larmorx`) asks for it by
   name. The wheels can also be built from the repository ([licensing.md](licensing.md),
   "Packages").
-- **The first pipeline run downloads data:** templates (e.g. MNI152) from TemplateFlow, and,
-  with surfaces, FreeSurfer's atlas files from FreeSurfer's official site after the user
-  accepts its licence (decision D6).
+- **The first run downloads data:** a program that needs atlases, standard images or templates fetches
+  them at its first use from their owners' servers, once, and names their owner and licence: larmorprepx
+  its templates (e.g. MNI152) from TemplateFlow, in one fixed version. `larmorx fetch all` brings
+  everything ahead ([api/fetch.md](api/fetch.md)).
 - **Without `surfaces`,** the pipeline runs without surfaces, like fMRIPrep's
   `--fs-no-reconall`.
 - **Standalone programs** (no Python needed): each GitHub Release has `larmorx` (with `lx`),

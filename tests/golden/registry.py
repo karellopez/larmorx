@@ -6608,7 +6608,7 @@ def _(ctx: Context) -> dict[str, Any]:
 def _offline_cache(ctx: Context) -> Iterator[Path]:
     """An empty data cache, no installed original, and no downloads."""
     saved = dict(os.environ)
-    for name in ("FREESURFER_HOME", "FSLDIR", "LARMORX_FSL_DATA_PACKAGE"):
+    for name in ("FREESURFER_HOME", "FSLDIR", "TEMPLATEFLOW_HOME", "LARMORX_FSL_DATA_PACKAGE"):
         os.environ.pop(name, None)
     os.environ["LARMORX_DATA_DIR"] = os.fspath(ctx.dir / "cache")
     os.environ["LARMORX_OFFLINE"] = "1"

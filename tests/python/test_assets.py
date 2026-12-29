@@ -28,7 +28,8 @@ def cache(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
 
 def test_the_list(cache: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     sets = {a.name: a for a in lx.assets()}
-    assert {a.family for a in sets.values()} >= {"freesurfer", "fsl", "sdcflows", "surface"}
+    families = {"freesurfer", "fsl", "sdcflows", "surface", "templateflow"}
+    assert {a.family for a in sets.values()} >= families
     fsl = sets["fsl-standard"]
     assert (fsl.files, fsl.size, fsl.download) == (3, 1_420_897, 196_312_969)
     assert (fsl.present, fsl.complete, fsl.installed) == (0, False, None)
@@ -46,7 +47,7 @@ def test_the_list(cache: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) 
     # the files of one program's folder lie as in FreeSurfer's own
     freesurfer = [a for a in sets.values() if a.family == "freesurfer"]
     assert {a.folder for a in freesurfer} == {cache / "freesurfer-8.2.0"}
-    assert sum(a.files for a in freesurfer) == 110
+    assert sum(a.files for a in freesurfer) == 114
 
 
 def test_a_file_for_a_program(cache: Path, tmp_path: Path, monkeypatch) -> None:
@@ -109,5 +110,25 @@ def test_the_command(cache: Path, capsys) -> None:
     out, err = capsys.readouterr()
     assert out == "" and err.startswith("error: LARMORX_OFFLINE is set")
     assert cli.run(["lx", "fetch", "--check", "surface"]) == 1
-    assert capsys.readouterr().out == "fslr-164k: not there\n"
+    assert capsys.readouterr().out == "fslr-164k: not there\nfslr-fsaverage: not there\n"
     assert cli.run(["lx", "fetch", "nosuch"]) == 2
+
+
+def test_an_original_whose_files_change(cache: Path, tmp_path: Path, monkeypatch) -> None:
+    """TemplateFlow's folder counts only where its file is the table's."""
+    name = "tpl-MNI152NLin2009cAsym/tpl-MNI152NLin2009cAsym_res-02_desc-brain_mask.nii.gz"
+    theirs = tmp_path / "theirs"
+    (theirs / name).parent.mkdir(parents=True)
+    (theirs / name).write_bytes(b"a newer one")
+    monkeypatch.setenv("TEMPLATEFLOW_HOME", str(theirs))
+    with pytest.raises(lx.FetchError, match=r"TEMPLATEFLOW_HOME .*\(another version\)"):
+        _fetch.need("templateflow", name)
+    # (a folder that the call names, in the place of the variable's)
+    with pytest.raises(lx.FetchError) as e:
+        _fetch.need("templateflow", name, home=tmp_path / "nowhere")
+    assert "nowhere" in str(e.value) and "another version" not in str(e.value)
+    assert {a.name: a.installed for a in lx.assets()}["templateflow-larmorprepx"] is None
+    assert _fetch.known("templateflow")[name][1].startswith(
+        "https://templateflow.s3.amazonaws.com/"
+    )
+    assert _fetch.offline()

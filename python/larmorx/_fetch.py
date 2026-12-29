@@ -10,12 +10,13 @@ fetches the files ahead.
 from __future__ import annotations
 
 import os
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Mapping, Sequence
+from functools import cache
 from pathlib import Path
 
 from larmorx import _core
 
-__all__ = ["FetchError", "fetch", "fetch_sets", "need"]
+__all__ = ["FetchError", "fetch", "fetch_sets", "known", "need", "offline"]
 
 #: A file to fetch: its name in the folder, its URL, its size in bytes and its SHA-256.
 File = tuple[str, str, int, str]
@@ -63,11 +64,35 @@ def fetch_sets(
     return {name: Path(folder) for name, folder in folders}
 
 
-def need(family: str, path: str, *, say: Callable[[str], object] | None = None) -> str:
+@cache
+def known(family: str) -> Mapping[str, File]:
+    """The files of the software ``family`` that larmorx fetches, by their places in the original's folder.
+    (Without the few that it writes from its own table, or takes out of an archive.)"""
+    rows = (row for _, of, *_, files in _core.assets_table() if of == family for row in files)
+    return {
+        path: (path, url, size, sha256)
+        for path, size, sha256, url, archive in rows
+        if url is not None and archive is None
+    }
+
+
+def offline() -> bool:
+    """Whether ``LARMORX_OFFLINE`` forbids every download."""
+    return os.environ.get("LARMORX_OFFLINE", "") not in ("", "0")
+
+
+def need(
+    family: str,
+    path: str,
+    *,
+    say: Callable[[str], object] | None = None,
+    home: str | os.PathLike[str] | None = None,
+) -> str:
     """The path of the file ``path`` of the software ``family`` (:func:`larmorx.assets` lists them):
     an installed original's, else larmorx's data cache's, fetched into it if it is not there.
-    :class:`FetchError` when it cannot be had, naming every place looked."""
+    ``home``: the installed original's folder, where its variable does not name it. :class:`FetchError`
+    when it cannot be had, naming every place looked."""
     try:
-        return os.fspath(_core.assets_need(family, path, say))
+        return os.fspath(_core.assets_need(family, path, say, home))
     except RuntimeError as e:
         raise FetchError(str(e)) from None

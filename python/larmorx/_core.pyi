@@ -133,7 +133,12 @@ def assets_check(name: str) -> list[tuple[str, str | None]]:
     """Every file of a set in the data cache, checked again: ``None``, or what is wrong (``""``: it is
     not there)."""
 
-def assets_need(family: str, path: str, say: Callable[[str], object] | None = None) -> Path:
+def assets_need(
+    family: str,
+    path: str,
+    say: Callable[[str], object] | None = None,
+    home: Path | str | None = None,
+) -> Path:
     """The path of a file of ``family``, fetched if it is nowhere (:func:`larmorx._fetch.need`)."""
 
 def assets_files(

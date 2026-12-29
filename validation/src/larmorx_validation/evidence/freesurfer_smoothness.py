@@ -95,6 +95,12 @@ def corrected(ctx: core.Context, right, wrong) -> tuple[dict, tuple[dict, list]]
     return ex, (table, [*ones.values()])
 
 
+def numbers(folder: Path) -> list[str]:
+    """The lines of a run's report that hold what was measured."""
+    text = (folder / "report.txt").read_text(encoding="utf-8")
+    return [x for x in text.splitlines() if x.split() and x.split()[0] in KEPT]
+
+
 def measured(ctx: core.Context) -> tuple[dict, list]:
     """How smooth three series are, along each axis."""
     rows, entries = [], []
@@ -104,12 +110,7 @@ def measured(ctx: core.Context) -> tuple[dict, list]:
         e = clean.calls(ctx, TOOL, f"series-{head}", f"{FWHM} on {head}'s functional series: FreeSurfer 8.2.0's program and LARMORX's clean room", Call(argv, files, {"report.txt": "report.txt", "axes.txt": "axes.txt"}))  # fmt: skip
         entries.append(e)
         said = dict(x.split(None, 1) for x in (e.dir / "fs/report.txt").read_text(encoding="utf-8").splitlines() if len(x.split(None, 1)) == 2)  # fmt: skip
-        numbers = lambda s: [
-            x
-            for x in (e.dir / s / "report.txt").read_text(encoding="utf-8").splitlines()
-            if x.split() and x.split()[0] in KEPT
-        ]  # noqa: E731, B023
-        same = all(numbers(s.label) == numbers("fs") and (e.dir / s.label / "axes.txt").read_bytes() == (e.dir / "fs/axes.txt").read_bytes() for s in CALLED)  # fmt: skip
+        same = all(numbers(e.dir / s.label) == numbers(e.dir / "fs") and (e.dir / s.label / "axes.txt").read_bytes() == (e.dir / "fs/axes.txt").read_bytes() for s in CALLED)  # fmt: skip
         rows.append({"head": head, "sub": page.HEADS[head], "cells": [{"text": " x ".join(f"{float(x):.4g}" for x in said["voxelsize_mm"].split()) + " mm"}, *({"text": f"{float(said[k]):.4f}"} for k in ("colfwhm_mm", "rowfwhm_mm", "slicefwhm_mm", "outfwhm_mm")), {"text": f"{float(said['nresels']):,.0f}"}, {"text": "the same numbers" if same else "other numbers"}], "verdict": "bit-identical" if same else "open"})  # fmt: skip
     return common.table("measured", f"How smooth a functional series is, in mm, clean room against the original: FreeSurfer `{FWHM}` 8.2.0", ["Series", "Voxels", "Along the columns", "Along the rows", "Across the slices", "Together", "Independent pieces (resels)", "clean room, both modes, 1 and 4 threads"], rows,
                         "`mri_fwhm --i <series> --mask <brain> --detrend 2`: each voxel's slow drift is taken out, then the likeness of neighbouring voxels says how wide the image is smoothed (the width of a Gaussian at half its height). Shown to four places; compared: every digit of the program's report."), entries  # fmt: skip

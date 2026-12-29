@@ -147,6 +147,20 @@ impl Reg<'_> {
         plus([0.0; 3], map, self.pull_of_mixture(atlas, i, &mut of))
     }
 
+    /// What draws node `i` before any term: to its place while `-align` makes a new start, or to the ventricles' edge while
+    /// `-bigventricles` registers them.
+    pub(crate) fn drawn(&self, i: usize) -> P3 {
+        if let Some(v) = self.pulled.get(i) {
+            return v.map(f64::from);
+        }
+        match self.drawn_to.get(i) {
+            Some(to) if !to[0].is_nan() => {
+                std::array::from_fn(|a| f64::from((f64::from(to[a]) - self.pos[i][a]) as f32))
+            }
+            _ => [0.0; 3],
+        }
+    }
+
     /// The 26 neighbours of node `i`, held inside the grid.
     fn around(&self, i: usize) -> impl Iterator<Item = usize> {
         let (own, dims) = (self.at(i), self.dims);
@@ -218,12 +232,6 @@ impl Reg<'_> {
         let w = &weights.extra;
         let atlas = self.atlas.as_ref();
         let p = &self.pos;
-        if let Some(to) = self.drawn_to.get(i).filter(|t| !t[0].is_nan()) {
-            *g = std::array::from_fn(|a| f64::from((f64::from(to[a]) - p[i][a]) as f32));
-        }
-        if let Some(v) = self.pulled.get(i) {
-            *g = v.map(f64::from);
-        }
         if self.several() && weights.l_ll != 0.0 {
             self.several_direction(i, weights.l_ll, of, g);
         }
@@ -234,9 +242,8 @@ impl Reg<'_> {
             let c = self.class[i] as usize;
             let mean = f64::from(atlas.class_mean[c * atlas.ninputs]);
             let var = f64::from(atlas.class_cov[c * atlas.ncov()]);
-            let slope = slopes.at(self.image, p[i], mean);
-            add(g, -w.likelihood / var.sqrt(), slope);
-            *g = single(*g);
+            let slope = slopes.at(self.image, p[i], [mean, var.sqrt()], &mut of.window);
+            *g = plus(*g, -w.likelihood, slope);
         }
         if w.distance != 0.0 {
             // (the energy counts the ways to neighbours without a volume, but not the ways from a node

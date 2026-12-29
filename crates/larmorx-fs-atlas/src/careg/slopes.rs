@@ -6,48 +6,46 @@
 use crate::image::{Image, gaussian_kernel};
 use crate::reg::P3;
 
-/// The weights of a window's voxels for one width of the blur, along an axis: in the blurred value at the centre, and in
-/// its slope there.
+/// A window's blur: its kernel, and how a window stands in the image.
 pub(crate) struct Slopes {
-    own: Vec<f64>,
-    slope: Vec<f64>,
+    kernel: Vec<f32>,
     /// The window's half width in voxels.
     half: i64,
     /// Whether the windows are moved as FreeSurfer moves them where the image ends (FS-2327).
     moved: bool,
 }
 
-/// The weights of a window's voxels in its blurred value `at` voxels from its centre.
-fn weights(kernel: &[f32], half: i64, at: i64) -> Vec<f64> {
-    let mut w = vec![0.0; 2 * half as usize + 1];
-    let reach = kernel.len() as i64 / 2;
-    for (j, &k) in kernel.iter().enumerate() {
-        let i = (at + j as i64 - reach).clamp(-half, half) + half;
-        w[i as usize] += f64::from(k);
-    }
-    w
+/// The window's buffers: its voxels' distances, and each blur's values where the next one reads them.
+#[derive(Default)]
+pub(crate) struct Window {
+    voxels: Vec<f32>,
+    along_x: [Vec<f32>; 3],
+    along_y: [Vec<f32>; 5],
 }
 
 impl Slopes {
     /// `None` where the blur is too narrow for a window: no slope at all.
     pub(crate) fn new(sigma: f64, moved: bool) -> Option<Slopes> {
         let half = ((4.0 * sigma + 0.5).floor() as i64 + 1) / 2;
-        if half < 1 {
-            return None;
-        }
-        let kernel = gaussian_kernel(sigma);
-        let (next, last) = (weights(&kernel, half, 1), weights(&kernel, half, -1));
-        Some(Slopes {
-            own: weights(&kernel, half, 0),
-            slope: next.iter().zip(&last).map(|(a, b)| 0.5 * (a - b)).collect(),
+        (half >= 1).then(|| Slopes {
+            kernel: gaussian_kernel(sigma),
             half,
             moved,
         })
     }
 
-    /// The slope, per millimetre, of the distance to `mean` in the window around the voxel nearest to `p`.
-    pub(crate) fn at(&self, image: &Image, p: P3, mean: f64) -> P3 {
-        let (n, wide) = (image.dims, self.own.len() as i64);
+    /// The slope, per millimetre, of the distance to `mean` in units of `deviation` in the window around the voxel
+    /// nearest to `p`: the window's voxels in single precision, blurred along x, y and z in turn (each sum over the
+    /// kernel in single precision, the window's edge repeated), then half the difference of the centre's neighbours.
+    pub(crate) fn at(
+        &self,
+        image: &Image,
+        p: P3,
+        [mean, deviation]: [f64; 2],
+        of: &mut Window,
+    ) -> P3 {
+        let n = image.dims.map(|v| v as i64);
+        let wide = 2 * self.half + 1;
         let mut first = [0i64; 3];
         for a in 0..3 {
             let c = (p[a] + 0.5).floor();
@@ -57,36 +55,53 @@ impl Slopes {
             first[a] = c as i64 - self.half;
             if self.moved {
                 // a window that starts before the image starts with it; one that ends past it gives nothing
-                if first[a] + wide > n[a] as i64 {
+                if first[a] + wide > n[a] {
                     return [0.0; 3];
                 }
                 first[a] = first[a].max(0);
             }
         }
-        let mean = mean as f32;
-        let mut g = [0.0; 3];
-        for (k, (&wz, &sz)) in self.own.iter().zip(&self.slope).enumerate() {
-            let z = (first[2] + k as i64).clamp(0, n[2] as i64 - 1) as usize;
-            let mut of = [0.0; 3];
-            for (j, (&wy, &sy)) in self.own.iter().zip(&self.slope).enumerate() {
-                let y = (first[1] + j as i64).clamp(0, n[1] as i64 - 1) as usize;
-                let row = &image.data[(z * n[1] + y) * n[0]..][..n[0]];
-                let (mut value, mut slope) = (0.0, 0.0);
-                for (i, (&wx, &sx)) in self.own.iter().zip(&self.slope).enumerate() {
-                    let x = (first[0] + i as i64).clamp(0, n[0] as i64 - 1) as usize;
-                    let v = f64::from((row[x] - mean).abs());
-                    value += wx * v;
-                    slope += sx * v;
+        let at = |a: usize, k: i64| (first[a] + k).clamp(0, n[a] - 1) as usize;
+        of.voxels.clear();
+        for z in 0..wide {
+            for y in 0..wide {
+                let row = (at(2, z) * image.dims[1] + at(1, y)) * image.dims[0];
+                for x in 0..wide {
+                    let v = f64::from(image.data[row + at(0, x)]) - mean;
+                    of.voxels.push((v.abs() / deviation) as f32);
                 }
-                of[0] += wy * slope;
-                of[1] += sy * value;
-                of[2] += wy * value;
             }
-            g[0] += wz * of[0];
-            g[1] += wz * of[1];
-            g[2] += sz * of[2];
         }
-        [0, 1, 2].map(|a: usize| g[a] / image.sizes[a])
+        // a blurred value `by` voxels from the window's centre: `v(k)` its line
+        let blurred = |v: &dyn Fn(usize) -> f32, by: i64| -> f32 {
+            let reach = self.kernel.len() as i64 / 2;
+            let mut sum = 0f32;
+            for (j, &k) in self.kernel.iter().enumerate() {
+                let at = (self.half + by + j as i64 - reach).clamp(0, wide - 1);
+                sum += k * v(at as usize);
+            }
+            sum
+        };
+        let w = wide as usize;
+        for (by, out) in (-1..=1).zip(&mut of.along_x) {
+            let line = |yz: usize| blurred(&|x| of.voxels[yz * w + x], by);
+            out.clear();
+            out.extend((0..w * w).map(line));
+        }
+        // (the places the last blur reads: the centre's neighbours along x and y, and the centre)
+        let places = [(0, 0), (2, 0), (1, -1), (1, 1), (1, 0)];
+        for ((x, by), out) in places.into_iter().zip(&mut of.along_y) {
+            let line = |z: usize| blurred(&|y| of.along_x[x][z * w + y], by);
+            out.clear();
+            out.extend((0..w).map(line));
+        }
+        let value = |k: usize, by: i64| f64::from(blurred(&|z| of.along_y[k][z], by));
+        let slope = [
+            value(1, 0) - value(0, 0),
+            value(3, 0) - value(2, 0),
+            value(4, 1) - value(4, -1),
+        ];
+        std::array::from_fn(|a| slope[a] / (2.0 * image.sizes[a]))
     }
 }
 
@@ -111,7 +126,12 @@ mod tests {
         ] {
             let of = Slopes::new(sigma, true).unwrap();
             for (mean, sign) in [(-10.0, 2.0), (100.0, -2.0)] {
-                let g = of.at(&ramp, [12.3, 11.0, 12.0], mean);
+                let g = of.at(
+                    &ramp,
+                    [12.3, 11.0, 12.0],
+                    [mean, 1.0],
+                    &mut Window::default(),
+                );
                 assert!((g[0] / sign - share).abs() < 2e-5, "{sigma}: {g:?}");
                 assert!(g[1].abs() < 1e-5 && g[2].abs() < 1e-5);
             }
@@ -127,7 +147,9 @@ mod tests {
             Slopes::new(1.0, true).unwrap(),
             Slopes::new(1.0, false).unwrap(),
         );
-        let at = |s: &Slopes, x: f64| s.at(&bowl, [x, 12.0, 12.0], 0.0)[0];
+        let at = |s: &Slopes, x: f64| {
+            s.at(&bowl, [x, 12.0, 12.0], [0.0, 1.0], &mut Window::default())[0]
+        };
         assert_eq!(at(&moved, 0.0), at(&moved, 2.0));
         assert_eq!(at(&moved, 22.0), 0.0);
         assert_eq!(at(&moved, 12.0), at(&own, 12.0));

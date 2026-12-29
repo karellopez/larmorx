@@ -108,6 +108,7 @@ pub(crate) struct Values {
     pub v: Vec<f64>,
     pub slopes: Vec<D3>,
     pub pull: Vec<f64>,
+    pub window: super::slopes::Window,
 }
 
 impl Values {

@@ -1026,9 +1026,8 @@ impl<'a> Reg<'a> {
         let (smooth, barrier) = (w.l_smoothness != 0.0, w.l_jacobian != 0.0);
         let plane = ny * nz;
         let chunk = slab_chunk(nx);
-        let further = w.extra.any()
-            || this.several()
-            || !(this.drawn_to.is_empty() && this.pulled.is_empty());
+        let further = w.extra.any() || this.several();
+        let drawn = !(this.drawn_to.is_empty() && this.pulled.is_empty());
         let fill = |x: usize, before: Option<&Plane>, q: &mut Plane| {
             let p = &this.pos[x * plane..(x + 1) * plane];
             q.fill(before, nz, p, None);
@@ -1047,7 +1046,13 @@ impl<'a> Reg<'a> {
             for d in 0..slabs {
                 let x = x0 + d;
                 out(d, &mut |slab: &mut [P3]| {
-                    slab.fill([0.0; 3]);
+                    if drawn {
+                        for (i, g) in slab.iter_mut().enumerate() {
+                            *g = this.drawn(x * plane + i);
+                        }
+                    } else {
+                        slab.fill([0.0; 3]);
+                    }
                     // `-MAP`'s pull, then the label term's part (§4.7 step 1)
                     if let Some(atlas) = this.atlas.as_ref().filter(|_| w.extra.map != 0.0) {
                         for (i, g) in slab.iter_mut().enumerate() {

@@ -142,9 +142,10 @@ impl Table {
                     }
                     for y in 1..n - 1 {
                         for x in 1..n - 1 {
+                            // (slices outermost: places as flat as each other are told apart by the sum's rounding)
                             let mut sum = 0f32;
-                            for j in 0..3 {
-                                for i in 0..3 {
+                            for i in 0..3 {
+                                for j in 0..3 {
                                     let row = (z + i - 1) * n * n + (y + j - 1) * n + x - 1;
                                     for v in &of[row..row + 3] {
                                         sum += v;

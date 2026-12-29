@@ -1,23 +1,24 @@
 # Parity: FreeSurfer mri_watershed: the clean room
 
-**All cases agree.** 26 cases on the `standard` tier: 26 pass, 0 rejected by both, 0 expected divergences, 0 failures.
+**All cases agree.** 19 cases on the `standard` tier: 19 pass, 0 rejected by both, 0 expected divergences, 0 failures.
 
 - **Validated:** larmorx freesurfer mri_watershed (the clean room, crates/larmorx-fs-volumes)
 - **Reference:** FreeSurfer 8.2.0's mri_watershed, run beside larmorx in a folder made for the case
 - **Test data:** larmorx-testdata `c9e326c56e38`, tier `standard`
-- **Generated:** 2026-12-28 on Linux x86_64, with `python -m larmorx_validation parity freesurfer-watershed --tier standard`
-- **Original programs:** 228 runs: 0 from the oracle cache, 228 run (228 never cached: the original varies); cache `<workspace>/oracles/cache`, mode `use`
+- **Generated:** 2026-12-29 on Linux x86_64, with `python -m larmorx_validation parity freesurfer-watershed --tier standard`
+- **Original programs:** 261 runs: 0 from the oracle cache, 261 run (261 never cached: the original varies); cache `<workspace>/oracles/cache`, mode `use`
 
-**Compared:** 134 chosen lines (every option, on heads made for the test and on a real one with recon-all's atlas, and the failures), heads made with a seed and seeded options: exit status, both streams and every file written, the surfaces among them.
+**Compared:** 137 chosen lines (every option, on heads made for the test and on a real one with recon-all's atlas, and the failures), heads made with a seed and seeded options: exit status, both streams and every file written, the surfaces among them.
+**Real heads changed by chance** (30 here, 660 besides): recorded heads with a shading, noise, a lesion, no neck, moved, brighter or darker, stored in another kind, most with the atlas.
 Recon-all's call on the recorded heads, against what the recordings kept: every byte of the volume and the log's lines, in both modes, on one thread and on four.
 
-**Time** of recon-all's call on a recorded head (`mri_watershed -T1 -brain_atlas average/RB_all_withskull_2020_01_02.gca transforms/talairach_with_skull.lta T1.mgz out.mgz`, 256³ voxels), in seconds, the program's start, reading and writing included (the machine's load was 20: a first estimate unless it is near 0):
+**Time** of recon-all's call on a recorded head (`mri_watershed -T1 -brain_atlas average/RB_all_withskull_2020_01_02.gca transforms/talairach_with_skull.lta T1.mgz out.mgz`, 256³ voxels), in seconds, the program's start, reading and writing included (the machine's load was 3: a first estimate unless it is near 0):
 
 | Threads | FreeSurfer | larmorx | FreeSurfer, processor | larmorx, processor |
 |---|---|---|---|---|
-| 1 | 13.4 | 2.1 | 13.4 | 2.1 |
-| 4 | 10.6 | 1.4 | 14.3 | 2.2 |
-| 8 | 11.0 | 1.5 | 19.2 | 2.7 |
+| 1 | 7.5 | 1.6 | 7.5 | 1.6 |
+| 4 | 7.6 | 1.1 | 10.1 | 1.8 |
+| 8 | 7.6 | 1.0 | 13.2 | 1.9 |
 
 ## Thresholds
 
@@ -30,15 +31,16 @@ Recon-all's call on the recorded heads, against what the recordings kept: every 
 
 | Category | Cases | Pass | Both reject | Expected divergence | Fail |
 |---|---|---|---|---|---|
+| changed | 1 | 1 | 0 | 0 | 0 |
 | lines | 6 | 6 | 0 | 0 | 0 |
 | random | 3 | 3 | 0 | 0 | 0 |
-| recorded | 17 | 17 | 0 | 0 | 0 |
+| recorded | 9 | 9 | 0 | 0 | 0 |
 
 ## Environment
 
 | Component | Version |
 |---|---|
-| larmorx | 0.1.0rc1 (fb3dc349e39d) |
+| larmorx | 0.1.0rc1 (3e0e39e7742c) |
 | larmorx-testdata | c9e326c56e38 |
 | Python | 3.12.16 |
 | Platform | Linux x86_64 (Linux-6.8.0-138-generic-x86_64-with-glibc2.35) |
@@ -62,20 +64,13 @@ The clean room was written from `specs/mri_watershed.md` and runs of FreeSurfer'
 | `random-smoke` | pass | 2/2 | 3 lines drawn with volumes made for them |
 | `random-standard` | pass | 2/2 | 40 lines drawn with volumes made for them |
 | `random-further` | pass | 2/2 | further heads made with a seed |
+| `random-changed` | pass | 2/2 | recorded heads changed with a seed |
 | `calls-ds000005-sub-01-classic` | pass | 4/4 | recon-all's call on a recorded head |
-| `calls-ds000005-sub-01-v8` | pass | – | recon-all's call on a recorded head |
-| `calls-ds000114-sub-01-classic-base` | pass | – | recon-all's call on a recorded head |
-| `calls-ds000114-sub-01-classic-long` | pass | – | recon-all's call on a recorded head |
 | `calls-ds000114-sub-01-classic-tp1` | pass | 4/4 | recon-all's call on a recorded head |
 | `calls-ds000114-sub-01-classic-tp2` | pass | 4/4 | recon-all's call on a recorded head |
 | `calls-ds000228-sub-pixar008-classic` | pass | 4/4 | recon-all's call on a recorded head |
-| `calls-ds000228-sub-pixar008-v8` | pass | – | recon-all's call on a recorded head |
 | `calls-ds000256-sub-CTS203-classic-t2pial` | pass | 4/4 | recon-all's call on a recorded head |
 | `calls-ds002422-sub-02-classic` | pass | 4/4 | recon-all's call on a recorded head |
-| `calls-ds002422-sub-02-v8` | pass | – | recon-all's call on a recorded head |
 | `calls-ds004173-sub-603309-classic` | pass | 3/3 | recon-all's call on a recorded head |
-| `calls-ds004173-sub-603309-v8` | pass | – | recon-all's call on a recorded head |
 | `calls-ds005003-sub-RS001-classic` | pass | 4/4 | recon-all's call on a recorded head |
-| `calls-ds005003-sub-RS001-v8` | pass | – | recon-all's call on a recorded head |
 | `calls-ds005454-sub-16-classic` | pass | 3/3 | recon-all's call on a recorded head |
-| `calls-ds005454-sub-16-v8` | pass | – | recon-all's call on a recorded head |

@@ -29,12 +29,12 @@ package of its own, `larmorx-freesurfer` (built from `crates-freesurfer/` until 
 and `"auto"` (the default) takes the replica where that program is found. Without it `"replica"`
 raises `larmorx.ReplicaNotFoundError` in Python and ends the command with exit status 127.
 
-Its morph is FreeSurfer's, every node to the last bit, in @EXACT@ of 42 whole registrations: recon-all's call
+Its morph is FreeSurfer's, every node to the last bit, in 41 of 42 whole registrations: recon-all's call
 on six heads, each as recorded and with its voxels changed by one unit in six ways. A registration makes some
 500 steps, and each step's size hangs on the last digits of sums over two million nodes. Where one of those
 digits differs once, the two programs take different ways from there, as FreeSurfer's own runs do when a voxel
-changes by one unit; the other @PARTED@ morphs lie @FAR@ mm from FreeSurfer's on average, FreeSurfer's own runs
-0.4 to 0.9 mm from each other ([the record](../validation/freesurfer-mri-ca-register-clean-room.md)). The
+changes by one unit. That happens in the one other registration, whose morph lies 0.04 mm from FreeSurfer's on
+average; FreeSurfer's own runs lie 0.4 to 0.9 mm from each other ([the record](../validation/freesurfer-mri-ca-register-clean-room.md)). The
 result is the same bytes at any thread count and on every processor.
 
 ## `mri_ca_register`

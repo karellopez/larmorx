@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The first steps and the steps on the volumes (`specs/recon-all.md` §7, §8).
 
+use larmorx_core::defects::{FS_1819, FS_1821, FS_1827, FS_1828, FS_1831};
 use larmorx_fs_core::Stop;
 use larmorx_fs_core::files::path_of;
 
@@ -212,7 +213,7 @@ impl Stage<'_> {
     }
 
     /// Everything goes but the images as they were converted.
-    pub fn super_clean(&mut self) {
+    pub fn super_clean(&mut self) -> Result<(), Stop> {
         let folders = [
             "label",
             "scripts",
@@ -241,7 +242,18 @@ impl Stage<'_> {
             .collect();
         names.sort();
         if names.is_empty() {
-            return;
+            let reproduce = self.mode().reproduce();
+            let told = if reproduce {
+                "the shell's end"
+            } else {
+                "nothing to remove"
+            };
+            self.p.note(&FS_1819, told);
+            if reproduce {
+                self.p.put_err(b"set: No match.\n");
+                return Err(Stop::Exit(1));
+            }
+            return Ok(());
         }
         self.p.put_out(&text![b"rm -v ", names.join(&b' '), b"\n"]);
         for name in names.into_iter().filter(|_| !self.o.dry) {
@@ -255,6 +267,7 @@ impl Stage<'_> {
                     .put_err(&text![b"rm: cannot remove '", name, b"': ", why, b"\n"]);
             }
         }
+        Ok(())
     }
 
     // ------------------------------------------------------------------ §7
@@ -275,11 +288,34 @@ impl Stage<'_> {
                 self.asked("--nslices", &made)?,
             ];
             let one = first.get_or_insert_with(|| size.clone());
+            let number = |s: &Vec<u8>| !s.is_empty() && s.iter().all(u8::is_ascii_digit);
+            if k > 0 && !size.iter().chain(one.iter()).all(number) {
+                let reproduce = self.mode().reproduce();
+                let told = if reproduce {
+                    "the shell's end"
+                } else {
+                    "the error exit"
+                };
+                self.p.note(&FS_1821, told);
+                if reproduce {
+                    self.p.put_err(b"if: Expression Syntax.\n");
+                    return Err(Stop::Exit(1));
+                }
+                return Err(self.refuse(text![b"ERROR: cannot read the size of ", made]));
+            }
             if *one != size {
-                let (one, two) = (one.join(&b' '), size.join(&b' '));
-                self.say(To::BOTH, "ERROR: inputs have mismatched dimensions!");
-                self.say(To::BOTH, text![self.at("mri/orig/001.mgz"), b" is ", one]);
-                return Err(self.refuse(text![made, b" is ", two]));
+                let (one, two) = (one.join(&b" x "[..]), size.join(&b" x "[..]));
+                let text = text![
+                    b"ERROR: inputs have mismatched dimensions!\n",
+                    self.at("mri/orig/001.mgz"),
+                    b" is\n",
+                    one,
+                    b" while\n",
+                    made,
+                    b" is\n",
+                    two
+                ];
+                return Err(self.refuse(text));
             }
         }
         self.o.inputs = images;
@@ -839,6 +875,22 @@ impl Stage<'_> {
                 .map(|_| words![["-W", "ctrl_vol.mgz", "bias_vol.mgz"]]);
             let points = self.at("tmp/control.dat");
             let points = path_of(&points).exists().then(|| words!["-f", points]);
+            let mut own = self.x("mri_normalize");
+            if self.long() {
+                let theirs = self.x("mri_nu_correct.mni");
+                if own != theirs {
+                    let reproduce = self.mode().reproduce();
+                    let told = if reproduce {
+                        "the options of mri_nu_correct.mni"
+                    } else {
+                        "its own options"
+                    };
+                    self.p.note(&FS_1828, told);
+                    if reproduce {
+                        own = theirs;
+                    }
+                }
+            }
             let line = words![
                 "mri_normalize",
                 "-g",
@@ -849,7 +901,7 @@ impl Stage<'_> {
                 self.protocol(),
                 self.o.least.then_some("-noconform"),
                 kept,
-                self.x("mri_normalize"),
+                own,
                 "nu.mgz",
                 "T1.mgz"
             ];
@@ -910,6 +962,7 @@ impl Stage<'_> {
         }
         let (atlas, lta) = (self.gca_skull(), "transforms/talairach_with_skull.lta");
         let made = !self.there(lta) || self.o.clean.contains(&Clean::Lta);
+        let mut em = None;
         if !w.no_gca && !w.from_talairach && self.o.emreg_strip && made {
             let line = words![
                 "mri_em_register",
@@ -920,10 +973,22 @@ impl Stage<'_> {
                 &atlas,
                 lta
             ];
-            self.step(&line)?;
-            self.touch("skull.lta", &line);
+            em = Some(line);
         }
-        if self.o.multistrip {
+        let mut height = w.threshold.clone();
+        if height.is_none() {
+            let name = self.at("mri/optimal_preflood_height");
+            let text = std::fs::read(path_of(&name)).unwrap_or_default();
+            height = crate::words::split(&text).into_iter().next();
+            if let Some(h) = &height {
+                self.say(To::BOTH, text![b"Using optimal preflood height of ", h]);
+            }
+        }
+        if self.o.multistrip && height.is_none() {
+            if let Some(line) = em {
+                self.step(&line)?;
+                self.touch("skull.lta", &line);
+            }
             return self.multistrip(&atlas, lta);
         }
         let clean = self.o.clean.contains(&Clean::BrainMask);
@@ -943,25 +1008,8 @@ impl Stage<'_> {
                 if w.from_talairach { TAL } else { lta }
             ]
         });
-        let mut how = words![w.mode];
-        for (on, flag) in [
-            (w.less, "-less"),
-            (w.more, "-more"),
-            (w.atlas, "-atlas"),
-            (w.copy, "-copy"),
-        ] {
-            how.extend(words![on.then_some(flag)]);
-        }
-        if let Some(height) = &w.threshold {
-            how.extend(words!["-h", height]);
-        }
-        if let Ok(text) = std::fs::read(path_of(&self.at("scripts/seed-ws.crs.man.dat"))) {
-            let rows = text.split(|&c| c == b'\n').filter(|l| !l.starts_with(b"#"));
-            how.extend(words![
-                "-s",
-                rows.flat_map(crate::words::split).collect::<Vec<_>>()
-            ]);
-        }
+        let mut how = self.watershed_flags();
+        how.extend(words![height.map(|h| words!["-h", h])]);
         let line = words![
             "mri_watershed",
             keep,
@@ -972,6 +1020,11 @@ impl Stage<'_> {
             "T1.mgz",
             "brainmask.auto.mgz"
         ];
+        if let Some(em) = em {
+            // (FreeSurfer's script has the next command's line by then, for the record of an error)
+            self.step_named(&em, &words!["mri_watershed"])?;
+            self.touch("skull.lta", &em);
+        }
         self.step(&line)?;
         self.touch("skull_strip", &line);
         self.cut()?;
@@ -1051,7 +1104,29 @@ impl Stage<'_> {
         self.step(&words!["cp", "brainmask.auto.mgz", "brainmask.mgz"])
     }
 
-    /// Twelve masks side by side, of three volumes and four heights each; the likeliest is kept.
+    /// The flags of `mri_watershed` but the height.
+    fn watershed_flags(&self) -> crate::words::Line {
+        let w = &self.o.watershed;
+        let mut how = words![w.mode];
+        for (on, flag) in [
+            (w.less, "-less"),
+            (w.more, "-more"),
+            (w.atlas, "-atlas"),
+            (w.copy, "-copy"),
+        ] {
+            how.extend(words![on.then_some(flag)]);
+        }
+        if let Ok(text) = std::fs::read(path_of(&self.at("scripts/seed-ws.crs.man.dat"))) {
+            let rows = text.split(|&c| c == b'\n').filter(|l| !l.starts_with(b"#"));
+            how.extend(words![
+                "-s",
+                rows.flat_map(crate::words::split).collect::<Vec<_>>()
+            ]);
+        }
+        how
+    }
+
+    /// `-multistrip`: twelve masks side by side, of three volumes and four heights each; the likeliest is kept.
     fn multistrip(&mut self, atlas: &[u8], lta: &str) -> Result<(), Stop> {
         let given = self
             .p
@@ -1063,6 +1138,8 @@ impl Stage<'_> {
         let mask = |v: &str, h: &[u8]| text![b"brainmask_", v, b"_PFH", h, b".auto.mgz"];
         let clean = self.o.clean.contains(&Clean::BrainMask);
         let keep = self.there("brainmask.auto.mgz") && self.there("brainmask.mgz") && !clean;
+        let how = self.watershed_flags();
+        let with = (!self.o.watershed.no_gca).then(|| words!["-brain_atlas", atlas.to_vec(), lta]);
         let mut together = crate::stage::Together::default();
         for v in volumes {
             for h in &heights {
@@ -1072,9 +1149,8 @@ impl Stage<'_> {
                 let line = words![
                     "mri_watershed",
                     keep,
-                    "-brain_atlas",
-                    atlas.to_vec(),
-                    lta,
+                    with.clone(),
+                    how.clone(),
                     "-h",
                     h,
                     self.x("mri_watershed"),
@@ -1092,20 +1168,34 @@ impl Stage<'_> {
             }
             return self.masked();
         }
-        self.all(together)?;
+        self.all_told(together, To::OUT)?;
         let mut together = crate::stage::Together::default();
         for h in &heights {
             let made = mask("orig", h);
             self.next_always(&mut together);
             self.beside_always(&mut together, &words!["mri_mask", "T1.mgz", &made, &made]);
         }
-        self.all(together)?;
+        self.all_told(together, To::OUT)?;
+        let last = crate::words::split(&self.last);
+        self.touch("skull_strip", &last);
         let gca = self.gca();
-        let mut best: Option<(f64, Vec<u8>, &str, Vec<u8>)> = None;
+        #[allow(clippy::type_complexity)]
+        let mut best: Option<(f64, Vec<u8>, &str, Vec<u8>, Vec<u8>)> = None;
         for v in volumes {
             for h in &heights {
                 let made = mask(v, h);
-                let line = words!["mri_log_likelihood", ["-orig", "T1.mgz"], &made, &gca, lta];
+                if !self.o.dry && !self.there(&made) {
+                    continue;
+                }
+                let own = self.x("mri_log_likelihood");
+                let line = words![
+                    "mri_log_likelihood",
+                    ["-orig", "T1.mgz"],
+                    &made,
+                    own,
+                    &gca,
+                    lta
+                ];
                 self.show(&line);
                 if self.o.dry {
                     continue;
@@ -1120,15 +1210,38 @@ impl Stage<'_> {
                     .map(<[u8]>::to_vec)
                     .unwrap_or_default();
                 let value = larmorx_core::cscan::strtod(&last).0;
+                self.say(To::BOTH, text![&made, b" log_likelihood= ", &last]);
                 if status != 0 {
-                    return Err(self.failed());
+                    let reproduce = self.mode().reproduce();
+                    let told = if reproduce {
+                        "its last line taken for the likelihood"
+                    } else {
+                        "the error exit"
+                    };
+                    self.p.note(&FS_1831, told);
+                    if !reproduce {
+                        return Err(self.failed());
+                    }
+                    if last.is_empty() || last.iter().any(|c| c.is_ascii_alphabetic()) {
+                        self.p.put_err(b"if: Expression Syntax.\n");
+                        return Err(Stop::Exit(1));
+                    }
                 }
-                if best.as_ref().is_none_or(|b| value > b.0) {
-                    best = Some((value, made, v, h.clone()));
+                if self.mode().reproduce() && last.contains(&b'.') {
+                    // (the shell compares whole numbers alone)
+                    self.p.put_err(b"if: Badly formed number.\n");
+                    return Err(Stop::Exit(1));
+                }
+                let better = best.as_ref().is_none_or(|b| value > b.0);
+                if better && value > -9_999_999_999.0 {
+                    best = Some((value, made, v, h.clone(), last));
                 }
             }
         }
-        if let Some((_, made, v, h)) = best {
+        let Some((_, made, v, h, value)) = best else {
+            return Err(self.refuse("ERROR: failure in calculating best preflood height param."));
+        };
+        {
             let _ = std::fs::write(
                 path_of(&self.at("mri/optimal_preflood_height")),
                 text![h, b"\n"],
@@ -1138,6 +1251,19 @@ impl Stage<'_> {
                 text![v, b"\n"],
             );
             self.step(&words!["cp", made, "brainmask.auto.mgz"])?;
+            self.say(
+                To::BOTH,
+                text![
+                    b"Optimal input vol: ",
+                    v,
+                    b", pre-flood height= ",
+                    h,
+                    b", results in log_likelihood= ",
+                    value
+                ],
+            );
+            let last = crate::words::split(&self.last);
+            self.touch("log_likelihood", &last);
         }
         self.cut()?;
         self.masked()
@@ -1252,7 +1378,7 @@ impl Stage<'_> {
             let twm = (o.twm.is_some() || (!self.mode().reproduce() && path_of(&points).exists()))
                 .then(|| words!["-twm", points]);
             let (begun, twm) = if self.long() {
-                (words![twm, self.from_base()], None)
+                (words![twm, self.of_base()], None)
             } else {
                 (words!["-T", lta], twm)
             };
@@ -1352,7 +1478,22 @@ impl Stage<'_> {
                 atlas,
                 "aseg.auto_noCCseg.mgz"
             ];
-            self.step(&line)?;
+            self.show(&line);
+            if !self.o.dry && !self.programs.has("mri_ca_label") {
+                return Err(self.lacking("mri_ca_label"));
+            }
+            if !self.o.dry && self.run(&line)?.status != 0 {
+                let reproduce = self.mode().reproduce();
+                let told = if reproduce {
+                    "the run goes on"
+                } else {
+                    "the error exit"
+                };
+                self.p.note(&FS_1827, told);
+                if !reproduce {
+                    return Err(self.failed());
+                }
+            }
         }
         if self.o.steps.has(Step::CcSeg) {
             self.title(CA, "CC Seg");
@@ -1646,10 +1787,12 @@ impl Stage<'_> {
             ];
             self.step(&last)?;
         }
-        if self.long() && !edited && (self.o.base_edits || !there) {
-            if self.edits_of_others("wm.mgz", "wm.mgz", self.o.base_edits)? {
-                last = crate::words::split(&self.last.clone());
-            }
+        if self.long()
+            && !edited
+            && (self.o.base_edits || !there)
+            && self.edits_of_others("wm.mgz", "wm.mgz", self.o.base_edits)?
+        {
+            last = crate::words::split(&self.last);
         }
         self.touch("wmsegment", &last);
         Ok(())
@@ -1741,7 +1884,8 @@ impl Stage<'_> {
         self.go("mri");
         let lta = "transforms/talairach.lta";
         let xform = self.there(lta).then(|| words!["-xform", lta]);
-        let both = self.there("filled.mgz") && self.there("filled.auto.mgz");
+        let first = !self.there("filled.auto.mgz");
+        let both = self.there("filled.mgz") && !first;
         let table = text![self.home, b"/SubCorticalMassLUT.txt"];
         let edited = self.o.filled_edit.then(|| {
             words![
@@ -1774,7 +1918,7 @@ impl Stage<'_> {
         ];
         self.step(&line)?;
         let mut last = line;
-        if self.o.filled_edit && !both && !self.o.dry {
+        if self.o.filled_edit && first && !self.o.dry {
             last = words!["cp", "filled.mgz", "filled.auto.mgz"];
             self.put(To::ALL, &text![b" ", last.join(&b' '), b"\n"]);
             self.work(&last)?;

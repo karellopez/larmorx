@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The checks before anything runs (`specs/recon-all.md` §3), the subject's folders, and what a call sets up before its first step.
 
-use larmorx_core::defects::{FS_1809, FS_1810, FS_1811, FS_1820};
+use larmorx_core::defects::{FS_1809, FS_1810, FS_1811, FS_1812, FS_1813, FS_1815, FS_1820};
 use larmorx_fs_core::files::path_of;
 use larmorx_fs_core::{Environment, Process, Stop, system as machine};
 
@@ -44,7 +44,7 @@ pub(crate) fn start<'a>(
                 group,
                 b"\n"
             ]);
-            return Err(early_exit(p, o.subject.as_deref(), Some(&subjects)));
+            return Err(early_exit(p, o.subject.as_deref(), None));
         }
         p.note(
             &FS_1809,
@@ -62,7 +62,7 @@ pub(crate) fn start<'a>(
                 args.join(&b' '),
                 b"\n"
             ]);
-            return Err(early_exit(p, o.subject.as_deref(), Some(&subjects)));
+            return Err(early_exit(p, o.subject.as_deref(), None));
         }
     }
     if let Some(mask) = &o.umask {
@@ -85,6 +85,18 @@ pub(crate) fn start<'a>(
         .subjects
         .clone()
         .or_else(|| p.env.get("SUBJECTS_DIR").map(<[u8]>::to_vec));
+    if o.subjects.is_some() && !p.env.is_set("SUBJECTS_DIR") {
+        let told = if reproduce {
+            "the shell's end"
+        } else {
+            "-sd's folder"
+        };
+        p.note(&FS_1812, told);
+        if reproduce {
+            p.put_err(b"SUBJECTS_DIR: Undefined variable.\n");
+            return Err(Stop::Exit(1));
+        }
+    }
     let Some(folder) = folder else {
         return refuse(
             p,
@@ -153,6 +165,7 @@ pub(crate) fn start<'a>(
         running: Vec::new(),
         later: std::cell::RefCell::default(),
     };
+    s.programs_there()?;
     let _ = std::fs::create_dir_all(path_of(&s.own));
     s.version()?;
     s.call()?;
@@ -161,25 +174,39 @@ pub(crate) fn start<'a>(
     Ok(s)
 }
 
+const NETWORKS: [(&str, &str); 13] = [
+    ("-synthstrip", "mri_synthstrip"),
+    ("-synthseg", "mri_synthseg"),
+    ("-cblum-from-synthseg", "mri_synthseg"),
+    ("-synthseg-for-surf", "mri_synthseg"),
+    ("-synthsr", "mri_synthsr"),
+    ("-synthmorph", "fs-synthmorph-reg"),
+    ("-samseg", "samseg"),
+    ("-samseg-reg", "run_samseg"),
+    ("-topofit", "topofit"),
+    ("-josareg", "mris_register_josa"),
+    ("-fix-ento-wm", "mri_entowm_seg"),
+    ("-fix-mca-dura", "mri_mcadura_seg"),
+    ("-fix-vsinus", "mri_vsinus_seg"),
+];
+const WHERE: &str = "FreeSurfer's networks run with larmorx's exact replica (--implementation replica, the package larmorx-freesurfer), which looks for them in your own FreeSurfer";
+
+/// One of FreeSurfer 8's networks among the flags.
+pub(crate) fn lacking_network(args: &[Vec<u8>]) -> Option<String> {
+    if let Some((flag, program)) = NETWORKS
+        .iter()
+        .find(|(f, _)| args.iter().any(|a| a == f.as_bytes()))
+    {
+        return Some(format!(
+            "recon-all {flag}: larmorx has no clean room of {program} yet. {WHERE}"
+        ));
+    }
+    None
+}
+
 /// What a call asks for that larmorx has no clean room of: FreeSurfer 8's own stream, which is what recon-all runs without `-no-v8`, and its
 /// neural networks one by one.
 pub(crate) fn lacking(p: &Process, args: &[Vec<u8>]) -> Option<String> {
-    const NETWORKS: [(&str, &str); 13] = [
-        ("-synthstrip", "mri_synthstrip"),
-        ("-synthseg", "mri_synthseg"),
-        ("-cblum-from-synthseg", "mri_synthseg"),
-        ("-synthseg-for-surf", "mri_synthseg"),
-        ("-synthsr", "mri_synthsr"),
-        ("-synthmorph", "fs-synthmorph-reg"),
-        ("-samseg", "samseg"),
-        ("-samseg-reg", "run_samseg"),
-        ("-topofit", "topofit"),
-        ("-josareg", "mris_register_josa"),
-        ("-fix-ento-wm", "mri_entowm_seg"),
-        ("-fix-mca-dura", "mri_mcadura_seg"),
-        ("-fix-vsinus", "mri_vsinus_seg"),
-    ];
-    const WHERE: &str = "FreeSurfer's networks run with larmorx's exact replica (--implementation replica, the package larmorx-freesurfer), which looks for them in your own FreeSurfer";
     let last = |words: [&[u8]; 2]| args.iter().rposition(|a| words.contains(&&a[..]));
     let (new, old) = (last([b"-v8", b"--v8"]), last([b"-no-v8", b"--no-v8"]));
     let stream = match (new, old) {
@@ -191,16 +218,72 @@ pub(crate) fn lacking(p: &Process, args: &[Vec<u8>]) -> Option<String> {
             "recon-all runs FreeSurfer 8's own stream unless -no-v8 is given, and larmorx has no clean room of its neural networks yet: add -no-v8 for the classic stream. {WHERE}"
         ));
     }
-    if let Some((flag, program)) = NETWORKS
-        .iter()
-        .find(|(f, _)| args.iter().any(|a| a == f.as_bytes()))
-    {
-        return Some(format!(
-            "recon-all {flag}: larmorx has no clean room of {program} yet. {WHERE}"
-        ));
+    if let Some(text) = lacking_network(args) {
+        return Some(text);
+    }
+    if args.iter().any(|a| a == b"-sbatch") && !args.iter().any(|a| a == b"-no-sbatch") {
+        return Some("recon-all -sbatch: larmorx submits no jobs: put the call without -sbatch into a job script of your own".to_owned());
     }
     let restart = args.iter().any(|a| a == b"-restart");
     restart.then(|| "recon-all -restart, a flag of FreeSurfer's developers, is not there: without it a call goes on where the last one stopped (-autorecon2, -autorecon3, single steps)".to_owned())
+}
+
+/// The options that the subjects' folder gives every call: the `recon-all` line of its `global-expert-options.txt`.
+pub(crate) fn given_by_folder(p: &mut Process, args: &[Vec<u8>]) -> Vec<Vec<u8>> {
+    let named = args
+        .iter()
+        .rposition(|a| a == b"-sd")
+        .and_then(|k| args.get(k + 1))
+        .cloned();
+    let usual = p.env.get("SUBJECTS_DIR").map(<[u8]>::to_vec);
+    let file = |folder: &Option<Vec<u8>>| {
+        folder
+            .as_ref()
+            .map(|f| text![f, b"/global-expert-options.txt"])
+            .filter(|n| path_of(n).exists())
+    };
+    let options = |p: &Process, name: Option<Vec<u8>>| {
+        name.map_or_else(Vec::new, |n| {
+            let argv = words!["recon-all", n];
+            let (said, _, _) = crate::script(&p.env, p.mode(), "fsr-getxopts", &argv);
+            crate::words::split(&said)
+        })
+    };
+    let first = options(p, file(&usual));
+    if named.is_none() || named == usual {
+        return first;
+    }
+    let own = options(p, file(&named));
+    if own == first {
+        return own;
+    }
+    let reproduce = p.mode().reproduce();
+    let told = if reproduce {
+        "SUBJECTS_DIR's file"
+    } else {
+        "the file of -sd's folder"
+    };
+    p.note(&FS_1813, told);
+    if reproduce { first } else { own }
+}
+
+/// `-onlyversions` prints the versions and writes nothing; FreeSurfer's makes a subject's files, so it needs one.
+pub(crate) fn versions_only(p: &mut Process, home: &[u8], args: &[Vec<u8>]) -> bool {
+    if !args.iter().any(|a| a == b"-onlyversions") {
+        return false;
+    }
+    let reproduce = p.mode().reproduce();
+    let told = if reproduce {
+        "a subject's files made"
+    } else {
+        "nothing written"
+    };
+    p.note(&FS_1815, told);
+    if reproduce {
+        return false;
+    }
+    p.put_out(&text![crate::records::version(home), b"\n"]);
+    true
 }
 
 /// `-skip-done`: the subject's folder where it is finished already.
@@ -246,6 +329,92 @@ pub(crate) fn parameters(
         return Err(Stop::Exit(1));
     }
     Ok(texts)
+}
+
+/// The parameters of `recon-config.yaml` (`specs/recon-all-steps.md` §3): the key, its flag, and the value that FreeSurfer 8.2.0 installs.
+const KEYS: [(&str, &str, &str); 37] = [
+    ("GCA", "-gca", "RB_all_2020-01-02.gca"),
+    ("GCASkull", "-gca-skull", "RB_all_withskull_2020_01_02.gca"),
+    ("DoAntsN3", "-ants-n3", "False"),
+    ("SkipNuIntensityCor", "-skip-nu-intensity-cor", "False"),
+    ("DoAntsN4", "-no-ants-n4", "True"),
+    ("DoAntsDenoising", "-no-ants-denoise", "True"),
+    ("DoRemesh", "-no-remesh", "True"),
+    ("DoDecimation", "-decimate", "False"),
+    ("DecimationFaceArea", "-decimation-area", "0.5"),
+    ("RipWMSA", "-rip-wmsa", "False"),
+    ("RipLesion", "-rip-lesion", "False"),
+    ("CBVfindFirstPeakD1", "-first-peak-d1", "False"),
+    ("DefectsCortex", "-no-defects-cortex", "True"),
+    ("UseSamseg", "-samseg", "False"),
+    ("UseSynthSeg", "-synthseg", "False"),
+    ("CblumFromSynthSeg", "-cblum-from-synthseg", "False"),
+    ("SynthSegForSurf", "-synthseg-for-surf", "False"),
+    ("DoSynthSR", "-synthsr", "False"),
+    ("UseSynthMorph", "-synthmorph", "False"),
+    ("TopoFitLevel", "-topofit", "0"),
+    ("JosaReg", "-josareg", "0"),
+    ("UseGPU", "-gpu", "0"),
+    ("SynthStrip", "-synthstrip", "False"),
+    ("LongTransferBaseBFS", "-transfer-base-bfs", "False"),
+    ("UseStopMaskSCM", "-stopmask-scm", "False"),
+    ("FixEntoWM", "-fix-ento-wm", "False"),
+    ("NoFixEntoWM", "-no-fix-ento-wm", "False"),
+    ("FixGA", "-fix-ga", "False"),
+    ("NoFixGA", "-no-fix-ga", "False"),
+    ("FixACJ", "-fix-acj", "False"),
+    ("NoFixACJ", "-no-fix-acj", "False"),
+    ("FixMCADura", "-fix-mca-dura", "False"),
+    ("NoFixMCADura", "-no-fix-mca-dura", "False"),
+    ("FixVSinus", "-fix-vsinus", "False"),
+    ("NoFixVSinus", "-no-fix-vsinus", "False"),
+    ("SkipDone", "-skip-done", "False"),
+    ("UseGifti", "-gii", "False"),
+];
+
+/// What an installation's own `recon-config.yaml` asks for beside FreeSurfer's: the flags that say the same, to be read before the call's.
+pub(crate) fn given_by_site(p: &Process, home: &[u8]) -> Vec<Vec<u8>> {
+    let file = text![home, b"/etc/recon-config.yaml"];
+    if !path_of(&file).exists() {
+        return Vec::new();
+    }
+    let (said, _, _) = crate::script(&p.env, p.mode(), "rca-config2csh", &[file]);
+    let mut flags = Vec::new();
+    for line in said.split(|&c| c == b'\n') {
+        let line = String::from_utf8_lossy(line);
+        let Some((name, value)) = line
+            .trim()
+            .strip_prefix("set ")
+            .and_then(|l| l.split_once('='))
+        else {
+            continue;
+        };
+        let value = value
+            .trim()
+            .trim_matches(|c| c == '"' || c == '\'' || c == ';');
+        let Some((_, flag, usual)) = KEYS.iter().find(|(k, ..)| *k == name.trim()) else {
+            continue;
+        };
+        let on = |v: &str| match v {
+            "True" | "true" | "1" => Some(true),
+            "False" | "false" | "0" => Some(false),
+            _ => None,
+        };
+        let valued = ["-gca", "-gca-skull", "-decimation-area", "-topofit"].contains(flag);
+        let same = if valued {
+            value == *usual
+        } else {
+            on(value) == on(usual)
+        };
+        if same || value.is_empty() {
+            continue;
+        }
+        flags.push(flag.as_bytes().to_vec());
+        if valued {
+            flags.push(value.as_bytes().to_vec());
+        }
+    }
+    flags
 }
 
 /// The files that the call names, by their whole names.
@@ -398,6 +567,67 @@ impl Stage<'_> {
             return Err(self.refused("ERROR: version check failed"));
         }
         Ok(())
+    }
+
+    /// The programs behind the rarer flags: where one is missing the call ends before anything is written, not after an hour.
+    fn programs_there(&mut self) -> Result<(), Stop> {
+        if self.o.dry {
+            return Ok(());
+        }
+        let (o, steps) = (&self.o, &self.o.steps);
+        let place = |h: &str, s: &str| self.at(&format!("surf/repos.{h}.{s}.json"));
+        let placed = ["lh", "rh"].iter().any(|h| {
+            ["white", "pial"]
+                .iter()
+                .any(|s| path_of(&place(h, s)).exists())
+        });
+        let fields = steps.has(Step::Subfields);
+        let stripped = steps.has(Step::SkullStrip);
+        let asked = [
+            (steps.has(Step::Deface), "-deface", "mri_deface"),
+            (
+                o.mritotal && steps.has(Step::Talairach),
+                "-use-mritotal",
+                "talairach",
+            ),
+            (o.gcut && stripped, "-gcut", "mri_gcut"),
+            (
+                o.multistrip && stripped,
+                "-multistrip",
+                "mri_log_likelihood",
+            ),
+            (steps.has(Step::RmNeck), "-rmneck", "mri_remove_neck"),
+            (o.given.stop_mask, "-stopmask-scm", "mri_stopmask"),
+            (o.high_myelin.is_some(), "-high-myelin", "mris_apply_reg"),
+            (o.conf2hires, "-conf2hires", "conf2hires"),
+            (
+                placed && (steps.has(Step::White) || steps.has(Step::Pial)),
+                "surf/repos.*.json",
+                "mris_reposition_surface",
+            ),
+            (steps.has(Step::Lgi), "-lgi", "mris_compute_lgi"),
+            (steps.has(Step::LabelV1), "-label-v1", "predict_v1.sh"),
+            (
+                steps.has(Step::ExvivoEcAvg),
+                "-label-exvivo-ec-avg",
+                "mris_spherical_average",
+            ),
+            (fields, "-subfields", "segmentHA_T1.sh"),
+        ];
+        let lacking: Vec<String> = asked
+            .iter()
+            .filter(|(on, _, program)| *on && !self.programs.has(program))
+            .map(|(_, flag, program)| format!("{program} ({flag})"))
+            .collect();
+        if lacking.is_empty() {
+            return Ok(());
+        }
+        let text = format!(
+            "larmorx: no clean room yet of {}: --implementation replica (the package larmorx-freesurfer) runs it\n",
+            lacking.join(", ")
+        );
+        self.p.put_err(text.as_bytes());
+        Err(Stop::Exit(1))
     }
 
     /// The checks of the call itself, in the script's order.
@@ -574,7 +804,7 @@ impl Stage<'_> {
             self.p.put_out(&text![line, b"\n"]);
         }
         if self.o.super_clean {
-            self.super_clean();
+            self.super_clean()?;
         }
         if self.o.versions_only {
             // (the texts of the log on standard output, and no more files)

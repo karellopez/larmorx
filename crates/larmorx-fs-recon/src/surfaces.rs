@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The steps on the surfaces (`specs/recon-all.md` §9, 1 to 7).
 
+use larmorx_core::defects::FS_1832;
 use larmorx_fs_core::Stop;
 use larmorx_fs_core::files::path_of;
 
@@ -401,7 +402,11 @@ impl Stage<'_> {
         );
         let filled = [at("filled.auto.mgz"), at("filled.mgz")];
         let sources = words![&aseg, filled.to_vec(), &wm, &brain];
-        if !self.o.dry && self.needed(&made, &sources) {
+        let (reproduce, due) = (
+            self.mode().reproduce(),
+            !self.o.dry && self.needed(&made, &sources),
+        );
+        if due {
             let line = words![
                 "mri_stopmask",
                 "--o",
@@ -424,7 +429,17 @@ impl Stage<'_> {
                 text![line.join(&b' '), b"\n"],
             );
         }
-        self.say(To::ALL, "  StopMaskSCM update not needed");
+        if due {
+            let told = if reproduce {
+                "told as not needed"
+            } else {
+                "no such line"
+            };
+            self.p.note(&FS_1832, told);
+        }
+        if !due || reproduce {
+            self.say(To::ALL, "  StopMaskSCM update not needed");
+        }
         Ok(())
     }
 

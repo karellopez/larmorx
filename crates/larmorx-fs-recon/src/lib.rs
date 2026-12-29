@@ -27,6 +27,7 @@ mod words;
 pub use programs::{Call, Ended, Programs, Stream, Used};
 
 use std::io::Write;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 
 use larmorx_core::defects::UpstreamDefects;
@@ -121,6 +122,21 @@ fn whole(
         ]);
         return Ok(0);
     }
+    if start::versions_only(p, &home, args) {
+        return Ok(0);
+    }
+    let given = args;
+    let mut args = args.to_vec();
+    let more = start::given_by_folder(p, &args);
+    if !more.is_empty() {
+        p.put_out(&text![b"Adding options  ", more.join(&b' '), b"\n"]);
+        args.splice(..0, more);
+    }
+    let args = &args[..];
+    let home = match args.iter().rposition(|a| a == b"-csurfdir") {
+        Some(k) if k + 1 < args.len() => args[k + 1].clone(),
+        _ => home,
+    };
     let parameters = start::parameters(p, &home, args)?;
     // (the script's own arguments: those that are no parameter)
     let left = parameters[1].as_deref().unwrap_or_default();
@@ -129,7 +145,13 @@ fn whole(
         .iter()
         .map(|&c| if c == b'\n' { b' ' } else { c })
         .collect();
-    let o = match parse(p, args) {
+    let site = start::given_by_site(p, &home);
+    let words = [&site[..], args].concat();
+    if let Some(text) = start::lacking_network(&words) {
+        p.put_err(&text![b"larmorx: ", text, b"\n"]);
+        return Ok(1);
+    }
+    let o = match parse(p, &words) {
         Ok(o) => o,
         Err(Unread::Stop(stop)) => return Err(stop),
         Err(Unread::Flag(flag, subject)) => {
@@ -143,7 +165,7 @@ fn whole(
             return Err(records::early_exit(p, subject.as_deref(), None));
         }
     };
-    let mut s = start::start(p, programs, o, args, home, parameters)?;
+    let mut s = start::start(p, programs, o, given, home, parameters)?;
     if s.o.versions_only {
         return Ok(0);
     }
@@ -153,7 +175,7 @@ fn whole(
         .and_then(|()| s.tables())
         .and_then(|()| s.last_scripts());
     if done.is_ok() {
-        s.end(args);
+        s.end(given);
     }
     told.append(&mut s.running);
     let later = s.later.take();
@@ -193,7 +215,13 @@ pub(crate) fn temporary(p: &Process, what: &str) -> Vec<u8> {
         .map(<[u8]>::to_vec);
     let folder =
         folder.unwrap_or_else(|| larmorx_fs_core::env::os_bytes(std::env::temp_dir().as_os_str()));
-    text![folder, format!("/larmorx.{what}.{}", std::process::id())]
+    // (two runs may go on at once in one process)
+    static COUNT: AtomicUsize = AtomicUsize::new(0);
+    let count = COUNT.fetch_add(1, Ordering::Relaxed);
+    text![
+        folder,
+        format!("/larmorx.{what}.{}.{count}", std::process::id())
+    ]
 }
 
 /// Text that a function writes and its caller reads.

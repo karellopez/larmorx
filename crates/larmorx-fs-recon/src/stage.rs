@@ -130,10 +130,12 @@ impl Stage<'_> {
                 (To::LOG, self.texts.log_name.clone()),
                 (To::STATUS, self.texts.status_name.clone()),
             ] {
-                if to.has(place) && !name.is_empty() && !system::whole(&name) {
-                    if let Ok(mut file) = appended(&self.here(&name)) {
-                        let _ = file.write_all(text);
-                    }
+                if to.has(place)
+                    && !name.is_empty()
+                    && !system::whole(&name)
+                    && let Ok(mut file) = appended(&self.here(&name))
+                {
+                    let _ = file.write_all(text);
                 }
             }
         }
@@ -216,7 +218,12 @@ impl Stage<'_> {
         let argv = [vec![program.as_bytes().to_vec()], self.experts.clone()].concat();
         let (words, said, _) = crate::script(&self.env, self.p.mode(), "fsr-getxopts", &argv);
         self.later.borrow_mut().extend(said);
-        split(&words)
+        let words = split(&words);
+        // (the script's `echo` takes a lone -n for its own option, FS-1835)
+        if self.p.mode().reproduce() && words == [b"-n".to_vec()] {
+            return Vec::new();
+        }
+        words
     }
 
     /// One of recon-all's small scripts: what it printed and its status.
@@ -368,7 +375,8 @@ impl Stage<'_> {
             return Ok(());
         }
         let name = String::from_utf8_lossy(&line[0]).into_owned();
-        if !own_work(line) && !self.programs.has(&name) {
+        // (a termination script is the user's own program)
+        if !own_work(line) && !self.programs.has(&name) && !self.o.term.contains(&line[0]) {
             return Err(self.lacking(&name));
         }
         let ended = if own_work(line) {
@@ -470,7 +478,12 @@ impl Stage<'_> {
     }
 
     /// Runs what was put together; the texts of each stand one after the other when all have ended.
-    pub fn all(&mut self, mut together: Together) -> Result<(), Stop> {
+    pub fn all(&mut self, together: Together) -> Result<(), Stop> {
+        self.all_told(together, To::BOTH)
+    }
+
+    /// [`Stage::all`] with the lines about the waiting told in `to`.
+    pub fn all_told(&mut self, mut together: Together, to: To) -> Result<(), Stop> {
         together.0.retain(|j| !j.is_empty());
         let jobs = together.0;
         if jobs.is_empty() {
@@ -492,7 +505,7 @@ impl Stage<'_> {
         let list = numbers.join(" ");
         for n in &numbers {
             self.say(
-                To::BOTH,
+                to,
                 format!("Waiting for PID {n} of ({list}) to complete..."),
             );
         }
@@ -520,10 +533,7 @@ impl Stage<'_> {
         if failed {
             return Err(self.failed());
         }
-        self.say(
-            To::BOTH,
-            format!("PIDs ({list}) completed and logs appended."),
-        );
+        self.say(to, format!("PIDs ({list}) completed and logs appended."));
         Ok(())
     }
 
@@ -531,6 +541,15 @@ impl Stage<'_> {
     pub fn failed(&mut self) -> Stop {
         crate::records::error_exit(self);
         Stop::Exit(1)
+    }
+
+    /// A step whose failure FreeSurfer's script records under another command's line (FS-1829).
+    pub fn step_named(&mut self, line: &Line, other: &Line) -> Result<(), Stop> {
+        self.show(line);
+        if self.mode().reproduce() {
+            self.last = other.join(&b' ');
+        }
+        self.work(line)
     }
 
     /// A line, and the error exit.

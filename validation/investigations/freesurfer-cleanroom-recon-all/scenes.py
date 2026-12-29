@@ -74,6 +74,9 @@ SCENES = {
     "run": Scene(NEW | {"sub/scripts/IsRunning.lh+rh": "somebody\n"}),
     "runlh": Scene(NEW | {"sub/scripts/IsRunning.lh": "somebody\n"}),
     "long": Scene(LONG),
+    "global": Scene(
+        FULL | {"global-expert-options.txt": "recon-all -nosmooth2 -openmp 2\nmris_inflate -n 7\n"}
+    ),
     # a base, a time point of it and what a longitudinal run needs
     "base": Scene(
         DONE

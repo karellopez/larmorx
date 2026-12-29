@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! recon-all's arguments (`specs/recon-all.md` §2): read in order, a later one wins.
 
+use larmorx_core::defects::FS_1817;
 use larmorx_fs_core::files::path_of;
 use larmorx_fs_core::{Process, Stop};
 
@@ -138,7 +139,6 @@ pub(crate) struct Options {
     pub base_edits: bool,
     pub fuse: bool,
     pub v8: bool,
-    pub mail: Option<Vec<u8>>,
     pub check_version: bool,
 }
 
@@ -346,7 +346,6 @@ impl Options {
             base_edits: false,
             fuse: true,
             v8: false,
-            mail: None,
             check_version: true,
         }
     }
@@ -409,10 +408,8 @@ pub(crate) fn parse(p: &mut Process, args: &[Vec<u8>]) -> Result<Options, Unread
     let mut o = Options::new();
     let mut v = Values { rest: args.iter() };
     while let Some(flag) = v.rest.next() {
-        match &flag[..] {
-            b"-nosubcortseg" => o.normed = false,
-
-            _ => {}
+        if flag == b"-nosubcortseg" {
+            o.normed = false;
         }
         match &flag[..] {
             b"-canorm-usecps" => o.ca_points = true,
@@ -736,6 +733,10 @@ fn valued(p: &mut Process, o: &mut Options, flag: &[u8], v: &mut Values) -> Resu
             o.subject = Some(last_part(&v.one(p, flag)?).to_vec())
         }
         b"-sd" => o.subjects = Some(v.one(p, flag)?),
+        b"-csurfdir" => {
+            // (its installation is taken before the flags are read, `lib.rs`)
+            v.one(p, flag)?;
+        }
         b"-i" => o.inputs.push(v.one(p, flag)?),
         b"-T2" => (o.t2, o.t2pial) = (Some(v.one(p, flag)?), true),
         b"-FLAIR" => (o.flair, o.flairpial) = (Some(v.one(p, flag)?), true),
@@ -766,8 +767,22 @@ fn valued(p: &mut Process, o: &mut Options, flag: &[u8], v: &mut Values) -> Resu
         b"-notify" => o.notify = Some(v.one(p, flag)?),
         b"-umask" => o.umask = Some(v.one(p, flag)?),
         b"-grp" => o.group = Some(v.one(p, flag)?),
-        b"-mail" => o.mail = Some(v.one(p, flag)?),
-        b"-termscript" => o.term.push(v.one(p, flag)?),
+        b"-mail" => {
+            v.one(p, flag)?;
+            p.put_err(b"larmorx: recon-all -mail: larmorx sends no mail\n");
+        }
+        b"-termscript" => {
+            let script = v.one(p, flag)?;
+            if !runs(p, &script) {
+                p.put_out(&text![
+                    b"ERROR: termination script ",
+                    script,
+                    b" does not exist in your path\n"
+                ]);
+                return Err(Stop::Exit(1));
+            }
+            o.term.push(script);
+        }
         b"-expert" => o.expert = Some(v.one(p, flag)?),
         b"-custom-tal-atlas" => o.tal_atlas = Some(v.one(p, flag)?),
         b"-emregmask" => o.emreg_mask = Some(v.one(p, flag)?),
@@ -840,6 +855,19 @@ fn valued(p: &mut Process, o: &mut Options, flag: &[u8], v: &mut Values) -> Resu
             return Err(Stop::Exit(1));
         }
         b"-watershed" => {
+            if v.rest.len() == 0 {
+                let reproduce = p.mode().reproduce();
+                let told = if reproduce {
+                    "the shell's end"
+                } else {
+                    "the flag's own message"
+                };
+                p.note(&FS_1817, told);
+                if reproduce {
+                    p.put_err(b"argv: Subscript out of range.\n");
+                    return Err(Stop::Exit(1));
+                }
+            }
             let how = v.one(p, flag)?;
             p.put_out(&text![how, b"\n"]);
             o.watershed.mode = match &how[..] {
@@ -882,6 +910,16 @@ fn valued(p: &mut Process, o: &mut Options, flag: &[u8], v: &mut Values) -> Resu
         _ => return Ok(false),
     }
     Ok(true)
+}
+
+/// Whether there is a program of this name, by itself or on the search path.
+fn runs(p: &Process, name: &[u8]) -> bool {
+    let place = path_of(name);
+    if place.components().count() > 1 {
+        return place.is_file();
+    }
+    let list = p.env.get("PATH").map(path_of).unwrap_or_default();
+    std::env::split_paths(&list).any(|d| d.join(&place).is_file())
 }
 
 /// The error exit while the flags are read.

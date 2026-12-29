@@ -209,7 +209,10 @@ fn main() {
         println!("{text}");
     }
     let _ = std::io::stdout().flush();
-    eprintln!("{program}: said on standard error");
+    if program != "mri_log_likelihood" {
+        // (the last line of that one is its answer)
+        eprintln!("{program}: said on standard error");
+    }
     if let Some(file) = after(&args, "--count", 1).first() {
         // (`mri_binarize`'s count)
         let _ = std::fs::write(file, said(&format!("{program} --count")).unwrap_or_else(|| "7 100 7.0 7.0".into()) + "\n");

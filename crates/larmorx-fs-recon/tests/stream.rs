@@ -301,3 +301,27 @@ fn a_word_inside_a_name_is_no_call_for_help_unless_asked() {
     assert_eq!(status, 1);
     assert!(said.contains("Performs all, or any part of"));
 }
+
+#[test]
+fn an_installation_s_own_parameters_count_before_the_call_s() {
+    let folder = Folder::new("site");
+    std::fs::create_dir_all(folder.0.join("home/etc")).unwrap();
+    let parameters = "GCA:\n    value: other.gca\n    flags: -gca\n    descr: a\n\nDoAntsN4:\n    value: No\n    flags: -no-ants-n4\n    action: disable\n    descr: b\n";
+    std::fs::write(folder.0.join("home/etc/recon-config.yaml"), parameters).unwrap();
+    std::fs::write(folder.0.join("home/average/other.gca"), b"").unwrap();
+    std::fs::write(folder.0.join("home/average/mine.gca"), b"").unwrap();
+    let words = "-s s -no-v8 -nuintensitycor -gcareg";
+    let (status, said, calls) = run(&folder, words, UpstreamDefects::Fix, None);
+    assert_eq!(status, 0, "{said}");
+    let of =
+        |calls: &[String], name: &str| calls.iter().find(|c| c.starts_with(name)).unwrap().clone();
+    assert!(of(&calls, "mri_em_register").contains("average/other.gca"));
+    assert!(!of(&calls, "mri_nu_correct.mni").contains("--ants-n4"));
+    let (_, _, calls) = run(
+        &folder,
+        &format!("{words} -gca mine.gca"),
+        UpstreamDefects::Fix,
+        None,
+    );
+    assert!(of(&calls, "mri_em_register").contains("average/mine.gca"));
+}

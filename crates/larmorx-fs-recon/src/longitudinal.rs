@@ -211,7 +211,7 @@ impl Stage<'_> {
             return Ok(());
         }
         let clock = crate::system::Clocked::start(self.p, &line);
-        let before = std::mem::replace(&mut self.texts.log, None);
+        let before = self.texts.log.take();
         let (said, ended) = self.overheard(&line)?;
         self.texts.log = before;
         let times = clock.map(|c| c.stop(self.p, &ended)).unwrap_or_default();
@@ -314,7 +314,7 @@ impl Stage<'_> {
     }
 
     /// The registration of a time point to the atlas begins from its base's.
-    pub fn from_base(&self) -> Line {
+    pub fn of_base(&self) -> Line {
         let warp = text![self.base_folder(), b"/mri/transforms/talairach.m3z"];
         words![["-levels", "2", "-A", "1"], "-l", warp, "identity.nofile"]
     }

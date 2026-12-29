@@ -350,6 +350,7 @@ impl Stage<'_> {
     // ------------------------------------------------------------------ the tables
 
     fn region_tables(&mut self) -> Result<(), Stop> {
+        #[allow(clippy::type_complexity)]
         let all: [(Step, &str, &str, &[(&str, &str)], &str); 3] = [
             (
                 Step::ParcStats,
@@ -562,7 +563,7 @@ impl Stage<'_> {
         for h in self.each() {
             self.title(LONG, &format!("BA_exvivo Labels {h}"));
             for group in GROUPS {
-                self.from_average(h, group, "")?;
+                self.average_labels(h, group, "")?;
             }
             let colours = |s: &mut Stage,
                            table: &str,
@@ -615,8 +616,8 @@ impl Stage<'_> {
                 let _ = std::fs::remove_file(path_of(&old));
             }
             colours(self, "colortable_vpnl.txt", "mpm.vpnl", "", true)?;
-            for group in [&GROUPS[0][..], GROUPS[1], GROUPS[2]] {
-                self.from_average(h, group, ".thresh")?;
+            for group in [GROUPS[0], GROUPS[1], GROUPS[2]] {
+                self.average_labels(h, group, ".thresh")?;
             }
             self.without(&format!("./{h}.BA_exvivo.annot"));
             colours(self, "colortable_BA.txt", "BA_exvivo", "", false)?;
@@ -667,7 +668,7 @@ impl Stage<'_> {
     }
 
     /// Labels of the average subject on the subject's own surface.
-    fn from_average(&mut self, h: &str, names: &[&str], end: &str) -> Result<(), Stop> {
+    fn average_labels(&mut self, h: &str, names: &[&str], end: &str) -> Result<(), Stop> {
         let mut together = Together::default();
         for name in names {
             let label = text![

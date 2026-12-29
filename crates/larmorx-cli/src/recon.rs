@@ -168,6 +168,9 @@ impl Programs for Workers {
     }
 
     fn run(&self, call: &Call, text: &mut dyn FnMut(Stream, &[u8])) -> io::Result<Ended> {
+        if !self.has(&String::from_utf8_lossy(&call.argv[0])) {
+            return outside(call, text);
+        }
         let waiting = self
             .idle
             .lock()
@@ -201,6 +204,21 @@ impl Programs for Workers {
             }
         }
     }
+}
+
+/// A program of the user's own (`-termscript`).
+fn outside(call: &Call, text: &mut dyn FnMut(Stream, &[u8])) -> io::Result<Ended> {
+    let mut program = Command::new(path_of(&call.argv[0]));
+    program.args(call.argv[1..].iter().map(|a| path_of(a)));
+    program.envs(call.env.iter().map(|(k, v)| (path_of(k), path_of(v))));
+    program.current_dir(path_of(call.folder));
+    let done = program.stdin(Stdio::null()).output()?;
+    text(Stream::Out, &done.stdout);
+    text(Stream::Err, &done.stderr);
+    Ok(Ended {
+        status: done.status.code().unwrap_or(1),
+        ..Ended::default()
+    })
 }
 
 impl Worker {
@@ -341,7 +359,7 @@ fn work() -> io::Result<()> {
             .and_then(|f| f.into_iter().next())
             .ok_or(io::ErrorKind::UnexpectedEof)?;
         let env = read_words(&mut calls)?.ok_or(io::ErrorKind::UnexpectedEof)?;
-        let env = Environment::from_pairs(env.chunks_exact(2).map(|p| (&p[0], &p[1])));
+        let env = Environment::from_pairs(env.as_chunks::<2>().0.iter().map(|p| (&p[0], &p[1])));
         let mut args = argv.iter().map(|a| String::from_utf8_lossy(a).into_owned());
         let tool = args.next().unwrap_or_default();
         let args: Vec<String> = args.collect();

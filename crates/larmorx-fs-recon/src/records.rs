@@ -216,7 +216,11 @@ impl Stage<'_> {
             b"\n",
             now,
             b"\ncd ",
-            self.own,
+            if self.texts.told {
+                crate::system::real(b".")
+            } else {
+                self.own.clone()
+            },
             b"\nsetenv SUBJECTS_DIR ",
             self.subjects,
             b"\n",

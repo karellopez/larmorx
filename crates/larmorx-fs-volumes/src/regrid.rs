@@ -370,17 +370,18 @@ fn heaviest(a: &Around, one: impl Fn([i32; 3]) -> f32) -> Lanes<f32> {
 #[inline(always)]
 fn beside_wide(a: &Around, one: impl Fn([i32; 3]) -> f32) -> Lanes<f64> {
     let c = corners(a, one);
-    std::array::from_fn(|i| {
-        let up = [0, 1, 2].map(|k| a.beside[k][i]);
-        let low = up.map(|v| 1.0 - v);
-        // (what eight voxels of -0 give)
-        let mut sum = -0.0;
-        for (j, c) in c.iter().enumerate() {
-            let side = |k: usize, bit: usize| if j & bit != 0 { up[k] } else { low[k] };
-            sum += side(0, 4) * side(1, 2) * side(2, 1) * f64::from(c[i]);
+    let up = &a.beside;
+    let low = up.map(|v| v.map(|v| 1.0 - v));
+    // (what eight voxels of -0 give)
+    let mut sum = [-0.0; LANES];
+    for (j, c) in c.iter().enumerate() {
+        let side = |k: usize, bit: usize| if j & bit != 0 { &up[k] } else { &low[k] };
+        let (x, y, z) = (side(0, 4), side(1, 2), side(2, 1));
+        for i in 0..LANES {
+            sum[i] += x[i] * y[i] * z[i] * f64::from(c[i]);
         }
-        sum
-    })
+    }
+    sum
 }
 
 /// ... stored as a voxel is.

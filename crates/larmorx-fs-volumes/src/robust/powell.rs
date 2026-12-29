@@ -6,6 +6,8 @@
 //! A measure is a sum over the target's voxels (or over the bins they fall into), in their order: the
 //! images are sampled a row at a time, on all threads, and the sum goes over the samples in one order.
 
+use std::sync::{Mutex, PoisonError};
+
 use larmorx_core::defects::{FS_1336, FS_1847};
 use larmorx_core::math::Libm;
 use larmorx_core::stdsort::sort_by;
@@ -67,6 +69,8 @@ struct Pair<'a> {
     threads: usize,
     libm: Libm,
     filter: [f64; 2 * REACH + 1],
+    /// Where the parts of a joint histogram that threads share begin, the first one's aside.
+    shares: Mutex<Vec<usize>>,
 }
 
 /// One level's registration; `first` finds the start from the two images as bytes where it is not known yet.
@@ -151,6 +155,7 @@ pub fn register(
             step,
             threads: o.threads,
             filter: filter(&libm),
+            shares: Mutex::default(),
             libm,
         },
         evaluations: 0,
@@ -447,6 +452,7 @@ impl Pair<'_> {
         let own = Pair {
             target: self.source,
             libm: functions(),
+            shares: Mutex::default(),
             ..*self
         };
         let (n, of) = (self.counts(), own.counts());
@@ -499,6 +505,7 @@ impl Pair<'_> {
         let one = Pair {
             step: 1,
             libm: functions(),
+            shares: Mutex::default(),
             ..*self
         };
         let ([s, t], _) = one.sampled(p, maps)?;
@@ -590,48 +597,53 @@ impl Pair<'_> {
         let mut bins = vec![0f64; BINS * BINS];
         if self.threads <= 1 {
             let mut count = 0;
-            self.walk(maps, ([-1.0; 2], false), |_, samples| {
-                count += rows_of(samples).iter().sum::<usize>();
-                added(&mut bins, 0, samples);
+            self.walk(maps, ([-1.0; 2], false), |_, [s, t]| {
+                count += added(&mut bins, 0, s.iter().copied().zip(t.iter().copied()));
                 Ok(())
             })?;
             return Ok((bins, count));
         }
         let [w, h, d] = self.counts();
         let from = self.bytes([-1.0; 2])?;
+        // (parts of the histogram that the last one's samples fell into about equally)
+        let mut shares = self.shares.lock().unwrap_or_else(PoisonError::into_inner);
         let count = crate::segmentation::parallel(self.threads, || {
-            // every sample first, then every row of the histogram from all of them in their order
-            let slices = (0..d).into_par_iter().map(|z| {
-                let mut samples = [vec![0.0; w * h], vec![0.0; w * h]];
-                self.slice(&from, maps, false, z, &mut samples);
-                let rows = rows_of(&samples);
-                (samples, rows)
-            });
-            let slices: Vec<(Samples, [usize; BINS])> = slices.collect();
-            let rows: [usize; BINS] =
-                std::array::from_fn(|i| slices.iter().map(|(_, rows)| rows[i]).sum());
-            let count: usize = rows.iter().sum();
-            // (the rows in as many parts as there are threads, of about as many samples each)
-            let mut parts = Vec::new();
-            let (mut left, mut first, mut held) = (&mut bins[..], 0, 0);
-            for i in 0..BINS {
-                held += rows[i] + if i > 0 { rows[i - 1] } else { 0 };
-                if held * self.threads >= 2 * count || i + 1 == BINS {
-                    let (part, others) = left.split_at_mut((i + 1 - first) * BINS);
-                    parts.push((first, part));
-                    (left, first, held) = (others, i + 1, 0);
-                }
-            }
-            parts
+            // every sample first, then every part of the histogram from all of them in their order
+            let slices = (0..d)
                 .into_par_iter()
-                .with_max_len(1)
-                .for_each(|(first, part)| {
-                    slices
-                        .iter()
-                        .for_each(|(samples, _)| added(part, first, samples));
+                .map_init(Samples::default, |samples, z| {
+                    samples.iter_mut().for_each(|to| to.resize(w * h, 0.0));
+                    self.slice(&from, maps, false, z, samples);
+                    let [s, t] = &*samples;
+                    let both = s.iter().copied().zip(t.iter().copied());
+                    both.filter(|(s, t)| *s != -1.0 && *t != -1.0).collect()
                 });
-            count
+            let slices: Vec<Vec<(f64, f64)>> = slices.collect();
+            let (mut left, mut first) = (&mut bins[..], 0);
+            let mut parts = Vec::new();
+            for &end in shares.iter() {
+                let (part, others) = left.split_at_mut(end - first);
+                parts.push((first, part));
+                (left, first) = (others, end);
+            }
+            parts.push((first, left));
+            let parts = parts.into_par_iter().with_max_len(1);
+            parts.for_each(|(first, part)| {
+                for samples in &slices {
+                    added(part, first, samples.iter().copied());
+                }
+            });
+            slices.iter().map(Vec::len).sum()
         });
+        shares.clear();
+        let (mut held, each) = (0.0, count as f64 / self.threads as f64);
+        for (k, v) in bins.iter().enumerate() {
+            held += v;
+            if held >= each {
+                shares.push(k + 1);
+                held = 0.0;
+            }
+        }
         Ok((bins, count))
     }
 
@@ -728,42 +740,34 @@ impl Pair<'_> {
     }
 }
 
-/// How many of the samples lie in each row of a joint histogram: where both images are.
-fn rows_of([s, t]: &Samples) -> [usize; BINS] {
-    let mut rows = [0; BINS];
-    for (s, t) in s.iter().zip(t) {
-        if *s != -1.0 && *t != -1.0 {
-            rows[*s as usize & (BINS - 1)] += 1;
-        }
-    }
-    rows
-}
-
-/// The samples added to the rows of a joint histogram from `first` on, each to the four bins around it.
-fn added(rows: &mut [f64], first: usize, [s, t]: &Samples) {
-    let (rows, _) = rows.as_chunks_mut::<BINS>();
-    // (a sample of the row before the first one lies in the first one too)
-    let (low, high) = (first as f64 - 1.0, (first + rows.len()) as f64);
-    for (&s, &t) in s.iter().zip(t) {
-        if s == -1.0 || t == -1.0 || s < low || s >= high {
+/// The samples (the source's and the target's value, -1 for none) added to the bins of a joint histogram from `first` on,
+/// each to the four around it; how many of them lie by these.
+fn added(bins: &mut [f64], first: usize, samples: impl Iterator<Item = (f64, f64)>) -> usize {
+    let mut count = 0;
+    let end = first + bins.len();
+    for (s, t) in samples {
+        if s == -1.0 || t == -1.0 {
             continue;
         }
-        let (i, j) = (s as usize, t as usize & (BINS - 1));
+        let (i, j) = (s as usize & (BINS - 1), t as usize & (BINS - 1));
+        let at = i * BINS + j;
+        if at >= end || at + BINS + 1 < first {
+            continue;
+        }
+        count += 1;
         let (u, v) = (s - i as f64, t - j as f64);
-        if i >= first {
-            let row = &mut rows[i - first];
-            row[j] += (1.0 - u) * (1.0 - v);
-            if j + 1 < BINS {
-                row[j + 1] += (1.0 - u) * v;
+        let (right, below) = (j + 1 < BINS, i + 1 < BINS);
+        let mut add = |at: usize, there: bool, by: f64| {
+            if there && let Some(bin) = at.checked_sub(first).and_then(|k| bins.get_mut(k)) {
+                *bin += by;
             }
-        }
-        if let Some(row) = rows.get_mut(i + 1 - first) {
-            row[j] += u * (1.0 - v);
-            if j + 1 < BINS {
-                row[j + 1] += u * v;
-            }
-        }
+        };
+        add(at, true, (1.0 - u) * (1.0 - v));
+        add(at + BINS, below, u * (1.0 - v));
+        add(at + 1, right, (1.0 - u) * v);
+        add(at + BINS + 1, below && right, u * v);
     }
+    count
 }
 
 /// The symmetric correlation ratio, its sign turned.

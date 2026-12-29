@@ -21,10 +21,7 @@ def main() -> int:
     wrong = []
     for name, size, digest in rows:
         data = (home / name).read_bytes()
-        if (
-            len(data) != int(size.replace("_", ""))
-            or hashlib.sha256(data).hexdigest() != digest
-        ):
+        if len(data) != int(size.replace("_", "")) or hashlib.sha256(data).hexdigest() != digest:
             wrong.append(name)
             continue
         (to / name).parent.mkdir(parents=True, exist_ok=True)

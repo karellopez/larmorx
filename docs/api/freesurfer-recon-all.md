@@ -23,17 +23,37 @@ It has **a clean room** too (`crates/larmorx-fs-recon`, Apache-2.0), in `pip ins
 ([PROVENANCE](../../crates/larmorx-fs-recon/PROVENANCE.md); [the record](../validation/freesurfer-recon-all-clean-room.md)).
 `implementation="auto"` (the default) takes the replica where its package is installed, and the clean room everywhere else.
 
-The classic stream (`v8=False`) on larmorx's own clean rooms: no FreeSurfer program, no shell; its atlases are still read from `FREESURFER_HOME`. Each
-step's program runs in a worker, a process of larmorx's own that is used again for the next step, so a program that crashes is a failed step and its memory
-goes back to the system. The steps, their words, the files, the records in `scripts/` and what is made again when a file is newer are FreeSurfer's; by
-default it differs only where a defect is corrected.
+The classic stream (`v8=False`) on larmorx's own clean rooms: no FreeSurfer program, no shell. The steps, their words, the files, the records in `scripts/`
+and what is made again when a file is newer are FreeSurfer's; by default it differs only where a defect is corrected.
 
-**A whole head** (ds000005) with four threads, first estimates on a busy machine: 5 min 39 s, with `-parallel` 3 min 36 s and the same files, where
-FreeSurfer's own run, recorded on another day, took 2 h 50 min; 940 MiB for all its processes together at the most (FreeSurfer's largest program: 2.1 GB).
-Its files are not FreeSurfer's to the bit, as several of its programs are larmorx's own designs. They lie as far from FreeSurfer's as FreeSurfer's own do
-when 1 % of the image's voxels are one gray level brighter or darker (the second number of each pair): `aseg.mgz` differs in 0.253 and 0.256 % of the voxels,
-the white surface by 0.32 and 0.32 mm on average on the left and 0.33 and 0.31 mm on the right, the outer one by 0.35 and 0.35, 0.36 and 0.35 mm; half of the
-values in `aseg.stats` by less than 1.2 and 1.4 %; the mean thickness by 0.017 and 0.005 mm on the left, 0.005 and 0.010 mm on the right. One head: more follow.
+**Side by side.** recon-all's steps are a table here: what each reads and writes, how much work it is and how much memory it takes. A step waits for the steps
+that make what it reads, and no longer: the two hemispheres, the tables and the labels run beside each other. They share the threads of the call (`openmp`),
+and what runs at once holds no more memory than FreeSurfer's largest program and a tenth. What is printed and written into the log stands in FreeSurfer's
+order all the same, and every file is the one that the steps give one after the other. With one thread they run one after the other;
+`LARMORX_RECON_ALL_AT_ONCE=1` asks for that with any number. A step that fails ends the run at its place in the order; what was begun beside it is let run to
+its end, so a file of a later step may be there already.
+
+Each program runs in a worker, a process of larmorx's own that is used again for the next step: a program that crashes is a failed step, and its memory goes
+back to the system.
+
+**Without a FreeSurfer.** Where `FREESURFER_HOME` is not set, larmorx takes the 110 files that the stream reads (atlases, colour tables, meshes, `fsaverage`'s
+labels) from its own data cache, and fetches those that are not there once: 757 MB to download, 447 MB kept (`larmorx fetch freesurfer` brings them ahead).
+
+**The log.** Under `program versions used` FreeSurfer writes a line about the build of each of its programs. None of them runs here: larmorx's log has its own
+version there and the names of the programs that are its own.
+
+**A whole head** (ds000005), from its image to the last table, first estimates on a machine busy with other work: 6 min 42 s with one thread, 3 min 26 s with four
+and 2 min 47 s with eight; with four threads and one step after the other 3 min 40 s, run at the same moment. All its processes together hold 0.9 to 1.6 GiB
+(FreeSurfer's largest program alone: 2.1 GB). FreeSurfer's own steps take 9,304, 5,307 and 4,710 s on a quiet machine, where larmorx's add up to 264, 102 and 79 s
+(`validation/investigations/freesurfer-recon-all-times`). What is left is mostly one program, `mri_ca_register`, beside which nothing can run.
+
+**How near.** Nine heads from their images alone beside FreeSurfer's own runs, by default: `aseg.mgz` differs in 0.22 to 0.39 % of the voxels on seven of them, the
+white surface lies 0.07 to 0.16 mm from FreeSurfer's on average and the outer one 0.09 to 0.22 mm (from a point to the nearest place on the other surface), the
+thickness of a region differs by 0.02 to 0.06 mm. FreeSurfer's own surfaces lie 0.09 and 0.11 mm apart, and its regions 0.03 mm, when 1 % of the image's voxels
+are one gray level brighter or darker (measured on one of the heads). Two heads that moved in the scanner lie farther away (white surface 0.45 to 0.50 and 0.23 to 0.26 mm),
+and one region table of a head whose right side is hard to segment (0.19 mm on average): there larmorx's own answer moves as much when the image is
+changed in the same way (0.42 to 0.64 and 0.18 to 0.20 mm; 0.20 mm). The table:
+`validation/investigations/freesurfer-cleanroom-recon-all/README.md`.
 
 **Refused**, before anything is written: FreeSurfer 8's own stream and its networks (`implementation="replica"` runs them with your own FreeSurfer), and the
 flags whose programs have no clean room yet (`-deface`, `-gcut`, `-multistrip`, `-rmneck`, `-use-mritotal`, `-high-myelin`, `-conf2hires`, `-lgi`, `-label-v1`,

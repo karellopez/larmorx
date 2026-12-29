@@ -39,7 +39,9 @@ def files(trace: Path, folder: str) -> tuple[set[str], set[str]]:
             at[0] = names[0]
         elif name in ("openat", "open", "creat"):
             (wrote if name == "creat" or WRITES.search(args) else read).update(names[:1])
-        elif name.startswith(("rename", "unlink", "symlink", "link", "mkdir", "truncate", "utimens")):
+        elif name.startswith(
+            ("rename", "unlink", "symlink", "link", "mkdir", "truncate", "utimens")
+        ):
             if status == "0":
                 wrote.update(names if not name.startswith("symlink") else names[1:])
         else:
@@ -65,7 +67,11 @@ def main() -> int:
         for row in o.plan.read_text().splitlines():
             line, alone, reads, writes = row.split("\t")[:4]
             old = plan.get(line, (set(), set(), False))
-            plan[line] = (old[0] | set(reads.split()), old[1] | set(writes.split()), alone == "alone")
+            plan[line] = (
+                old[0] | set(reads.split()),
+                old[1] | set(writes.split()),
+                alone == "alone",
+            )
     wrong = count = 0
     made: set[str] = set()
     rows = list(calls(o.folder))
@@ -76,7 +82,11 @@ def main() -> int:
         line = " ".join([name, *args])
         named = {os.path.normpath(os.path.join(where, w)) for w in args}
         # (a name that the run never made needs no order; what recon-all makes itself, `cp` and `ln`, no program's trace tells)
-        read = {r for r in read if r.startswith(top) and (r in made or Path(r).is_file()) and r not in wrote}
+        read = {
+            r
+            for r in read
+            if r.startswith(top) and (r in made or Path(r).is_file()) and r not in wrote
+        }
         wrote = {w for w in wrote if w.startswith(top)}
         if o.plan:
             reads, writes, alone = plan.get(line, (set(), set(), False))
@@ -86,17 +96,29 @@ def main() -> int:
             elif not alone:
                 r, w = read - reads - writes, wrote - writes
                 # (what is there for the program alone: made and gone again, or in a folder of its own)
-                w = {x for x in w if Path(x).exists() or any(x in q[3] for q in rows if q[2] is not args)}
+                w = {
+                    x
+                    for x in w
+                    if Path(x).exists() or any(x in q[3] for q in rows if q[2] is not args)
+                }
                 # (a log with the moment or the process in its name is nobody else's)
                 own = re.compile(r"\.Y\d{4}\.M\d\d\.|/scripts/log$|/tmp[\w.]*[./]\w+")
                 r, w = ({x for x in s if not own.search(x[len(top) - 1 :])} for s in (r, w))
                 if r or w:
                     wrong += 1
-                    print(line[:160], "\n   read:", *sorted(x[len(top) :] for x in r), "\n   wrote:", *sorted(x[len(top) :] for x in w))
+                    print(
+                        line[:160],
+                        "\n   read:",
+                        *sorted(x[len(top) :] for x in r),
+                        "\n   wrote:",
+                        *sorted(x[len(top) :] for x in w),
+                    )
             continue
         short = " ".join(w if len(w) < 60 else "..." + w[-30:] for w in [name, *args])
         rest = sorted(r[len(top) :] for r in read - named)
-        print(f"{short}\n   R {' '.join(rest)}\n   W {' '.join(('' if w in named else '*') + w[len(top) :] for w in sorted(wrote))}")
+        print(
+            f"{short}\n   R {' '.join(rest)}\n   W {' '.join(('' if w in named else '*') + w[len(top) :] for w in sorted(wrote))}"
+        )
     if o.plan:
         print(f"{count} calls, {wrong} with a file that the table does not name")
     return int(wrong > 0)

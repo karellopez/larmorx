@@ -45,7 +45,7 @@ const ROWS: &[Row] = &[
     row("mri_em_register", "", "$1 ./talairach.log ./talairach_with_skull.log ./talairach_with_skull_2.log", 2.3, ANY, 200),
     row("mri_watershed", "", "$1 -keep -keep:2 ?-keep:3", 1.6, 2, 210),
     row("mri_ca_normalize", "", "$1 -c", 2.2, ANY, 480),
-    row("mri_ca_register", "", "$1 mri/talairach.label_intensities.txt", 109.9, ANY, 1040),
+    row("mri_ca_register", "", "$1 mri/talairach.label_intensities.txt mri/talairach.invalid.mgz mri/talairach.status.mgz", 109.9, ANY, 1040),
     row("mri_ca_label", "", "$1 mri/aseg.auto_noCCseg.label_intensities.txt", 8.4, ANY, 1060),
     row("seg2cc", "mri/aseg.auto_noCCseg.mgz mri/norm.mgz", "mri/aseg.auto.mgz mri/isconformed mri/tmp mri/transforms/cc_up.lta scripts/seg2cc.log", 0.7, 1, 180),
     row("mri_mask", "", "$1", 0.1, 4, 80),

@@ -1,11 +1,12 @@
 # SPDX-License-Identifier: Apache-2.0
 """The plan of a run (``LARMORX_RECON_ALL_PLAN=<file>``) read: how long, how many threads were at work, what the longest way was, and what ran when.
 
-    python -P schedule.py <plan.tsv> [--threads <n>] [--all]"""
+python -P schedule.py <plan.tsv> [--threads <n>] [--all]"""
 
 from __future__ import annotations
 
 import argparse
+import itertools
 from pathlib import Path
 
 
@@ -21,13 +22,17 @@ def main() -> int:
         rows.append((float(begun), float(over), int(threads), words, alone))
     end = max(r[1] for r in rows)
     busy = sum((b - a) * t for a, b, t, *_ in rows)
-    print(f"{len(rows)} commands, {end:.1f} s, {busy / end:.2f} of {o.threads} threads given out on average")
+    print(
+        f"{len(rows)} commands, {end:.1f} s, {busy / end:.2f} of {o.threads} threads given out on average"
+    )
     times = sorted({t for r in rows for t in r[:2]})
     idle: dict[int, float] = {}
-    for a_, b_ in zip(times, times[1:]):
+    for a_, b_ in itertools.pairwise(times):
         used = sum(r[2] for r in rows if r[0] <= a_ and r[1] >= b_)
         idle[used] = idle.get(used, 0) + b_ - a_
-    print("seconds with so many threads given out:", {k: round(v, 1) for k, v in sorted(idle.items())})
+    print(
+        "seconds with so many threads given out:", {k: round(v, 1) for k, v in sorted(idle.items())}
+    )
     for a_, b_, t, words, alone in sorted(rows):
         if o.all or b_ - a_ > end / 100:
             short = " ".join(w.split("/")[-1] for w in words.split())[:110]

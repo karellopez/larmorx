@@ -53,9 +53,7 @@ def difference(one: dict, side: dict) -> list[str]:
     found = [f for f in found if not re.match(r"\S*/scripts/(cpuinfo|proc\.status|meminfo)", f)]
     if one["status"] != 0:
         # (what ran beside the program that failed is there)
-        found = [
-            f for f in found if not re.match(r"files more|[^/ ]+/(?!scripts/recon-all)", f)
-        ]
+        found = [f for f in found if not re.match(r"files more|[^/ ]+/(?!scripts/recon-all)", f)]
     return found
 
 
@@ -105,7 +103,9 @@ def main() -> int:
                 shown += 1
                 print("##", line, *(f"\n   {x[:260]}" for x in found[:8]))
     print(f"{same} of {len(lines)} the same, one after the other and on {a.threads} threads")
-    print(f"{count[0]} programs called; {count[1]} runs called them in another order; {count[2]} runs failed")
+    print(
+        f"{count[0]} programs called; {count[1]} runs called them in another order; {count[2]} runs failed"
+    )
     # (a check in which nothing ran, or nothing beside anything, says nothing)
     return int(same < len(lines) or not count[1])
 

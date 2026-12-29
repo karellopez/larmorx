@@ -116,6 +116,11 @@ impl Stage<'_> {
     /// Whether there is a file of this name (from the folder that the script is in).
     pub fn there(&self, name: impl AsRef<[u8]>) -> bool {
         let name = self.here(name.as_ref());
+        // (a link that is still to be made is there when what it leads to is)
+        let name = match self.engine.leads(&crate::files::plain(&name)) {
+            Some(to) => to,
+            None => name,
+        };
         let coming = self.engine.there(&crate::files::plain(&name));
         coming.unwrap_or_else(|| path_of(&name).exists())
     }

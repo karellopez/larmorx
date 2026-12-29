@@ -73,6 +73,8 @@ struct Command {
     how: How,
     folder: Vec<u8>,
     env: Environment,
+    /// What it makes anew: an old one goes before it begins.
+    away: Vec<Vec<u8>>,
     /// The line and the folder that the record of an error names.
     last: Vec<u8>,
     /// What stands above its text.
@@ -131,6 +133,8 @@ pub(crate) struct Engine {
     links: HashMap<Vec<u8>, Vec<u8>>,
     /// What a file was to be newer than when the script looked.
     sources: HashMap<Vec<u8>, Vec<Vec<u8>>>,
+    /// Files that go when the next command begins, which makes them anew.
+    first_away: Vec<Vec<u8>>,
     /// The last command that waits for everything before it and everything after it for it.
     wall: Option<Id>,
     groups: Vec<bool>,
@@ -164,6 +168,12 @@ impl Engine {
     /// Whether there is a file of this name when all before is done, where a command decides it.
     pub fn there(&self, name: &[u8]) -> Option<bool> {
         self.pending(name).map(|(known, _)| !known.gone)
+    }
+
+    /// Where a link of this name leads that a command is still to make.
+    pub fn leads(&self, name: &[u8]) -> Option<Vec<u8>> {
+        self.pending(name)?;
+        self.links.get(name).cloned()
     }
 
     /// The command that may write a file, or leave it as it was, and has not ended.
@@ -396,6 +406,7 @@ impl<'a> Stage<'a> {
             how,
             folder: self.folder.clone(),
             env: self.env.clone(),
+            away: std::mem::take(&mut self.engine.first_away),
             last,
             head,
             before: before.len(),
@@ -541,16 +552,15 @@ impl<'a> Stage<'a> {
         Ok((ended, said))
     }
 
-    /// Waits for the commands that still use a file, before the script itself changes it.
-    pub fn free(&mut self, name: &[u8]) -> Result<(), Stop> {
-        let name = files::plain(&self.here(name));
-        let Some(known) = self.engine.files.remove(&name) else {
-            return Ok(());
-        };
-        for id in known.readers.into_iter().chain(known.writer) {
-            let _ = self.await_end(id)?.0;
+    /// Takes a file away that the next command makes anew: whether there was one. The commands before it that use it have ended when that one begins.
+    pub fn anew(&mut self, name: &str) -> bool {
+        let (there, name) = (self.there(name), self.here(name.as_bytes()));
+        if self.engine.open() {
+            self.engine.first_away.push(name);
+            there
+        } else {
+            std::fs::remove_file(larmorx_fs_core::files::path_of(&name)).is_ok()
         }
-        Ok(())
     }
 
     /// Begins what can run now, the longest way to the end first.
@@ -608,6 +618,7 @@ impl<'a> Stage<'a> {
         let all = threads >= self.engine.threads;
         let c = &mut self.engine.commands[id];
         (c.state, c.threads, c.clock, c.begun) = (State::Runs, threads, clock, now);
+        let away = std::mem::take(&mut c.away);
         c.began = SystemTime::now().checked_sub(Duration::from_millis(20));
         let job = Job {
             id,
@@ -617,6 +628,9 @@ impl<'a> Stage<'a> {
             mode: self.p.mode(),
             threads: (!all).then_some(threads),
         };
+        for old in away {
+            let _ = std::fs::remove_file(larmorx_fs_core::files::path_of(&old));
+        }
         self.engine.running += 1;
         if let Some(jobs) = &self.engine.jobs {
             // (the runners stay until the engine is closed)

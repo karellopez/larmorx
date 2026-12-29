@@ -424,7 +424,7 @@ impl Stage<'_> {
     pub fn second_raw(&mut self, kind: &str) -> Result<Vec<u8>, Stop> {
         let name = format!("mri/orig/{kind}raw.mgz");
         let own = self.at(&name);
-        let Some((point, _)) = self.point().filter(|_| !path_of(&own).exists()) else {
+        let Some((point, _)) = self.point().filter(|_| !self.there(&own)) else {
             return Ok(own);
         };
         let theirs = text![point, b"/", name];

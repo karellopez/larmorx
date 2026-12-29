@@ -630,15 +630,15 @@ impl Stage<'_> {
             };
             // (without a word, unlike the two below)
             if !self.o.dry {
-                self.aside(&words!["rm", "-f", format!("{h}.mpm.vpnl.annot")]);
+                self.anew(&format!("{h}.mpm.vpnl.annot"));
             }
             colours(self, "colortable_vpnl.txt", "mpm.vpnl", "", true)?;
             for group in [GROUPS[0], GROUPS[1], GROUPS[2]] {
                 self.average_labels(h, group, ".thresh")?;
             }
-            self.without(&format!("./{h}.BA_exvivo.annot"))?;
+            self.without(&format!("./{h}.BA_exvivo.annot"));
             colours(self, "colortable_BA.txt", "BA_exvivo", "", false)?;
-            self.without(&format!("./{h}.BA_exvivo.thresh.annot"))?;
+            self.without(&format!("./{h}.BA_exvivo.thresh.annot"));
             colours(
                 self,
                 "colortable_BA_thresh.txt",
@@ -678,15 +678,10 @@ impl Stage<'_> {
     }
 
     /// An annotation of an earlier run goes before it is made again.
-    fn without(&mut self, name: &str) -> Result<(), Stop> {
-        if self.o.dry {
-            return Ok(());
-        }
-        self.free(name.as_bytes())?;
-        if std::fs::remove_file(path_of(&self.here(name.as_bytes()))).is_ok() {
+    fn without(&mut self, name: &str) {
+        if !self.o.dry && self.anew(name) {
             self.put(To::OUT, format!("removed '{name}'\n").as_bytes());
         }
-        Ok(())
     }
 
     /// Labels of the average subject on the subject's own surface.

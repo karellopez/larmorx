@@ -15385,6 +15385,8 @@ def _(ctx: Context) -> dict[str, Any]:
             value = re.sub(r"\S*larmorx\.answer\.[\d.]+", "<answer>", value)
             # (Linux's /etc/os-release)
             value = re.sub(r"(?m)^[A-Z_]+=.*\n", "", value)
+            # (a whole name on Windows)
+            value = value.replace("\\", "/")
         out[name] = value
     return out
 

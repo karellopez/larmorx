@@ -126,7 +126,10 @@ impl Stage<'_> {
         }
         if self.mode().reproduce() {
             // (a name that is relative is read again from every folder, FS-1818)
-            for (place, name) in [(To::LOG, self.texts.log_name.clone()), (To::STATUS, self.texts.status_name.clone())] {
+            for (place, name) in [
+                (To::LOG, self.texts.log_name.clone()),
+                (To::STATUS, self.texts.status_name.clone()),
+            ] {
                 if to.has(place) && !name.is_empty() && !system::whole(&name) {
                     if let Ok(mut file) = appended(&self.here(&name)) {
                         let _ = file.write_all(text);
@@ -302,6 +305,38 @@ impl Stage<'_> {
         Ok((said, ended.status))
     }
 
+    /// Runs a command and gives back what it says, which goes to standard output alone, and how it ended.
+    pub fn overheard(&mut self, line: &Line) -> Result<(Vec<u8>, Ended), Stop> {
+        let mut said = Vec::new();
+        let (programs, env, folder, mode) = (
+            self.programs,
+            self.env.clone(),
+            self.folder.clone(),
+            self.p.mode(),
+        );
+        let call = Call {
+            argv: line,
+            folder: &folder,
+            env: &env,
+            mode,
+        };
+        let ended = programs.run(&call, &mut |_, text| {
+            said.extend_from_slice(text);
+            self.p.put_out(text);
+        });
+        let ended = self.ended(line, ended)?;
+        Ok((said, ended))
+    }
+
+    /// A surface's name as the script writes it: `.gii` at its end with `-gii`.
+    pub fn gii(&self, name: &str) -> String {
+        if self.o.given.gii {
+            format!("{name}.gii")
+        } else {
+            name.to_owned()
+        }
+    }
+
     fn ended(&mut self, line: &Line, ended: std::io::Result<Ended>) -> Result<Ended, Stop> {
         match ended {
             Ok(ended) => {
@@ -357,10 +392,20 @@ impl Stage<'_> {
         let clock = Clocked::start(self.p, line);
         let status = self.system(line)?;
         if let Some(clock) = clock {
-            let text = clock.stop(self.p, &Ended { status, ..Ended::default() });
+            let text = clock.stop(
+                self.p,
+                &Ended {
+                    status,
+                    ..Ended::default()
+                },
+            );
             self.put(To::BOTH, &text);
         }
-        if status == 0 { Ok(()) } else { Err(self.failed()) }
+        if status == 0 {
+            Ok(())
+        } else {
+            Err(self.failed())
+        }
     }
 
     /// Shows a command and runs it.
@@ -393,7 +438,11 @@ impl Stage<'_> {
 
     /// A command of the system's that is done already, for its place in the texts.
     pub fn beside_untold(&self, together: &mut Together, line: &Line) {
-        if let Some(job) = together.0.last_mut().filter(|_| self.o.parallel && !self.o.dry) {
+        if let Some(job) = together
+            .0
+            .last_mut()
+            .filter(|_| self.o.parallel && !self.o.dry)
+        {
             job.push(line.clone());
         }
     }
@@ -434,7 +483,12 @@ impl Stage<'_> {
         if jobs.is_empty() {
             return Ok(());
         }
-        let lacking = jobs.iter().flatten().filter(|l| !own_work(l)).map(|l| String::from_utf8_lossy(&l[0]).into_owned()).find(|n| !self.programs.has(n));
+        let lacking = jobs
+            .iter()
+            .flatten()
+            .filter(|l| !own_work(l))
+            .map(|l| String::from_utf8_lossy(&l[0]).into_owned())
+            .find(|n| !self.programs.has(n));
         if let Some(name) = lacking {
             return Err(self.lacking(&name));
         }
@@ -497,7 +551,11 @@ impl Stage<'_> {
     /// The command of a step that is done, in `touch`.
     pub fn touch(&mut self, name: &str, line: &Line) {
         let name = self.at(&format!("touch/{name}.touch"));
-        let text = if line.is_empty() { Vec::new() } else { text![line.join(&b' '), b"\n"] };
+        let text = if line.is_empty() {
+            Vec::new()
+        } else {
+            text![line.join(&b' '), b"\n"]
+        };
         let _ = std::fs::write(path_of(&name), text);
     }
 
@@ -595,7 +653,7 @@ impl Stage<'_> {
     /// `-seed 1234`, unless the call asks for chance.
     pub fn seed(&self) -> Line {
         if self.o.seed {
-            words![["-seed", "1234"]]
+            words!["-seed", &self.o.seed_value]
         } else {
             Vec::new()
         }
@@ -628,7 +686,12 @@ fn beside(
         if own_work(line) {
             continue;
         }
-        let call = Call { argv: line, folder, env, mode };
+        let call = Call {
+            argv: line,
+            folder,
+            env,
+            mode,
+        };
         match programs.run(&call, &mut |_, t| text.extend_from_slice(t)) {
             Ok(ended) => {
                 let failed = ended.status != 0;

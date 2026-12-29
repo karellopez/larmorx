@@ -73,7 +73,19 @@ pub(crate) struct Options {
     pub mprage: bool,
     pub washu: bool,
     pub gradient: Vec<u8>,
+    /// `-n` of both, before those of each.
+    pub norm3d: Option<Vec<u8>>,
     pub norm1: [Option<Vec<u8>>; 2],
+    pub seed_value: Vec<u8>,
+    pub averages: Option<Vec<u8>>,
+    pub window: Vec<u8>,
+    pub folds: Option<Vec<u8>>,
+    pub folds_folder: Option<Vec<u8>>,
+    pub aseg_base: bool,
+    pub no_negative: bool,
+    pub dkt2020: bool,
+    pub no_cerebellum: bool,
+    pub vertex_area: Option<bool>,
     pub norm2: [Option<Vec<u8>>; 2],
     pub seed: bool,
     pub ca_points: bool,
@@ -118,7 +130,7 @@ pub(crate) struct Options {
     pub base: Option<Vec<u8>>,
     pub base_points: Line,
     pub base_init: bool,
-    pub base_affine: Option<Vec<u8>>,
+    pub base_affine: bool,
     pub base_volume: Option<Vec<u8>>,
     pub long: Option<(Vec<u8>, Vec<u8>)>,
     pub long_samseg: Option<Vec<u8>>,
@@ -203,6 +215,7 @@ pub(crate) struct Parameters {
 pub(crate) struct Watershed {
     /// The flag of `-watershed`'s value.
     pub mode: Option<&'static str>,
+    pub copy: bool,
     pub less: bool,
     pub more: bool,
     pub threshold: Option<Vec<u8>>,
@@ -280,7 +293,18 @@ impl Options {
             mprage: true,
             washu: false,
             gradient: b"1".to_vec(),
+            norm3d: None,
             norm1: [None, None],
+            seed_value: b"1234".to_vec(),
+            averages: None,
+            window: b"13".to_vec(),
+            folds: None,
+            folds_folder: None,
+            aseg_base: false,
+            no_negative: false,
+            dkt2020: false,
+            no_cerebellum: false,
+            vertex_area: None,
             norm2: [None, None],
             seed: true,
             ca_points: false,
@@ -318,7 +342,7 @@ impl Options {
             base: None,
             base_points: Vec::new(),
             base_init: true,
-            base_affine: None,
+            base_affine: false,
             base_volume: None,
             long: None,
             long_samseg: None,
@@ -394,7 +418,14 @@ pub(crate) fn parse(p: &mut Process, args: &[Vec<u8>]) -> Result<Options, Unread
     while let Some(flag) = v.rest.next() {
         match &flag[..] {
             b"-nosubcortseg" => o.normed = false,
-            
+
+            _ => {}
+        }
+        match &flag[..] {
+            b"-canorm-usecps" => o.ca_points = true,
+            b"-nuintensitycor-3T" | b"-nuintensitycor-3t" => o.three_tesla = true,
+            b"-fix-diag-only" => o.diagonal_only = true,
+            b"-T2pial-only" | b"-autorecon3-T2pial" => o.t2pial = true,
             _ => {}
         }
         if steps(&mut o.steps, flag)
@@ -472,10 +503,7 @@ fn switch(o: &mut Options, flag: &[u8]) -> bool {
         b"-noT2pial" | b"-no-T2pial" | b"-no-t2pial" => o.t2pial = false,
         b"-FLAIRpial" | b"-flairpial" => o.flairpial = true,
         b"-noFLAIRpial" | b"-no-FLAIRpial" | b"-no-flairpial" => o.flairpial = false,
-        b"-autorecon3-T2pial" => {
-            steps(&mut o.steps, b"-autorecon3");
-            o.t2pial = true;
-        }
+
         b"-lh" | b"-lh-only" => o.sides = vec!["lh"],
         b"-rh" | b"-rh-only" => o.sides = vec!["rh"],
         b"-parallel" => o.parallel = true,
@@ -535,10 +563,41 @@ fn switch(o: &mut Options, flag: &[u8]) -> bool {
         b"-washu_mprage" => o.washu = true,
         b"-randomness" => o.seed = false,
         b"-norandomness" => o.seed = true,
-        b"-canorm-usecps" => {
-            o.steps.put(Step::CaNorm, true);
-            o.ca_points = true;
+        b"-highres" => (o.least, o.hires, o.given.decimate) = (true, true, true),
+        b"-no-cm" => o.least = false,
+        b"-no-hires" | b"-no-highres" => (o.least, o.hires) = (false, false),
+        b"-3t" => (o.three_tesla, o.young) = (true, true),
+        b"-asegbase" => o.aseg_base = true,
+        b"-noasegbase" => o.aseg_base = false,
+        b"-wscopy" => o.watershed.copy = true,
+        b"-no-wsless" => o.watershed.less = false,
+        b"-no-wsmore" => o.watershed.more = false,
+        b"-no-parallel" => o.parallel = false,
+        b"-no-secondpassrenorm" => o.renorm = false,
+        b"-no-uncompress" => o.uncompressed = false,
+        b"-no-cw256" => o.cw256 = false,
+        b"-no-conform-dc" => o.conform_dc = false,
+        b"-noneg" => o.no_negative = true,
+        b"-no-noneg" => o.no_negative = false,
+        b"-use-old-fixer" => o.new_fixer = false,
+        b"-dkt2020" => o.dkt2020 = true,
+        b"-no-cerebellum" | b"-nocerebellum" | b"-no-Cerebellum" | b"-noCerebellum" => {
+            o.no_cerebellum = true
         }
+        b"-use-concat-lta-tal"
+        | b"-svinitinflated"
+        | b"-nosvinitinflated"
+        | b"-verbose"
+        | b"-chunk"
+        | b"-usecontrolpoints" => {}
+        b"-fixvertexarea" => o.vertex_area = Some(true),
+        b"-nofixvertexarea" => o.vertex_area = Some(false),
+        b"-clean-twm" => o.clean.push(Clean::Inferior),
+        b"-clean-filled" => o.clean.push(Clean::Filled),
+        b"-clean-cpwm" | b"-clean-wmcp" => {
+            o.clean.extend([Clean::ControlPoints, Clean::WhiteMatter])
+        }
+        b"-super-clean" => o.super_clean = true,
         b"-wsless" => o.watershed.less = true,
         b"-wsmore" => o.watershed.more = true,
         b"-wsatlas" => o.watershed.atlas = true,
@@ -602,8 +661,19 @@ fn switch(o: &mut Options, flag: &[u8]) -> bool {
 }
 
 pub(crate) const ALL: [Clean; 13] = [
-    Clean::Seeds, Clean::Cw256, Clean::Talairach, Clean::Lta, Clean::PreFlood, Clean::BrainMask, Clean::Aseg, Clean::WhiteMatter, Clean::Filled,
-    Clean::ControlPoints, Clean::Inferior, Clean::FinalSurfs, Clean::Experts,
+    Clean::Seeds,
+    Clean::Cw256,
+    Clean::Talairach,
+    Clean::Lta,
+    Clean::PreFlood,
+    Clean::BrainMask,
+    Clean::Aseg,
+    Clean::WhiteMatter,
+    Clean::Filled,
+    Clean::ControlPoints,
+    Clean::Inferior,
+    Clean::FinalSurfs,
+    Clean::Experts,
 ];
 
 /// The parameters of `recon-config.yaml`.
@@ -668,14 +738,25 @@ fn valued(p: &mut Process, o: &mut Options, flag: &[u8], v: &mut Values) -> Resu
         b"-T2" => (o.t2, o.t2pial) = (Some(v.one(p, flag)?), true),
         b"-FLAIR" => (o.flair, o.flairpial) = (Some(v.one(p, flag)?), true),
         b"-xmask" => o.xmask = Some(v.one(p, flag)?),
-        b"-hemi" => o.sides = vec![side(p, flag, v)?],
+        b"-hemi" => o.sides = vec![side(p, o.subject.as_deref(), flag, v)?],
         b"-autorecon-hemi" => {
-            o.sides = vec![side(p, flag, v)?];
+            o.sides = vec![side(p, o.subject.as_deref(), flag, v)?];
             o.own_texts = true;
             ONE_SIDE.0.iter().for_each(|s| o.steps.with(Steps::of(s)));
             o.steps.without(Steps::of(ONE_SIDE.1));
         }
-        b"-openmp" | b"-threads" | b"-nthreads" => o.threads = Some(v.one(p, flag)?),
+        b"-openmp" | b"-threads" | b"--threads" | b"-nthreads" => o.threads = Some(v.one(p, flag)?),
+        b"-mps_n_averages" => o.averages = Some(v.one(p, flag)?),
+        b"-rng-seed" => (o.seed, o.seed_value) = (true, v.one(p, flag)?),
+        b"-wsizemm" => o.window = v.one(p, flag)?,
+        b"-gcareg-iters" => o.iterations = Some(v.one(p, flag)?),
+        b"-gcareg-tol" => o.tol = Some(v.one(p, flag)?),
+        b"-avgcurvtifpath" => o.folds_folder = Some(v.one(p, flag)?),
+        b"-avgcurvtif" => o.folds = Some(v.one(p, flag)?),
+        b"-T2_max_inside" | b"-T2_min_inside" | b"-T2_min_outside" | b"-T2_max_outside"
+        | b"-nsigma_below" | b"-nsigma_above" => {
+            v.one(p, flag)?;
+        }
         b"-itkthreads" => o.itk_threads = Some(v.one(p, flag)?),
         b"-log" => o.log = Some(v.one(p, flag)?),
         b"-status" => o.status = Some(v.one(p, flag)?),
@@ -692,7 +773,7 @@ fn valued(p: &mut Process, o: &mut Options, flag: &[u8], v: &mut Values) -> Resu
         b"-normmaxgrad" => o.gradient = v.one(p, flag)?,
         b"-norm3diters" => {
             let n = v.one(p, flag)?;
-            (o.norm1[0], o.norm2[0]) = (Some(n.clone()), Some(n));
+            o.norm3d = Some(n);
         }
         b"-norm1-n" => o.norm1[0] = Some(v.one(p, flag)?),
         b"-norm1-b" => o.norm1[1] = Some(v.one(p, flag)?),
@@ -734,8 +815,8 @@ fn valued(p: &mut Process, o: &mut Options, flag: &[u8], v: &mut Values) -> Resu
         }
         b"-base-affine" => {
             let name = last_part(&v.one(p, flag)?).to_vec();
-            o.base_affine = Some(name.clone());
             (o.subject, o.base) = (Some(name.clone()), Some(name));
+            o.base_affine = true;
         }
         b"-base-invol" => o.base_volume = Some(v.one(p, flag)?),
         b"-long" => {
@@ -750,7 +831,9 @@ fn valued(p: &mut Process, o: &mut Options, flag: &[u8], v: &mut Values) -> Resu
             o.long_samseg = Some(last_part(&base).to_vec());
         }
         b"-brainstem-structures" => p.put_out(crate::texts::BRAINSTEM.as_bytes()),
-        b"-hippocampal-subfields-T1" | b"-hippocampal-subfields-T2" | b"-hippocampal-subfields-T1T2" => {
+        b"-hippocampal-subfields-T1"
+        | b"-hippocampal-subfields-T2"
+        | b"-hippocampal-subfields-T1T2" => {
             p.put_out(crate::texts::HIPPOCAMPUS.as_bytes());
             return Err(Stop::Exit(1));
         }
@@ -782,7 +865,12 @@ fn valued(p: &mut Process, o: &mut Options, flag: &[u8], v: &mut Values) -> Resu
     Ok(true)
 }
 
-fn side(p: &mut Process, flag: &[u8], v: &mut Values) -> Result<&'static str, Stop> {
+fn side(
+    p: &mut Process,
+    subject: Option<&[u8]>,
+    flag: &[u8],
+    v: &mut Values,
+) -> Result<&'static str, Stop> {
     let side = v.one(p, flag)?;
     match &side[..] {
         b"lh" => Ok("lh"),
@@ -793,7 +881,7 @@ fn side(p: &mut Process, flag: &[u8], v: &mut Values) -> Result<&'static str, St
                 side,
                 b", must be either lh or rh\n"
             ]);
-            Err(Stop::Exit(1))
+            Err(crate::records::early_exit(p, subject))
         }
     }
 }

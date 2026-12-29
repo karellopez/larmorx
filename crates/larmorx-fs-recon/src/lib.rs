@@ -9,7 +9,9 @@
 //! (`validation/investigations/freesurfer-cleanroom-recon-all/`).
 #![forbid(unsafe_code)]
 
+mod longitudinal;
 mod options;
+mod place;
 mod programs;
 mod records;
 mod stage;
@@ -96,7 +98,11 @@ fn whole(
     if s.o.versions_only {
         return Ok(0);
     }
-    let done = s.volumes().and_then(|()| s.surfaces()).and_then(|()| s.tables()).and_then(|()| s.last_scripts());
+    let done = s
+        .volumes()
+        .and_then(|()| s.surfaces())
+        .and_then(|()| s.tables())
+        .and_then(|()| s.last_scripts());
     if done.is_ok() {
         s.end(args);
     }

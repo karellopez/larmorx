@@ -73,8 +73,8 @@ use Step::{
     CurvStats, Deface, ExvivoEcAvg, Fill, Fix, GcaReg, HypoRelabel, Inflate1, Inflate2,
     JacobianDist0, JacobianWhite, LabelV1, Lgi, MaskBfs, MotionCor, Normalization, Normalization2,
     NuCorrect, ParcStats, ParcStats2, ParcStats3, PctSurfCon, Pial, QSphere, Qcache, RmNeck,
-    SegStats, Segmentation, SkullLta, SkullStrip, Smooth1, Smooth2, Sphere, Subfields,
-    SurfReg, TalCheck, Talairach, Tessellate, VnoCheck, White, WhitePreaparc, WmParc,
+    SegStats, Segmentation, SkullLta, SkullStrip, Smooth1, Smooth2, Sphere, Subfields, SurfReg,
+    TalCheck, Talairach, Tessellate, VnoCheck, White, WhitePreaparc, WmParc,
 };
 
 /// A set of steps.
@@ -159,6 +159,14 @@ pub(crate) const SINGLE: &[(&str, &[Step])] = &[
     ("ba-labels", &[BaLabels]),
     ("ba_labels", &[BaLabels]),
     ("label-exvivo-ec-avg", &[ExvivoEcAvg]),
+    ("label_exvivo_ec_avg", &[ExvivoEcAvg]),
+    ("label-exvivo-EC-avg", &[ExvivoEcAvg]),
+    ("label_exvivo_EC_avg", &[ExvivoEcAvg]),
+    ("label_ba", &[BaLabels]),
+    ("label_BA", &[BaLabels]),
+    ("nu_correct", &[NuCorrect]),
+    ("segment", &[Segmentation]),
+    ("tess", &[Tessellate]),
 ];
 
 /// The flags of single steps that are turned off with `-no-<flag>`.
@@ -171,6 +179,9 @@ pub(crate) const DASHED: &[(&str, &[Step])] = &[
     ("aparc+aseg-stats", &[AparcAsegStats]),
     ("label-exvivo-ec-avg", &[ExvivoEcAvg]),
     ("tal-check", &[TalCheck]),
+    ("talairach-check", &[TalCheck]),
+    ("talcheck", &[TalCheck]),
+    ("white.preaparc", &[WhitePreaparc]),
     ("ba-labels", &[BaLabels]),
     ("pctsurfcon", &[PctSurfCon]),
 ];
@@ -179,13 +190,27 @@ pub(crate) const DASHED: &[(&str, &[Step])] = &[
 pub(crate) const ON: &[(&str, &[Step])] = &[
     ("label-v1", &[LabelV1]),
     ("label_v1", &[LabelV1]),
+    ("label_V1", &[LabelV1]),
+    ("label-V1", &[LabelV1]),
     ("lgi", &[Lgi]),
     ("lGI", &[Lgi]),
     ("localGI", &[Lgi]),
     ("qcache", &[Qcache]),
     ("vno-check", &[VnoCheck]),
+    ("vno_check", &[VnoCheck]),
+    ("vno_match_check", &[VnoCheck]),
+    ("canorm-usecps", &[CaNorm]),
+    ("nuintensitycor-3T", &[NuCorrect]),
+    ("nuintensitycor-3t", &[NuCorrect]),
+    ("nuintensitycor-mask", &[NuCorrect]),
+    ("nuintensitycor-nomask", &[NuCorrect]),
+    ("fix-diag-only", &[Fix]),
+    ("fix-with-ga-errflag", &[Fix]),
+    ("pial-noaparc", &[Pial]),
+    ("pial_noaparc", &[Pial]),
+    ("robust-motioncor", &[MotionCor]),
+    ("motioncor-robust", &[MotionCor]),
     ("subfields", &[Subfields]),
-    
 ];
 
 /// The segmentation that comes from the atlas (the callosum and the merge follow the labelling).
@@ -224,6 +249,24 @@ const THIRD: &[Step] = &[
     CortParc,
     White,
     Pial,
+    CurvStats,
+    CortRibbon,
+    CortParc2,
+    CortParc3,
+    PctSurfCon,
+    HypoRelabel,
+    Apas2Aseg,
+    Aparc2Aseg,
+    WmParc,
+    ParcStats,
+    ParcStats2,
+    ParcStats3,
+    SegStats,
+    BaLabels,
+];
+
+/// What follows the outer surface.
+const TO_TABLES: &[Step] = &[
     CurvStats,
     CortRibbon,
     CortParc2,
@@ -282,6 +325,34 @@ pub(crate) const GROUPS: &[Group] = &[
         &[SegStats],
     ),
     (
+        "surfonly",
+        &[TO_INFLATE1, TO_WHITE, FROM_WHITE],
+        &[SegStats],
+    ),
+    (
+        "surfsonly",
+        &[TO_INFLATE1, TO_WHITE, FROM_WHITE],
+        &[SegStats],
+    ),
+    ("surf", &[TO_INFLATE1, TO_WHITE, FROM_WHITE], &[SegStats]),
+    ("surfs", &[TO_INFLATE1, TO_WHITE, FROM_WHITE], &[SegStats]),
+    (
+        "autorecon2-synthseg",
+        &[&[AsegMerge], VOLUMES, TO_INFLATE1, TO_WHITE, FROM_WHITE],
+        &[SegStats],
+    ),
+    (
+        "autorecon2-samseg",
+        &[&[AsegMerge], VOLUMES, TO_INFLATE1, TO_WHITE, FROM_WHITE],
+        &[SegStats],
+    ),
+    ("autorecon-bfs", &[&[MaskBfs], FROM_WHITE, THIRD], &[]),
+    (
+        "autorecon2-noaseg",
+        &[VOLUMES, TO_INFLATE1, TO_WHITE, FROM_WHITE],
+        &[SegStats],
+    ),
+    (
         "autorecon2-inflate1",
         &[SUBCORTICAL, VOLUMES, TO_INFLATE1],
         LESS,
@@ -298,6 +369,8 @@ pub(crate) const GROUPS: &[Group] = &[
     ),
     ("autorecon3", &[THIRD], &[]),
     ("autorecon-pial", &[&[MaskBfs], FROM_WHITE, THIRD], &[]),
+    ("autorecon3-T2pial", &[TO_TABLES], &[]),
+    ("T2pial-only", &[TO_TABLES], &[]),
     ("subcortseg", &[SUBCORTICAL], LESS),
     ("whitesurfs", &[&[White]], &[]),
     ("white", &[&[White]], &[]),

@@ -24,15 +24,33 @@ impl Stage<'_> {
         if self.o.show_edits {
             self.show_edits()?;
         }
+        self.begin_point()?;
         self.inputs()?;
-        if self.o.steps.has(Step::MotionCor) {
+        self.begin_base()?;
+        if self.o.steps.has(Step::MotionCor) && (self.o.base.is_some() || self.long()) {
+            // (both have their images from their own scripts)
+            self.title(LONG, "MotionCor");
+        } else if self.o.steps.has(Step::MotionCor) {
             self.motion()?;
         }
         self.conformed()?;
         self.networks()?;
         if let Some(own) = self.o.emreg_mask.clone() {
-            let (orig, made) = (self.at("mri/orig.mgz"), self.at("mri/extern.emreg.mask.mgz"));
-            self.step(&words!["mri_vol2vol", "--mov", own, "--targ", orig, "--regheader", ["--interp", "nearest"], "--o", made])?;
+            let (orig, made) = (
+                self.at("mri/orig.mgz"),
+                self.at("mri/extern.emreg.mask.mgz"),
+            );
+            self.step(&words![
+                "mri_vol2vol",
+                "--mov",
+                own,
+                "--targ",
+                orig,
+                "--regheader",
+                ["--interp", "nearest"],
+                "--o",
+                made
+            ])?;
         }
         if self.o.steps.has(Step::Deface) {
             self.title(LONG, "Deface");
@@ -59,9 +77,12 @@ impl Stage<'_> {
     // ------------------------------------------------------------------ what a person edited
 
     fn clean(&mut self) -> Result<(), Stop> {
-        
         let asked = self.o.clean.clone();
-        let order = [&crate::options::ALL[..], &[crate::options::Clean::T2, crate::options::Clean::Flair]].concat();
+        let order = [
+            &crate::options::ALL[..],
+            &[crate::options::Clean::T2, crate::options::Clean::Flair],
+        ]
+        .concat();
         for kind in order.into_iter().filter(|k| asked.contains(k)) {
             for name in cleaned(kind) {
                 let (from, to) = (self.at(name), self.at("trash"));
@@ -96,31 +117,65 @@ impl Stage<'_> {
     fn show_edits(&mut self) -> Result<(), Stop> {
         let mut count = 0;
         self.say(To::BOTH, "-".repeat(47));
-        self.say(To::BOTH, text![b"Subject ", self.subject, b" has the following edits..."]);
+        self.say(
+            To::BOTH,
+            text![b"Subject ", self.subject, b" has the following edits..."],
+        );
         let points = self.at("tmp/control.dat");
         if let Ok(text) = std::fs::read(path_of(&points)) {
-            let number = text.split(|&c| c == b'\n').find_map(|l| l.strip_prefix(b"numpoints")).map(crate::words::split).unwrap_or_default().join(&b' ');
-            self.say(To::BOTH, text![number, b" control points declared in file ", points]);
+            let number = text
+                .split(|&c| c == b'\n')
+                .find_map(|l| l.strip_prefix(b"numpoints"))
+                .map(crate::words::split)
+                .unwrap_or_default()
+                .join(&b' ');
+            self.say(
+                To::BOTH,
+                text![number, b" control points declared in file ", points],
+            );
             count += 1;
         }
-        for (file, name) in [("pons", "pons"), ("cc", "corpus callosum"), ("lh", "left hemisphere"), ("rh", "right hemisphere"), ("ws", "watershed")] {
+        for (file, name) in [
+            ("pons", "pons"),
+            ("cc", "corpus callosum"),
+            ("lh", "left hemisphere"),
+            ("rh", "right hemisphere"),
+            ("ws", "watershed"),
+        ] {
             let file = self.at(&format!("scripts/seed-{file}.crs.man.dat"));
             if path_of(&file).exists() {
-                self.say(To::BOTH, text![b"Manually specified seed CRS for ", name, b" in file ", file]);
+                self.say(
+                    To::BOTH,
+                    text![
+                        b"Manually specified seed CRS for ",
+                        name,
+                        b" in file ",
+                        file
+                    ],
+                );
                 count += 1;
             }
         }
-        for name in [self.at("scripts/expert-options"), text![self.subjects, b"/global-expert-options.txt"]] {
+        for name in [
+            self.at("scripts/expert-options"),
+            text![self.subjects, b"/global-expert-options.txt"],
+        ] {
             if path_of(&name).exists() {
                 self.say(To::BOTH, text![b"Expert options declared in file ", name]);
                 count += 1;
             }
         }
-        let transform = |s: &Stage, n: &str| std::fs::read(path_of(&s.at(&format!("mri/transforms/{n}")))).ok();
-        if let (Some(own), Some(auto)) = (transform(self, "talairach.xfm"), transform(self, "talairach.auto.xfm"))
-            && own != auto
+        let transform =
+            |s: &Stage, n: &str| std::fs::read(path_of(&s.at(&format!("mri/transforms/{n}")))).ok();
+        if let (Some(own), Some(auto)) = (
+            transform(self, "talairach.xfm"),
+            transform(self, "talairach.auto.xfm"),
+        ) && own != auto
         {
-            self.say(To::BOTH, "The talairach.xfm file appears to have been edited");
+            self.say(
+                To::BOTH,
+                "The talairach.xfm file appears to have been edited",
+            );
             count += 1;
         }
         if path_of(&self.at("tmp/cw256")).exists() {
@@ -132,21 +187,55 @@ impl Stage<'_> {
             let (said, _) = self.listen(&line)?;
             let _ = std::fs::write(path_of(&self.at("tmp/compile_edits")), &said);
             let text = String::from_utf8_lossy(&said).into_owned();
-            count += text.lines().filter_map(|l| l.split_whitespace().next().filter(|_| l.contains("edits were found")).and_then(|w| w.parse::<i64>().ok())).sum::<i64>();
+            count += text
+                .lines()
+                .filter_map(|l| {
+                    l.split_whitespace()
+                        .next()
+                        .filter(|_| l.contains("edits were found"))
+                        .and_then(|w| w.parse::<i64>().ok())
+                })
+                .sum::<i64>();
         }
-        self.say(To::BOTH, text![count.to_string(), b" edits were found for subject ", self.subject]);
+        self.say(
+            To::BOTH,
+            text![
+                count.to_string(),
+                b" edits were found for subject ",
+                self.subject
+            ],
+        );
         Ok(())
     }
 
     /// Everything goes but the images as they were converted.
     pub fn super_clean(&mut self) {
-        let folders = ["label", "scripts", "stats", "surf", "tmp", "touch", "trash", "mri/transforms"].map(|n| self.at(n));
-        self.p.put_out(&text![b"super-cleaning...\nrm -Rfv ", folders.join(&b' '), b"\n"]);
+        let folders = [
+            "label",
+            "scripts",
+            "stats",
+            "surf",
+            "tmp",
+            "touch",
+            "trash",
+            "mri/transforms",
+        ]
+        .map(|n| self.at(n));
+        self.p.put_out(&text![
+            b"super-cleaning...\nrm -Rfv ",
+            folders.join(&b' '),
+            b"\n"
+        ]);
         for folder in folders.iter().filter(|_| !self.o.dry) {
             let _ = std::fs::remove_dir_all(path_of(folder));
         }
-        let found = std::fs::read_dir(path_of(&self.at("mri"))).into_iter().flatten().flatten();
-        let mut names: Vec<Vec<u8>> = found.map(|f| larmorx_fs_core::env::os_bytes(f.path().as_os_str())).collect();
+        let found = std::fs::read_dir(path_of(&self.at("mri")))
+            .into_iter()
+            .flatten()
+            .flatten();
+        let mut names: Vec<Vec<u8>> = found
+            .map(|f| larmorx_fs_core::env::os_bytes(f.path().as_os_str()))
+            .collect();
         names.sort();
         if names.is_empty() {
             return;
@@ -154,8 +243,13 @@ impl Stage<'_> {
         self.p.put_out(&text![b"rm -v ", names.join(&b' '), b"\n"]);
         for name in names.into_iter().filter(|_| !self.o.dry) {
             if let Err(e) = std::fs::remove_file(path_of(&name)) {
-                let why = if path_of(&name).is_dir() { "Is a directory".to_owned() } else { why(&e) };
-                self.p.put_err(&text![b"rm: cannot remove '", name, b"': ", why, b"\n"]);
+                let why = if path_of(&name).is_dir() {
+                    "Is a directory".to_owned()
+                } else {
+                    why(&e)
+                };
+                self.p
+                    .put_err(&text![b"rm: cannot remove '", name, b"': ", why, b"\n"]);
             }
         }
     }
@@ -284,7 +378,10 @@ impl Stage<'_> {
         self.told_header(&raw)?;
         let orig = self.at("mri/orig.mgz");
         if !self.needed(&orig, std::slice::from_ref(&raw)) {
-            self.say(To::BOTH, text![b"INFO: ", &orig, b" does not need updating"]);
+            self.say(
+                To::BOTH,
+                text![b"INFO: ", &orig, b" does not need updating"],
+            );
             self.told_header(&orig)?;
             return Ok(());
         }
@@ -334,10 +431,22 @@ impl Stage<'_> {
     fn conformed(&mut self) -> Result<(), Stop> {
         let (raw, orig) = (self.at("mri/rawavg.mgz"), self.at("mri/orig.mgz"));
         let lta = self.at("mri/rawavg2orig.lta");
-        if !path_of(&raw).exists() || self.o.dry || !self.needed(&lta, &[raw.clone(), orig.clone()]) {
+        if !path_of(&raw).exists() || self.o.dry || !self.needed(&lta, &[raw.clone(), orig.clone()])
+        {
             return Ok(());
         }
-        let line = words!["lta_convert", ["--inlta", "identity.nofile"], "--src", raw, "--trg", orig, "--outlta", lta, "--subject", &self.subject];
+        let line = words![
+            "lta_convert",
+            ["--inlta", "identity.nofile"],
+            "--src",
+            raw,
+            "--trg",
+            orig,
+            "--outlta",
+            lta,
+            "--subject",
+            &self.subject
+        ];
         self.say(To::BOTH, line.join(&b' '));
         self.work(&line)
     }
@@ -442,7 +551,7 @@ impl Stage<'_> {
             if !check {
                 return Ok(());
             }
-            let again = make && tries < 2 && !(tries == 1 && self.o.mritotal);
+            let again = make && !self.long() && tries < 2 && !(tries == 1 && self.o.mritotal);
             if self.talairach_check(tries, again)? {
                 return Ok(());
             }
@@ -460,7 +569,11 @@ impl Stage<'_> {
         } else {
             "orig_nu.mgz"
         };
-        if !self.o.tal_nu && !self.o.samseg_reg {
+        let mut last = Vec::new();
+        if self.long() {
+            self.talairach_of_base()?;
+        }
+        if !self.long() && !self.o.tal_nu && !self.o.samseg_reg {
             let line = words![
                 "mri_nu_correct.mni",
                 "--no-rescale",
@@ -474,14 +587,20 @@ impl Stage<'_> {
             ];
             self.step(&line)?;
         }
-        let mut last;
-        if self.o.samseg_reg {
-            self.step(&words!["run_samseg",
+        if self.long() {
+        } else if self.o.samseg_reg {
+            self.step(&words![
+                "run_samseg",
                 ["-i", "orig.mgz"],
                 ["-o", "samseg"],
                 "--reg-only"
             ])?;
-            last = words!["lta_convert", ["--inlta", "samseg/samseg.talairach.lta"], "--outmni", auto];
+            last = words![
+                "lta_convert",
+                ["--inlta", "samseg/samseg.talairach.lta"],
+                "--outmni",
+                auto
+            ];
             self.step(&last)?;
         } else if total {
             last = words!["talairach", "--i", from, "--xfm", auto, self.x("talairach")];
@@ -508,7 +627,15 @@ impl Stage<'_> {
                 To::ALL,
                 "talairach_avi log file is transforms/talairach_avi.log...",
             );
-            last = words!["talairach_avi", "--i", from, "--xfm", auto, atlas.unwrap_or_default(), self.x("talairach_avi")];
+            last = words![
+                "talairach_avi",
+                "--i",
+                from,
+                "--xfm",
+                auto,
+                atlas.unwrap_or_default(),
+                self.x("talairach_avi")
+            ];
             self.work(&last)?;
         }
         let clean = tries > 0 || self.o.clean.contains(&crate::options::Clean::Talairach);
@@ -524,7 +651,9 @@ impl Stage<'_> {
         }
         self.touch("talairach", &last);
         let lta = "transforms/talairach.xfm.lta";
-        if self.o.dry || crate::system::outdated(&self.here(lta.as_bytes()), &[self.here(TAL.as_bytes())]) {
+        if self.o.dry
+            || crate::system::outdated(&self.here(lta.as_bytes()), &[self.here(TAL.as_bytes())])
+        {
             let to = text![self.home, b"/average/mni305.cor.mgz"];
             let line = words![
                 "lta_convert",
@@ -679,7 +808,13 @@ impl Stage<'_> {
                 ];
                 self.step(&line)?;
                 let transform = self.at("mri/transforms/talairach.xfm");
-                self.step(&words!["mri_add_xform_to_header", "-c", transform, "nu.mgz", "nu.mgz"])?;
+                self.step(&words![
+                    "mri_add_xform_to_header",
+                    "-c",
+                    transform,
+                    "nu.mgz",
+                    "nu.mgz"
+                ])?;
             }
             let now = text![self.now(), b"\n"];
             let _ = std::fs::write(path_of(&self.at("touch/nu.touch")), now);
@@ -691,9 +826,21 @@ impl Stage<'_> {
             let _ = self.link(b"orig.mgz", b"nu.mgz", true);
             self.say(To::OUT, text![here, b" "]);
         }
-        if self.o.steps.has(Step::Normalization) {
+        if self.o.steps.has(Step::Normalization) && self.long() && self.o.base_control {
             self.title(LONG, "Intensity Normalization");
             self.go("mri");
+            self.normalize_by_base()?;
+        } else if self.o.steps.has(Step::Normalization) {
+            self.title(LONG, "Intensity Normalization");
+            self.go("mri");
+            if self.long() {
+                self.bias_of_point()?;
+            }
+            let kept = self
+                .o
+                .base
+                .as_ref()
+                .map(|_| words![["-W", "ctrl_vol.mgz", "bias_vol.mgz"]]);
             let points = self.at("tmp/control.dat");
             let points = path_of(&points).exists().then(|| words!["-f", points]);
             let line = words![
@@ -705,6 +852,7 @@ impl Stage<'_> {
                 self.times(&self.o.norm1),
                 self.protocol(),
                 self.o.least.then_some("-noconform"),
+                kept,
                 self.x("mri_normalize"),
                 "nu.mgz",
                 "T1.mgz"
@@ -716,9 +864,13 @@ impl Stage<'_> {
     }
 
     /// `-n` and `-b` of `mri_normalize`.
-    fn times(&self, values: &[Option<Vec<u8>>; 2]) -> crate::words::Line {
+    pub fn times(&self, values: &[Option<Vec<u8>>; 2]) -> crate::words::Line {
         let mut line = Vec::new();
-        for (flag, value) in ["-n", "-b"].into_iter().zip(values) {
+        for (flag, value) in [
+            ("-n", &self.o.norm3d),
+            ("-b", &values[1]),
+            ("-n", &values[0]),
+        ] {
             if let Some(value) = value {
                 line.extend(words![flag, value]);
             }
@@ -727,7 +879,7 @@ impl Stage<'_> {
     }
 
     /// `-mprage` or `-washu_mprage`.
-    fn protocol(&self) -> Option<&'static str> {
+    pub fn protocol(&self) -> Option<&'static str> {
         if self.o.washu {
             Some("-washu_mprage")
         } else {
@@ -744,6 +896,19 @@ impl Stage<'_> {
         self.title(LONG, "Skull Stripping");
         self.go("mri");
         let w = self.o.watershed.clone();
+        let theirs = match (&self.o.base, self.long()) {
+            (Some(_), _) => Some(b"brainmask_template.mgz".to_vec()),
+            (None, true) => Some(text![
+                b"brainmask_",
+                last_part(&self.base_folder()),
+                b".mgz"
+            ]),
+            _ => None,
+        };
+        if let Some(mask) = theirs {
+            self.mask_from(&mask)?;
+            return self.masked();
+        }
         if self.there("orig/rawmask.mgz") {
             return self.own_mask();
         }
@@ -783,7 +948,12 @@ impl Stage<'_> {
             ]
         });
         let mut how = words![w.mode];
-        for (on, flag) in [(w.atlas && w.mode.is_none(), "-atlas"), (w.less, "-less"), (w.more, "-more")] {
+        for (on, flag) in [
+            (w.less, "-less"),
+            (w.more, "-more"),
+            (w.atlas, "-atlas"),
+            (w.copy, "-copy"),
+        ] {
             how.extend(words![on.then_some(flag)]);
         }
         if let Some(height) = &w.threshold {
@@ -791,7 +961,10 @@ impl Stage<'_> {
         }
         if let Ok(text) = std::fs::read(path_of(&self.at("scripts/seed-ws.crs.man.dat"))) {
             let rows = text.split(|&c| c == b'\n').filter(|l| !l.starts_with(b"#"));
-            how.extend(words!["-s", rows.flat_map(crate::words::split).collect::<Vec<_>>()]);
+            how.extend(words![
+                "-s",
+                rows.flat_map(crate::words::split).collect::<Vec<_>>()
+            ]);
         }
         let line = words![
             "mri_watershed",
@@ -832,7 +1005,13 @@ impl Stage<'_> {
         if self.o.dry {
             return Ok(());
         }
-        self.step(&words!["mri_binarize", ["--i", "brainmask.gcuts.mgz"], ["--o", "brainmask.gcuts.mgz"], ["--binval", "999"], ["--min", "1"]])
+        self.step(&words![
+            "mri_binarize",
+            ["--i", "brainmask.gcuts.mgz"],
+            ["--o", "brainmask.gcuts.mgz"],
+            ["--binval", "999"],
+            ["--min", "1"]
+        ])
     }
 
     /// The mask of `-xmask` in the place of a mask of the skull's.
@@ -843,8 +1022,18 @@ impl Stage<'_> {
             return Ok(());
         }
         self.say(To::BOTH, "Masking T1 with external brain mask");
-        let place = words!["mri_vol2vol", ["--mov", "orig/rawmask.mgz"], ["--targ", "orig.mgz"], "--regheader", ["--o", "mask.mgz"], "--nearest"];
-        for line in [place, words!["mri_mask", "T1.mgz", "mask.mgz", "brainmask.mgz"]] {
+        let place = words![
+            "mri_vol2vol",
+            ["--mov", "orig/rawmask.mgz"],
+            ["--targ", "orig.mgz"],
+            "--regheader",
+            ["--o", "mask.mgz"],
+            "--nearest"
+        ];
+        for line in [
+            place,
+            words!["mri_mask", "T1.mgz", "mask.mgz", "brainmask.mgz"],
+        ] {
             self.show(&line);
             if self.o.dry {
                 continue;
@@ -868,7 +1057,11 @@ impl Stage<'_> {
 
     /// Twelve masks side by side, of three volumes and four heights each; the likeliest is kept.
     fn multistrip(&mut self, atlas: &[u8], lta: &str) -> Result<(), Stop> {
-        let given = self.p.env.get("WATERSHED_PREFLOOD_HEIGHTS").map(crate::words::split);
+        let given = self
+            .p
+            .env
+            .get("WATERSHED_PREFLOOD_HEIGHTS")
+            .map(crate::words::split);
         let heights = given.unwrap_or_else(|| words![["5", "10", "20", "30"]]);
         let volumes = ["orig", "orig_nu", "T1"];
         let mask = |v: &str, h: &[u8]| text![b"brainmask_", v, b"_PFH", h, b".auto.mgz"];
@@ -878,11 +1071,22 @@ impl Stage<'_> {
         for v in volumes {
             for h in &heights {
                 let made = mask(v, h);
-                let keep = keep.then(|| words!["-keep", "brainmask.auto.mgz", "brainmask.mgz", &made]);
-                let line = words!["mri_watershed", keep, "-brain_atlas", atlas.to_vec(), lta, "-h", h, self.x("mri_watershed"), format!("{v}.mgz"), &made];
+                let keep =
+                    keep.then(|| words!["-keep", "brainmask.auto.mgz", "brainmask.mgz", &made]);
+                let line = words![
+                    "mri_watershed",
+                    keep,
+                    "-brain_atlas",
+                    atlas.to_vec(),
+                    lta,
+                    "-h",
+                    h,
+                    self.x("mri_watershed"),
+                    format!("{v}.mgz"),
+                    &made
+                ];
                 self.next_always(&mut together);
                 self.beside_always(&mut together, &line);
-                
             }
         }
         if self.o.dry {
@@ -914,7 +1118,11 @@ impl Stage<'_> {
                     return Err(self.lacking("mri_log_likelihood"));
                 }
                 let (said, status) = self.listen(&line)?;
-                let last = said.split(|&c| c == b'\n').rfind(|l| !l.is_empty()).map(<[u8]>::to_vec).unwrap_or_default();
+                let last = said
+                    .split(|&c| c == b'\n')
+                    .rfind(|l| !l.is_empty())
+                    .map(<[u8]>::to_vec)
+                    .unwrap_or_default();
                 let value = larmorx_core::cscan::strtod(&last).0;
                 if status != 0 {
                     return Err(self.failed());
@@ -925,8 +1133,14 @@ impl Stage<'_> {
             }
         }
         if let Some((_, made, v, h)) = best {
-            let _ = std::fs::write(path_of(&self.at("mri/optimal_preflood_height")), text![h, b"\n"]);
-            let _ = std::fs::write(path_of(&self.at("mri/optimal_skullstrip_invol")), text![v, b"\n"]);
+            let _ = std::fs::write(
+                path_of(&self.at("mri/optimal_preflood_height")),
+                text![h, b"\n"],
+            );
+            let _ = std::fs::write(
+                path_of(&self.at("mri/optimal_skullstrip_invol")),
+                text![v, b"\n"],
+            );
             self.step(&words!["cp", made, "brainmask.auto.mgz"])?;
         }
         self.cut()?;
@@ -937,7 +1151,11 @@ impl Stage<'_> {
 
     fn atlas(&mut self) -> Result<(), Stop> {
         let (atlas, lta) = (self.gca(), "transforms/talairach.lta");
-        let mask = if self.o.emreg_mask.is_some() { "extern.emreg.mask.mgz" } else { "brainmask.mgz" };
+        let mask = if self.o.emreg_mask.is_some() {
+            "extern.emreg.mask.mgz"
+        } else {
+            "brainmask.mgz"
+        };
         let side = self.side_option();
         if self.o.steps.has(Step::GcaReg) {
             self.title(EM, "EM Registration");
@@ -947,18 +1165,25 @@ impl Stage<'_> {
             // (the last command that ran stands there)
             self.touch("em_register", &Vec::new());
         }
-        if self.o.steps.has(Step::GcaReg) && self.o.emreg_aseg {
-            let one = side
-                .clone()
-                .map(|h| words![h, ["-spacing", "4", "-s", "7"]]);
+        if self.o.steps.has(Step::GcaReg) && self.o.emreg_aseg && !self.long() {
+            let base = self.o.base.is_some();
+            let one = side.clone().map(|h| {
+                if base {
+                    words![h]
+                } else {
+                    words![h, ["-spacing", "4", "-s", "7"]]
+                }
+            });
+            let from = if base { "norm_template.mgz" } else { "nu.mgz" };
             let line = words![
                 "mri_em_register",
+                self.cerebellum(),
                 one,
-                ["-uns", "3"],
+                (!base).then_some(["-uns", "3"]).map(|w| words![w]),
                 "-mask",
-                mask,
+                if base { "brainmask.mgz" } else { mask },
                 self.x("mri_em_register"),
-                "nu.mgz",
+                from,
                 &atlas,
                 lta
             ];
@@ -972,15 +1197,29 @@ impl Stage<'_> {
                 .o
                 .ca_points
                 .then(|| words!["-f", self.at("tmp/control.dat")]);
+            let own = if self.long() {
+                words![
+                    "-long",
+                    text![b"aseg_", last_part(&self.base_folder()), b".mgz"]
+                ]
+            } else {
+                words![["-c", "ctrl_pts.mgz"]]
+            };
+            let from = if self.o.base.is_some() {
+                "norm_template.mgz"
+            } else {
+                "nu.mgz"
+            };
             let line = words![
                 "mri_ca_normalize",
-                side.clone(),
                 points,
-                ["-c", "ctrl_pts.mgz"],
+                self.cerebellum(),
+                side.clone(),
+                own,
                 "-mask",
                 "brainmask.mgz",
                 self.x("mri_ca_normalize"),
-                "nu.mgz",
+                from,
                 &atlas,
                 lta,
                 "norm.mgz"
@@ -1003,17 +1242,25 @@ impl Stage<'_> {
             };
             let option =
                 |flag: &str, value: &Option<Vec<u8>>| value.as_ref().map(|v| words![flag, v]);
+            let points = self.at("tmp/twm.dat");
+            let twm = (o.twm.is_some() || (!self.mode().reproduce() && path_of(&points).exists()))
+                .then(|| words!["-twm", points]);
+            let (begun, twm) = if self.long() {
+                (words![twm, self.from_base()], None)
+            } else {
+                (words!["-T", lta], twm)
+            };
             let line = words![
                 "mri_ca_register",
+                self.cerebellum(),
                 side,
                 option("-n", &o.iterations),
                 option("-tol", &o.tol),
                 o.uncompressed.then_some("-uncompress"),
                 ventricles,
                 o.renorm.then_some("-secondpassrenorm"),
-                option("-twm", &o.twm),
-                "-T",
-                lta,
+                begun,
+                twm,
                 o.align_after.then_some("-align-after"),
                 "-mask",
                 "brainmask.mgz"
@@ -1076,13 +1323,20 @@ impl Stage<'_> {
             self.title(CA, "SubCort Seg");
             self.enter("mri");
             self.edits()?;
+            let fused = if self.long() {
+                self.fused()?
+            } else {
+                Vec::new()
+            };
             let line = words![
                 "mri_ca_label",
                 ["-relabel_unlikely", "9", ".3"],
                 ["-prior", "0.5"],
                 self.o.align.then_some("-align"),
+                self.cerebellum(),
                 self.side_option(),
                 (!self.o.hypos).then_some("-nowmsa"),
+                fused,
                 self.x("mri_ca_label"),
                 "norm.mgz",
                 "transforms/talairach.m3z",
@@ -1107,7 +1361,12 @@ impl Stage<'_> {
             };
             if self.o.dry || self.needed("aseg.presurf.mgz", &from) {
                 let line = if edited {
-                    words!["mri_seg_diff", ["--seg", "aseg.auto.mgz"], ["--diff-in", "aseg.manedit.mgz"], ["--merged", "aseg.presurf.mgz"]]
+                    words![
+                        "mri_seg_diff",
+                        ["--seg", "aseg.auto.mgz"],
+                        ["--diff-in", "aseg.manedit.mgz"],
+                        ["--merged", "aseg.presurf.mgz"]
+                    ]
                 } else {
                     words!["cp", "aseg.auto.mgz", "aseg.presurf.mgz"]
                 };
@@ -1129,7 +1388,12 @@ impl Stage<'_> {
             self.step(&words!["rm", "-f", "aseg.presurf.mgz", "aseg.manedit.mgz"])?;
         }
         if self.there("aseg.auto.mgz") && self.there("aseg.presurf.mgz") && !self.o.dry {
-            let line = words!["mri_seg_diff", ["--seg1", "aseg.auto.mgz"], ["--seg2", "aseg.presurf.mgz"], ["--diff", "aseg.manedit.mgz"]];
+            let line = words![
+                "mri_seg_diff",
+                ["--seg1", "aseg.auto.mgz"],
+                ["--seg2", "aseg.presurf.mgz"],
+                ["--diff", "aseg.manedit.mgz"]
+            ];
             self.show(&line);
             if self.listen(&line)?.1 != 0 {
                 return Err(self.failed());
@@ -1149,7 +1413,10 @@ impl Stage<'_> {
         if self.o.steps.has(Step::Normalization2) {
             self.title(LONG, "Intensity Normalization2");
             self.enter("mri");
-            let sources = words![["aseg.presurf.mgz", "brainmask.mgz"], self.o.normed.then_some("norm.mgz")];
+            let sources = words![
+                ["aseg.presurf.mgz", "brainmask.mgz"],
+                self.o.normed.then_some("norm.mgz")
+            ];
             if self.o.dry || self.needed("brain.mgz", &sources) {
                 self.normalize_again()?;
             }
@@ -1160,32 +1427,37 @@ impl Stage<'_> {
         if self.o.steps.has(Step::Segmentation) {
             self.separate(segmentation)?;
         }
-        if self.o.steps.has(Step::Fill) {
+        if self.o.steps.has(Step::Fill) && !self.long() {
             self.fill(segmentation)?;
         }
-        Ok(())
+        self.filled_of_base()
     }
 
     fn normalize_again(&mut self) -> Result<(), Stop> {
-            self.go("mri");
-            let points = self.at("tmp/control.dat");
-            let points = path_of(&points).exists().then(|| words!["-f", points]);
-            let aseg =
-                (self.o.use_aseg && self.o.inorm2_aseg).then_some(["-aseg", "aseg.presurf.mgz"]);
-            let from = if self.o.normed { "norm.mgz" } else { "brainmask.mgz" };
-            let line = words![
-                "mri_normalize",
-                points,
-                self.seed(),
-                self.times(&self.o.norm2),
-                self.protocol(),
-                self.o.least.then_some("-noconform"),
-                aseg.map(|a| words![a]), self.o.normed.then(|| words![["-mask", "brainmask.mgz"]]), self.x("mri_normalize"),
-                from,
-                "brain.mgz"
-            ];
-            self.step(&line)?;
-            self.touch("inorm2", &line);
+        self.go("mri");
+        let points = self.at("tmp/control.dat");
+        let points = path_of(&points).exists().then(|| words!["-f", points]);
+        let aseg = (self.o.use_aseg && self.o.inorm2_aseg).then_some(["-aseg", "aseg.presurf.mgz"]);
+        let from = if self.o.normed {
+            "norm.mgz"
+        } else {
+            "brainmask.mgz"
+        };
+        let line = words![
+            "mri_normalize",
+            points,
+            self.seed(),
+            self.times(&self.o.norm2),
+            self.protocol(),
+            self.o.least.then_some("-noconform"),
+            aseg.map(|a| words![a]),
+            self.o.normed.then(|| words![["-mask", "brainmask.mgz"]]),
+            self.x("mri_normalize"),
+            from,
+            "brain.mgz"
+        ];
+        self.step(&line)?;
+        self.touch("inorm2", &line);
         Ok(())
     }
 
@@ -1211,6 +1483,13 @@ impl Stage<'_> {
             ];
             return self.step(&line);
         }
+        if self.long() {
+            self.edits_of_others(
+                "brain.finalsurfs.mgz",
+                "brain.finalsurfs.manedit.mgz",
+                self.o.given.base_bfs,
+            )?;
+        }
         if self.o.given.fix_acj {
             let line = words![
                 "mri_edit_wm_with_aseg",
@@ -1231,6 +1510,7 @@ impl Stage<'_> {
         let clean = self.o.clean.contains(&crate::options::Clean::WhiteMatter);
         let there = self.there("wm.mgz") && !clean;
         let edited = there && self.edited_white_matter()?;
+        let keep = there && self.there("wm.seg.mgz");
         if edited {
             self.step(&words!["cp", "wm.mgz", "wm.seg.mgz"])?;
         }
@@ -1273,8 +1553,11 @@ impl Stage<'_> {
             let option =
                 |flag: &str, value: &Option<Vec<u8>>| value.as_ref().map(|v| words![flag, v]);
             let line = words![
-                "mri_segment", ["-wsizemm", "13"], edited.then_some("-keep"),
+                "mri_segment",
+                "-wsizemm",
+                &o.window,
                 (!o.thicken).then_some(vec![b"-thicken".to_vec(), b"0".to_vec()]),
+                keep.then_some("-keep"),
                 self.protocol(),
                 option("-wlo", &o.wlo),
                 option("-ghi", &o.ghi)
@@ -1314,7 +1597,16 @@ impl Stage<'_> {
         let line = words![
             "mri_pretess",
             there.then_some("-keep"),
-            self.x("mri_pretess"), last, "wm", if self.o.normed { "norm.mgz" } else { "brain.mgz" }, "wm.mgz"];
+            self.x("mri_pretess"),
+            last,
+            "wm",
+            if self.o.normed {
+                "norm.mgz"
+            } else {
+                "brain.mgz"
+            },
+            "wm.mgz"
+        ];
         self.step(&line)?;
         let mut last = line;
         if self.o.given.fix_acj {
@@ -1327,6 +1619,9 @@ impl Stage<'_> {
             ];
             self.step(&last)?;
         }
+        if self.long() && !edited && (self.o.base_edits || !there) {
+            self.edits_of_others("wm.mgz", "wm.mgz", self.o.base_edits)?;
+        }
         self.touch("wmsegment", &last);
         Ok(())
     }
@@ -1336,7 +1631,18 @@ impl Stage<'_> {
         let mut found = Vec::new();
         for value in ["255", "1"] {
             let (volume, count) = (format!("wm{value}.mgz"), format!("wm{value}.txt"));
-            let line = words!["mri_binarize", ["--i", "wm.mgz"], "--min", value, "--max", value, "--o", volume, "--count", &*count];
+            let line = words![
+                "mri_binarize",
+                ["--i", "wm.mgz"],
+                "--min",
+                value,
+                "--max",
+                value,
+                "--o",
+                volume,
+                "--count",
+                &*count
+            ];
             self.show(&line);
             if self.o.dry {
                 continue;
@@ -1346,8 +1652,13 @@ impl Stage<'_> {
             }
             let count = self.here(count.as_bytes());
             let text = std::fs::read(path_of(&count)).unwrap_or_default();
-            
-            found.push(crate::words::split(&text).into_iter().next().unwrap_or_default());
+
+            found.push(
+                crate::words::split(&text)
+                    .into_iter()
+                    .next()
+                    .unwrap_or_default(),
+            );
         }
         let line = words!["rm", "wm1.mgz", "wm255.mgz"];
         self.step(&line)?;
@@ -1357,9 +1668,23 @@ impl Stage<'_> {
         let some = |n: &Vec<u8>| n != b"0";
         let edited = found.iter().any(some);
         if edited {
-            self.say(To::BOTH, text![b"Found wm edits: ", found[1], b" deletes, ", found[0], b" fills"]);
+            self.say(
+                To::BOTH,
+                text![
+                    b"Found wm edits: ",
+                    found[1],
+                    b" deletes, ",
+                    found[0],
+                    b" fills"
+                ],
+            );
         }
         Ok(edited)
+    }
+
+    /// `-nocerebellum`.
+    fn cerebellum(&self) -> Option<&'static str> {
+        self.o.no_cerebellum.then_some("-nocerebellum")
     }
 
     /// The seed points of `mri_fill`, of this call or an earlier one.
@@ -1404,7 +1729,11 @@ impl Stage<'_> {
             ]
         });
         let line = words![
-            "mri_fill", ["-a", "../scripts/ponscc.cut.log"], self.o.one_side().map(|h| format!("-{h}only")), self.seeds(), xform,
+            "mri_fill",
+            ["-a", "../scripts/ponscc.cut.log"],
+            self.o.one_side().map(|h| format!("-{h}only")),
+            self.seeds(),
+            xform,
             self.o
                 .use_aseg
                 .then(|| words!["-segmentation", segmentation]),

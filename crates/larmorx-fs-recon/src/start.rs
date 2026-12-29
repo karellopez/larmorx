@@ -20,7 +20,9 @@ pub(crate) fn start<'a>(
     programs: &'a dyn Programs,
     mut o: Options,
     args: &[Vec<u8>],
-    home: Vec<u8>, parameters: [Option<Vec<u8>>; 2]) -> Result<Stage<'a>, Stop> {
+    home: Vec<u8>,
+    parameters: [Option<Vec<u8>>; 2],
+) -> Result<Stage<'a>, Stop> {
     let reproduce = p.mode().reproduce();
     files(p, &mut o)?;
     if o.t2pial && o.flairpial {
@@ -136,20 +138,26 @@ pub(crate) fn start<'a>(
         experts: Vec::new(),
         threads: count,
         last: Vec::new(),
-        begun, parameters, running: Vec::new(),
+        begun,
+        parameters,
+        running: Vec::new(),
         later: std::cell::RefCell::default(),
     };
     let _ = std::fs::create_dir_all(path_of(&s.own));
     s.version()?;
     s.call()?;
-    
+
     s.folders();
     s.first_lines(args)?;
     Ok(s)
 }
 
 /// `rca-config`: the texts of the parameters and of the arguments that are none, or the end where it refuses the call.
-pub(crate) fn parameters(p: &mut Process, home: &[u8], args: &[Vec<u8>]) -> Result<[Option<Vec<u8>>; 2], Stop> {
+pub(crate) fn parameters(
+    p: &mut Process,
+    home: &[u8],
+    args: &[Vec<u8>],
+) -> Result<[Option<Vec<u8>>; 2], Stop> {
     let source = text![home, b"/etc/recon-config.yaml"];
     if !path_of(&source).exists() {
         let all: Vec<u8> = args.iter().flat_map(|a| text![a, b"\n"]).collect();
@@ -178,7 +186,14 @@ fn files(p: &mut Process, o: &mut Options) -> Result<(), Stop> {
     let subject = o.subject.clone();
     let mut named: Vec<(&mut Vec<u8>, bool)> = o.inputs.iter_mut().map(|n| (n, true)).collect();
     named.extend(
-        [&mut o.t2, &mut o.flair, &mut o.xmask, &mut o.emreg_mask, &mut o.expert, &mut o.twm]
+        [
+            &mut o.t2,
+            &mut o.flair,
+            &mut o.xmask,
+            &mut o.emreg_mask,
+            &mut o.expert,
+            &mut o.twm,
+        ]
         .into_iter()
         .flatten()
         .map(|n| (n, false)),
@@ -368,7 +383,10 @@ impl Stage<'_> {
             || o.flairpial
             || o.conf2hires
             || o.parallel
-            || o.surface_volume || o.clean.iter().any(|c| !matches!(c, Clean::Lta | Clean::FinalSurfs | Clean::T2 | Clean::Flair))
+            || o.surface_volume
+            || o.clean
+                .iter()
+                .any(|c| !matches!(c, Clean::Lta | Clean::FinalSurfs | Clean::T2 | Clean::Flair))
             || o.super_clean
             || o.show_edits
             || o.versions_only
@@ -476,24 +494,34 @@ impl Stage<'_> {
         self.open();
         self.begin(args);
         let now = self.now();
-        self.put(To::COMMANDS, &text![b"\n\n#---------------------------------\n# New invocation of recon-all ", now, b" \n"]);
+        self.put(
+            To::COMMANDS,
+            &text![
+                b"\n\n#---------------------------------\n# New invocation of recon-all ",
+                now,
+                b" \n"
+            ],
+        );
         self.running()?;
         self.open_status();
         for name in ["scripts/recon-all.error", "scripts/recon-all.done"] {
             let _ = std::fs::remove_file(path_of(&self.at(name)));
         }
         self.experts()?;
+        self.wait()?;
         if self.o.dry {
             self.say(To::BOTH, texts::DRY.trim_end());
         }
-        self.wait()?;
         self.points();
         Ok(())
     }
 
     /// The parameters' record, and the arguments that are none.
     fn parameters_kept(&mut self) {
-        for (name, text) in ["scripts/recon-config.yaml", "scripts/unknown-args.txt"].into_iter().zip(self.parameters.clone()) {
+        for (name, text) in ["scripts/recon-config.yaml", "scripts/unknown-args.txt"]
+            .into_iter()
+            .zip(self.parameters.clone())
+        {
             if let Some(text) = text {
                 let _ = std::fs::write(path_of(&self.at(name)), text);
             }
@@ -551,7 +579,16 @@ impl Stage<'_> {
 
     /// The seed points and the wide field of view, kept for later runs.
     fn points(&mut self) {
-        for (k, (file, name)) in [("pons", "Pons"), ("cc", "CC"), ("lh", "LH"), ("rh", "RH"), ("ws", "watershed")].into_iter().enumerate() {
+        for (k, (file, name)) in [
+            ("pons", "Pons"),
+            ("cc", "CC"),
+            ("lh", "LH"),
+            ("rh", "RH"),
+            ("ws", "watershed"),
+        ]
+        .into_iter()
+        .enumerate()
+        {
             let watershed = self.o.watershed.seeds.last().cloned();
             if let Some(point) = self.o.seeds.get(k).cloned().unwrap_or(watershed) {
                 let file = self.at(&format!("scripts/seed-{file}.crs.man.dat"));

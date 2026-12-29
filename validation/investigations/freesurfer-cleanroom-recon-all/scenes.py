@@ -25,6 +25,26 @@ FULL = {
 }
 DONE = ONE | FULL | {"fsaverage": "-> <FS>/subjects/fsaverage"}
 
+
+def person(name: str, files: dict[str, str], **more: str) -> dict[str, str]:
+    """The files of another subject."""
+    return {k.replace("sub/", f"{name}/", 1): v for k, v in files.items()} | {
+        f"{name}/{k}": v for k, v in more.items()
+    }
+
+
+#: Two finished time points and their finished base.
+LONG = (
+    ONE
+    | person("t1", FULL | {"sub/mri/orig/001.mgz": "1\n"})
+    | person("t2", FULL | {"sub/mri/orig/001.mgz": "2\n"})
+    | person("b", FULL)
+)
+LONG |= {"b/base-tps": "t1\nt2\n", "fsaverage": "-> <FS>/subjects/fsaverage"}
+LONG |= {f"b/mri/transforms/{t}_to_b.lta": f"{t} to b\n" for t in ("t1", "t2")} | {
+    f"b/mri/transforms/b_to_{t}.lta": f"b to {t}\n" for t in ("t1", "t2")
+}
+
 SCENES = {
     "none": Scene(ONE),
     "new": Scene(NEW),

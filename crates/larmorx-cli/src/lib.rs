@@ -20,6 +20,7 @@
 #![forbid(unsafe_code)]
 
 pub mod freesurfer;
+pub mod recon;
 pub mod replica;
 
 use std::io::{self, Write};

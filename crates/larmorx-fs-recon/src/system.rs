@@ -166,7 +166,13 @@ pub(crate) fn listed(p: &mut Process, name: &[u8]) -> Option<Vec<u8>> {
     /// Half of a year's seconds: an older date is given with its year.
     const RECENT: i64 = 31_556_952 / 2;
     let m = std::fs::symlink_metadata(path_of(name)).ok()?;
-    let letter = |k: u32| if m.mode() >> k & 1 == 1 { ['x', 'w', 'r'][k as usize % 3] } else { '-' };
+    let letter = |k: u32| {
+        if m.mode() >> k & 1 == 1 {
+            ['x', 'w', 'r'][k as usize % 3]
+        } else {
+            '-'
+        }
+    };
     let mode: String = (0..9).rev().map(letter).collect();
     let named = |table: &str, id: u32| {
         let text = String::from_utf8_lossy(&file(table)).into_owned();
@@ -181,10 +187,19 @@ pub(crate) fn listed(p: &mut Process, name: &[u8]) -> Option<Vec<u8>> {
     let day = p.local_c_string(at)?;
     let time = p.localtime(at)?;
     let recent = at <= now && at > now - RECENT;
-    let clock = if recent { format!("{:02}:{:02}", time.hour, time.min) } else { format!(" {}", i64::from(time.year) + 1900) };
+    let clock = if recent {
+        format!("{:02}:{:02}", time.hour, time.min)
+    } else {
+        format!(" {}", i64::from(time.year) + 1900)
+    };
     let kind = if m.is_dir() { 'd' } else { '-' };
     let (owner, group) = (named("/etc/passwd", m.uid()), named("/etc/group", m.gid()));
-    Some(text![format!("{kind}{mode} {} {owner} {group} {} ", m.nlink(), m.size()), day.get(4..10)?, format!(" {clock} "), name])
+    Some(text![
+        format!("{kind}{mode} {} {owner} {group} {} ", m.nlink(), m.size()),
+        day.get(4..10)?,
+        format!(" {clock} "),
+        name
+    ])
 }
 
 #[cfg(not(unix))]

@@ -11,7 +11,8 @@ use crate::words::{Line, text, words};
 const LABELS: usize = 41;
 const LONG: usize = 44;
 
-const NO_ETIV: &str = "INFO: mri_segstats will not calculate eTIV\n      due to missing talairach.xfm file\n";
+const NO_ETIV: &str =
+    "INFO: mri_segstats will not calculate eTIV\n      due to missing talairach.xfm file\n";
 /// The labels of the average subject that `mri_label2label` brings to the subject, in the groups that run side by side.
 const GROUPS: [&[&str]; 4] = [
     &[
@@ -130,7 +131,10 @@ impl Stage<'_> {
             ["--label_left_ribbon", "3"],
             ["--label_right_white", "41"],
             ["--label_right_ribbon", "42"],
-            "--save_ribbon", "--parallel", self.o.one_side().map(|h| format!("--{h}-only")), self.x("mris_volmask"),
+            "--save_ribbon",
+            "--parallel",
+            self.o.one_side().map(|h| format!("--{h}-only")),
+            self.x("mris_volmask"),
             &self.subject
         ];
         self.step(&line)?;
@@ -139,20 +143,14 @@ impl Stage<'_> {
     }
 
     fn contrast(&mut self) -> Result<(), Stop> {
-        if !self.o.steps.has(Step::PctSurfCon) {
+        if !self.o.steps.has(Step::PctSurfCon) || self.o.base.is_some() {
             return Ok(());
         }
         let mut both = Together::default();
         for h in self.each() {
             self.title(LABELS, &format!("WM/GM Contrast {h}"));
             self.go("scripts");
-            let line = words![
-                "pctsurfcon",
-                "--s",
-                &self.subject,
-                format!("--{h}-only"),
-                self.x("pctsurfcon")
-            ];
+            let line = words!["pctsurfcon", "--s", &self.subject, format!("--{h}-only")];
             self.next(&mut both);
             self.beside(&mut both, &line)?;
             self.touch(&format!("{h}.pctsurfcon"), &line);
@@ -167,7 +165,10 @@ impl Stage<'_> {
         self.title(LABELS, "Relabel Hypointensities");
         self.go("mri");
         let line = if self.o.hypos {
-            words!["mri_relabel_hypointensities", self.side_option(), self.x("mri_relabel_hypointensities"),
+            words![
+                "mri_relabel_hypointensities",
+                self.side_option(),
+                self.x("mri_relabel_hypointensities"),
                 "aseg.presurf.mgz",
                 "../surf",
                 "aseg.presurf.hypos.mgz"
@@ -189,17 +190,20 @@ impl Stage<'_> {
             let line = words![
                 ["--o", "aseg.mgz"],
                 ["--i", "aseg.presurf.hypos.mgz"],
-                "--fix-presurf-with-ribbon", ribbon];
+                "--fix-presurf-with-ribbon",
+                ribbon
+            ];
             self.volume(line, "aseg.mgz", "aseg.presurf.hypos.mgz", None)?;
         }
-        let tables = [Step::SegStats, Step::WmParc, Step::ParcStats, Step::ParcStats2, Step::ParcStats3];
+        let tables = [
+            Step::SegStats,
+            Step::WmParc,
+            Step::ParcStats,
+            Step::ParcStats2,
+            Step::ParcStats3,
+        ];
         if tables.iter().any(|&s| self.o.steps.has(s)) && self.o.one_side().is_none() {
-            self.step(&words![
-                "mri_brainvol_stats",
-                "--subject",
-                &self.subject,
-                self.x("mri_brainvol_stats")
-            ])?;
+            self.step(&words!["mri_brainvol_stats", "--subject", &self.subject])?;
         }
         if self.o.steps.has(Step::Aparc2Aseg) {
             for (name, first) in [
@@ -213,7 +217,9 @@ impl Stage<'_> {
                 self.volume(
                     words!["--o", &*made, "--label-cortex", ["--i", "aseg.mgz"]],
                     &made,
-                    "aseg.mgz", Some((name, first)))?;
+                    "aseg.mgz",
+                    Some((name, first)),
+                )?;
             }
         }
         if self.o.steps.has(Step::WmParc) {
@@ -228,7 +234,8 @@ impl Stage<'_> {
                 line,
                 "wmparc.mgz",
                 "aparc+aseg.mgz",
-                Some(("aparc", [3000, 4000])))?;
+                Some(("aparc", [3000, 4000])),
+            )?;
             self.wmparc_table()?;
         }
         Ok(())
@@ -238,10 +245,16 @@ impl Stage<'_> {
         &mut self,
         first: Line,
         made: &str,
-        from: &str, labels: Option<(&str, [i32; 2])>) -> Result<(), Stop> {
+        from: &str,
+        labels: Option<(&str, [i32; 2])>,
+    ) -> Result<(), Stop> {
         let mut sources = words![from];
         let mut line = words!["mri_surf2volseg", first, "--threads", &self.threads];
-        for (k, h) in ["lh", "rh"].into_iter().enumerate().filter(|(_, h)| self.o.sides.contains(h)) {
+        for (k, h) in ["lh", "rh"]
+            .into_iter()
+            .enumerate()
+            .filter(|(_, h)| self.o.sides.contains(h))
+        {
             let file = |n: String| self.at(&n);
             if let Some((name, first)) = labels {
                 let annot = file(format!("label/{h}.{name}.annot"));
@@ -257,13 +270,18 @@ impl Stage<'_> {
                 sources.push(file(name));
             }
         }
-        line.extend(words![self.o.one_side().map(|h| format!("--{h}"))]);
+        let key = format!("mri_surf2volseg-{}", made.trim_end_matches(".mgz"));
+        line.extend(words![
+            self.o.one_side().map(|h| format!("--{h}")),
+            self.x(&key)
+        ]);
         if self.o.dry || self.needed(made, &sources) {
             self.step(&line)?;
+            self.touch("apas2aseg", &line);
         } else {
-            self.say(To::BOTH, format!("Updated not needed forf {made}"));
+            let word = if made == "wmparc.mgz" { "for" } else { "forf" };
+            self.say(To::BOTH, format!("Updated not needed {word} {made}"));
         }
-        self.touch("apas2aseg", &line);
         Ok(())
     }
 
@@ -278,7 +296,9 @@ impl Stage<'_> {
 
     fn wmparc_table(&mut self) -> Result<(), Stop> {
         self.enter("");
-        let etiv = path_of(&self.at("mri/transforms/talairach.xfm")).exists().then_some("--etiv");
+        let etiv = path_of(&self.at("mri/transforms/talairach.xfm"))
+            .exists()
+            .then_some("--etiv");
         if etiv.is_none() {
             self.put(To::BOTH, NO_ETIV.as_bytes());
         }
@@ -297,12 +317,34 @@ impl Stage<'_> {
             "--subject",
             &self.subject,
             "--surf-wm-vol",
-            "--ctab", table, etiv, self.o.one_side().map(|_| "--no-global-stats")
+            "--ctab",
+            table,
+            etiv,
+            self.wmparc_options(),
+            self.o.one_side().map(|_| "--no-global-stats")
         ];
         let line = long_seed(line);
         self.step(&line)?;
         self.touch("wmaparc.stats", &line);
         Ok(())
+    }
+
+    /// The options of the table of the white matter's regions: FreeSurfer gives it those of `mri_surf2volseg-wmparc` and does not tell them (FS-1836).
+    fn wmparc_options(&mut self) -> Line {
+        let (own, theirs) = (self.x("mri_segstats"), self.x("mri_surf2volseg-wmparc"));
+        if own == theirs {
+            return own;
+        }
+        let reproduce = self.mode().reproduce();
+        self.p.note(
+            &larmorx_core::defects::FS_1836,
+            if reproduce {
+                "the options of mri_surf2volseg-wmparc"
+            } else {
+                "the options of mri_segstats"
+            },
+        );
+        if reproduce { theirs } else { own }
     }
 
     // ------------------------------------------------------------------ the tables
@@ -347,8 +389,13 @@ impl Stage<'_> {
                 let mut last = Vec::new();
                 for (table, surface) in tables {
                     last = words![
-                        "mris_anatomical_stats", self.th3(), "-mgz", self.o.one_side().map(|_| "-noglobal"),
-                        self.o.use_aseg.then(|| words!["-cortex", format!("../label/{h}.cortex.label")]),
+                        "mris_anatomical_stats",
+                        self.th3(),
+                        "-mgz",
+                        self.o.one_side().map(|_| "-noglobal"),
+                        self.o
+                            .use_aseg
+                            .then(|| words!["-cortex", format!("../label/{h}.cortex.label")]),
                         "-f",
                         format!("../stats/{h}.{table}"),
                         "-b",
@@ -386,9 +433,18 @@ impl Stage<'_> {
             let etiv = self.etiv();
             let surfaces = there(self, "surf/lh.white") && there(self, "surf/rh.white");
             if !surfaces {
-                self.put(To::ALL.and(To::STATUS), b"\nINFO: ?h.white surfaces not available to mri_segstats.\n\n");
+                self.put(
+                    To::ALL.and(To::STATUS),
+                    b"\nINFO: ?h.white surfaces not available to mri_segstats.\n\n",
+                );
             }
             let outer = there(self, "surf/lh.pial") && there(self, "surf/rh.pial");
+            if surfaces && !outer {
+                self.put(
+                    To::ALL.and(To::STATUS),
+                    b"\nINFO: ?h.pial surfaces not available to mri_segstats.\n\n",
+                );
+            }
             let holes = there(self, "surf/lh.orig.nofix") && there(self, "surf/rh.orig.nofix");
             let table = text![self.home, b"/ASegStatsLUT.txt"];
             let line = words![
@@ -415,7 +471,12 @@ impl Stage<'_> {
                 (surfaces && outer)
                     .then_some(vec![b"--surf-ctx-vol".to_vec(), b"--totalgray".to_vec()]),
                 holes.then_some("--euler"),
-                self.x("mri_segstats"), "--ctab", table, "--subject", &self.subject, self.o.one_side().map(|_| "--no-global-stats")
+                "--ctab",
+                table,
+                "--subject",
+                &self.subject,
+                self.x("mri_segstats"),
+                self.o.one_side().map(|_| "--no-global-stats")
             ];
             let line = long_seed(line);
             self.step(&line)?;
@@ -423,7 +484,9 @@ impl Stage<'_> {
         }
         if self.o.steps.has(Step::AparcAsegStats) {
             self.title(LONG, "AParcASeg Stats");
-            let etiv = path_of(&self.at("mri/transforms/talairach.xfm")).exists().then_some("--etiv");
+            let etiv = path_of(&self.at("mri/transforms/talairach.xfm"))
+                .exists()
+                .then_some("--etiv");
             if etiv.is_none() {
                 self.put(To::BOTH, NO_ETIV.as_bytes());
             }
@@ -441,7 +504,12 @@ impl Stage<'_> {
                 ["--brainmask", "mri/brainmask.mgz"],
                 ["--in", "mri/norm.mgz"],
                 ["--in-intensity-name", "norm"],
-                ["--in-intensity-units", "MR"], self.x("mri_segstats"), "--subject", &self.subject, etiv
+                ["--in-intensity-units", "MR"],
+                "--subject",
+                &self.subject,
+                etiv,
+                self.x("mri_segstats"),
+                self.o.one_side().map(|_| "--no-global-stats")
             ];
             let line = long_seed(line);
             self.step(&line)?;
@@ -463,8 +531,14 @@ impl Stage<'_> {
             return Ok(());
         }
         let from = text![self.home, b"/subjects/", name];
-        self.say(To::ALL, format!("INFO: {name} subject does not exist in SUBJECTS_DIR"));
-        self.say(To::ALL, format!("INFO: Creating symlink to {name} subject..."));
+        self.say(
+            To::ALL,
+            format!("INFO: {name} subject does not exist in SUBJECTS_DIR"),
+        );
+        self.say(
+            To::ALL,
+            format!("INFO: Creating symlink to {name} subject..."),
+        );
         self.last = text![b"ln -s ", from];
         self.put(
             To::ALL,
@@ -542,9 +616,20 @@ impl Stage<'_> {
             self.without(&format!("./{h}.BA_exvivo.annot"));
             colours(self, "colortable_BA.txt", "BA_exvivo", "", false)?;
             self.without(&format!("./{h}.BA_exvivo.thresh.annot"));
-            colours(self, "colortable_BA_thresh.txt", "BA_exvivo.thresh", ".thresh", false)?;
+            colours(
+                self,
+                "colortable_BA_thresh.txt",
+                "BA_exvivo.thresh",
+                ".thresh",
+                false,
+            )?;
             for name in ["BA_exvivo", "BA_exvivo.thresh"] {
-                let alone = |first: bool| self.o.one_side().filter(|_| first == (name == "BA_exvivo")).map(|_| "-noglobal");
+                let alone = |first: bool| {
+                    self.o
+                        .one_side()
+                        .filter(|_| first == (name == "BA_exvivo"))
+                        .map(|_| "-noglobal")
+                };
                 let line = words![
                     "mris_anatomical_stats",
                     self.th3(),
@@ -627,7 +712,10 @@ impl Stage<'_> {
         self.say(To::BOTH, "Running termination scripts ---------------");
         for script in self.o.term.clone() {
             self.folder = self.subjects.clone();
-            self.say(To::BOTH, text![b"Termination script ", script, b" --------------"]);
+            self.say(
+                To::BOTH,
+                text![b"Termination script ", script, b" --------------"],
+            );
             let now = self.now();
             self.say(To::BOTH, now);
             self.say(To::BOTH, text![b"cd ", self.subjects]);
@@ -680,7 +768,9 @@ impl Stage<'_> {
             if !path_of(&text![self.subjects, b"/V1_average"]).exists() {
                 self.enter("mri");
                 self.last = b"tkregister2_cmdl".to_vec();
-                return Err(self.refuse("ERROR: V1_average subject does not exist in SUBJECTS_DIR!"));
+                return Err(
+                    self.refuse("ERROR: V1_average subject does not exist in SUBJECTS_DIR!")
+                );
             }
             let line = words!["predict_v1.sh", &self.subject, h];
             self.step(&line)?;
@@ -696,13 +786,32 @@ impl Stage<'_> {
             let name = format!("{h}.EC_average");
             self.linked_subject(&name)?;
             let line = words![
-                "mris_spherical_average", ["-erode", "1"], ["-orig", "white"], ["-t", "0.4"], "-o", &self.subject, "label", format!("{h}.entorhinal"), h, "sphere.reg",
-                name, format!("{h}.EC_exvivo_average.label")
+                "mris_spherical_average",
+                ["-erode", "1"],
+                ["-orig", "white"],
+                ["-t", "0.4"],
+                "-o",
+                &self.subject,
+                "label",
+                format!("{h}.entorhinal"),
+                h,
+                "sphere.reg",
+                name,
+                format!("{h}.EC_exvivo_average.label")
             ];
             self.step(&line)?;
             let line = words![
-                "mris_anatomical_stats", self.th3(), "-mgz", "-f", format!("../stats/{h}.EC_exvivo_average.stats"), "-b", "-l",
-                format!("./{h}.EC_exvivo_average.label"), &self.subject, h, "white"
+                "mris_anatomical_stats",
+                self.th3(),
+                "-mgz",
+                "-f",
+                format!("../stats/{h}.EC_exvivo_average.stats"),
+                "-b",
+                "-l",
+                format!("./{h}.EC_exvivo_average.label"),
+                &self.subject,
+                h,
+                "white"
             ];
             self.step(&line)?;
         }
@@ -716,7 +825,10 @@ impl Stage<'_> {
         for h in self.each() {
             self.title(LONG, &format!("Local Gyrification Index {h}"));
             self.next(&mut both);
-            self.beside(&mut both, &words!["mris_compute_lgi", "--i", format!("{h}.pial")])?;
+            self.beside(
+                &mut both,
+                &words!["mris_compute_lgi", "--i", format!("{h}.pial")],
+            )?;
         }
         self.all(both)
     }
@@ -724,9 +836,27 @@ impl Stage<'_> {
     /// `-qcache`: every measure on the average subject, smoothed at several widths.
     fn cache(&mut self) -> Result<(), Stop> {
         let c = self.o.cache.clone();
-        let usual = ["thickness", "area", "area.pial", "volume", "curv", "sulc", "white.K", "white.H", "jacobian_white", "w-g.pct.mgh"];
-        let measures = if c.measures.is_empty() { words![usual] } else { c.measures.clone() };
-        let widths = c.widths.last().map_or_else(|| words![["0", "5", "10", "15", "20", "25"]], |w| vec![w.clone()]);
+        let usual = [
+            "thickness",
+            "area",
+            "area.pial",
+            "volume",
+            "curv",
+            "sulc",
+            "white.K",
+            "white.H",
+            "jacobian_white",
+            "w-g.pct.mgh",
+        ];
+        let measures = if c.measures.is_empty() {
+            words![usual]
+        } else {
+            c.measures.clone()
+        };
+        let widths = c.widths.last().map_or_else(
+            || words![["0", "5", "10", "15", "20", "25"]],
+            |w| vec![w.clone()],
+        );
         let target = c.target.clone().unwrap_or_else(|| b"fsaverage".to_vec());
         if c.target.is_none() {
             self.average_subject()?;
@@ -735,12 +865,31 @@ impl Stage<'_> {
         let mut both = Together::default();
         for h in self.each() {
             for measure in &measures {
-                let name = String::from_utf8_lossy(&text![b"Qdec Cache preproc ", h, b" ", measure, b" ", target]).into_owned();
+                let name = String::from_utf8_lossy(&text![
+                    b"Qdec Cache preproc ",
+                    h,
+                    b" ",
+                    measure,
+                    b" ",
+                    target
+                ])
+                .into_owned();
                 self.title(LONG, &name);
                 self.go("surf");
                 let made = text![h, b".", measure, b".", target, b".mgh"];
                 let line = words![
-                    "mris_preproc", "--s", &self.subject, "--hemi", h, folder.as_ref().map(|f| words!["--measdir", f]), "--meas", measure, "--target", &target, "--out", made
+                    "mris_preproc",
+                    "--s",
+                    &self.subject,
+                    "--hemi",
+                    h,
+                    folder.as_ref().map(|f| words!["--measdir", f]),
+                    "--meas",
+                    measure,
+                    "--target",
+                    &target,
+                    "--out",
+                    made
                 ];
                 self.next(&mut both);
                 self.beside(&mut both, &line)?;
@@ -751,17 +900,41 @@ impl Stage<'_> {
         for h in self.each() {
             for measure in &measures {
                 for width in &widths {
-                    let name = String::from_utf8_lossy(&text![b"Qdec Cache surf2surf ", h, b" ", measure, b" fwhm", width, b" ", target]).into_owned();
+                    let name = String::from_utf8_lossy(&text![
+                        b"Qdec Cache surf2surf ",
+                        h,
+                        b" ",
+                        measure,
+                        b" fwhm",
+                        width,
+                        b" ",
+                        target
+                    ])
+                    .into_owned();
                     self.title(LONG, &name);
                     self.enter("surf");
                     let from = text![h, b".", measure, b".", target, b".mgh"];
                     let made = text![h, b".", measure, b".fwhm", width, b".", target, b".mgh"];
                     let line = words![
-                        "mri_surf2surf", "--prune", "--s", &target, "--hemi", h, "--fwhm", width, "--sval", from, "--tval", made, (!c.everywhere).then_some("--cortex")
+                        "mri_surf2surf",
+                        "--prune",
+                        "--s",
+                        &target,
+                        "--hemi",
+                        h,
+                        "--fwhm",
+                        width,
+                        "--sval",
+                        from,
+                        "--tval",
+                        made,
+                        (!c.everywhere).then_some("--cortex")
                     ];
                     self.next(&mut both);
                     self.beside(&mut both, &line)?;
-                    let touch = String::from_utf8_lossy(&text![h, b".", measure, b".", width, b".qcache"]).into_owned();
+                    let touch =
+                        String::from_utf8_lossy(&text![h, b".", measure, b".", width, b".qcache"])
+                            .into_owned();
                     self.touch(&touch, &line);
                 }
             }
@@ -770,10 +943,20 @@ impl Stage<'_> {
     }
 
     fn subfields(&mut self) -> Result<(), Stop> {
-        self.say(To::BOTH, "Running subfield segmentation scripts ---------------");
-        for script in ["segmentHA_T1.sh", "segmentThalamicNuclei.sh", "segmentBS.sh"] {
+        self.say(
+            To::BOTH,
+            "Running subfield segmentation scripts ---------------",
+        );
+        for script in [
+            "segmentHA_T1.sh",
+            "segmentThalamicNuclei.sh",
+            "segmentBS.sh",
+        ] {
             let now = self.now();
-            self.say(To::BOTH, text![b"#@# ", script, b" ", now, b" --------------"]);
+            self.say(
+                To::BOTH,
+                text![b"#@# ", script, b" ", now, b" --------------"],
+            );
             self.say(To::BOTH, now);
             self.enter("mri");
             let folder = self.at("mri");

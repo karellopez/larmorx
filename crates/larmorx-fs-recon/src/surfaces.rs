@@ -9,28 +9,27 @@ use crate::steps::Step;
 use crate::words::{Line, text, words};
 
 /// The rule above a step's name.
-const LONG: usize = 44;
+pub(crate) const LONG: usize = 44;
 const LABELS: usize = 41;
 /// The atlas of the cortex's folds.
 pub(crate) const FOLDS: &str = "folding.atlas.acfb40.noaparc.i12.2016-08-02.tif";
 
 impl Stage<'_> {
     pub fn surfaces(&mut self) -> Result<(), Stop> {
-        self.first_surfaces()?;
-        self.topology()?;
+        if !self.long() {
+            self.first_surfaces()?;
+            self.topology()?;
+        }
         self.white_first()?;
         self.second_surfaces()?;
         self.spheres()?;
         self.regions(Step::CortParc, "Cortical Parc", "DKaparc", "aparc", "aparc")?;
         self.final_surfaces()?;
-        if self.o.conf2hires {
-            self.fine_surfaces()?;
-        }
         self.second_image()?;
         self.measures()
     }
 
-    fn sides(&self) -> Vec<&'static str> {
+    pub fn sides(&self) -> Vec<&'static str> {
         self.o.sides.clone()
     }
 
@@ -112,8 +111,19 @@ impl Stage<'_> {
         self.title(LONG, &format!("Tessellate {h}"));
         self.go("scripts");
         let filled = format!("../mri/filled-pretess{value}.mgz");
-        let brain = if self.o.normed { "../mri/norm.mgz" } else { "../mri/brain.mgz" };
-        self.step(&words!["mri_pretess", self.x("mri_pretess"), "../mri/filled.mgz", value, brain, &*filled])?;
+        let brain = if self.o.normed {
+            "../mri/norm.mgz"
+        } else {
+            "../mri/brain.mgz"
+        };
+        self.step(&words![
+            "mri_pretess",
+            self.x("mri_pretess"),
+            "../mri/filled.mgz",
+            value,
+            brain,
+            &*filled
+        ])?;
         let fine = format!("../surf/{h}.orig.nofix");
         let made = if self.o.given.decimate {
             format!("{fine}.predec")
@@ -169,9 +179,13 @@ impl Stage<'_> {
             "orig.premesh"
         };
         let sides = self.sides();
-        
+
         self.enter("scripts");
-        let (mut failed, first) = if self.o.new_fixer { (sides.clone(), Vec::new()) } else { (Vec::new(), sides.clone()) };
+        let (mut failed, first) = if self.o.new_fixer {
+            (sides.clone(), Vec::new())
+        } else {
+            (Vec::new(), sides.clone())
+        };
         let mut both = Together::default();
         for h in &first {
             self.title(0, &format!("Fix Topology {h}"));
@@ -203,9 +217,16 @@ impl Stage<'_> {
             }
             let (defects, said, status) = self.defects(&line)?;
             if defects != 0 {
-                self.say(To::BOTH, format!("mris_fix_topology failed on {h}! (euler number != 2)"));
+                self.say(
+                    To::BOTH,
+                    format!("mris_fix_topology failed on {h}! (euler number != 2)"),
+                );
                 self.say(To::BOTH, format!("Trying new mris_topo_fixer on {h}..."));
-                self.step(&words!["cp", format!("../surf/{h}.orig.nofix"), format!("../surf/{h}.{out}")])?;
+                self.step(&words![
+                    "cp",
+                    format!("../surf/{h}.orig.nofix"),
+                    format!("../surf/{h}.{out}")
+                ])?;
                 failed.push(h);
             }
             self.put(To::BOTH, &said);
@@ -214,17 +235,34 @@ impl Stage<'_> {
             }
         }
         if !self.o.dry && !self.o.new_fixer {
-            let line = words!["defect2seg", "--s", &self.subject, self.o.one_side().map(|h| format!("--{h}-only")),
+            let line = words![
+                "defect2seg",
+                "--s",
+                &self.subject,
+                self.o.one_side().map(|h| format!("--{h}-only")),
                 (!self.o.given.no_defects_cortex).then_some("--cortex")
             ];
             self.work(&line)?;
         }
         for h in failed {
             for name in ["qsphere", "smoothwm"] {
-                self.step(&words!["cp", format!("../surf/{h}.{name}.nofix"), format!("../surf/{h}.{name}")])?;
+                self.step(&words![
+                    "cp",
+                    format!("../surf/{h}.{name}.nofix"),
+                    format!("../surf/{h}.{name}")
+                ])?;
             }
             let line = words![
-                "mris_topo_fixer", ["-orig_name", "orig.nofix"], "-out_name", out, "-mgz", "-warnings", self.seed(), self.x("mris_topo_fixer"), &self.subject, h
+                "mris_topo_fixer",
+                ["-orig_name", "orig.nofix"],
+                "-out_name",
+                out,
+                "-mgz",
+                "-warnings",
+                self.seed(),
+                self.x("mris_topo_fixer"),
+                &self.subject,
+                h
             ];
             self.step(&line)?;
         }
@@ -238,7 +276,8 @@ impl Stage<'_> {
                     "--input",
                     surf("orig.premesh"),
                     "--output",
-                    surf("orig")
+                    surf("orig"),
+                    self.x("mris_remesh-quality")
                 ];
                 self.step(&line)?;
             }
@@ -273,7 +312,13 @@ impl Stage<'_> {
     // ------------------------------------------------------------------ 3: the first white surface
 
     /// The folder and the command, told in any case; run where the file is old.
-    fn made(&mut self, target: &str, sources: &[Vec<u8>], line: &Line, touch: &str) -> Result<(), Stop> {
+    pub fn made(
+        &mut self,
+        target: &str,
+        sources: &[Vec<u8>],
+        line: &Line,
+        touch: &str,
+    ) -> Result<(), Stop> {
         self.told_folder("mri");
         let needed = self.needed(target, sources);
         if !needed && line[0] == b"mris_autodet_gwstats" {
@@ -293,7 +338,7 @@ impl Stage<'_> {
         if self.o.steps.has(Step::AutoDetect) {
             for h in &sides {
                 self.quiet_title(&format!("AutoDetGWStats {h}"));
-                let surf = if self.o.given.no_remesh {
+                let surf = if self.o.given.no_remesh || self.long() {
                     "orig"
                 } else {
                     "orig.premesh"
@@ -325,44 +370,7 @@ impl Stage<'_> {
         }
         if self.o.steps.has(Step::WhitePreaparc) {
             for h in &sides {
-                self.quiet_title(&format!("WhitePreAparc {h}"));
-                let g = &self.o.given;
-                let (limits, orig, made) = (
-                    format!("../surf/autodet.gw.stats.{h}.dat"),
-                    format!("../surf/{h}.orig"),
-                    format!("../surf/{h}.white.preaparc"),
-                );
-                let aseg = self
-                    .o
-                    .use_aseg
-                    .then(|| words!["--seg", self.segmentation()]);
-                let line = words![
-                    "mris_place_surface",
-                    "--adgws-in",
-                    &*limits,
-                    ["--wm", "wm.mgz"],
-                    "--threads",
-                    &self.threads,
-                    ["--invol", "brain.finalsurfs.mgz"],
-                    format!("--{h}"),
-                    "--i",
-                    &*orig,
-                    "--o",
-                    &*made,
-                    "--white",
-                    aseg.clone(),
-                    (g.fix_ento || g.fix_acj).then_some("--restore-255"),
-                    ["--nsmooth", "5"],
-                    g.stop_mask
-                        .then(|| words!["--stopmask", self.at("mri/stopmask.scm.mgz")])
-                ];
-                let line = words![line, self.x("mris_place_surface")];
-                let mut from = words![limits, "wm.mgz", "brain.finalsurfs.mgz", orig];
-                from.extend(aseg.into_iter().flatten().skip(1));
-                if self.o.given.stop_mask {
-                    from.push(self.at("mri/stopmask.scm.mgz"));
-                }
-                self.made(&made, &from, &line, &format!("{h}.white.preaparc"))?;
+                self.first_white(h)?;
             }
         }
         if self.o.steps.has(Step::CortexLabel) {
@@ -373,7 +381,7 @@ impl Stage<'_> {
         Ok(())
     }
 
-    fn segmentation(&self) -> &'static str {
+    pub fn segmentation(&self) -> &'static str {
         if self.o.given.synthseg_surf {
             "synthseg.rca.mgz"
         } else {
@@ -384,16 +392,37 @@ impl Stage<'_> {
     fn stop_mask(&mut self) -> Result<(), Stop> {
         self.quiet_title("StopMaskSCM");
         let at = |n: &str| self.at(&format!("mri/{n}"));
-        let (made, aseg, wm, brain) = (at("stopmask.scm.mgz"), at("aseg.presurf.mgz"), at("wm.mgz"), at("brain.finalsurfs.mgz"));
+        let (made, aseg, wm, brain) = (
+            at("stopmask.scm.mgz"),
+            at("aseg.presurf.mgz"),
+            at("wm.mgz"),
+            at("brain.finalsurfs.mgz"),
+        );
         let filled = [at("filled.auto.mgz"), at("filled.mgz")];
         let sources = words![&aseg, filled.to_vec(), &wm, &brain];
         if !self.o.dry && self.needed(&made, &sources) {
             let line = words![
-                "mri_stopmask", "--o", &made, "--aseg", aseg, "--filled", filled.to_vec(), "--wm", wm, "--bfs", brain, "--lv", ["--wmsa", "1"], self.x("mri_stopmask")
+                "mri_stopmask",
+                "--o",
+                &made,
+                "--aseg",
+                aseg,
+                "--filled",
+                filled.to_vec(),
+                "--wm",
+                wm,
+                "--bfs",
+                brain,
+                "--lv",
+                ["--wmsa", "1"],
+                self.x("StopMaskSCM")
             ];
             self.enter("");
             self.work(&line)?;
-            let _ = std::fs::write(path_of(&self.at("touch/stopmask.scm.txt")), text![line.join(&b' '), b"\n"]);
+            let _ = std::fs::write(
+                path_of(&self.at("touch/stopmask.scm.txt")),
+                text![line.join(&b' '), b"\n"],
+            );
         }
         self.say(To::ALL, "  StopMaskSCM update not needed");
         Ok(())
@@ -406,7 +435,13 @@ impl Stage<'_> {
             self.say(To::ALL, "   Update not needed");
         } else {
             let line = words![
-                "label-cortex", "--s", &self.subject, format!("--{h}"), self.o.given.fix_ga.then_some("--fix-ga"), self.o.force.then_some("--force-update")
+                "label-cortex",
+                "--s",
+                &self.subject,
+                format!("--{h}"),
+                self.o.given.fix_ga.then_some("--fix-ga"),
+                self.o.force.then_some("--force-update"),
+                self.x("CortexLabel")
             ];
             self.work(&line)?;
             self.touch(&format!("{h}.cortex"), &line);
@@ -420,13 +455,14 @@ impl Stage<'_> {
             "mri_label2label",
             "--label-cortex",
             &*white,
-            "aseg.presurf.mgz",
+            self.segmentation(),
             "1",
-            &*label
+            &*label,
+            self.x("CortexLabelHA")
         ];
         self.made(
             &label,
-            &words![white, "aseg.presurf.mgz"],
+            &words![white, self.segmentation()],
             &line,
             &format!("{h}.cortex+hipamyg"),
         )
@@ -487,13 +523,25 @@ impl Stage<'_> {
             self.title(LONG, &format!("Curv .H and .K {h}"));
             self.go("surf");
             self.next(&mut both);
-            let line = words!["mris_curvature", "-w", self.seed(), self.x("mris_curvature"), format!("{h}.white.preaparc")];
+            let line = words![
+                "mris_curvature",
+                "-w",
+                self.seed(),
+                self.x("mris_curvature"),
+                format!("{h}.white.preaparc")
+            ];
             self.beside(&mut both, &line)?;
             self.touch(&format!("{h}.white.H.K"), &line);
             names.push(format!("mris_curvature_white_{h}.cmd"));
             for kind in ["H", "K"] {
-                let (name, to) = (format!("{h}.white.{kind}"), format!("{h}.white.preaparc.{kind}"));
-                for (line, what) in [(words!["rm", "-f", &*name], "rm"), (words!["ln", "-s", to, &*name], "ln")] {
+                let (name, to) = (
+                    format!("{h}.white.{kind}"),
+                    format!("{h}.white.preaparc.{kind}"),
+                );
+                for (line, what) in [
+                    (words!["rm", "-f", &*name], "rm"),
+                    (words!["ln", "-s", to, &*name], "ln"),
+                ] {
                     self.say(To::BOTH, line.join(&b' '));
                     // (side by side FreeSurfer removes the links and makes them at once, FS-1833: here they are made before the programs start)
                     self.work(&line)?;
@@ -503,7 +551,14 @@ impl Stage<'_> {
                 }
             }
             let line = words![
-                "mris_curvature", self.seed(), ["-thresh", ".999"], "-n", ["-a", "5"], "-w", ["-distances", "10", "10"], self.x("mris_curvature"),
+                "mris_curvature",
+                self.seed(),
+                ["-thresh", ".999"],
+                "-n",
+                ["-a", "5"],
+                "-w",
+                ["-distances", "10", "10"],
+                self.x("mris_curvature"),
                 format!("{h}.inflated")
             ];
             self.next(&mut both);
@@ -512,10 +567,16 @@ impl Stage<'_> {
             names.push(format!("mris_curvature_inflated_{h}.cmd"));
         }
         if self.o.parallel && !self.o.dry {
-            self.p.note(&larmorx_core::defects::FS_1833, "the links are made before the programs start");
+            self.p.note(
+                &larmorx_core::defects::FS_1833,
+                "the links are made before the programs start",
+            );
             let (folder, log) = (self.at("surf"), self.texts.log_name.clone());
             self.say(To::BOTH, text![b"cd ", folder]);
-            self.say(To::BOTH, text![b"reconbatchjobs ", log, b" ", names.join(" ")]);
+            self.say(
+                To::BOTH,
+                text![b"reconbatchjobs ", log, b" ", names.join(" ")],
+            );
         }
         self.all(both)?;
         if self.o.dry {
@@ -539,11 +600,18 @@ impl Stage<'_> {
             for h in self.sides() {
                 self.title(LONG, &format!("Sphere {h}"));
                 self.go("scripts");
+                if self.long() {
+                    // (the base's sphere is the time point's)
+                    continue;
+                }
                 let line = words![
                     "mris_sphere",
                     "-threads",
                     &self.threads,
                     self.seed(),
+                    self.o
+                        .no_negative
+                        .then(|| words![["-remove_negative", "1"]]),
                     self.x("mris_sphere"),
                     format!("../surf/{h}.inflated"),
                     format!("../surf/{h}.sphere")
@@ -558,7 +626,6 @@ impl Stage<'_> {
             self.title(0, "Surf Reg ");
             self.enter("scripts");
             if !self.o.dry {
-                let average = text![self.home, b"/average"];
                 let expert = path_of(&self.at("scripts/expert-options"))
                     .exists()
                     .then(|| words!["--expert", self.at("scripts/expert-options")]);
@@ -566,12 +633,20 @@ impl Stage<'_> {
                     "rca-surfreg",
                     "--s",
                     &self.subject,
+                    self.long().then(|| words![
+                        "--long",
+                        crate::system::last_part(&self.base_folder()).to_vec()
+                    ]),
                     "--threads",
                     &self.threads,
                     "--tif-path",
-                    average,
-                    ["--tif-name", FOLDS],
-                    self.o.one_side().map(|h| format!("--{h}")), expert, self.o.force.then_some("--force")
+                    self.folds_folder(),
+                    "--tif-name",
+                    self.folds(),
+                    self.o.one_side().map(|h| format!("--{h}")),
+                    self.o.no_negative.then_some("--usenoneg"),
+                    self.o.force.then_some("--force"),
+                    expert
                 ];
                 self.say(To::BOTH, line.join(&b' '));
                 self.work(&line)?;
@@ -590,7 +665,7 @@ impl Stage<'_> {
                 self.title(LONG, &format!("{name} {h}"));
                 self.go("scripts");
                 let surf = |n: &str| format!("../surf/{h}.{n}");
-                let atlas = text![self.home, b"/average/", h, b".", FOLDS];
+                let atlas = text![self.folds_folder(), b"/", h, b".", self.folds()];
                 let (line, touch) = match step {
                     Step::JacobianWhite => (
                         words![
@@ -659,9 +734,16 @@ impl Stage<'_> {
                 self.other_gcs(h, atlas)
             };
             let line = words![
-                "mris_ca_label", self.o.use_aseg.then(|| words!["-l", format!("../label/{h}.cortex.label"), "-aseg", "../mri/aseg.presurf.mgz"]),
+                "mris_ca_label",
+                self.o.use_aseg.then(|| words![
+                    "-l",
+                    format!("../label/{h}.cortex.label"),
+                    "-aseg",
+                    "../mri/aseg.presurf.mgz"
+                ]),
                 self.seed(),
                 self.x("mris_ca_label"),
+                self.regions_of_base(h, made),
                 &self.subject,
                 h,
                 format!("../surf/{h}.sphere.reg"),
@@ -673,6 +755,21 @@ impl Stage<'_> {
             self.touch(&format!("{h}.{touch}"), &line);
         }
         self.all(both)
+    }
+
+    /// The atlas of the cortex's folds: its folder and its name without the hemisphere.
+    pub fn folds_folder(&self) -> Vec<u8> {
+        self.o
+            .folds_folder
+            .clone()
+            .unwrap_or_else(|| text![self.home, b"/average"])
+    }
+
+    pub fn folds(&self) -> Vec<u8> {
+        self.o
+            .folds
+            .clone()
+            .unwrap_or_else(|| FOLDS.as_bytes().to_vec())
     }
 
     fn other_gcs(&self, h: &str, atlas: &str) -> Vec<u8> {
@@ -689,273 +786,6 @@ impl Stage<'_> {
             atlas,
             b".atlas.acfb40.noaparc.i12.2016-08-02.gcs"
         ]
-    }
-
-    // ------------------------------------------------------------------ 6: the white and the outer surface
-
-    fn final_surfaces(&mut self) -> Result<(), Stop> {
-        let bright = self.o.high_myelin.clone();
-        let label = |s: &Stage, h: &str| s.at(&format!("label/{h}.high-myelin.label"));
-        for h in self.sides().into_iter().filter(|_| bright.is_some()) {
-            let line = text![b"#@# HighMyelinLabel ", h, b" ", self.now()];
-            self.say(To::ALL, line);
-            if !self.o.dry {
-                let average = |n: &str| text![self.home, b"/subjects/fsaverage/", n];
-                let line = words![
-                    "mris_apply_reg", "--src-label", average(&format!("label/{h}.high-myelin.label")), "--streg", average(&format!("surf/{h}.sphere.reg")),
-                    self.at(&format!("surf/{h}.sphere.reg")), "--trg", label(self, h)
-                ];
-                self.work(&line)?;
-            }
-        }
-        let (white, pial) = (self.o.steps.has(Step::White), self.o.steps.has(Step::Pial));
-        let g = &self.o.given;
-        let peak = g.first_peak.then_some("--first-peak-d1");
-        let restored = (g.fix_ento || g.fix_acj).then_some("--restore-255");
-        let mask = g
-            .stop_mask
-            .then(|| words!["--stopmask", self.at("mri/stopmask.scm.mgz")]);
-        let ripped = words![
-            g.rip_wmsa.then_some("--rip-wmsa"),
-            g.rip_lesion.then_some("--rip-lesion")
-        ];
-        let aseg = Some(words!["--seg", self.segmentation()]);
-        let labels = |h: &str| {
-            (
-                format!("../label/{h}.cortex.label"),
-                format!("../label/{h}.aparc.annot"),
-            )
-        };
-        if white {
-            for h in self.sides() {
-                self.quiet_title(&format!("WhiteSurfs {h}"));
-                let (cortex, regions) = labels(h);
-                let surf = |n: &str| format!("../surf/{h}.{n}");
-                let (limits, from, made) = (
-                    format!("../surf/autodet.gw.stats.{h}.dat"),
-                    surf("white.preaparc"),
-                    surf("white"),
-                );
-                let line = words![
-                    "mris_place_surface",
-                    "--adgws-in",
-                    &*limits,
-                    aseg.clone(),
-                    "--threads",
-                    &self.threads,
-                    ["--wm", "wm.mgz"],
-                    ["--invol", "brain.finalsurfs.mgz"],
-                    format!("--{h}"),
-                    "--i",
-                    &*from,
-                    "--o",
-                    &*made,
-                    "--white",
-                    ["--nsmooth", "0"],
-                    "--rip-label",
-                    &*cortex,
-                    "--rip-bg",
-                    "--rip-surf",
-                    &*from,
-                    "--aparc", &*regions, bright.as_ref().map(|v| words!["--alt-border-low", label(self, h), v]), &ripped, peak, restored, mask.clone()
-                ];
-                let line = words![line, self.x("mris_place_surface")];
-                let sources = words![
-                    limits,
-                    aseg.clone().map(|a| a[1].clone()),
-                    "wm.mgz",
-                    "brain.finalsurfs.mgz", from, cortex];
-                self.made(&made, &sources, &line, &format!("{h}.white"))?;
-            }
-        }
-        if pial {
-            for h in self.sides() {
-                self.quiet_title(&format!("T1PialSurf {h}"));
-                let (cortex, regions) = labels(h);
-                let surf = |n: &str| format!("../surf/{h}.{n}");
-                let (limits, white, made) = (
-                    format!("../surf/autodet.gw.stats.{h}.dat"),
-                    surf("white"),
-                    surf("pial.T1"),
-                );
-                let wide = format!("../label/{h}.cortex+hipamyg.label");
-                let line = words![
-                    "mris_place_surface",
-                    "--adgws-in",
-                    &*limits,
-                    aseg.clone(),
-                    "--threads",
-                    &self.threads,
-                    ["--wm", "wm.mgz"],
-                    ["--invol", "brain.finalsurfs.mgz"],
-                    format!("--{h}"),
-                    "--i",
-                    &*white,
-                    "--o",
-                    &*made,
-                    "--pial",
-                    ["--nsmooth", "0"],
-                    "--rip-label",
-                    &*wide,
-                    "--pin-medial-wall",
-                    &*cortex,
-                    "--aparc",
-                    &*regions,
-                    "--repulse-surf",
-                    &*white,
-                    "--white-surf", &*white, peak, restored
-                ];
-                let line = words![line, self.x("mris_place_surface")];
-                let sources = words![
-                    limits,
-                    aseg.clone().map(|a| a[1].clone()),
-                    "wm.mgz",
-                    "brain.finalsurfs.mgz", white, wide, cortex];
-                self.made(&made, &sources, &line, &format!("{h}.pial"))?;
-                if !self.o.dry {
-                    self.enter("surf");
-                    let _ = self.link(
-                        format!("{h}.pial.T1").as_bytes(),
-                        format!("{h}.pial").as_bytes(),
-                        true,
-                    );
-                }
-            }
-        }
-        Ok(())
-    }
-
-    /// `-conf2hires`: the white and the outer surface from the image at its own voxels.
-    fn fine_surfaces(&mut self) -> Result<(), Stop> {
-        let _ = std::fs::write(path_of(&self.at("scripts/DoConf2Hires")), b"");
-        let image = if self.o.t2pial { Some("--t2") } else { self.o.flairpial.then_some("--flair") };
-        let line = words!["conf2hires", "--threads", &self.threads, "--s", &self.subject, "--trilin", image, self.x("conf2hires")];
-        self.enter("");
-        self.say(To::BOTH, line.join(&b' '));
-        self.work(&line)?;
-        let _ = std::fs::write(path_of(&self.at("touch/conf2hires")), text![line.join(&b' '), b"\n"]);
-        Ok(())
-    }
-
-    /// `-T2pial`, `-FLAIRpial`: the outer surface with the help of a second image.
-    fn second_image(&mut self) -> Result<(), Stop> {
-        if !self.o.t2pial && !self.o.flairpial {
-            return Ok(());
-        }
-        let kind = if self.o.t2pial { "T2" } else { "FLAIR" };
-        self.title(LONG, "Refine Pial Surfs w/ T2/FLAIR");
-        self.enter("scripts");
-        let at = |s: &Stage, name: String| s.at(&name);
-        let (made, norm) = (at(self, format!("mri/{kind}.mgz")), at(self, format!("mri/{kind}.norm.mgz")));
-        if self.o.dry || !path_of(&made).exists() {
-            let raw = at(self, format!("mri/orig/{kind}raw.mgz"));
-            let auto = at(self, format!("mri/transforms/{kind}raw.auto.lta"));
-            let lta = at(self, format!("mri/transforms/{kind}raw.lta"));
-            let line = words![
-                "bbregister", "--s", &self.subject, "--mov", &raw, "--lta", &auto, "--init-coreg", "--T2", ["--gm-proj-abs", "2"], ["--wm-proj-abs", "1"],
-                self.o.one_side().map(|h| format!("--{h}-only")),
-                "--no-coreg-ref-mask",
-                self.x("bbregister")
-            ];
-            self.step(&line)?;
-            if !path_of(&lta).exists() || self.o.dry {
-                let line = words!["cp", &auto, &lta];
-                self.show(&line);
-                self.clocked(&line)?;
-            }
-            let orig = self.at("mri/orig.mgz");
-            let pre = at(self, format!("mri/{kind}.prenorm.mgz"));
-            let line = words!["mri_convert", ["-odt", "float"], "-at", &lta, "-rl", orig, &raw, &pre];
-            self.work(&line)?;
-            let white = |s: &Stage, h: &str| {
-                words![
-                    "-surface",
-                    s.at(&format!("surf/{h}.white")),
-                    "identity.nofile"
-                ]
-            };
-            let line = words![
-                "mri_normalize",
-                self.seed(),
-                ["-sigma", "0.5"],
-                ["-nonmax_suppress", "0"],
-                ["-min_dist", "1"],
-                "-aseg",
-                self.at("mri/aseg.presurf.mgz"),
-                self.sides().into_iter().flat_map(|h| white(self, h)).collect::<Line>(), self.x("mri_normalize"), &pre, &norm
-            ];
-            self.step(&line)?;
-        }
-        let brain = self.at("mri/brain.finalsurfs.mgz");
-        self.step(&words!["mri_mask", ["-transfer", "255"], "-keep_mask_deletion_edits", norm, brain, made])?;
-        for h in self.sides() {
-            self.quiet_title(&format!("MMPialSurf {h}"));
-            let surf = |n: &str| format!("../surf/{h}.{n}");
-            let (limits, from, white, out) = (
-                format!("../surf/autodet.gw.stats.{h}.dat"),
-                surf("pial.T1"),
-                surf("white"),
-                surf(&format!("pial.{kind}")),
-            );
-            let (wide, cortex, regions) = (
-                format!("../label/{h}.cortex+hipamyg.label"),
-                format!("../label/{h}.cortex.label"),
-                format!("../label/{h}.aparc.annot"),
-            );
-            let image = format!("{kind}.mgz");
-            let line = words![
-                "mris_place_surface",
-                "--adgws-in",
-                &*limits,
-                ["--seg", "aseg.presurf.mgz"],
-                ["--wm", "wm.mgz"],
-                "--threads",
-                &self.threads,
-                ["--invol", "brain.finalsurfs.mgz"],
-                format!("--{h}"),
-                "--i",
-                &*from,
-                "--o",
-                &*out,
-                "--pial",
-                ["--nsmooth", "0"],
-                "--rip-label",
-                &*wide,
-                "--pin-medial-wall",
-                &*cortex,
-                "--white-surf",
-                &*white,
-                "--aparc",
-                &*regions,
-                "--repulse-surf",
-                &*white,
-                "--mmvol",
-                &*image,
-                kind
-            ];
-            let line = words![line, self.x("mris_place_surface")];
-            let sources = words![
-                limits,
-                "aseg.presurf.mgz",
-                "wm.mgz",
-                "brain.finalsurfs.mgz",
-                from,
-                wide,
-                cortex,
-                regions,
-                white,
-                image
-            ];
-            self.made(&out, &sources, &line, "")?;
-            if !self.o.dry {
-                self.enter("surf");
-                let _ = self.link(format!("{h}.pial.{kind}").as_bytes(),
-                    format!("{h}.pial").as_bytes(),
-                    true,
-                );
-            }
-        }
-        Ok(())
     }
 
     /// A command that is told in any case and runs where its file is old.
@@ -980,30 +810,38 @@ impl Stage<'_> {
                     "white curv",
                     &white,
                     words!["--curv-map", &*white, ["2", "10"], surf("curv")],
+                    "whitecurv",
                 ),
                 (
                     "white area",
                     &white,
                     words!["--area-map", &*white, surf("area")],
+                    "whitearea",
                 ),
                 (
                     "pial curv",
                     &pial,
                     words!["--curv-map", &*pial, ["2", "10"], surf("curv.pial")],
+                    "pialcurv",
                 ),
                 (
                     "pial area",
                     &pial,
                     words!["--area-map", &*pial, surf("area.pial")],
+                    "pialarea",
                 ),
             ];
-            for (name, from, words) in maps {
+            for (name, from, words, key) in maps {
                 self.enter("mri");
                 let made = words.last().cloned().unwrap_or_default();
                 if self.there(&**from) {
                     self.title(0, &format!("{name} {h}"));
                     self.told_folder("mri");
-                    self.fresh(&made, &[from.clone().into_bytes()], &words!["mris_place_surface", words])?;
+                    self.fresh(
+                        &made,
+                        &[from.clone().into_bytes()],
+                        &words!["mris_place_surface", words, self.x(key)],
+                    )?;
                 }
             }
             if !self.there(&*white) || !self.there(&*pial) {
@@ -1013,12 +851,27 @@ impl Stage<'_> {
             let made = surf("thickness");
             self.title(0, &format!("thickness {h}"));
             self.told_folder("mri");
-            let line = words!["mris_place_surface", "--thickness", &*white, &*pial, ["20", "5"], &*made];
+            let line = words![
+                "mris_place_surface",
+                "--thickness",
+                &*white,
+                &*pial,
+                ["20", "5"],
+                &*made
+            ];
             self.fresh(made.as_bytes(), &sources, &line)?;
             self.title(0, &format!("area and vertex vol {h}"));
             self.told_folder("mri");
-            if self.needed(surf("volume"), &sources) || self.needed(surf("area.mid"), &sources) {
-                let line = words!["vertexvol", "--s", &self.subject, format!("--{h}"), "--th3"];
+            let areas = words![surf("area"), surf("area.pial")];
+            if self.needed(surf("volume"), &sources) || self.needed(surf("area.mid"), &areas) {
+                let line = words![
+                    "vertexvol",
+                    "--s",
+                    &self.subject,
+                    format!("--{h}"),
+                    "--th3",
+                    self.x("vertexvol")
+                ];
                 self.work(&line)?;
             } else {
                 self.say(To::ALL, "   Update not needed");

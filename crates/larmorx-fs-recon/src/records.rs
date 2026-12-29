@@ -170,9 +170,15 @@ impl Stage<'_> {
         self.texts.status = appended(&status).ok();
         if self.mode().reproduce() {
             // (such a text is opened again for every line)
-            for (name, file) in [(&self.texts.log_name, &mut self.texts.log), (&self.texts.status_name, &mut self.texts.status)] {
+            for (name, file) in [
+                (&self.texts.log_name, &mut self.texts.log),
+                (&self.texts.status_name, &mut self.texts.status),
+            ] {
                 if !crate::system::whole(name) {
-                    self.p.note(&larmorx_core::defects::FS_1818, "a relative name from every folder");
+                    self.p.note(
+                        &larmorx_core::defects::FS_1818,
+                        "a relative name from every folder",
+                    );
                     *file = None;
                 }
             }
@@ -339,7 +345,10 @@ impl Stage<'_> {
         );
         self.say(To::OUT, "done");
         if self.p.env.is_set("SET_FS_CMD_TIMING") {
-            for (name, from) in [("proc.status", "/proc/self/status"), ("cpuinfo", "/proc/cpuinfo")] {
+            for (name, from) in [
+                ("proc.status", "/proc/self/status"),
+                ("cpuinfo", "/proc/cpuinfo"),
+            ] {
                 let _ = std::fs::write(path_of(&self.at(&format!("scripts/{name}"))), file(from));
             }
         }

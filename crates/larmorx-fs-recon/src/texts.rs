@@ -22,8 +22,6 @@ pub(crate) const TALAIRACH_KEPT: &str = "\nINFO: transforms/talairach.xfm alread
 
 pub(crate) const TALAIRACH_FAILED: &str = "\n\nManual Talairach alignment may be necessary, or\ninclude the -notal-check flag to skip this test,\nmaking sure the -notal-check flag follows -all\nor -autorecon1 in the command string.\nSee:\n\nhttp://surfer.nmr.mgh.harvard.edu/fswiki/FsTutorial/Talairach\n\n";
 
-
-
 pub(crate) const OWN_MASK_KEPT: &str = "\nINFO: brainmask.mgz already exists!\nIt will not be overwritten.\nThis is done to retain any edits made to brainmask.mgz.\nAdd the -clean-bm flag to recon-all to overwrite brainmask.mgz.\n\n";
 
 pub(crate) const BRAINSTEM: &str = " \nERROR: the brainstem module is now a separate script: segmentBS.sh\n \nFor help, please execute the script with the flag --help: \n \n     segmentBS.sh --help\n \nor visit the following page: \n \nhttps://surfer.nmr.mgh.harvard.edu/fswiki/BrainstemSubstructures\n \n";
@@ -36,7 +34,7 @@ pub(crate) const GCUT: &str = "\nINFO: Care must be taken to thoroughly inspect 
 pub(crate) fn is_base(subject: &[u8]) -> Vec<u8> {
     text![
         b"\nERROR: It appears that this subject ID is an existing\n       base/template from longitudinal processing (-base):\n       ", subject,
-        b"\n       If you are trying to re-run a -base template you\n       need to pass the -base and all -tp flags: \n\n       \\' -base <templateid> -tp <tpNid> ... -all \\'\n\n       (Instead of -all you can pass other flags, such\n       as -autorecon2 -autorecon3 to run only parts.)\n\n"
+        b"\n       If you are trying to re-run a -base template you\n       need to pass the -base and all -tp flags: \n\n       \\' -base <templateid> -tp <tpNid> ... -all \\'\n\n       (Instead of -all you can pass other flags, such\n       as -autorecon2 -autorecon3 to run only parts.)\n"
     ]
 }
 

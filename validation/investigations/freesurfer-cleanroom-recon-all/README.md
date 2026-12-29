@@ -43,7 +43,8 @@ checks hold that up:
    What the first runs showed is in the table now: `rca-surfreg` looks for the curvature of an earlier run, `mri_ca_register` writes two small volumes.
 2. **The run against itself, one command after the other** (`python -m larmorx_validation.recon_all.together <larmorx's recon-all>`): the suite's calls and drawn
    ones over stand-ins that take a time of their own, so that they end in another order than they began. The same status, texts, log, calls and files; a run that
-   fails ends at the same place with the same record. Twice a call differed because a stand-in's failure is counted in the order of time (`@fail=<program>@1`).
+   fails ends at the same place with the same record. On 2026-12-29 all 277 kept calls in both modes and 327 of 330 drawn
+   ones; in the other three a stand-in's failure is counted in the order of time (`@fail=<program>@1`), so another hemisphere's program failed.
 3. **Whole heads**: every file on 4 and on 8 threads holds what the steps give one after the other (three logs with times apart).
 
 ## How far is near?

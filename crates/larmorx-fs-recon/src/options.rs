@@ -201,6 +201,8 @@ pub(crate) struct Parameters {
 /// How `mri_watershed` is asked.
 #[derive(Clone, Debug, Default)]
 pub(crate) struct Watershed {
+    /// The flag of `-watershed`'s value.
+    pub mode: Option<&'static str>,
     pub less: bool,
     pub more: bool,
     pub threshold: Option<Vec<u8>>,
@@ -751,6 +753,21 @@ fn valued(p: &mut Process, o: &mut Options, flag: &[u8], v: &mut Values) -> Resu
         b"-hippocampal-subfields-T1" | b"-hippocampal-subfields-T2" | b"-hippocampal-subfields-T1T2" => {
             p.put_out(crate::texts::HIPPOCAMPUS.as_bytes());
             return Err(Stop::Exit(1));
+        }
+        b"-watershed" => {
+            let how = v.one(p, flag)?;
+            p.put_out(&text![how, b"\n"]);
+            o.watershed.mode = match &how[..] {
+                b"normal" => None,
+                b"atlas" => Some("-atlas"),
+                b"nowatershed" => Some("-n"),
+                b"watershedonly" => Some("-wat"),
+                b"watershedtemplate" => Some("-wat+temp"),
+                _ => {
+                    p.put_out(&text![b"ERROR: -watershed argument ", how, b" unrecognized.\nValid arguments are: atlas, nowatershed, normal, watershedonly,\nand watershedtemplate.\n"]);
+                    return Err(crate::records::early_exit(p, o.subject.as_deref()));
+                }
+            };
         }
         b"-restart" => o.restart = Some(v.one(p, flag)?),
         b"-waitfor" => {

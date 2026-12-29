@@ -34,7 +34,10 @@ def ask(r: recon.Recon, who: str, mode: str, line: str) -> list[dict]:
             env[name] = value
         else:
             calls[-1].append(w)
+    # (`done+<file>`: the scene with a file that is younger than the others)
+    scene, *younger = scene.split("+/")
     s = scenes.SCENES[scene]
+    s = recon.Scene(s.files, s.env, s.ages | dict.fromkeys(younger, 100.0))
     return [
         asdict(x)
         for x in r.run(who, recon.Scene(s.files, s.env | env, s.ages), calls, fail, say, mode)

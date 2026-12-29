@@ -391,6 +391,13 @@ impl Stage<'_> {
         Ok(())
     }
 
+    /// A command of the system's that is done already, for its place in the texts.
+    pub fn beside_untold(&self, together: &mut Together, line: &Line) {
+        if let Some(job) = together.0.last_mut().filter(|_| self.o.parallel && !self.o.dry) {
+            job.push(line.clone());
+        }
+    }
+
     /// [`Stage::beside`] with the command told once more before it runs.
     pub fn beside_told(&mut self, together: &mut Together, line: &Line) -> Result<(), Stop> {
         if self.o.parallel {
@@ -427,7 +434,7 @@ impl Stage<'_> {
         if jobs.is_empty() {
             return Ok(());
         }
-        let lacking = jobs.iter().flatten().map(|l| String::from_utf8_lossy(&l[0]).into_owned()).find(|n| !self.programs.has(n));
+        let lacking = jobs.iter().flatten().filter(|l| !own_work(l)).map(|l| String::from_utf8_lossy(&l[0]).into_owned()).find(|n| !self.programs.has(n));
         if let Some(name) = lacking {
             return Err(self.lacking(&name));
         }
@@ -618,12 +625,10 @@ fn beside(
     let (mut text, mut all, mut errors) = (Vec::new(), Vec::new(), Vec::new());
     for line in job {
         text.extend(text![b"\n ", line.join(&b' '), b"\n\n"]);
-        let call = Call {
-            argv: line,
-            folder,
-            env,
-            mode,
-        };
+        if own_work(line) {
+            continue;
+        }
+        let call = Call { argv: line, folder, env, mode };
         match programs.run(&call, &mut |_, t| text.extend_from_slice(t)) {
             Ok(ended) => {
                 let failed = ended.status != 0;

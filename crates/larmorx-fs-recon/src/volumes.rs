@@ -474,28 +474,18 @@ impl Stage<'_> {
             ];
             self.step(&line)?;
         }
+        let mut last;
         if self.o.samseg_reg {
-            self.step(&words![
-                "run_samseg",
+            self.step(&words!["run_samseg",
                 ["-i", "orig.mgz"],
                 ["-o", "samseg"],
                 "--reg-only"
             ])?;
-            self.step(&words![
-                "lta_convert",
-                ["--inlta", "samseg/samseg.talairach.lta"],
-                "--outmni",
-                auto
-            ])?;
+            last = words!["lta_convert", ["--inlta", "samseg/samseg.talairach.lta"], "--outmni", auto];
+            self.step(&last)?;
         } else if total {
-            self.step(&words![
-                "talairach",
-                "--i",
-                from,
-                "--xfm",
-                auto,
-                self.x("talairach")
-            ])?;
+            last = words!["talairach", "--i", from, "--xfm", auto, self.x("talairach")];
+            self.step(&last)?;
         } else {
             let young = self.o.young || tries == 1;
             let atlas = self
@@ -518,19 +508,10 @@ impl Stage<'_> {
                 To::ALL,
                 "talairach_avi log file is transforms/talairach_avi.log...",
             );
-            let line = words![
-                "talairach_avi",
-                "--i",
-                from,
-                "--xfm",
-                auto,
-                atlas.unwrap_or_default(),
-                self.x("talairach_avi")
-            ];
-            self.work(&line)?;
+            last = words!["talairach_avi", "--i", from, "--xfm", auto, atlas.unwrap_or_default(), self.x("talairach_avi")];
+            self.work(&last)?;
         }
         let clean = tries > 0 || self.o.clean.contains(&crate::options::Clean::Talairach);
-        let line = words!["cp", auto, TAL];
         if self.there(TAL) && !clean {
             self.put(To::ALL, texts::TALAIRACH_KEPT.as_bytes());
         } else {
@@ -538,9 +519,10 @@ impl Stage<'_> {
                 let to = format!("transforms/bak/talairach.xfm.{}", minute(self.p));
                 self.work(&words!["cp", TAL, to])?;
             }
-            self.step(&line)?;
+            last = words!["cp", auto, TAL];
+            self.step(&last)?;
         }
-        self.touch("talairach", &line);
+        self.touch("talairach", &last);
         let lta = "transforms/talairach.xfm.lta";
         if self.o.dry || crate::system::outdated(&self.here(lta.as_bytes()), &[self.here(TAL.as_bytes())]) {
             let to = text![self.home, b"/average/mni305.cor.mgz"];
@@ -652,6 +634,7 @@ impl Stage<'_> {
         }
         self.put(To::BOTH, texts::TALAIRACH_FAILED.as_bytes());
         if !again {
+            self.say(To::BOTH, "ERROR: Talairach failed!");
             return Err(self.failed());
         }
         let next = if tries == 0 {
@@ -799,8 +782,8 @@ impl Stage<'_> {
                 if w.from_talairach { TAL } else { lta }
             ]
         });
-        let mut how = Vec::new();
-        for (on, flag) in [(w.atlas, "-atlas"), (w.less, "-less"), (w.more, "-more")] {
+        let mut how = words![w.mode];
+        for (on, flag) in [(w.atlas && w.mode.is_none(), "-atlas"), (w.less, "-less"), (w.more, "-more")] {
             how.extend(words![on.then_some(flag)]);
         }
         if let Some(height) = &w.threshold {
@@ -843,8 +826,9 @@ impl Stage<'_> {
                 "brainmask.gcuts.mgz"
             ]
         ];
-        self.step(&line)?;
+        self.show(&line);
         self.put(To::BOTH, texts::GCUT.as_bytes());
+        self.work(&line)?;
         if self.o.dry {
             return Ok(());
         }
@@ -855,18 +839,28 @@ impl Stage<'_> {
     fn own_mask(&mut self) -> Result<(), Stop> {
         let clean = self.o.clean.contains(&crate::options::Clean::BrainMask);
         if self.there("brainmask.mgz") && !clean {
-            self.put(To::BOTH, texts::OWN_MASK_KEPT.as_bytes());
+            self.put(To::ALL, texts::OWN_MASK_KEPT.as_bytes());
             return Ok(());
         }
-        self.step(&words!["mri_vol2vol", ["--mov", "orig/rawmask.mgz"], ["--targ", "T1.mgz"], "--regheader", ["--interp", "nearest"], ["--o", "brainmask.external.mgz"]])?;
-        self.step(&words!["mri_mask", "T1.mgz", "brainmask.external.mgz", "brainmask.mgz"])
+        self.say(To::BOTH, "Masking T1 with external brain mask");
+        let place = words!["mri_vol2vol", ["--mov", "orig/rawmask.mgz"], ["--targ", "orig.mgz"], "--regheader", ["--o", "mask.mgz"], "--nearest"];
+        for line in [place, words!["mri_mask", "T1.mgz", "mask.mgz", "brainmask.mgz"]] {
+            self.show(&line);
+            if self.o.dry {
+                continue;
+            }
+            if self.listen(&line)?.1 != 0 {
+                return Err(self.failed());
+            }
+        }
+        Ok(())
     }
 
     /// The mask that a person may edit.
     fn masked(&mut self) -> Result<(), Stop> {
         let clean = self.o.clean.contains(&crate::options::Clean::BrainMask);
         if self.there("brainmask.mgz") && !clean {
-            self.put(To::BOTH, texts::OWN_MASK_KEPT.as_bytes());
+            self.put(To::ALL, texts::OWN_MASK_KEPT.as_bytes());
             return Ok(());
         }
         self.step(&words!["cp", "brainmask.auto.mgz", "brainmask.mgz"])
@@ -1117,7 +1111,12 @@ impl Stage<'_> {
                 } else {
                     words!["cp", "aseg.auto.mgz", "aseg.presurf.mgz"]
                 };
-                self.step(&line)?;
+                self.show(&line);
+                if !edited || self.o.dry {
+                    self.work(&line)?;
+                } else if self.listen(&line)?.1 != 0 {
+                    return Err(self.failed());
+                }
                 self.touch("asegmerge", &line);
             }
         }
@@ -1149,6 +1148,25 @@ impl Stage<'_> {
         };
         if self.o.steps.has(Step::Normalization2) {
             self.title(LONG, "Intensity Normalization2");
+            self.enter("mri");
+            let sources = words![["aseg.presurf.mgz", "brainmask.mgz"], self.o.normed.then_some("norm.mgz")];
+            if self.o.dry || self.needed("brain.mgz", &sources) {
+                self.normalize_again()?;
+            }
+        }
+        if self.o.steps.has(Step::MaskBfs) {
+            self.mask_brain()?;
+        }
+        if self.o.steps.has(Step::Segmentation) {
+            self.separate(segmentation)?;
+        }
+        if self.o.steps.has(Step::Fill) {
+            self.fill(segmentation)?;
+        }
+        Ok(())
+    }
+
+    fn normalize_again(&mut self) -> Result<(), Stop> {
             self.go("mri");
             let points = self.at("tmp/control.dat");
             let points = path_of(&points).exists().then(|| words!["-f", points]);
@@ -1168,16 +1186,6 @@ impl Stage<'_> {
             ];
             self.step(&line)?;
             self.touch("inorm2", &line);
-        }
-        if self.o.steps.has(Step::MaskBfs) {
-            self.mask_brain()?;
-        }
-        if self.o.steps.has(Step::Segmentation) {
-            self.separate(segmentation)?;
-        }
-        if self.o.steps.has(Step::Fill) {
-            self.fill(segmentation)?;
-        }
         Ok(())
     }
 
@@ -1347,8 +1355,11 @@ impl Stage<'_> {
             return Ok(false);
         }
         let some = |n: &Vec<u8>| n != b"0";
-        self.say(To::BOTH, text![b"Found wm edits: ", found[1], b" deletes, ", found[0], b" fills"]);
-        Ok(found.iter().any(some))
+        let edited = found.iter().any(some);
+        if edited {
+            self.say(To::BOTH, text![b"Found wm edits: ", found[1], b" deletes, ", found[0], b" fills"]);
+        }
+        Ok(edited)
     }
 
     /// The seed points of `mri_fill`, of this call or an earlier one.

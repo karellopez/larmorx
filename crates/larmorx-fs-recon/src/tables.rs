@@ -189,16 +189,8 @@ impl Stage<'_> {
             let line = words![
                 ["--o", "aseg.mgz"],
                 ["--i", "aseg.presurf.hypos.mgz"],
-                "--fix-presurf-with-ribbon",
-                &ribbon
-            ];
-            self.volume(
-                line,
-                "aseg.mgz",
-                "aseg.presurf.hypos.mgz",
-                None,
-                vec![ribbon],
-            )?;
+                "--fix-presurf-with-ribbon", ribbon];
+            self.volume(line, "aseg.mgz", "aseg.presurf.hypos.mgz", None)?;
         }
         let tables = [Step::SegStats, Step::WmParc, Step::ParcStats, Step::ParcStats2, Step::ParcStats3];
         if tables.iter().any(|&s| self.o.steps.has(s)) && self.o.one_side().is_none() {
@@ -221,10 +213,7 @@ impl Stage<'_> {
                 self.volume(
                     words!["--o", &*made, "--label-cortex", ["--i", "aseg.mgz"]],
                     &made,
-                    "aseg.mgz",
-                    Some((name, first)),
-                    Vec::new(),
-                )?;
+                    "aseg.mgz", Some((name, first)))?;
             }
         }
         if self.o.steps.has(Step::WmParc) {
@@ -239,9 +228,7 @@ impl Stage<'_> {
                 line,
                 "wmparc.mgz",
                 "aparc+aseg.mgz",
-                Some(("aparc", [3000, 4000])),
-                Vec::new(),
-            )?;
+                Some(("aparc", [3000, 4000])))?;
             self.wmparc_table()?;
         }
         Ok(())
@@ -251,11 +238,8 @@ impl Stage<'_> {
         &mut self,
         first: Line,
         made: &str,
-        from: &str,
-        labels: Option<(&str, [i32; 2])>,
-        more: Vec<Vec<u8>>,
-    ) -> Result<(), Stop> {
-        let mut sources = [words![from], more].concat();
+        from: &str, labels: Option<(&str, [i32; 2])>) -> Result<(), Stop> {
+        let mut sources = words![from];
         let mut line = words!["mri_surf2volseg", first, "--threads", &self.threads];
         for (k, h) in ["lh", "rh"].into_iter().enumerate().filter(|(_, h)| self.o.sides.contains(h)) {
             let file = |n: String| self.at(&n);
@@ -277,7 +261,7 @@ impl Stage<'_> {
         if self.o.dry || self.needed(made, &sources) {
             self.step(&line)?;
         } else {
-            self.say(To::BOTH, "   Update not needed");
+            self.say(To::BOTH, format!("Updated not needed forf {made}"));
         }
         self.touch("apas2aseg", &line);
         Ok(())
@@ -457,11 +441,7 @@ impl Stage<'_> {
                 ["--brainmask", "mri/brainmask.mgz"],
                 ["--in", "mri/norm.mgz"],
                 ["--in-intensity-name", "norm"],
-                ["--in-intensity-units", "MR"],
-                etiv,
-                self.x("mri_segstats"),
-                "--subject",
-                &self.subject
+                ["--in-intensity-units", "MR"], self.x("mri_segstats"), "--subject", &self.subject, etiv
             ];
             let line = long_seed(line);
             self.step(&line)?;
@@ -559,21 +539,20 @@ impl Stage<'_> {
             for group in [&GROUPS[0][..], GROUPS[1], GROUPS[2]] {
                 self.from_average(h, group, ".thresh")?;
             }
+            self.without(&format!("./{h}.BA_exvivo.annot"));
             colours(self, "colortable_BA.txt", "BA_exvivo", "", false)?;
-            colours(
-                self,
-                "colortable_BA_thresh.txt",
-                "BA_exvivo.thresh",
-                ".thresh",
-                false,
-            )?;
+            self.without(&format!("./{h}.BA_exvivo.thresh.annot"));
+            colours(self, "colortable_BA_thresh.txt", "BA_exvivo.thresh", ".thresh", false)?;
             for name in ["BA_exvivo", "BA_exvivo.thresh"] {
+                let alone = |first: bool| self.o.one_side().filter(|_| first == (name == "BA_exvivo")).map(|_| "-noglobal");
                 let line = words![
                     "mris_anatomical_stats",
                     self.th3(),
                     "-mgz",
+                    alone(true),
                     "-f",
                     format!("../stats/{h}.{name}.stats"),
+                    alone(false),
                     "-b",
                     "-a",
                     format!("./{h}.{name}.annot"),
@@ -588,6 +567,13 @@ impl Stage<'_> {
             }
         }
         Ok(())
+    }
+
+    /// An annotation of an earlier run goes before it is made again.
+    fn without(&mut self, name: &str) {
+        if !self.o.dry && std::fs::remove_file(path_of(&self.here(name.as_bytes()))).is_ok() {
+            self.p.put_out(format!("removed '{name}'\n").as_bytes());
+        }
     }
 
     /// Labels of the average subject on the subject's own surface.
@@ -635,14 +621,22 @@ impl Stage<'_> {
 
     /// `-termscript`: each in the subjects' folder with the subject as its argument.
     pub fn last_scripts(&mut self) -> Result<(), Stop> {
+        if self.o.term.is_empty() {
+            return Ok(());
+        }
+        self.say(To::BOTH, "Running termination scripts ---------------");
         for script in self.o.term.clone() {
             self.folder = self.subjects.clone();
+            self.say(To::BOTH, text![b"Termination script ", script, b" --------------"]);
+            let now = self.now();
+            self.say(To::BOTH, now);
+            self.say(To::BOTH, text![b"cd ", self.subjects]);
             let line = words![script, &self.subject];
-            if !self.o.dry {
-                self.say(To::BOTH, line.join(&b' '));
-            }
+            self.say(To::BOTH, line.join(&b' '));
             self.work(&line)?;
         }
+        self.say(To::BOTH, "---------------------------------");
+        self.say(To::BOTH, "Done with termination scripts ");
         Ok(())
     }
 

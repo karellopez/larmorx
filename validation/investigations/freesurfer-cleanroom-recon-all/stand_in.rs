@@ -213,6 +213,8 @@ fn main() {
         // (`mri_binarize`'s count)
         let _ = std::fs::write(file, said(&format!("{program} --count")).unwrap_or_else(|| "7 100 7.0 7.0".into()) + "\n");
     }
+    // (a program takes longer than the file system's clock ticks: what is made later is younger)
+    std::thread::sleep(std::time::Duration::from_millis(8));
     if status == 0 {
         for file in outputs(&program, &args) {
             let text = format!("{program} {}\n", args.join(" "));

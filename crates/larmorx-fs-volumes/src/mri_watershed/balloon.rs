@@ -13,6 +13,7 @@ use larmorx_fs_surf::{Shape, Surface, read};
 use super::guide::Rows;
 use super::{Size, error};
 use crate::bits::{Bits, share};
+use crate::of_freesurfer;
 
 /// A point or a direction.
 pub type V3 = [f32; 3];
@@ -221,11 +222,10 @@ pub fn three(v: &Four) -> V3 {
 impl Balloon {
     /// One of the spheres that FreeSurfer has.
     pub fn read(p: &mut Process, name: &str, grid: Grid, threads: usize) -> Result<Balloon, Stop> {
-        let Some(home) = p.env.get("FREESURFER_HOME") else {
+        let Some(file) = of_freesurfer::file(p, &format!("lib/bem/{name}")) else {
             let text = "\n\nCannot find the environment variable FREESURFER_HOME\n";
             return Err(error(p, text));
         };
-        let file = [home, b"/lib/bem/", name.as_bytes()].concat();
         if !larmorx_fs_core::files::file_exists(&file) {
             p.put_out(b"Could not open the file (null)\n");
             return Err(Stop::Exit(codes::NO_FILE & 0xff));

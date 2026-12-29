@@ -13,6 +13,7 @@ use rayon::prelude::*;
 
 use super::balloon::{Balloon, Grid, V3, three};
 use super::options::Options;
+use crate::of_freesurfer;
 use crate::segmentation::parallel;
 use crate::text::doubles;
 
@@ -310,8 +311,8 @@ pub fn check(
     for field in &mut own {
         normalize(p, &b.shape, field);
     }
-    let home = p.env.get("FREESURFER_HOME").unwrap_or_default().to_vec();
-    let file = [&home[..], b"/average/rigidly_aligned_brain_template.tif"].concat();
+    let name = "average/rigidly_aligned_brain_template.tif";
+    let file = of_freesurfer::file(p, name).unwrap_or_else(|| [b"/", name.as_bytes()].concat());
     let map = Map::read(p, &file)?.filter(|m| m.frames.len() >= 5);
     let Some(map) = map else {
         return Err(Stop::Exit(1));

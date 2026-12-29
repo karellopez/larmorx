@@ -117,7 +117,8 @@ def larmorx(
     """The clean room's answer, and its notices apart."""
     from larmorx import _core
 
-    pairs = [*env.items(), ("LARMORX_UPSTREAM_DEFECTS", mode)]
+    # (nothing is fetched from outside: a file that is not in the installation is not there)
+    pairs = [*env.items(), ("LARMORX_UPSTREAM_DEFECTS", mode), ("LARMORX_OFFLINE", "1")]
     with contextlib.chdir(where):
         code, out, err = _core.freesurfer_run(program, args, pairs)
     lines = err.splitlines(True)

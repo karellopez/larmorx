@@ -12885,6 +12885,8 @@ def _fs_files(ctx: Context) -> Iterator[Callable[[str], str]]:
     saved_dir, saved_env = os.getcwd(), dict(os.environ)
     for name in _FS_TEMP_VARIABLES:
         os.environ.pop(name, None)
+    # (nothing is fetched, and the data cache that a message names is no folder of this machine)
+    os.environ |= {"LARMORX_OFFLINE": "1", "LARMORX_DATA_DIR": "cache"}
     os.chdir(ctx.dir)
     try:
         yield lambda text: re.sub(r"tmp\.\w{6}", "tmp.XXXXXX", text).replace(

@@ -38,6 +38,7 @@ use rayon::prelude::*;
 use crate::bits::Bits;
 use crate::formats::AnyFormat;
 use crate::input::Reader;
+use crate::of_freesurfer;
 use crate::segmentation::{Segmentation, label_of, parallel};
 use crate::surface::Surface;
 use crate::text::doubles;
@@ -94,8 +95,8 @@ fn atlas_colours(p: &mut Process, name: &[u8]) -> Result<ColorTable, Stop> {
     let Some(atlas) = crate::atlas::read(p, name) else {
         return Err(unread(p, name));
     };
-    let home = p.env.get("FREESURFER_HOME").unwrap_or(b"(null)").to_vec();
-    let file = [&home[..], b"/FreeSurferColorLUT.txt"].concat();
+    let file = of_freesurfer::file(p, "FreeSurferColorLUT.txt");
+    let file = file.unwrap_or_else(|| b"(null)/FreeSurferColorLUT.txt".to_vec());
     p.put_out(&[b"GCAcolorTableCMA: using ctab ", &file[..], b"\n"].concat());
     let Some(names) = p.ctab_read_ascii(&file) else {
         return Err(unread(p, &file));

@@ -73,6 +73,7 @@ folders. The inputs were:
 | a segmentation's labels as small codes, FreeSurfer's order of a volume's voxels (`segmentation.rs`) | larmorx's own | 9 |
 | a surface file's vertices, faces and edges (`surface.rs`) | `specs/freesurfer-surfio.md` §60, §73 to §75, §85, §86, §92 (at 36b186863) | 9 |
 | `mri_nu_correct.mni` (`mri_nu_correct.rs`; its help as the script prints it), the script around this crate's programs, and what tcsh's scripts do around theirs (`script.rs`): lines, logs, the two streams in one pipe, `bc`'s quotient (written by the second FreeSurfer clean-room chain, relay 46) | `specs/mri_nu_correct.mni.md`, `specs/seg2cc.md` §2, `specs/mergeseg.md` §2 | 46 (chain 2) |
+| FreeSurfer's data files, the installation's or larmorx's own copy (`of_freesurfer.rs`, on `larmorx_core::assets`) | larmorx's own | 18 |
 | sets of voxels, a bit each (`bits.rs`), and the fill of `mri_fill` on them (`mri_fill/flood.rs`) | larmorx's own | 7, 8, 10, 13 |
 | a surface's annotation (`annotation.rs`) | `specs/freesurfer-surfio.md` §124.8 to §124.11, `specs/mri_segstats.md` | 16 |
 | the configurations taken away (`removals.rs`), shared by `mri_pretess` and `mri_fill -topofix` | `specs/mri_pretess.md` §3, `specs/mri_fill.md` §6 | 7, 16 |

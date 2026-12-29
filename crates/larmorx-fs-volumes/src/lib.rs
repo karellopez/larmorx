@@ -96,6 +96,7 @@ pub mod mri_vol2vol;
 #[allow(dead_code)]
 pub mod mri_watershed;
 pub mod mris_calc;
+mod of_freesurfer;
 pub mod regrid;
 pub mod removals;
 pub mod robust;

@@ -6052,7 +6052,7 @@ else `no_progress` reset to 0 when `num < old` (else + 1) and, when `num < min`,
 positions saved again. Then the marks dilated `nbrs` times (none), `old = num`, `%03d: %d intersecting`
 (the step, the count), the marks inverted (§138's `MRISnotMarked`: the intersecting vertices become
 the free ones), the soap bubble of §146.1 with 100 passes; the search ends after the step numbered
-101 (102 steps at most); the marks cleared and counted again. After the loop, when `num > min`, the
+101 (102 steps at most), **before** the marks are cleared and counted again (so with `FillHoles` nothing is said of holes there, and the count told is the one before that last move unless the best positions are put back; relay 60, the seventh chain's); else the marks cleared and counted again. After the loop, when `num > min`, the
 saved positions restored (§25) and counted once more without hole filling. `terminating search with %d
 intersecting`. Standard output; returns 0.
 

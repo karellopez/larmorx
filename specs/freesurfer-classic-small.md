@@ -103,9 +103,9 @@ The folder removed; `avi2talxfm done`.
 
 `awk -f extract_talairach_avi_QA.awk <log>...`: over the lines of the files (words between blanks), with a
 counter g and a position k, both 0: a line of six words while g > 0: its words to the numbers p at k, k+1,
-...; g one more, 0 when it reaches 3; then a line holding `eta,q`: its second word to p at k; then a line
+...; g one more, 0 when it is **exactly** 3 (a title inside an answer takes it past 3, and every line of six words counts from there on); then a line holding `eta,q`: its second word to p at k; then a line
 holding `second partial in parameter space`: g one more, k = 0. At the end p_0 to p_11 as `%5.0f`, p_12 as
-`%10.5f`, a new line, `TalAviQA: ` and p_12 as `%10.5f` (what was never set: 0). FS-1679.
+`%10.5f`, a new line, `TalAviQA: ` and p_12 as `%10.5f` (what was never set: 0). A word is read as C's `strtod` reads it (`0x10`, `inf`, `nan`: the system's awk). A file that cannot be opened: `awk: cannot open <file> (<reason>)` on standard error, status 2, nothing printed. FS-1679.
 
 ## 6. The defects (`larmorx_core::defects`)
 

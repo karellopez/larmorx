@@ -107,6 +107,10 @@ impl Reg<'_> {
         if self.negative_count(&self.pos) == 0 {
             return true;
         }
+        // every node passes through single precision when an unfolding starts, before its folds are counted: a cell
+        // that is all but flat can turn
+        (self.pos.par_iter_mut().with_min_len(4096))
+            .for_each(|v| *v = v.map(|c| f64::from(c as f32)));
         let mut held = vec![false; self.pos.len()];
         let mut flags = vec![0u8; self.pos.len()];
         // the nodes with a flag
@@ -167,11 +171,6 @@ impl Reg<'_> {
             for &(i, v) in &moved {
                 self.pos[i as usize] = v;
             }
-            // (every node passes through single precision when an unfolding starts)
-            if rounds == 0 {
-                (self.pos.par_iter_mut().with_min_len(4096))
-                    .for_each(|v| *v = v.map(|c| f64::from(c as f32)));
-            }
             // 3. the means, from the positions as they stand
             near.truncate(masked);
             let mut set = Set::new(dims, &mut held, near);
@@ -187,14 +186,9 @@ impl Reg<'_> {
             }
             moved.extend(means);
             // 4. the flags again, of the nodes moved and of their neighbours, whose volumes they
-            // are corners of (after the first round of all that have one: every node was rounded); the
-            // count
+            // are corners of; the count
             let mut touched = Set::new(dims, &mut held, moved.iter().map(|m| m.0));
             touched.grow(0);
-            if rounds == 0 {
-                let all = self.flagged();
-                flagged.iter().chain(&all).for_each(|&i| touched.add(i));
-            }
             let new: Vec<(u32, u8)> = touched
                 .done()
                 .par_iter()
@@ -330,6 +324,12 @@ mod tests {
         }
 
         fn unfold_whole_grid(&mut self, p: &mut Process, spacing: i32) -> bool {
+            if self.count_negative() == 0 {
+                return true;
+            }
+            for v in &mut self.pos {
+                *v = v.map(|c| f64::from(c as f32));
+            }
             let mut n = self.count_negative();
             if n == 0 {
                 return true;
@@ -368,7 +368,7 @@ mod tests {
                         continue;
                     }
                     let (x, y, z) = (i / (ny * nz), (i / nz) % ny, i % nz);
-                    let mut sum = [0.0f32; 3];
+                    let mut sum = [0.0f64; 3];
                     let mut cnt = 0usize;
                     for dz in -1i64..=1 {
                         for dy in -1i64..=1 {
@@ -389,20 +389,17 @@ mod tests {
                                     continue;
                                 }
                                 for k in 0..3 {
-                                    sum[k] += self.pos[q][k] as f32;
+                                    sum[k] += self.pos[q][k];
                                 }
                                 cnt += 1;
                             }
                         }
                     }
                     if cnt > 0 {
-                        self.pos[i] = sum.map(|v| f64::from(v / cnt as f32));
+                        self.pos[i] = sum.map(|v| v / cnt as f64);
                     }
                 }
-                // 3. the means, from a copy; every node passes through single precision at the start
-                for v in self.pos.iter_mut().filter(|_| rounds == 0) {
-                    *v = v.map(|c| f64::from(c as f32));
-                }
+                // 3. the means, from a copy
                 copy.clone_from(&self.pos);
                 let src = &copy;
                 self.pos

@@ -500,6 +500,24 @@ impl Kernel for Line<'_> {
 mod tests {
     use super::*;
 
+    /// The energy's sum at a node, one neighbour at a time: single-precision displacements and differences.
+    fn plain_squares(d: &[P3], [nx, ny, nz]: [usize; 3], [x, y, z]: [usize; 3]) -> f64 {
+        let at = |x: usize, y: usize, z: usize| (x * ny + y) * nz + z;
+        let near = |v: usize, by: i64, n: usize| (v as i64 + by).clamp(0, n as i64 - 1) as usize;
+        let i = at(x, y, z);
+        let mut s = 0.0;
+        for k in (0..27i64).filter(|k| *k != 13) {
+            let q = at(
+                near(x, k / 9 - 1, nx),
+                near(y, k / 3 % 3 - 1, ny),
+                near(z, k % 3 - 1, nz),
+            );
+            let e: P3 = std::array::from_fn(|a| f64::from(d[q][a] as f32 - d[i][a] as f32));
+            s += dot(e, e);
+        }
+        s
+    }
+
     /// §4.4's and §4.7's sums over the 26 neighbours, one at a time: `sum (d_q - d_i)`, then the three
     /// products' sums.
     fn plain(
@@ -572,7 +590,8 @@ mod tests {
                     .map(|x| {
                         let r = x * ny * nz..(x + 1) * ny * nz;
                         let mut f = Fields::default();
-                        f.line(&p[r.clone()], &orig[r.clone()], &line[r]);
+                        f.line(&p[r.clone()], &orig[r.clone()], &line[r.clone()]);
+                        f.single(&p[r.clone()], &orig[r]);
                         f
                     })
                     .collect();
@@ -597,9 +616,10 @@ mod tests {
                         }
                         let (square, line) = (b.squares(at), b.line(at));
                         let size = 27.0 * 27.0 * nz as f64;
+                        let single: f64 = (0..nz).map(|z| plain_squares(&d, dims, [x, y, z])).sum();
                         for (got, want) in [square, line[0], line[1], line[2]]
                             .into_iter()
-                            .zip([want[0], want[0], want[1], want[2]])
+                            .zip([single, want[0], want[1], want[2]])
                         {
                             assert!(
                                 (got - want).abs() < 1e-12 * size,

@@ -639,27 +639,6 @@ impl<'a> Reg<'a> {
         self.energy_by(Src::Pos(p), w, smooth, known)
     }
 
-    /// The energy at positions `p` where all of it is `known` but the smoothness sum's last bits (the step
-    /// search's energy there took them from the line's sums): the same value as [`Reg::energy`].
-    pub(crate) fn energy_smoothness(&mut self, p: &[P3], w: &Weights, known: Energy) -> Energy {
-        if w.l_smoothness == 0.0 {
-            return known;
-        }
-        let only = Weights {
-            l_ll: 0.0,
-            extra: Extra::default(),
-            ..*w
-        };
-        let e = self.energy_by(Src::Pos(p), &only, None, Some(Known::of(&known)));
-        let mut e = Energy {
-            ll: known.ll,
-            extra: known.extra,
-            ..e
-        };
-        e.total = total(w, &e);
-        e
-    }
-
     /// The energy at the positions `pos + dt g` (the step search's trial positions), each
     /// computed once into planes kept for the slab and its neighbours, with the smoothness sum
     /// `smooth` given (FREE: no copy of the whole positions; the same numbers as [`Reg::moved`]

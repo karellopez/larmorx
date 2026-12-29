@@ -105,7 +105,7 @@ impl Reg<'_> {
             self.recycle(std::mem::replace(g, now));
             let dt = if searched {
                 let centre = (0.1 * s.voxel).min(0.01 * s.voxel / longest(g));
-                self.searched_step(g, &alone, centre, 0, s.noneg, None).0
+                self.searched_step(g, &alone, centre, 0, s.noneg, None)
             } else {
                 (0.1 * s.voxel).max(1e-6)
             };

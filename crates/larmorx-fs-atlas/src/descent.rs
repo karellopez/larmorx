@@ -91,8 +91,8 @@ impl Reg<'_> {
     /// The searched step (§4.7, relay 29's exact rounds): candidates `b, 4b, 16b, ...` up to `B`
     /// with `b = f d / 2560`, `B = f d 25600` (`f = sqrt(a) + 1`, `d` the centre), new rounds at a
     /// hundredth while the best is a round's first candidate, then the refinement and the
-    /// parabola's vertex; 0 when nothing lowers the RMS. With the size, the energy found there (its
-    /// smoothness from the line's sums).
+    /// parabola's vertex; 0 when nothing lowers the RMS. The places end with the rounding of every size tried
+    /// ([`drift`]).
     pub(crate) fn searched_step(
         &mut self,
         g: &[D3],
@@ -101,7 +101,7 @@ impl Reg<'_> {
         averages: i32,
         rule: i32,
         known: Option<Known>,
-    ) -> (f64, Energy) {
+    ) -> f64 {
         // the smoothness along the line, once: A + 2 B dt + C dt^2 (FREE: its last bits)
         let pt = crate::prof::start();
         let abc = (w.l_smoothness != 0.0 && !experiment("NOQUAD")).then(|| self.smoothness_line(g));
@@ -121,7 +121,6 @@ impl Reg<'_> {
         let r_start = self.rms(&e0);
         self.near_the_middle = self.margin(&e0, w, known);
         let mut dt_best = 0.0f64;
-        let mut e_best = e0;
         let fac = (averages.max(0) as f64).sqrt() + 1.0;
         let (b, big) = (fac * centre / 2560.0, fac * centre * 25600.0);
         // FREE (relay 39): the first round's best is looked for from the previous search's on, one
@@ -166,9 +165,9 @@ impl Reg<'_> {
             whole |= (others.filter_map(|j| tried[j]))
                 .chain([e0])
                 .any(|e| alike(self.rms(&e), r));
+            whole |= near_rest(r_start, r);
             self.search_from = k;
             dt_best = b * 4f64.powi(k as i32);
-            e_best = tried[k].expect("the energy the walk ended at");
         }
         if found.is_some() && !whole {
             let k = self.search_from;
@@ -186,7 +185,7 @@ impl Reg<'_> {
             let mut made = None;
             if !whole {
                 let m = self.rounds((b, big), rule, e0, &tried, of);
-                whole = m.close_call;
+                whole = m.close_call || near_rest(r_start, self.rms(&m.energy));
                 made = Some(m);
             }
             if whole {
@@ -197,66 +196,57 @@ impl Reg<'_> {
                 made = Some(self.rounds((b, big), rule, from, &[], of));
             }
             let m = made.expect("the rounds");
-            (dt_best, e_best, sizes) = (m.dt, m.energy, m.sizes);
+            (dt_best, sizes) = (m.dt, m.sizes);
         }
         if dt_best == 0.0 {
             // the refinement around 0 tries the current positions only, and no parabola is fitted
-            drift(&mut self.pos, g, &sizes);
+            self.drift(g, &sizes);
             crate::prof::add(6, pt);
-            return (0.0, e0);
+            return 0.0;
         }
+        // From here on every energy decides, by its last bits even: each is taken where FreeSurfer has it, at places
+        // with the rounding of every size tried before. (A place that this rounding turns by one bit of the single
+        // precision the image is sampled in, under a node far from its class's brightness, moves an RMS by up to 6e-9 of
+        // itself: enough, once in some 800 steps, to turn a number the parabola reads.)
         let star = dt_best;
-        if !whole {
-            let before = sizes.iter().position(|&t| t == star).unwrap_or(0);
-            self.settle(&mut e_best, g, star, w, &sizes[..before]);
-        }
-        let mut r_best = self.rms(&e_best);
+        let before = sizes.iter().position(|&t| t == star).unwrap_or(0);
+        self.drift(g, &sizes[..before]);
+        let e = self.energy_at(g, star, w, sm(star), whole);
+        self.drift(g, &sizes[before..]);
+        let mut r_best = self.rms(&e);
         let mut pairs = [(star, r_best); 5];
         for (j, t) in refinement_sizes(star).into_iter().enumerate() {
-            let e = if whole {
-                self.whole_at(g, t, w, &sizes)
-            } else {
-                let mut e = self.energy_line(g, t, w, sm(t));
-                self.settle(&mut e, g, t, w, &sizes);
-                e
-            };
+            let e = self.energy_at(g, t, w, sm(t), whole);
             let r = self.rms(&e);
-            sizes.push(t);
+            self.drift(g, &[t]);
             if trace_search() {
                 eprintln!("trace refine {t:.6e} rms {r:.15} neg {}", e.negative);
             }
             pairs[j + 1] = (t, r);
             if r < r_best && (e.negative == 0 || rule <= 0) {
-                (r_best, dt_best, e_best) = (r, t, e);
+                (r_best, dt_best) = (r, t);
             }
         }
         if let Some(t) = parabola_minimum(&pairs) {
-            let e = if whole {
-                self.whole_at(g, t, w, &sizes)
-            } else {
-                self.energy_line(g, t, w, sm(t))
-            };
-            sizes.push(t);
+            let e = self.energy_at(g, t, w, sm(t), whole);
             let r = self.rms(&e);
+            self.drift(g, &[t]);
             if trace_search() {
                 eprintln!("trace vertex {t:.12e} rms {r:.15} neg {}", e.negative);
             }
             if r < r_best && (e.negative == 0 || rule <= 0) {
-                (dt_best, e_best) = (t, e);
+                dt_best = t;
             }
         }
         crate::prof::add(6, pt);
         if trace_search() {
             eprintln!("trace sizes {sizes:?} best {dt_best:.12e}");
         }
-        let pt = crate::prof::start();
-        drift(&mut self.pos, g, &sizes);
-        crate::prof::add(14, pt);
-        (dt_best, e_best)
+        dt_best
     }
 
     /// How near the middle of two single-precision numbers an RMS of the search from `e0` is made whole
-    /// ([`Reg::settle`]), as a share of it. What a rounding turns in one squeezed cell falls with the number of nodes
+    /// ([`Reg::energy_at`]), as a share of it. What a rounding turns in one squeezed cell falls with the number of nodes
     /// (4e-9 on 32 x 32 x 32 of them). The displacements' roundings add their squares to the smoothness, and more by
     /// their products with the differences, which grow with the distance from the start; `known` shows it where the
     /// search starts.
@@ -373,20 +363,36 @@ impl Reg<'_> {
         e
     }
 
-    /// The energy `e` of the size `t`, made to its last bits where they matter. The parabola reads each RMS in single
-    /// precision. FreeSurfer's smoothness sums displacements rounded to single precision, and its places have the
-    /// rounding of the sizes tried `before` ([`drift`]), which turns a few of the places that the likelihood rounds:
-    /// both move an RMS by some 1e-10 of itself. So only one that lies that near the middle (`near_the_middle`) between two
-    /// single-precision numbers is computed again, whole and where FreeSurfer has it (FREE).
-    fn settle(&mut self, e: &mut Energy, g: &[D3], t: f64, w: &Weights, before: &[f64]) {
-        let r = self.rms(e);
-        let single = f64::from(r as f32);
-        let ulp = f64::from((r as f32).next_up()) - single;
-        let to_the_middle = 0.5 * ulp - (r - single).abs();
-        if to_the_middle >= self.near_the_middle * r {
-            return;
+    /// The energy of the size `t` from the places as they stand, to its last bits where they matter (`whole`:
+    /// everywhere). The parabola reads each RMS in single precision. FreeSurfer's smoothness sums displacements rounded to
+    /// single precision, which the line's expansion `smooth` has not; so an RMS as near the middle between two
+    /// single-precision numbers as that can move it (`near_the_middle`) is computed again, whole (FREE).
+    fn energy_at(
+        &mut self,
+        g: &[D3],
+        t: f64,
+        w: &Weights,
+        smooth: Option<f64>,
+        whole: bool,
+    ) -> Energy {
+        if !whole {
+            let e = self.energy_line(g, t, w, smooth);
+            let r = self.rms(&e);
+            let single = f64::from(r as f32);
+            let ulp = f64::from((r as f32).next_up()) - single;
+            let to_the_middle = 0.5 * ulp - (r - single).abs();
+            if to_the_middle >= self.near_the_middle * r {
+                return e;
+            }
         }
-        *e = self.whole_at(g, t, w, before);
+        self.whole_at(g, t, w, &[])
+    }
+
+    /// The places as they are after `sizes` were tried ([`drift`]).
+    fn drift(&mut self, g: &[D3], sizes: &[f64]) {
+        let pt = crate::prof::start();
+        drift(&mut self.pos, g, sizes);
+        crate::prof::add(14, pt);
     }
 
     /// The energy at `pos + dt g` (a candidate of the step search).
@@ -463,7 +469,7 @@ impl Reg<'_> {
             } else {
                 fold_dt
             };
-            let (dt, _) = self.searched_step(&g, &wj, centre, 0, 0, None);
+            let dt = self.searched_step(&g, &wj, centre, 0, 0, None);
             let gp = &g;
             self.pos
                 .par_iter_mut()
@@ -619,13 +625,9 @@ impl Reg<'_> {
             };
             let was_searched = searched;
             let mut g = self.gradient(w, averages);
-            // a searched step's energy is known but for the last bits of its smoothness (FREE)
-            let mut there = None;
             let (mut dt, use_last) = if searched {
-                let (dt, e) = self.searched_step(&g, w, base, averages, s.noneg, known);
-                let given = given_size();
-                there = given.is_none().then_some(e);
-                (given.unwrap_or(dt), false)
+                let dt = self.searched_step(&g, w, base, averages, s.noneg, known);
+                (given_size().unwrap_or(dt), false)
             } else if fixed {
                 (base, have_last)
             } else {
@@ -651,17 +653,11 @@ impl Reg<'_> {
             // (a retry of the step then follows the relief's last direction, §4.12)
             // (and the step's first look for folds takes the relief's last count, that of a round taken back too)
             let relief = self.relieve(p, w, s, &mut g, &mut delta);
-            if relief.is_some() {
-                there = None;
-            }
             let pt = crate::prof::start();
             // the energy where the step leads (FREE: before its folds are looked for, relay 39): it counts
             // the negative nodes, and without one there is nothing to retry or unfold
             let pos = std::mem::take(&mut self.pos);
-            let e = match there {
-                Some(e) => self.energy_smoothness(&pos, w, e),
-                None => self.energy(&pos, w),
-            };
+            let e = self.energy(&pos, w);
             self.pos = pos;
             let mut after = (relief.unwrap_or(e.negative) == 0 || s.noneg < 0).then_some(e);
             crate::prof::add(9, pt);
@@ -762,7 +758,6 @@ impl Reg<'_> {
                 self.pos = pos;
                 e
             });
-            let before = known;
             known = Some(Known::of(&e));
             let new_rms = self.rms(&e);
             let mut c = if rms_last.abs() < f64::from(f32::EPSILON) {
@@ -792,10 +787,8 @@ impl Reg<'_> {
                 if s.uncompress.is_none() {
                     end_mark = 1;
                 }
-                // (the positions are the step's first again: their barrier's sum and negative nodes)
-                let again = before.filter(|_| !experiment("UNDOSUB"));
                 let pos = std::mem::take(&mut self.pos);
-                let e = self.energy_known(&pos, w, None, again);
+                let e = self.energy(&pos, w);
                 self.pos = pos;
                 known = Some(Known::of(&e));
                 step_rms = self.rms(&e);
@@ -926,6 +919,12 @@ struct Rounds {
 /// Whether two RMS may stand in the other order with a sum's last bits.
 fn alike(a: f64, b: f64) -> bool {
     (a - b).abs() < 1e-9 * b
+}
+
+/// Whether a search gains so little that its sizes are told apart by single places which the image's sampling rounds
+/// the one way or the other (1e-8 of the RMS).
+fn near_rest(start: f64, best: f64) -> bool {
+    start - best < 1e-6 * start
 }
 
 /// The places as FreeSurfer's search leaves them (§4.7): each size tried is added to the places in double precision and
@@ -1759,7 +1758,7 @@ mod tests {
             .collect();
         // recorded on Linux x64 (relay 50): 4 nodes in 1 round; 4 nodes in 8 rounds, the mask
         // dilated once; 40 nodes in 2 rounds
-        let want = "5c985b1e1c383e209295d5c9252be55434c69e8715697304d8f371001a120875";
+        let want = "91822c60562ad0840d1aaabdb5e0ebba18d5d84cfaf8cb91bcdcfaeabc6b63ce";
         if want != "RECORD" {
             assert_eq!(got, want);
         } else {

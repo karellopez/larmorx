@@ -252,7 +252,7 @@ pub(crate) fn draw(
             reg.drawn_to = std::mem::take(&mut to);
             let mut g = reg.gradient_inside(&own, averages);
             to = std::mem::take(&mut reg.drawn_to);
-            let (dt, _) = reg.searched_step(&g, &whole, s.dt, s.averages, s.noneg, None);
+            let dt = reg.searched_step(&g, &whole, s.dt, s.averages, s.noneg, None);
             reg.pos
                 .par_iter_mut()
                 .zip(&g)

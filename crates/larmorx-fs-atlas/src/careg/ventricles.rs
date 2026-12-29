@@ -729,7 +729,7 @@ fn descend(
             let centre = factor * base;
             let mut size = centre;
             if !fixed {
-                size = reg.searched_step(&g, &w, centre, averages, 0, None).0;
+                size = reg.searched_step(&g, &w, centre, averages, 0, None);
                 // (a diagnostic: LARMORX_CAREG_VENT_SIZE=<step>:<size>,...: that searched step's size given)
                 if let Some(v) = crate::diag::text("LARMORX_CAREG_VENT_SIZE") {
                     let n = SEARCHED.fetch_add(1, std::sync::atomic::Ordering::Relaxed);

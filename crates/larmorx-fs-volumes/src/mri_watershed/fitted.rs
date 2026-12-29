@@ -53,7 +53,7 @@ pub fn fitted(
         source.extend_from_slice(input);
     }
     if found.scale != 1.0 {
-        brighter(&mut source, found.scale);
+        brighter(&mut source, |v| f64::from(found.scale * f32::from(v)));
     }
     if let (Some(guide), true, Some(weight)) = (guide, o.weighted, o.weight) {
         p.put_out(b"Weighting the input with prior template \n");

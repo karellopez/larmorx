@@ -45,8 +45,8 @@ pub struct Watershed {
     pub csf: i32,
     pub brightest: u8,
     pub white: White,
-    /// By what the volume was scaled when it was too dark.
-    pub scale: f64,
+    /// By what the volume was scaled when it was too dark: in single precision, where the scaling itself was in double.
+    pub scale: f32,
 }
 
 /// The numbers of the head's place.
@@ -107,9 +107,9 @@ fn histogram(v: &[u8], size: Size) -> [u64; 256] {
     counts
 }
 
-/// Each voxel of a volume that is too dark, `scale` times as bright.
-pub fn brighter(v: &mut [u8], scale: f64) {
-    let to: [u8; 256] = std::array::from_fn(|v| (scale * v as f64).min(255.0) as u8);
+/// Each voxel of a volume that is too dark, as many times as bright: `to` gives a value's product.
+pub fn brighter(v: &mut [u8], to: impl Fn(u8) -> f64) {
+    let to: [u8; 256] = std::array::from_fn(|v| to(v as u8).min(255.0) as u8);
     v.iter_mut().for_each(|v| *v = to[usize::from(*v)]);
 }
 
@@ -165,7 +165,7 @@ pub fn find(
                 "\nModification of the image: intensity*%2.2f",
                 &[scale],
             ));
-            brighter(v, scale);
+            brighter(v, |v| scale * f64::from(v));
             continue;
         }
         break (head, csf, brightest, (white, table, cube));
@@ -216,7 +216,7 @@ pub fn find(
         csf,
         brightest,
         white,
-        scale,
+        scale: scale as f32,
     };
     let mut first: Vec<usize> = vec![place_of(top)];
     first.extend(seeds.iter().map(|s| s.0));

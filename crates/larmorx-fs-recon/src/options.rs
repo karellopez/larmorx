@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! recon-all's arguments (`specs/recon-all.md` §2): read in order, a later one wins.
 
-use larmorx_core::defects::FS_1817;
+use larmorx_core::defects::{FS_1817, FS_2451};
 use larmorx_fs_core::files::path_of;
 use larmorx_fs_core::{Process, Stop};
 
@@ -362,6 +362,12 @@ struct Values<'a> {
 }
 
 impl Values<'_> {
+    /// A subject's name.
+    fn name(&mut self, p: &mut Process, flag: &[u8]) -> Result<Vec<u8>, Stop> {
+        let word = self.one(p, flag)?;
+        named(p, &word)
+    }
+
     fn one(&mut self, p: &mut Process, flag: &[u8]) -> Result<Vec<u8>, Stop> {
         match self.rest.next() {
             Some(v) => Ok(v.clone()),
@@ -729,9 +735,7 @@ fn parameter(
 /// The flags with values.
 fn valued(p: &mut Process, o: &mut Options, flag: &[u8], v: &mut Values) -> Result<bool, Stop> {
     match flag {
-        b"-s" | b"-sid" | b"-subjid" | b"-subject" => {
-            o.subject = Some(last_part(&v.one(p, flag)?).to_vec())
-        }
+        b"-s" | b"-sid" | b"-subjid" | b"-subject" => o.subject = Some(v.name(p, flag)?),
         b"-sd" => o.subjects = Some(v.one(p, flag)?),
         b"-csurfdir" => {
             // (its installation is taken before the flags are read, `lib.rs`)
@@ -823,29 +827,29 @@ fn valued(p: &mut Process, o: &mut Options, flag: &[u8], v: &mut Values) -> Resu
         }
         b"-target" => o.cache.target = Some(v.one(p, flag)?),
         b"-base" => {
-            let name = last_part(&v.one(p, flag)?).to_vec();
+            let name = v.name(p, flag)?;
             (o.subject, o.base) = (Some(name.clone()), Some(name));
         }
         b"-tp" | b"-base-tp" => {
-            let name = last_part(&v.one(p, flag)?).to_vec();
+            let name = v.name(p, flag)?;
             o.base_points.push(name);
         }
         b"-base-affine" => {
-            let name = last_part(&v.one(p, flag)?).to_vec();
+            let name = v.name(p, flag)?;
             (o.subject, o.base) = (Some(name.clone()), Some(name));
             o.base_affine = true;
         }
         b"-base-invol" => o.base_volume = Some(v.one(p, flag)?),
         b"-long" => {
             let (point, base) = v.two(p, flag)?;
-            let (point, base) = (last_part(&point).to_vec(), last_part(&base).to_vec());
+            let (point, base) = (named(p, &point)?, named(p, &base)?);
             o.subject = Some(text![point, b".long.", base]);
             o.long = Some((point, base));
         }
         b"-long-samseg" => {
             let (base, name) = v.two(p, flag)?;
-            o.subject = Some(last_part(&name).to_vec());
-            o.long_samseg = Some(last_part(&base).to_vec());
+            o.subject = Some(named(p, &name)?);
+            o.long_samseg = Some(named(p, &base)?);
         }
         b"-brainstem-structures" => p.put_out(crate::texts::BRAINSTEM.as_bytes()),
         b"-hippocampal-subfields-T1"
@@ -910,6 +914,32 @@ fn valued(p: &mut Process, o: &mut Options, flag: &[u8], v: &mut Values) -> Resu
         _ => return Ok(false),
     }
     Ok(true)
+}
+
+/// A subject's name, as `basename` gives it to the script: a word that begins with a dash is no name (FS-2451).
+fn named(p: &mut Process, word: &[u8]) -> Result<Vec<u8>, Stop> {
+    let name = last_part(word);
+    let Some(letter) = word.strip_prefix(b"-").and_then(|w| w.first()) else {
+        return Ok(name.to_vec());
+    };
+    let reproduce = p.mode().reproduce();
+    let told = if reproduce { "no name" } else { "refused" };
+    p.note(&FS_2451, told);
+    if reproduce {
+        let letter = [*letter];
+        p.put_err(&text![
+            b"basename: invalid option -- '",
+            letter.to_vec(),
+            b"'\nTry 'basename --help' for more information.\n"
+        ]);
+        return Ok(Vec::new());
+    }
+    p.put_out(&text![
+        b"ERROR: ",
+        word,
+        b" is no subject's name: a name is missing before it\n"
+    ]);
+    Err(Stop::Exit(1))
 }
 
 /// Whether there is a program of this name, by itself or on the search path.

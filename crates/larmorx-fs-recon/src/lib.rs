@@ -99,6 +99,20 @@ fn whole(
         .non_empty("FREESURFER_HOME")
         .map(<[u8]>::to_vec)
         .unwrap_or_default();
+    // (the shell parts every argument at its blanks once more, and an empty one is lost)
+    let parted: Vec<Vec<u8>> = args.iter().flat_map(|a| words::split(a)).collect();
+    let args = if parted == args {
+        args
+    } else {
+        let reproduce = p.mode().reproduce();
+        let told = if reproduce {
+            "an argument parted at its blanks"
+        } else {
+            "each argument as it was given"
+        };
+        p.note(&larmorx_core::defects::FS_2451, told);
+        if reproduce { &parted[..] } else { args }
+    };
     if args.is_empty() {
         p.put_out(USAGE.as_bytes());
         return Ok(1);

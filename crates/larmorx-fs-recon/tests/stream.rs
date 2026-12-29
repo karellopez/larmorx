@@ -345,3 +345,43 @@ fn an_installation_s_own_parameters_count_before_the_call_s() {
     );
     assert!(of(&calls, "mri_em_register").contains("average/mine.gca"));
 }
+
+#[test]
+fn a_name_with_a_blank_is_one_name() {
+    let folder = Folder::new("blank");
+    let run_as = |mode, name: &str| {
+        let mut env = Environment::default();
+        for (key, place) in [("FREESURFER_HOME", "home"), ("SUBJECTS_DIR", "subjects")] {
+            env.set(
+                key.as_bytes(),
+                folder.0.join(place).to_str().unwrap().as_bytes(),
+            );
+        }
+        let image = folder.at("mri/orig/001.mgz").to_str().unwrap().to_owned();
+        let args = ["-s", name, "-i", &image, "-no-v8", "-motioncor", "-dontrun"]
+            .map(|w| w.as_bytes().to_vec());
+        let (programs, text) = (Made::default(), Text::default());
+        let status = larmorx_fs_recon::run(
+            &args,
+            env,
+            mode,
+            &programs,
+            Box::new(text.clone()),
+            Box::new(text.clone()),
+        );
+        (
+            status,
+            String::from_utf8_lossy(&text.0.lock().unwrap()).into_owned(),
+        )
+    };
+    let (status, said) = run_as(UpstreamDefects::Fix, "a b");
+    assert_eq!(status, 0, "{said}");
+    assert!(folder.0.join("subjects/a b/scripts/recon-all.cmd").exists());
+    let (status, said) = run_as(UpstreamDefects::Reproduce, "c d");
+    assert!(
+        status == 1 && said.contains("ERROR: Flag d unrecognized."),
+        "{said}"
+    );
+    let (status, said) = run_as(UpstreamDefects::Fix, "-all");
+    assert!(status == 1 && said.contains("no subject's name"), "{said}");
+}

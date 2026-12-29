@@ -21,6 +21,7 @@ from pathlib import Path
 from typing import Any
 
 from larmorx import __version__
+from larmorx.pipelines.larmorprepx.report import private
 from larmorx.pipelines.larmorprepx.report.folder import Folder, FolderError, participants
 from larmorx.pipelines.larmorprepx.report.private import PrivateError
 from larmorx.pipelines.larmorprepx.templates import Templates
@@ -80,7 +81,9 @@ def write_report(
         ],
         "Measured": doc["measured"],
     }  # fmt: skip
-    _put(to / f"{name}.json", json.dumps(numbers, indent=1, ensure_ascii=False) + "\n")
+    text = private.clean(json.dumps(numbers, indent=1, ensure_ascii=False)) + "\n"
+    private.check(text)
+    _put(to / f"{name}.json", text)
     size = _put(to / f"{name}.html", page)
     beyond = sum(s.verdict == "look" for s in steps)
     return Report(to / f"{name}.html", to / f"{name}.json", beyond, size, time.perf_counter() - start)  # fmt: skip

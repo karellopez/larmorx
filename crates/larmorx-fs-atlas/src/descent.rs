@@ -163,7 +163,8 @@ impl Reg<'_> {
         };
         // whether two sizes that compete are told apart by the last bits of their sums: then every energy
         // is computed whole, where FreeSurfer has it ([`Reg::whole_at`])
-        let mut whole = experiment("WHOLE");
+        // (as where the first look finds none: near rest)
+        let mut whole = experiment("WHOLE") || (from_the_last && found.is_none());
         if let Some((k, r)) = found {
             let others = (0..tried.len()).filter(|&j| j != k);
             whole |= (others.filter_map(|j| tried[j]))
@@ -353,11 +354,23 @@ impl Reg<'_> {
     /// rounding of the sizes tried `before` ([`drift`]).
     fn whole_at(&mut self, g: &[D3], t: f64, w: &Weights, before: &[f64]) -> Energy {
         let mut at = std::mem::take(&mut self.buf_scratch);
-        copy_par(&mut at, &self.pos);
-        drift(&mut at, g, before);
-        (at.par_iter_mut().zip(g))
-            .with_min_len(4096)
-            .for_each(|(p, g)| *p = along(*p, *g, t as f32));
+        at.resize(self.pos.len(), [0.0; 3]);
+        let before: Vec<f32> = before.iter().map(|&t| t as f32).collect();
+        // (in one pass, a piece at a time)
+        const TOGETHER: usize = 1 << 10;
+        (at.as_flattened_mut().par_chunks_mut(TOGETHER))
+            .zip(self.pos.as_flattened().par_chunks(TOGETHER))
+            .zip(g.as_flattened().par_chunks(TOGETHER))
+            .with_min_len(16)
+            .for_each(|((at, pos), g)| {
+                at.copy_from_slice(pos);
+                larmorx_core::wide::run(Drift {
+                    p: at,
+                    g,
+                    sizes: &before,
+                    then: Some(t as f32),
+                });
+            });
         let e = self.energy(&at, w);
         self.buf_scratch = at;
         if trace_search() {
@@ -948,15 +961,18 @@ fn drift(pos: &mut [P3], g: &[D3], sizes: &[f64]) {
                 p,
                 g,
                 sizes: &sizes,
+                then: None,
             })
         });
 }
 
-/// Numbers `p` to which `t g` was added and taken away again for each of `sizes` (`t g` in single precision).
+/// Numbers `p` to which `t g` was added and taken away again for each of `sizes` (`t g` in single precision), then
+/// added for good for the size `then`.
 struct Drift<'a> {
     p: &'a mut [f64],
     g: &'a [f32],
     sizes: &'a [f32],
+    then: Option<f32>,
 }
 
 impl larmorx_core::wide::Kernel for Drift<'_> {
@@ -970,6 +986,11 @@ impl larmorx_core::wide::Kernel for Drift<'_> {
             for i in 0..n {
                 let d = f64::from(t * g[i]);
                 p[i] = (p[i] + d) - d;
+            }
+        }
+        if let Some(t) = self.then {
+            for i in 0..n {
+                p[i] += f64::from(t * g[i]);
             }
         }
     }

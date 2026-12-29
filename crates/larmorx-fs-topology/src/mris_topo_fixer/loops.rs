@@ -110,9 +110,8 @@ enum End {
     Met([u32; 2]),
     /// Both touch the surface's border.
     Open,
-    /// The faces of one are a region the front has closed off; whether they keep the race's values (one that touched the border and ended last
-    /// has the front's again).
-    Closed(Vec<u32>, bool),
+    /// These faces join the front (none may).
+    Closed(Vec<u32>),
 }
 
 impl<'a> Finder<'a> {
@@ -212,6 +211,7 @@ impl<'a> Finder<'a> {
         let mut waiting = [0usize; 2];
         let mut touches = [false; 2];
         let mut n = 0;
+        let mut first: Option<usize> = None;
         for g in self.beside[clash as usize] {
             if g == NONE {
                 touches[n] = true;
@@ -231,27 +231,24 @@ impl<'a> Finder<'a> {
                 break;
             }
         }
-        let mut last = 0;
         loop {
-            // has one nothing left? (the one that went last is asked first: where neither can join by itself, the other one does)
-            for r in [last, 1 - last] {
-                if waiting[r] > 0 {
-                    continue;
+            // The race that has nothing left first decides (observed). One that never touched the border is a region the front has closed off:
+            // it joins the front, or, where it has holes of its own, nothing does. For one that touched it the other goes on: does that touch the
+            // border too, the loop is the only one; else it is the other that is closed off, and it joins where the first has holes of its own.
+            let ended = waiting.map(|n| n == 0);
+            first = first.or_else(|| ended.iter().position(|e| *e));
+            if let Some(a) = first {
+                let b = 1 - a;
+                if touches[a] && touches[b] {
+                    return End::Open;
                 }
-                if touches[r] {
-                    if touches[1 - r] {
-                        return End::Open;
-                    }
-                    if waiting[1 - r] > 0 {
-                        // (the other goes on alone)
-                        continue;
-                    }
-                }
-                if self.euler(&of[r]) >= 0 {
-                    return End::Closed(std::mem::take(&mut of[r]), !touches[r]);
-                }
-                if waiting[1 - r] == 0 {
-                    return End::Closed(std::mem::take(&mut of[1 - r]), true);
+                if !touches[a] || ended[b] {
+                    let whole = self.euler(&of[a]) >= 0;
+                    return End::Closed(match (whole, touches[a]) {
+                        (true, _) => std::mem::take(&mut of[a]),
+                        (false, true) => std::mem::take(&mut of[b]),
+                        (false, false) => Vec::new(),
+                    });
                 }
             }
             let Some(g) = queue.pop() else {
@@ -259,7 +256,6 @@ impl<'a> Finder<'a> {
             };
             let own = self.race[g as usize];
             let r = usize::from(own.of) - 1;
-            last = r;
             let mut met: Option<u32> = None;
             for h in self.beside[g as usize] {
                 if h != NONE && usize::from(self.race[h as usize].of) == 2 - r {
@@ -532,13 +528,13 @@ impl<'a> Finder<'a> {
         while let Some(clash) = self.grow() {
             self.take(clash[0]);
             match self.races(clash[0]) {
-                End::Closed(mut region, keeps) => {
+                End::Closed(mut region) => {
                     region.sort_unstable();
                     // The region's faces keep the values the race gave them, those that wait in the queue too, whose places there no longer
                     // fit: what waits below one of them may come late. (Observed: where a large region is closed, only so are the loops
                     // found that FreeSurfer finds.)
                     for (value, f) in &mut self.queue.0 {
-                        if keeps && inside(&region, *f) {
+                        if inside(&region, *f) {
                             *value = self.race[*f as usize].value;
                         }
                     }

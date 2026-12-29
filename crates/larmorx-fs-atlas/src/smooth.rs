@@ -11,7 +11,8 @@
 //! - along `d + t g`: that sum for `d` and for `g`, and `S(d . g) - d_i . S(g) - g_i . S(d) + 27 d_i . g_i`.
 //!
 //! A box sum takes ten additions per field and node (nine rows, then three nodes along the row) where
-//! the plain form reads 26 neighbours in each of three components. The values agree to about 13 digits;
+//! the plain form reads 26 neighbours in each of three components. The values agree to about 13 digits. The direction's
+//! sum is the plain one, for its last places count (relay 50);
 //! a row runs in the copy compiled for the processor's vectors ([`larmorx_core::wide`]), and every sum
 //! over nodes adds in the same eight lanes in every copy, so the bits do not depend on the processor.
 
@@ -194,6 +195,57 @@ impl<'a> Around<'a> {
         &self.slabs[1].v[f][self.rows[1] * self.nz..(self.rows[1] + 1) * self.nz]
     }
 
+    /// `sum_q (v_q - v_i)` of field `f` for the row's nodes, into `out`: neighbour by neighbour in the grid's order,
+    /// as FreeSurfer adds them. (A box sum is another double's last places off, which turns a direction's last place
+    /// in single precision at some nodes of every step.)
+    #[inline(always)]
+    fn differences(self, f: usize, out: &mut [f64]) {
+        const L: usize = 8;
+        let n = self.nz;
+        let rows: [&[f64]; 9] = std::array::from_fn(|k| {
+            let a = self.rows[k % 3] * n;
+            &self.slabs[k / 3].v[f][a..a + n]
+        });
+        let own = rows[4];
+        let one = |z: usize| {
+            let mut s = 0.0;
+            for (k, row) in rows.iter().enumerate() {
+                for (c, q) in [z.saturating_sub(1), z, (z + 1).min(n - 1)]
+                    .into_iter()
+                    .enumerate()
+                {
+                    if (k, c) != (4, 1) {
+                        s += row[q] - own[z];
+                    }
+                }
+            }
+            s
+        };
+        out[0] = one(0);
+        let mut z = 1;
+        while z + L < n {
+            let o: &[f64; L] = own[z..].first_chunk().expect("a block");
+            let mut s = [0.0f64; L];
+            for (k, row) in rows.iter().enumerate() {
+                let near: &[f64] = &row[z - 1..z + L + 1];
+                for c in 0..3 {
+                    if (k, c) == (4, 1) {
+                        continue;
+                    }
+                    let q: &[f64; L] = near[c..].first_chunk().expect("a block");
+                    for l in 0..L {
+                        s[l] += q[l] - o[l];
+                    }
+                }
+            }
+            out[z..z + L].copy_from_slice(&s);
+            z += L;
+        }
+        for z in z..n {
+            out[z] = one(z);
+        }
+    }
+
     /// The box sums of field `f` for the row's nodes, into `out`.
     #[inline(always)]
     fn sums(self, f: usize, out: &mut [f64], tmp: &mut [f64]) {
@@ -298,17 +350,9 @@ impl Kernel for Differences<'_> {
     #[inline(always)]
     fn run<const BYTES: usize>(self) {
         let Differences { at, b } = self;
-        for a in 0..3 {
-            at.sums(D + a, &mut b.s[a], &mut b.tmp);
-            less_27(&mut b.s[a], at.own(D + a));
+        for (a, out) in b.s[..3].iter_mut().enumerate() {
+            at.differences(D + a, out);
         }
-    }
-}
-
-#[inline(always)]
-fn less_27(s: &mut [f64], own: &[f64]) {
-    for (s, own) in s.iter_mut().zip(own) {
-        *s -= 27.0 * own;
     }
 }
 
@@ -487,7 +531,7 @@ mod tests {
                         for z in 0..nz {
                             let (s, t) = plain(&d, &g, dims, [x, y, z]);
                             for a in 0..3 {
-                                assert!((got[a][z] - s[a]).abs() < 1e-12 * 81.0, "{w:?} {dims:?}");
+                                assert_eq!(got[a][z].to_bits(), s[a].to_bits(), "{w:?} {dims:?}");
                                 want[a] += t[a];
                                 bits.push(got[a][z].to_bits());
                             }

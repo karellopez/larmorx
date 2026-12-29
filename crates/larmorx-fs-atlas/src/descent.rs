@@ -609,9 +609,14 @@ impl Reg<'_> {
                         break;
                     }
                 }
-                // (each retry was taken back from where it led, not by the saved places)
+                // (the folding step and each retry were taken back from where they led, not by the saved places)
                 let mut from = std::mem::take(&mut self.buf_scratch);
-                copy_par(&mut from, &saved);
+                from.resize(n, [0.0; 3]);
+                (from.par_iter_mut().zip(&saved).zip(&delta))
+                    .with_min_len(4096)
+                    .for_each(|((p, at), d)| {
+                        *p = std::array::from_fn(|a| (at[a] + f64::from(d[a])) - f64::from(d[a]));
+                    });
                 drift(&mut from, &g, &undone);
                 self.take_step(&from, &g, dt, None, &mut delta);
                 self.buf_scratch = from;

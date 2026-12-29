@@ -1,6 +1,6 @@
 {
  "about": "SHA-256 of larmorx's outputs on Linux x86_64 for the golden cases in registry.py; every platform must reproduce them (docs/validation/golden.md). Written by scripts/record_golden.py; do not edit by hand.",
- "recorded": {"commit": "b90f1ab185c87e918b9eec251ccdf5d06ca8bf9b", "date": "2026-12-29", "numpy": "2.3.5", "parity": "skipped", "platform": "Linux x86_64", "python": "3.12.16"},
+ "recorded": {"commit": "480c718cb49c249d21eca6efa09440328f8260f4", "date": "2026-12-29", "numpy": "2.3.5", "parity": "skipped", "platform": "Linux x86_64", "python": "3.12.16"},
  "cases": {
   "cli.afni.3dAutomask": {
    "depth:data": {"dtype": "<i2", "sample": "00000000020000000000020000000000", "sha256": "5eb371e03027e458585e506ca5feeb8a4a1673ee77a63e6a8442b5b23c1c3c85", "shape": [24, 20, 16], "sum": "2792.0"},
@@ -1448,7 +1448,7 @@
    "files": {"bytes": 23, "sha256": "7685b6780134a884bc239c749deaeef99abeabe6fbcee60a8ad6ad6b917a5d4c"},
    "list:status": {"dtype": "<f8", "sample": "0000000000000000", "sha256": "af5570f5a1810b7af78caf4bc70a660f0df51e42baf91d4de5b2328de0e83dfc", "shape": [], "sum": "0.0"},
    "list:stderr": {"bytes": 0, "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"},
-   "list:stdout": {"bytes": 2348, "sha256": "bf7a4315f2986a9b9b184f2ca0a39d63534d3e07b8213c6b6acc6cf8e479154a"},
+   "list:stdout": {"bytes": 2378, "sha256": "91573f1f73176024e543eff5feb6076a19f544ca7e27277c65492a292bbfdb14"},
    "offline:status": {"dtype": "<f8", "sample": "000000000000f03f", "sha256": "6c3c396ed6b5c36dcae172271f462051b1266b851e92df3deea8ac65478fd712", "shape": [], "sum": "1.0"},
    "offline:stderr": {"bytes": 478, "sha256": "1cc6a5601211315e4a7a9403f65624af5bc28ea222a7aa2edc0ec1f69fd08d43"},
    "offline:stdout": {"bytes": 0, "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"},
@@ -9900,7 +9900,7 @@
   },
   "py.assets": {
    "refused": {"bytes": 93, "sha256": "ed60df817338d576bd3645cb3321933a80281ade0b27cf3d9e05b0da6903e001"},
-   "sets": {"bytes": 1978, "sha256": "b47fdc0ca8e1260d996f560c7a9a6e826d56c1b6a039e15896a5225867eefc8e"}
+   "sets": {"bytes": 2009, "sha256": "546592bf2058e8156cfa4434afab0d6b3e45c4a7029b506ecde24e7352509780"}
   },
   "py.bids.layout": {
    "derivatives": {"dtype": "|u1", "sample": "5b6973422c722f5d", "sha256": "871e1d0cb7534fcce3f820cc1e8a3a570e846ca1ffe048d45245a694925c669c", "shape": [484], "sum": "42509.0"},

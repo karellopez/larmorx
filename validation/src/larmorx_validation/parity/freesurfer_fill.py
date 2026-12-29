@@ -314,7 +314,8 @@ def run_case(case: Case, checks: CheckList) -> None:
 def cases(tier: str) -> list[Case]:
     if available():
         return []
-    heads = [h for h in recorded() if "1thread" not in str(h)]
+    # (a longitudinal time point takes the fill of its base: recon-all does not call the program there)
+    heads = [h for h in recorded() if "1thread" not in str(h) and (h / "scripts/ponscc.cut.log").is_file()]  # fmt: skip
     heads = heads[:1] if tier == "smoke" else heads
     what = "recon-all's call on a recorded head"
     seeded = (24, 4) if tier == "smoke" else (300, 4)

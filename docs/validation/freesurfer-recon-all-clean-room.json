@@ -2,7 +2,7 @@
  "environment": {
   "cpu": "AMD Ryzen 9 7945HX with Radeon Graphics",
   "larmorx": "0.1.0rc1",
-  "larmorx_commit": "9c67436e47b1",
+  "larmorx_commit": "d68339d442fc",
   "larmorx_testdata_commit": "c9e326c56e38",
   "logical_cpus": 32,
   "os": "Linux-6.8.0-138-generic-x86_64-with-glibc2.35",
@@ -36,7 +36,7 @@
    "reported": {
     "how they compare": 3
    },
-   "seconds": 17.875,
+   "seconds": 4.114,
    "status": "pass"
   },
   {
@@ -52,7 +52,7 @@
    "reported": {
     "how they compare": 20
    },
-   "seconds": 6.082,
+   "seconds": 0.835,
    "status": "pass"
   },
   {
@@ -68,7 +68,7 @@
    "reported": {
     "how they compare": 20
    },
-   "seconds": 2.535,
+   "seconds": 0.851,
    "status": "pass"
   },
   {
@@ -84,7 +84,7 @@
    "reported": {
     "how they compare": 19
    },
-   "seconds": 1.223,
+   "seconds": 0.848,
    "status": "pass"
   },
   {
@@ -100,7 +100,7 @@
    "reported": {
     "how they compare": 19
    },
-   "seconds": 1.254,
+   "seconds": 0.754,
    "status": "pass"
   },
   {
@@ -116,7 +116,7 @@
    "reported": {
     "how they compare": 18
    },
-   "seconds": 1.321,
+   "seconds": 0.671,
    "status": "pass"
   },
   {
@@ -132,7 +132,7 @@
    "reported": {
     "how they compare": 19
    },
-   "seconds": 1.474,
+   "seconds": 0.795,
    "status": "pass"
   },
   {
@@ -148,7 +148,7 @@
    "reported": {
     "how they compare": 20
    },
-   "seconds": 1.012,
+   "seconds": 0.682,
    "status": "pass"
   },
   {
@@ -164,7 +164,7 @@
    "reported": {
     "how they compare": 20
    },
-   "seconds": 1.519,
+   "seconds": 0.674,
    "status": "pass"
   },
   {
@@ -180,7 +180,7 @@
    "reported": {
     "how they compare": 20
    },
-   "seconds": 2.678,
+   "seconds": 0.687,
    "status": "pass"
   },
   {
@@ -196,7 +196,7 @@
    "reported": {
     "how they compare": 20
    },
-   "seconds": 2.354,
+   "seconds": 0.674,
    "status": "pass"
   },
   {
@@ -212,7 +212,7 @@
    "reported": {
     "how they compare": 20
    },
-   "seconds": 2.223,
+   "seconds": 0.651,
    "status": "pass"
   },
   {
@@ -228,7 +228,7 @@
    "reported": {
     "how they compare": 19
    },
-   "seconds": 1.31,
+   "seconds": 0.791,
    "status": "pass"
   },
   {
@@ -244,7 +244,7 @@
    "reported": {
     "how they compare": 18
    },
-   "seconds": 1.137,
+   "seconds": 0.711,
    "status": "pass"
   },
   {
@@ -260,7 +260,7 @@
    "reported": {
     "how they compare": 15
    },
-   "seconds": 1.169,
+   "seconds": 0.739,
    "status": "pass"
   },
   {
@@ -276,7 +276,7 @@
    "reported": {
     "how they compare": 18
    },
-   "seconds": 1.045,
+   "seconds": 0.741,
    "status": "pass"
   },
   {
@@ -292,7 +292,7 @@
    "reported": {
     "how they compare": 18
    },
-   "seconds": 0.971,
+   "seconds": 0.669,
    "status": "pass"
   },
   {
@@ -308,7 +308,7 @@
    "reported": {
     "how they compare": 19
    },
-   "seconds": 24.736,
+   "seconds": 1.344,
    "status": "pass"
   },
   {
@@ -324,7 +324,7 @@
    "reported": {
     "how they compare": 19
    },
-   "seconds": 22.753,
+   "seconds": 1.202,
    "status": "pass"
   },
   {
@@ -340,7 +340,7 @@
    "reported": {
     "how they compare": 20
    },
-   "seconds": 24.074,
+   "seconds": 1.313,
    "status": "pass"
   },
   {
@@ -356,7 +356,7 @@
    "reported": {
     "how they compare": 17
    },
-   "seconds": 16.168,
+   "seconds": 1.039,
    "status": "pass"
   },
   {
@@ -372,7 +372,7 @@
    "reported": {
     "how they compare": 19
    },
-   "seconds": 12.645,
+   "seconds": 1.152,
    "status": "pass"
   },
   {
@@ -388,7 +388,7 @@
    "reported": {
     "how they compare": 16
    },
-   "seconds": 17.131,
+   "seconds": 1.283,
    "status": "pass"
   },
   {
@@ -404,7 +404,7 @@
    "reported": {
     "how they compare": 20
    },
-   "seconds": 11.745,
+   "seconds": 1.328,
    "status": "pass"
   },
   {
@@ -420,7 +420,7 @@
    "reported": {
     "how they compare": 20
    },
-   "seconds": 16.703,
+   "seconds": 1.261,
    "status": "pass"
   },
   {
@@ -436,7 +436,7 @@
    "reported": {
     "how they compare": 20
    },
-   "seconds": 25.224,
+   "seconds": 1.353,
    "status": "pass"
   },
   {
@@ -452,7 +452,7 @@
    "reported": {
     "how they compare": 20
    },
-   "seconds": 26.588,
+   "seconds": 1.35,
    "status": "pass"
   },
   {
@@ -468,7 +468,7 @@
    "reported": {
     "how they compare": 19
    },
-   "seconds": 21.794,
+   "seconds": 1.311,
    "status": "pass"
   },
   {
@@ -484,7 +484,7 @@
    "reported": {
     "how they compare": 18
    },
-   "seconds": 21.634,
+   "seconds": 1.291,
    "status": "pass"
   },
   {
@@ -500,7 +500,7 @@
    "reported": {
     "how they compare": 15
    },
-   "seconds": 16.962,
+   "seconds": 1.167,
    "status": "pass"
   },
   {
@@ -516,7 +516,7 @@
    "reported": {
     "how they compare": 18
    },
-   "seconds": 17.93,
+   "seconds": 1.173,
    "status": "pass"
   },
   {
@@ -532,7 +532,7 @@
    "reported": {
     "how they compare": 16
    },
-   "seconds": 18.215,
+   "seconds": 1.111,
    "status": "pass"
   },
   {
@@ -548,7 +548,7 @@
    "reported": {
     "how they compare": 20
    },
-   "seconds": 7.553,
+   "seconds": 0.987,
    "status": "pass"
   },
   {
@@ -564,7 +564,7 @@
    "reported": {
     "how they compare": 6
    },
-   "seconds": 0.366,
+   "seconds": 0.242,
    "status": "pass"
   },
   {
@@ -580,7 +580,7 @@
    "reported": {
     "how they compare": 7
    },
-   "seconds": 7.224,
+   "seconds": 0.594,
    "status": "pass"
   },
   {
@@ -594,9 +594,9 @@
    },
    "reason": "",
    "reported": {
-    "how they compare": 16
+    "how they compare": 17
    },
-   "seconds": 30.966,
+   "seconds": 3.854,
    "status": "pass"
   },
   {
@@ -610,9 +610,9 @@
    },
    "reason": "",
    "reported": {
-    "how they compare": 11
+    "how they compare": 12
    },
-   "seconds": 36.354,
+   "seconds": 9.835,
    "status": "pass"
   },
   {
@@ -628,7 +628,7 @@
    "reported": {
     "how they compare": 18
    },
-   "seconds": 6.77,
+   "seconds": 4.019,
    "status": "pass"
   },
   {
@@ -644,7 +644,7 @@
    "reported": {
     "how they compare": 20
    },
-   "seconds": 29.381,
+   "seconds": 7.112,
    "status": "pass"
   },
   {
@@ -660,7 +660,7 @@
    "reported": {
     "how they compare": 6
    },
-   "seconds": 1.831,
+   "seconds": 1.417,
    "status": "pass"
   },
   {
@@ -676,7 +676,7 @@
    "reported": {
     "how they compare": 17
    },
-   "seconds": 8.382,
+   "seconds": 2.287,
    "status": "pass"
   },
   {
@@ -692,7 +692,7 @@
    "reported": {
     "how they compare": 2
    },
-   "seconds": 0.569,
+   "seconds": 0.332,
    "status": "pass"
   },
   {
@@ -708,7 +708,7 @@
    "reported": {
     "how they compare": 13
    },
-   "seconds": 1.968,
+   "seconds": 1.354,
    "status": "pass"
   },
   {
@@ -724,7 +724,7 @@
    "reported": {
     "how they compare": 20
    },
-   "seconds": 14.07,
+   "seconds": 2.981,
    "status": "pass"
   },
   {
@@ -740,7 +740,7 @@
    "reported": {
     "how they compare": 20
    },
-   "seconds": 9.243,
+   "seconds": 2.308,
    "status": "pass"
   },
   {
@@ -756,7 +756,7 @@
    "reported": {
     "how they compare": 20
    },
-   "seconds": 12.766,
+   "seconds": 2.736,
    "status": "pass"
   },
   {
@@ -772,7 +772,7 @@
    "reported": {
     "how they compare": 1
    },
-   "seconds": 0.242,
+   "seconds": 0.15,
    "status": "pass"
   },
   {
@@ -788,7 +788,7 @@
    "reported": {
     "how they compare": 7
    },
-   "seconds": 4.475,
+   "seconds": 1.177,
    "status": "pass"
   },
   {
@@ -804,7 +804,7 @@
    "reported": {
     "how they compare": 17
    },
-   "seconds": 1.511,
+   "seconds": 0.687,
    "status": "pass"
   },
   {
@@ -820,7 +820,7 @@
    "reported": {
     "how they compare": 18
    },
-   "seconds": 41.73,
+   "seconds": 5.054,
    "status": "pass"
   },
   {
@@ -836,7 +836,7 @@
    "reported": {
     "how they compare": 13
    },
-   "seconds": 7.297,
+   "seconds": 2.782,
    "status": "pass"
   },
   {
@@ -852,7 +852,7 @@
    "reported": {
     "how they compare": 7
    },
-   "seconds": 0.572,
+   "seconds": 0.313,
    "status": "pass"
   },
   {
@@ -868,7 +868,7 @@
    "reported": {
     "how they compare": 15
    },
-   "seconds": 47.033,
+   "seconds": 6.244,
    "status": "pass"
   },
   {
@@ -884,7 +884,7 @@
    "reported": {
     "how they compare": 3
    },
-   "seconds": 6.426,
+   "seconds": 0.844,
    "status": "pass"
   },
   {
@@ -900,7 +900,7 @@
    "reported": {
     "how they compare": 14
    },
-   "seconds": 10.302,
+   "seconds": 2.583,
    "status": "pass"
   },
   {
@@ -916,7 +916,7 @@
    "reported": {
     "how they compare": 9
    },
-   "seconds": 10.267,
+   "seconds": 1.325,
    "status": "pass"
   },
   {
@@ -932,7 +932,7 @@
    "reported": {
     "commands": 392
    },
-   "seconds": 6.315,
+   "seconds": 0.821,
    "status": "pass"
   },
   {
@@ -948,7 +948,7 @@
    "reported": {
     "commands": 392
    },
-   "seconds": 9.262,
+   "seconds": 1.895,
    "status": "pass"
   },
   {
@@ -964,7 +964,7 @@
    "reported": {
     "commands": 392
    },
-   "seconds": 8.734,
+   "seconds": 0.82,
    "status": "pass"
   },
   {
@@ -980,7 +980,7 @@
    "reported": {
     "commands": 392
    },
-   "seconds": 6.289,
+   "seconds": 0.821,
    "status": "pass"
   },
   {
@@ -996,7 +996,7 @@
    "reported": {
     "commands": 392
    },
-   "seconds": 6.191,
+   "seconds": 0.823,
    "status": "pass"
   },
   {
@@ -1012,7 +1012,7 @@
    "reported": {
     "commands": 392
    },
-   "seconds": 3.934,
+   "seconds": 1.898,
    "status": "pass"
   },
   {
@@ -1028,7 +1028,7 @@
    "reported": {
     "commands": 409
    },
-   "seconds": 5.687,
+   "seconds": 0.873,
    "status": "pass"
   },
   {
@@ -1044,7 +1044,7 @@
    "reported": {
     "commands": 392
    },
-   "seconds": 6.157,
+   "seconds": 0.834,
    "status": "pass"
   },
   {
@@ -1060,7 +1060,7 @@
    "reported": {
     "commands": 392
    },
-   "seconds": 5.161,
+   "seconds": 1.909,
    "status": "pass"
   },
   {
@@ -1076,7 +1076,7 @@
    "reported": {
     "commands": 392
    },
-   "seconds": 2.802,
+   "seconds": 0.825,
    "status": "pass"
   },
   {
@@ -1092,7 +1092,7 @@
    "reported": {
     "commands": 392
    },
-   "seconds": 2.965,
+   "seconds": 1.91,
    "status": "pass"
   },
   {
@@ -1108,7 +1108,7 @@
    "reported": {
     "commands": 392
    },
-   "seconds": 2.566,
+   "seconds": 0.823,
    "status": "pass"
   },
   {
@@ -1124,7 +1124,7 @@
    "reported": {
     "commands": 392
    },
-   "seconds": 2.14,
+   "seconds": 1.904,
    "status": "pass"
   },
   {
@@ -1140,7 +1140,7 @@
    "reported": {
     "commands": 392
    },
-   "seconds": 2.657,
+   "seconds": 0.833,
    "status": "pass"
   },
   {
@@ -1156,7 +1156,7 @@
    "reported": {
     "commands": 392
    },
-   "seconds": 2.455,
+   "seconds": 1.897,
    "status": "pass"
   },
   {
@@ -1172,7 +1172,7 @@
    "reported": {
     "how they compare": 25
    },
-   "seconds": 7.177,
+   "seconds": 4.929,
    "status": "pass"
   },
   {
@@ -1188,7 +1188,7 @@
    "reported": {
     "how they compare": 25
    },
-   "seconds": 7.222,
+   "seconds": 5.358,
    "status": "pass"
   },
   {
@@ -1202,9 +1202,9 @@
    },
    "reason": "",
    "reported": {
-    "how they compare": 24
+    "how they compare": 25
    },
-   "seconds": 11.394,
+   "seconds": 5.871,
    "status": "pass"
   },
   {
@@ -1220,7 +1220,7 @@
    "reported": {
     "how they compare": 25
    },
-   "seconds": 4.844,
+   "seconds": 3.785,
    "status": "pass"
   },
   {
@@ -1236,7 +1236,7 @@
    "reported": {
     "how they compare": 25
    },
-   "seconds": 10.816,
+   "seconds": 5.202,
    "status": "pass"
   },
   {
@@ -1252,7 +1252,7 @@
    "reported": {
     "how they compare": 25
    },
-   "seconds": 11.477,
+   "seconds": 6.858,
    "status": "pass"
   },
   {
@@ -1268,7 +1268,7 @@
    "reported": {
     "how they compare": 25
    },
-   "seconds": 15.591,
+   "seconds": 8.842,
    "status": "pass"
   },
   {
@@ -1284,7 +1284,7 @@
    "reported": {
     "how they compare": 25
    },
-   "seconds": 10.393,
+   "seconds": 7.597,
    "status": "pass"
   },
   {
@@ -1300,7 +1300,7 @@
    "reported": {
     "how they compare": 25
    },
-   "seconds": 9.753,
+   "seconds": 7.352,
    "status": "pass"
   },
   {
@@ -1316,7 +1316,7 @@
    "reported": {
     "how they compare": 25
    },
-   "seconds": 12.994,
+   "seconds": 9.966,
    "status": "pass"
   }
  ],

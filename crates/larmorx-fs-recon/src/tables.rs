@@ -609,6 +609,11 @@ impl Stage<'_> {
                 };
                 s.step(&line)
             };
+            // (without a word, unlike the two below)
+            if !self.o.dry {
+                let old = self.here(format!("{h}.mpm.vpnl.annot").as_bytes());
+                let _ = std::fs::remove_file(path_of(&old));
+            }
             colours(self, "colortable_vpnl.txt", "mpm.vpnl", "", true)?;
             for group in [&GROUPS[0][..], GROUPS[1], GROUPS[2]] {
                 self.from_average(h, group, ".thresh")?;
@@ -674,7 +679,19 @@ impl Stage<'_> {
                 end,
                 b".label"
             ];
-            if !path_of(&label).exists() {
+            let missing = !path_of(&label).exists();
+            // (the average subject's link is only told with `-dontrun`: FreeSurfer's script then misses the labels behind it)
+            let told = self.o.dry && !path_of(&text![self.subjects, b"/fsaverage"]).exists();
+            if missing && told {
+                let reproduce = self.mode().reproduce();
+                let what = if reproduce {
+                    "the end at the average subject's first label"
+                } else {
+                    "the list of commands goes on"
+                };
+                self.p.note(&larmorx_core::defects::FS_2449, what);
+            }
+            if missing && !(told && !self.mode().reproduce()) {
                 let text = text![
                     b"ERROR: Label ", name, b" does not exist in SUBJECTS_DIR fsaverage!\n       The fsaverage link probably points to an older freesurfer version\n ", label
                 ];

@@ -324,7 +324,7 @@ impl Stage<'_> {
         let runs = self.runs();
         let raw = self.at("mri/rawavg.mgz");
         let fresh = !self.needed(&raw, &runs);
-        if runs.is_empty() {
+        if runs.is_empty() && !self.o.dry {
             return Err(self.refuse("ERROR: no run data found in ".to_owned() + &String::from_utf8_lossy(&self.at("mri")) + ". Make sure to\nhave a volume called 001.mgz in  " + &String::from_utf8_lossy(&self.at("mri/orig")) + ".\nIf you have a second run of data call it 002.mgz, etc.\nSee also: http://surfer.nmr.mgh.harvard.edu/fswiki/FsTutorial/Conversion"));
         }
         if !self.o.dry {
@@ -348,7 +348,9 @@ impl Stage<'_> {
                 return Err(self.refuse(text));
             }
         }
-        if fresh {
+        if runs.is_empty() {
+            // (`-dontrun` with an image that is not converted yet)
+        } else if fresh {
             self.say(To::BOTH, text![b"INFO: ", &raw, b" does not need updating"]);
         } else if let [run] = &runs[..] {
             self.put(To::BOTH, texts::RUNS.as_bytes());

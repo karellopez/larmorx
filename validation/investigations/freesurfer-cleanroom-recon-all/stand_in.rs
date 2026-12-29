@@ -4,7 +4,8 @@
 //! of FreeSurfer's programs on the search path, and gives larmorx's `recon-all` the same folder: both scripts then run every step in seconds.
 //!
 //! Its environment: `STAND_LIST` (the list), `STAND_FAIL` (`<program>@<k>=<status>`, parted by commas: the k-th call of a program fails, 0: every one),
-//! `STAND_SAY` (`<program>=<text>`, parted by `;`: what a program prints beside its line, for the answers that recon-all reads).
+//! `STAND_SAY` (`<program>=<text>`, parted by `;`: what a program prints beside its line, for the answers that recon-all reads; `talairach_avi:log`: what
+//! that program's log holds besides).
 use std::io::Write;
 use std::path::Path;
 
@@ -191,7 +192,7 @@ fn main() {
         }
     }
     let say = std::env::var("STAND_SAY").unwrap_or_default();
-    let said = |who: &str| say.split(';').filter_map(|rule| rule.split_once('=')).find(|(w, _)| *w == who).map(|(_, text)| text.replace("\\n", "\n"));
+    let said = |who: &str| say.split(';').filter_map(|rule| rule.split_once('=')).find(|(w, _)| *w == who).map(|(_, text)| text.replace("\\n", "\n").replace("\\s", " "));
     if program == "mri_info" && args.first().is_some_and(|a| a.starts_with("--")) {
         // (a question of recon-all's: the answer alone)
         let question = args[0].trim_start_matches('-');
@@ -218,6 +219,8 @@ fn main() {
     if status == 0 {
         for file in outputs(&program, &args) {
             let text = format!("{program} {}\n", args.join(" "));
+            let more = file.ends_with("talairach_avi.log").then(|| said("talairach_avi:log")).flatten().unwrap_or_default();
+            let text = format!("{text}{more}");
             if let Err(e) = std::fs::write(&file, text) {
                 eprintln!("{program}: {file}: {e}");
             }

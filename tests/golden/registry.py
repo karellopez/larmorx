@@ -15322,6 +15322,31 @@ def _(ctx: Context) -> dict[str, Any]:
     parcellations = ["DKaparc.atlas.acfb40.noaparc.i12.2016-08-02", "CDaparc.atlas.acfb40.noaparc.i12.2016-08-02", "DKTaparc.atlas.acfb40.noaparc.i12.2016-08-02"]  # fmt: skip
     for name in [*atlases, *(f"{h}.{p}.gcs" for h in ("lh", "rh") for p in parcellations)]:
         (average / name).write_bytes(b"")
+    labels = ctx.dir / "fsaverage/label"
+    labels.mkdir(parents=True)
+    areas = [
+        "BA1",
+        "BA2",
+        "BA3a",
+        "BA3b",
+        "BA4a",
+        "BA4p",
+        "BA6",
+        "BA44",
+        "BA45",
+        "V1",
+        "V2",
+        "MT",
+        "entorhinal",
+        "perirhinal",
+    ]
+    more = [f"{a}.mpm.vpnl" for a in ["FG1", "FG2", "FG3", "FG4", "hOc1", "hOc2", "hOc3v", "hOc4v"]]
+    for name in [*(f"{a}_exvivo{e}" for a in areas for e in ("", ".thresh")), *more]:
+        for h in ("lh", "rh"):
+            (labels / f"{h}.{name}.label").write_bytes(b"")
+    (ctx.dir / "s/mri/orig").mkdir(parents=True)
+    size = np.array([1, 6, 6, 6, 1, 0, 0], ">i4").tobytes().ljust(284, b"\0")
+    (ctx.dir / "s/mri/orig/001.mgz").write_bytes(gzip.compress(size + bytes(216), mtime=0))
     (ctx.dir / "s/surf/lh.orig.nofix").write_bytes((ctx.dir / "s/surf/lh.smoothwm").read_bytes())
     (ctx.dir / "b/base-tps").write_bytes(b"s\n")
     (ctx.dir / "x2.txt").write_bytes(b"mri_normalize -min_dist 1\nmris_smooth -n 3\n")
@@ -15334,27 +15359,23 @@ def _(ctx: Context) -> dict[str, Any]:
     try:
         told = _fs_script(ctx, "recon-all", [
             "", "-version", "-s s -all", "-s s -no-v8", "-s none -no-v8 -all", "-s s -no-v8 -samseg -all", "-s s -no-v8 -all -T9", "-s b -no-v8 -all", "-long none b -no-v8 -all", f"-s s -all {dry} -hemi lh -parallel",
-            f"-s new -i s/surf/lh.sphere -all {dry} -openmp 3", f"!-s s -all {dry} -expert x2.txt", f"-s s -autorecon2-wm -nofix -cw256 -T2pial {dry} -hemi rh", f"-base base -tp s -tp b -all {dry}", f"-long s b -all {dry}",
+            f"-s new -i s/surf/lh.sphere -all {dry} -openmp 3", f"!-s s -all {dry} -expert x2.txt -no-isrunning", f"-s s -autorecon2-wm -nofix -cw256 -T2pial {dry} -hemi rh", f"-base base -tp s -tp b -all {dry}", f"-long s b -all {dry}",
             "-s s -no-v8 -smooth1 -inflate1 -qsphere -hemi lh -xopts-overwrite -expert x2.txt -openmp 2",
-        ], ["*/scripts/recon-all*.cmd", "s/surf/*.nofix", "*/scripts/IsRunning*", "*/touch/*.touch"])  # fmt: skip
+        ], ["*/scripts/recon-all*.cmd", "s/surf/*.smoothwm.nofix", "s/surf/*.inflated.nofix", "s/surf/*.qsphere.nofix"])  # fmt: skip
     finally:
         del os.environ["LARMORX_PROGRAM"]
     out: dict[str, Any] = {}
+    here = {os.fspath(p) for d in (ctx.dir, ctx.dir.resolve()) for p in (d, d.as_posix())}
+    day = r"\b(?:Mon|Tue|Wed|Thu|Fri|Sat|Sun) \w{3} [ \d]\d [\d:]{8} UTC \d{4}"
     for name, value in told.items():
         if name.endswith(".log"):
             continue
         if name.endswith(".cmd"):
-            text = value.tobytes().decode()
-            for d in {
-                os.fspath(p) for d in (ctx.dir, ctx.dir.resolve()) for p in (d, d.as_posix())
-            }:
-                text = text.replace(d, "<dir>")
-            text = re.sub(
-                r"(?m)^(#@# .*|# New invocation of recon-all) (?:Mon|Tue|Wed|Thu|Fri|Sat|Sun) .*$",
-                r"\1",
-                text,
-            )
-            value = np.frombuffer(text.encode(), np.uint8)
+            value = value.tobytes().decode()
+            for folder in sorted(here, key=len, reverse=True):
+                value = value.replace(folder + os.sep, "<dir>/").replace(folder, "<dir>")
+        if isinstance(value, str):
+            value = re.sub(r"(run-time-hours) [\d.]+", r"\1 *", re.sub(day, "<day>", value))
         out[name] = value
     return out
 

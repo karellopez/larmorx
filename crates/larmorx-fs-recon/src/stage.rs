@@ -305,7 +305,7 @@ impl Stage<'_> {
         Ok((said, ended.status))
     }
 
-    /// Runs a command and gives back what it says, which goes to standard output alone, and how it ended.
+    /// Runs a command and gives back what it says, untold, and how it ended.
     pub fn overheard(&mut self, line: &Line) -> Result<(Vec<u8>, Ended), Stop> {
         let mut said = Vec::new();
         let (programs, env, folder, mode) = (
@@ -322,7 +322,6 @@ impl Stage<'_> {
         };
         let ended = programs.run(&call, &mut |_, text| {
             said.extend_from_slice(text);
-            self.p.put_out(text);
         });
         let ended = self.ended(line, ended)?;
         Ok((said, ended))

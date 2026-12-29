@@ -633,10 +633,6 @@ impl Stage<'_> {
                     "rca-surfreg",
                     "--s",
                     &self.subject,
-                    self.long().then(|| words![
-                        "--long",
-                        crate::system::last_part(&self.base_folder()).to_vec()
-                    ]),
                     "--threads",
                     &self.threads,
                     "--tif-path",
@@ -644,10 +640,15 @@ impl Stage<'_> {
                     "--tif-name",
                     self.folds(),
                     self.o.one_side().map(|h| format!("--{h}")),
-                    self.o.no_negative.then_some("--usenoneg"),
+                    self.long().then(|| words!["--long", crate::system::last_part(&self.base_folder()).to_vec()]), self.o.no_negative.then_some("--usenoneg"),
                     self.o.force.then_some("--force"),
                     expert
                 ];
+                if self.mode().reproduce() && !self.experts.is_empty() && path_of(&self.at("scripts/expert-options")).exists() {
+                    self.p.note(&larmorx_core::defects::FS_1834, "FreeSurfer's end");
+                    self.p.put_err(b"if: Expression Syntax.\n");
+                    return Err(Stop::Exit(1));
+                }
                 self.say(To::BOTH, line.join(&b' '));
                 self.work(&line)?;
             }

@@ -86,6 +86,7 @@ dependencies = [
  "larmorx-core",
  "larmorx-fs-core",
  "larmorx-fs-recon",
+ "larmorx-fs-scripts",
 ]
 
 [[package]]

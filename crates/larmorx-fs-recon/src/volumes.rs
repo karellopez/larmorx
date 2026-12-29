@@ -1427,6 +1427,9 @@ impl Stage<'_> {
         if self.o.steps.has(Step::Segmentation) {
             self.separate(segmentation)?;
         }
+        if self.long() && self.o.dry {
+            self.go("mri");
+        }
         if self.o.steps.has(Step::Fill) && !self.long() {
             self.fill(segmentation)?;
         }
@@ -1620,7 +1623,9 @@ impl Stage<'_> {
             self.step(&last)?;
         }
         if self.long() && !edited && (self.o.base_edits || !there) {
-            self.edits_of_others("wm.mgz", "wm.mgz", self.o.base_edits)?;
+            if self.edits_of_others("wm.mgz", "wm.mgz", self.o.base_edits)? {
+                last = crate::words::split(&self.last.clone());
+            }
         }
         self.touch("wmsegment", &last);
         Ok(())

@@ -298,7 +298,7 @@ impl Stage<'_> {
 
     /// `fs-check-version`: whether this version may work on the subject, its words printed.
     fn version(&mut self) -> Result<(), Stop> {
-        if !self.o.check_version {
+        if !self.o.check_version || self.o.base.is_some() && !path_of(&self.at("scripts")).exists() {
             return Ok(());
         }
         let answer = crate::temporary(self.p, "answer");
@@ -463,10 +463,6 @@ impl Stage<'_> {
 
     fn first_lines(&mut self, args: &[Vec<u8>]) -> Result<(), Stop> {
         let build = text![crate::records::build(&self.home), b"\n"];
-        let stamp = self.at("scripts/build-stamp.txt");
-        if !path_of(&stamp).exists() {
-            let _ = std::fs::write(path_of(&stamp), &build);
-        }
         let _ = std::fs::write(
             path_of(&self.at("scripts/lastcall.build-stamp.txt")),
             &build,
@@ -513,7 +509,7 @@ impl Stage<'_> {
             self.say(To::BOTH, texts::DRY.trim_end());
         }
         self.points();
-        Ok(())
+        self.inferior()
     }
 
     /// The parameters' record, and the arguments that are none.
@@ -573,6 +569,24 @@ impl Stage<'_> {
             }
             let now = self.now();
             self.say(every, text![b"Finished Waiting ", now]);
+        }
+        Ok(())
+    }
+
+    /// The points in the white matter below the hippocampus (`-twm`), kept in the subject's folder.
+    fn inferior(&mut self) -> Result<(), Stop> {
+        let Some(from) = self.o.twm.clone() else {
+            return Ok(());
+        };
+        let (folder, to) = (self.at("tmp"), self.at("tmp/twm.dat"));
+        self.put(To::ALL, &text![b"\n mkdir -p ", folder, b"\n"]);
+        self.show(&words!["cp", "-vf", &from, &to]);
+        match self.copy(&from, &to) {
+            Ok(()) => self.say(To::BOTH, text![b"'", from, b"' -> '", to, b"'"]),
+            Err(text) => {
+                self.put(To::BOTH, &text);
+                return Err(self.failed());
+            }
         }
         Ok(())
     }

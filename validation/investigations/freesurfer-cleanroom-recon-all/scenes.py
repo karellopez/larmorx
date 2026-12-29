@@ -45,6 +45,17 @@ LONG |= {f"b/mri/transforms/{t}_to_b.lta": f"{t} to b\n" for t in ("t1", "t2")} 
     f"b/mri/transforms/b_to_{t}.lta": f"b to {t}\n" for t in ("t1", "t2")
 }
 
+def person(name: str, files: dict[str, str]) -> dict[str, str]:
+    """The files of another subject."""
+    return {k.replace("sub/", f"{name}/", 1): v for k, v in files.items()}
+
+
+#: Two finished time points and their finished base.
+LONG = ONE | person("t1", FULL | {"sub/mri/orig/001.mgz": "1\n"}) | person("t2", FULL | {"sub/mri/orig/001.mgz": "2\n"}) | person("b", FULL)
+LONG |= {"b/base-tps": "t1\nt2\n", "fsaverage": "-> <FS>/subjects/fsaverage", "b/mri/aseg.auto_noCCseg.label_intensities.txt": "a table\n"}
+LONG |= {f"b/mri/transforms/{t}_to_b.lta": f"{t} to b\n" for t in ("t1", "t2")}
+LONG |= {f"b/mri/transforms/b_to_{t}.lta": f"b to {t}\n" for t in ("t1", "t2")}
+
 SCENES = {
     "none": Scene(ONE),
     "new": Scene(NEW),
@@ -52,6 +63,7 @@ SCENES = {
     "done": Scene(DONE),
     "run": Scene(NEW | {"sub/scripts/IsRunning.lh+rh": "somebody\n"}),
     "runlh": Scene(NEW | {"sub/scripts/IsRunning.lh": "somebody\n"}),
+    "long": Scene(LONG),
     # a base, a time point of it and what a longitudinal run needs
     "base": Scene(
         DONE

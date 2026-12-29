@@ -163,7 +163,10 @@ impl Stage<'_> {
             auto
         };
         let to = self.at("mri/transforms/talairach.auto.xfm");
-        self.step(&words!["cp", from, to])
+        let line = words!["cp", from, to];
+        self.show(&line);
+        self.say(To::ALL, "talairach_avi log file is transforms/talairach_avi.log...");
+        self.clocked(&line)
     }
 
     /// The bias of a longitudinal subject, before the usual normalization.
@@ -211,7 +214,8 @@ impl Stage<'_> {
                 "the program's lines, then the times"
             },
         );
-        let text = if reproduce { times } else { text![said, times] };
+        let first = times.iter().position(|&c| c == b'\n').map_or(times.len(), |k| k + 1);
+        let text = if reproduce { times[..first].to_vec() } else { text![said, times] };
         let _ = std::fs::write(path_of(&log), text);
         if ended.status == 0 {
             Ok(())
@@ -250,7 +254,7 @@ impl Stage<'_> {
                 &made
             ];
             self.step(&line)?;
-            self.work(&words!["rm", "-f", made])?;
+            
             if !self.o.dry && !path_of(&control).exists() {
                 return Err(self.refuse("ERROR: unable to generate cntl-point volume for longbase"));
             }
@@ -290,9 +294,7 @@ impl Stage<'_> {
             mask.to_vec(),
             "brainmask.auto.mgz"
         ];
-        self.step(&line)?;
-        self.touch("skull_strip", &line);
-        Ok(())
+        self.step(&line)
     }
 
     /// The registration of a time point to the atlas begins from its base's.
@@ -375,7 +377,7 @@ impl Stage<'_> {
     /// The base's filled volume, in every call.
     pub fn filled_of_base(&mut self) -> Result<(), Stop> {
         let own = self.at("mri/filled.mgz");
-        if !self.long() || path_of(&own).exists() {
+        if !self.long() || self.o.dry || path_of(&own).exists() {
             return Ok(());
         }
         let from = text![self.base_folder(), b"/mri/filled.mgz"];

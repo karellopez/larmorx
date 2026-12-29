@@ -24,7 +24,6 @@ PROGRAMS = [
     "defect2seg",
     "fs-synthmorph-reg",
     "label-cortex",
-    "longmc",
     "lta_convert",
     "make_upright",
     "mri_add_new_tp",

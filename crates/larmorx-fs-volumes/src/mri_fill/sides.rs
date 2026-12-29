@@ -17,7 +17,7 @@ const CALLOSUM: std::ops::RangeInclusive<i32> = 251..=255;
 /// The white matter of the two sides.
 const WHITE: [i32; 2] = [41, 2];
 const CORTEX: [i32; 2] = [42, 3];
-/// How far a label's distance is known, mm.
+/// How far a label's distance is known, voxels.
 const REACH: f32 = 100.0;
 /// How far the distances go at first, voxels.
 const FIRST_REACH: f32 = 8.0;
@@ -59,8 +59,7 @@ pub(super) fn give_callosum(p: &mut Process, seg: &mut Mri, threads: usize) -> R
             voxels.extend(found.map(|(x, v)| (k * row.len() + x, *v as i32)));
         }
     }
-    let most = REACH / seg.geom.xsize;
-    let mut reach = FIRST_REACH.min(most);
+    let mut reach = FIRST_REACH;
     let sides = loop {
         let of_label = &*seg;
         let far = |p: &mut Process, label: i32| -> Result<Vec<f32>, Stop> {
@@ -87,10 +86,13 @@ pub(super) fn give_callosum(p: &mut Process, seg: &mut Mri, threads: usize) -> R
             [far(p, WHITE[0])?, far(p, WHITE[1])?]
         };
         let pairs = || right.iter().zip(&left);
-        if reach >= most || pairs().all(|(r, l)| r.min(*l) < reach) {
-            break pairs().map(|(r, l)| usize::from(l < r)).collect::<Vec<_>>();
+        if reach >= REACH || pairs().all(|(r, l)| r.min(*l) < reach) {
+            // (compared in mm: two distances that part in the last bit can be one then)
+            let size = seg.geom.xsize;
+            let nearer = |(r, l): (&f32, &f32)| usize::from(l * size < r * size);
+            break pairs().map(nearer).collect::<Vec<_>>();
         }
-        reach = (2.0 * reach).min(most);
+        reach = (2.0 * reach).min(REACH);
     };
     for ((k, _), side) in voxels.into_iter().zip(sides) {
         let k = k as i32;

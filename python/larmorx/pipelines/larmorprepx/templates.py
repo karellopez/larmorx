@@ -16,6 +16,7 @@ import json
 import os
 import re
 import warnings
+from collections.abc import Sequence
 from dataclasses import dataclass, field
 from functools import cached_property
 from pathlib import Path
@@ -27,11 +28,13 @@ __all__ = [
     "BrainTemplate",
     "FsLR",
     "Space",
+    "SurfaceSpace",
     "TemplateError",
     "TemplateHead",
     "Templates",
     "parse_space",
     "parse_spaces",
+    "parse_surfaces",
     "templates_of",
 ]
 
@@ -140,8 +143,9 @@ class FsLR:
     """fsLR, the surface both hemispheres share, at one ``density`` (``"32k"``), and what a CIFTI file on it needs. A
     pair is the left hemisphere's file and the right one's: ``sphere``; ``cortex``: 1 on every vertex that is not on the
     middle wall; ``fsaverage``: fsaverage's sphere; ``fsaverage_on_fslr``: its vertices where fsLR has them;
-    ``subcortex``: the structures below the cortex in MNI152NLin6Asym. ``name``, ``grayordinates``, ``voxel``: the kind of
-    CIFTI file (``"91k"``, ``"91,282"``, ``"2mm"``)."""
+    ``subcortex``: the structures below the cortex in MNI152NLin6Asym; ``fine``: fsLR's sphere with 164,000 vertices, and
+    ``folds``: how deep the average person's folds are at each (positive on a fold's crown), which the refined way to fsLR
+    goes by (``None``: not asked for). ``name``, ``grayordinates``, ``voxel``: the kind of CIFTI file (``"91k"``, ``"91,282"``, ``"2mm"``)."""
 
     density: str
     name: str
@@ -152,6 +156,52 @@ class FsLR:
     fsaverage: tuple[Path, Path]
     fsaverage_on_fslr: tuple[Path, Path]
     subcortex: Path
+    fine: tuple[Path, Path] | None = None
+    folds: tuple[Path, Path] | None = None
+
+
+@dataclass(frozen=True)
+class SurfaceSpace:
+    """A surface the functional images are written on, by fMRIPrep's ``name`` of it: ``"fsnative"``, FreeSurfer's of the
+    participant; fsaverage with its vertices or some of them (:data:`FSAVERAGE`), whose left and right ``sphere`` and
+    ``parcels`` (which tell the cortex from the middle wall) come from the template; or a template's with a ``density``
+    (:data:`BY_FSLR`: ``"onavg"``, ``"10k"``), whose ``sphere`` lies on fsLR's."""
+
+    name: str
+    sphere: tuple[Path, Path] | None = None
+    parcels: tuple[Path, Path] | None = None
+    density: str | None = None
+
+
+#: fsaverage's names in FreeSurfer, with TemplateFlow's word for how many vertices each has. (``fsaverage3``, of
+#: 642, is not in TemplateFlow.)
+FSAVERAGE = {"fsaverage": "164k", "fsaverage6": "41k", "fsaverage5": "10k", "fsaverage4": "3k"}
+
+
+#: The templates whose vertices TemplateFlow has on fsLR's sphere: a surface of theirs is ``<name>:den-<density>``.
+BY_FSLR = ("fsLR", "onavg")
+
+
+def parse_surfaces(text: str) -> tuple[str, ...]:
+    """The surfaces one of ``--output-spaces`` names (``fsnative``, ``fsaverage5``, ``fsaverage:den-10k:den-164k``,
+    ``onavg:den-10k``), fsaverage's by FreeSurfer's names; empty when it names none."""
+    name, *modifiers = text.rstrip(":").split(":")
+    if name in BY_FSLR:
+        if not modifiers or not all(m.startswith("den-") for m in modifiers):
+            raise ValueError(f"output space {text!r}: say how many vertices, {name}:den-<density> (32k for fsLR, 10k for onavg)")  # fmt: skip
+        return tuple(f"{name}:{m}" for m in modifiers)
+    if name != "fsnative" and not re.fullmatch(r"fsaverage\d*", name):
+        return ()
+    known = {den: k for k, den in FSAVERAGE.items()}
+    choices = f"{', '.join(FSAVERAGE)} (or fsaverage:den-{', den-'.join(known)}) and fsnative"
+    if name not in ("fsnative", *FSAVERAGE):
+        raise ValueError(f"output space {text!r}: the surfaces there are {choices}")
+    if not modifiers:
+        return (name,)
+    wanted = [m.removeprefix("den-") for m in modifiers]
+    if name != "fsaverage" or not all(m.startswith("den-") for m in modifiers) or set(wanted) - set(known):  # fmt: skip
+        raise ValueError(f"output space {text!r}: the surfaces there are {choices}")
+    return tuple(known[den] for den in wanted)
 
 
 #: The two kinds of CIFTI file: fsLR's density, how many values, the voxels' size, TemplateFlow's resolution.
@@ -178,8 +228,16 @@ ATLAS = tuple(
     )
 )
 
+#: The same pipelines' fsLR sphere with 164,000 vertices and the average depth of the folds on it, a side
+#: after the other: :func:`larmorx.surface.register` knows them as ``"fsLR"``, with their addresses and checksums.
+FINE = tuple(
+    f"{name}.164k_fs_LR.{kind}.gii"
+    for h in "LR"
+    for name, kind in ((f"fsaverage.{h}_LR.spherical_std", "surf"), (f"{h}.refsulc", "shape"))
+)
+
 _ENTITY = re.compile(r"([a-zA-Z]+)-([^_]+)$")
-_LONG = {"resolution": "res", "density": "den"}
+_LONG = {"resolution": "res", "density": "den", "segmentation": "seg"}
 
 
 def _parse(name: str) -> dict[str, str]:
@@ -218,9 +276,12 @@ def _is_there(path: Path) -> bool:
 
 @dataclass(frozen=True)
 class Templates:
-    """Where templates come from: ``folder``, or TemplateFlow's client when it is ``None``."""
+    """Where templates come from: ``folder``, or TemplateFlow's client when it is ``None``. ``used``: the files given out so
+    far, by their names below the folder they lie in (a run's record names them with their checksums: TemplateFlow has
+    changed files under the same names)."""
 
     folder: Path | None = None
+    used: dict[str, Path] = field(default_factory=dict, repr=False, compare=False)
     _descriptions: dict[str, dict[str, Any]] = field(default_factory=dict, repr=False)
 
     def __getstate__(self) -> dict[str, Any]:
@@ -292,6 +353,7 @@ class Templates:
             self._client.get(template, **{**entities, "extension": path.name.partition(".")[2]})
             if not _is_there(path):
                 raise TemplateError(f"TemplateFlow could not fetch {path.name}")
+        self.used[path.relative_to(self.root).as_posix()] = path
         return path
 
     def description(self, template: str) -> dict[str, Any]:
@@ -367,20 +429,17 @@ class Templates:
         assert reference is not None and mask is not None and brain is not None
         return BoldTemplate(reference, mask, brain)
 
-    def fslr(self, name: str = "91k") -> FsLR:
-        """The files of the surface part, for CIFTI files of ``name`` (:data:`GRAYORDINATES`)."""
+    def fslr(self, name: str = "91k", *, folds: bool = True) -> FsLR:
+        """The files of the surface part, for CIFTI files of ``name`` (:data:`GRAYORDINATES`). ``folds``: with those of
+        the way that is refined by the folds."""
         density, values, voxel, resolution = GRAYORDINATES[name]
         surface: dict[str, Any] = {"density": density, "extension": ".surf.gii", "suffix": "sphere"}
-
-        def pair(template: str, **entities: Any) -> tuple[Path, Path]:
-            left, right = (self.get(template, hemi=h, **entities) for h in "LR")
-            assert left is not None and right is not None
-            return left, right
-
+        pair = self._pair
         subcortex = self.get(
             "MNI152NLin6Asym", resolution=resolution, atlas="HCP", desc=None, suffix="dseg"
         )
         assert subcortex is not None
+        fine = self._fslr_folds() if folds else None
         return FsLR(
             density,
             name,
@@ -393,27 +452,94 @@ class Templates:
             fsaverage=pair("fsaverage", **{**surface, "density": "164k", "desc": "std"}),
             fsaverage_on_fslr=self._fsaverage_on_fslr(),
             subcortex=subcortex,
+            fine=None if fine is None else (fine[0], fine[2]),
+            folds=None if fine is None else (fine[1], fine[3]),
         )
+
+    def _pair(self, template: str, **entities: Any) -> tuple[Path, Path]:
+        left, right = (self.get(template, hemi=h, **entities) for h in "LR")
+        assert left is not None and right is not None
+        return left, right
+
+    def surface(self, name: str, *, parcels: bool = False) -> SurfaceSpace:
+        """The surface ``name`` (one of :func:`parse_surfaces`'); ``parcels``: with what tells fsaverage's middle wall. fsaverage's
+        sphere holds the same numbers as FreeSurfer's own ``fsaverage/surf/lh.sphere.reg``, so no FreeSurfer is needed."""
+        if name == "fsnative":
+            return SurfaceSpace(name)
+        template, _, density = name.partition(":den-")
+        if density:
+            space = {"space": None if template == "fsLR" else "fsLR", "desc": None}
+            sphere = self._pair(template, density=density, suffix="sphere", extension=".surf.gii", **space)  # fmt: skip
+            return SurfaceSpace(template, sphere, density=density)
+        common: dict[str, Any] = {"density": FSAVERAGE[name], "desc": None}
+        sphere = self._pair("fsaverage", suffix="sphere", extension=".surf.gii", **common)
+        known = {"atlas": "Destrieux2009", "suffix": "dseg", "extension": ".label.gii"}
+        return SurfaceSpace(
+            name, sphere, self._pair("fsaverage", **known, **common) if parcels else None
+        )
+
+    def names_of_labels(self) -> Path | None:
+        """The names and colours of FreeSurfer's labels, a table (``.tsv``); ``None`` in a folder without it."""
+        try:
+            return self.get(
+                "fsaverage",
+                hemi=None,
+                atlas=None,
+                segmentation="aparc",
+                suffix="dseg",
+                extension=".tsv",
+            )
+        except TemplateError:
+            if self.folder is None:
+                raise
+            return None
 
     def _fsaverage_on_fslr(self) -> tuple[Path, Path]:
         """fsaverage's vertices where fsLR has them: the atlas of the HCP pipelines (Washington University and
         others, under their licence), which TemplateFlow does not hold. In ``folder`` it is read from ``atlases/``; else
         it is fetched once into larmorx's data cache."""
-        from larmorx import _core, _fetch
+        from larmorx import _core
+
+        place = _core.surface_standard_files("fsLR")[0].parent / "fsaverage-on-fsLR"
+        left, right = self._atlas("fsaverage's vertices on fsLR", place, ATLAS)
+        return left, right
+
+    def _fslr_folds(self) -> tuple[Path, ...]:
+        """:data:`FINE`'s files, found as :meth:`_fsaverage_on_fslr`'s are."""
+        from larmorx import _core
+
+        place, missing = _core.surface_standard_files("fsLR")
+        known = {name: (name, url, size, sha256) for name, url, size, sha256 in missing}
+        files = [known.get(n, (n, f"{_MESHES}/{n}", 0, "")) for n in FINE]
+        return self._atlas(
+            "fsLR's sphere and the average folds", place, files, " (--no-msm does without these)"
+        )
+
+    def _atlas(
+        self,
+        what: str,
+        place: Path,
+        files: Sequence[tuple[str, str, int, str]],
+        otherwise: str = "",
+    ) -> tuple[Path, ...]:
+        """``files`` (name, address, size, SHA-256) of the HCP pipelines: in ``atlases/`` of ``folder``, or in ``place`` of the
+        data cache, fetched there when missing. ``otherwise``: what a user without them can do."""
+        from larmorx import _fetch
 
         if self.folder is not None:
             place = Path(self.folder) / "atlases"
-        else:
-            place = _core.surface_standard_files("fsLR")[0].parent / "fsaverage-on-fsLR"
-        missing = [f for f in ATLAS if not _is_there(place / f[0])]
+        missing = [f for f in files if not _is_there(place / f[0])]
         if missing and self.folder is not None:
             where = "".join(f"\n  {url}\n    as {place / name}" for name, url, _, _ in missing)
-            raise TemplateError(f"the surfaces need two files TemplateFlow does not have:{where}")
+            raise TemplateError(
+                f"the surfaces need files TemplateFlow does not have{otherwise}:{where}"
+            )
         try:
-            _fetch.fetch("fsaverage's vertices on fsLR", place, missing)
+            _fetch.fetch(what, place, missing)
         except _fetch.FetchError as exc:
             raise TemplateError(str(exc)) from exc
-        return place / ATLAS[0][0], place / ATLAS[1][0]
+        self.used.update({f"atlases/{f[0]}": place / f[0] for f in files})
+        return tuple(place / f[0] for f in files)
 
     def head(self, space: Space, resolution: int) -> TemplateHead:
         """A space's head and brain mask at ``resolution`` (or the template's first)."""

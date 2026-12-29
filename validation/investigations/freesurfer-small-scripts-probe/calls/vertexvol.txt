@@ -1,0 +1,575 @@
+vertexvol: FreeSurfer 8.2.0's answers (compare.py --program vertexvol --table)
+
+## none
+$ vertexvol
+status 1
+|
+| vertexvol -- computes vertex-wise volume (and mid.area)
+|   --s subject
+|   --lh or --rh
+|   --o outfile : default is ?h.volume
+|   --th3, --no-th3 : use or don't TH3, default is to use
+|
+
+## help
+$ vertexvol --s s1 --help
+status 1
+|
+| vertexvol -- computes vertex-wise volume (and mid.area)
+|   --s subject
+|   --lh or --rh
+|   --o outfile : default is ?h.volume
+|   --th3, --no-th3 : use or don't TH3, default is to use
+|
+| vertexvol 8.2.0
+
+## version
+$ vertexvol --version
+status 0
+| vertexvol 8.2.0
+
+## help-inside
+$ vertexvol --s my-help
+status 1
+|
+| vertexvol -- computes vertex-wise volume (and mid.area)
+|   --s subject
+|   --lh or --rh
+|   --o outfile : default is ?h.volume
+|   --th3, --no-th3 : use or don't TH3, default is to use
+|
+| vertexvol 8.2.0
+
+## no-value
+$ vertexvol --lh --s
+status 1
+| ERROR: flag --s requires one argument
+
+## unknown
+$ vertexvol --s s1 -lh more
+status 1
+| ERROR: Flag -lh unrecognized.
+| --s s1 -lh more
+
+## no-subject
+$ vertexvol --lh
+status 1
+| ERROR: must spec subject
+
+## no-hemisphere
+$ vertexvol --s s1
+status 1
+| ERROR: must spec hemi
+
+## no-such-subject
+$ vertexvol --s s1 --lh
+status 1
+| ERROR: cannot find s1
+
+## no-surf
+$ vertexvol --s s1 --lh
+status 1
+standard error:
+| @DIR@/s1/surf: No such file or directory.
+
+## all
+$ vertexvol --s s1 --lh
+status 0
+| @DIR@/s1/surf
+| mris_calc -o lh.area.mid lh.area add lh.area.pial
+| stand-in mris_calc -o lh.area.mid lh.area add lh.area.pial
+| mris_calc -o lh.area.mid lh.area.mid div 2
+| stand-in mris_calc -o lh.area.mid lh.area.mid div 2
+| mris_convert --volume s1 lh @DIR@/s1/surf/lh.volume
+| stand-in mris_convert --volume s1 lh @DIR@/s1/surf/lh.volume
+|  <
+| vertexvol Done
+files:
+  calls.txt: the calls
+  s1/surf/lh.area.mid:
+  | mris_calc
+  s1/surf/lh.volume:
+  | mris_convert
+
+## right-only-left-there
+$ vertexvol --s s1 --rh
+status 0
+| @DIR@/s1/surf
+| mris_calc -o rh.area.mid rh.area add rh.area.pial
+| stand-in mris_calc -o rh.area.mid rh.area add rh.area.pial
+| mris_calc -o rh.area.mid rh.area.mid div 2
+| stand-in mris_calc -o rh.area.mid rh.area.mid div 2
+| mris_convert --volume s1 rh @DIR@/s1/surf/rh.volume
+| stand-in mris_convert --volume s1 rh @DIR@/s1/surf/rh.volume
+|  <
+| vertexvol Done
+files:
+  calls.txt: the calls
+  s1/surf/rh.area.mid:
+  | mris_calc
+  s1/surf/rh.volume:
+  | mris_convert
+
+## both-words
+$ vertexvol --s s1 --rh --lh
+status 0
+| @DIR@/s1/surf
+| mris_calc -o lh.area.mid lh.area add lh.area.pial
+| stand-in mris_calc -o lh.area.mid lh.area add lh.area.pial
+| mris_calc -o lh.area.mid lh.area.mid div 2
+| stand-in mris_calc -o lh.area.mid lh.area.mid div 2
+| mris_convert --volume s1 lh @DIR@/s1/surf/lh.volume
+| stand-in mris_convert --volume s1 lh @DIR@/s1/surf/lh.volume
+|  <
+| vertexvol Done
+files:
+  calls.txt: the calls
+  s1/surf/lh.area.mid:
+  | mris_calc
+  s1/surf/lh.volume:
+  | mris_convert
+
+## made-already
+$ vertexvol --s s1 --lh
+status 0
+| @DIR@/s1/surf
+|  <
+| vertexvol Done
+
+## made-at-the-same-time
+$ vertexvol --s s1 --lh
+status 0
+| @DIR@/s1/surf
+|  <
+| vertexvol Done
+
+## newer-label
+$ vertexvol --s s1 --lh
+status 0
+| @DIR@/s1/surf
+| mris_convert --volume s1 lh @DIR@/s1/surf/lh.volume
+| stand-in mris_convert --volume s1 lh @DIR@/s1/surf/lh.volume
+|  <
+| vertexvol Done
+files:
+  calls.txt: the calls
+  s1/surf/lh.volume:
+  | mris_convert
+
+## newer-area
+$ vertexvol --s s1 --lh
+status 0
+| @DIR@/s1/surf
+| mris_calc -o lh.area.mid lh.area add lh.area.pial
+| stand-in mris_calc -o lh.area.mid lh.area add lh.area.pial
+| mris_calc -o lh.area.mid lh.area.mid div 2
+| stand-in mris_calc -o lh.area.mid lh.area.mid div 2
+|  <
+| vertexvol Done
+files:
+  calls.txt: the calls
+  s1/surf/lh.area.mid:
+  | mris_calc
+
+## newer-white
+$ vertexvol --s s1 --lh
+status 0
+| @DIR@/s1/surf
+| mris_convert --volume s1 lh @DIR@/s1/surf/lh.volume
+| stand-in mris_convert --volume s1 lh @DIR@/s1/surf/lh.volume
+|  <
+| vertexvol Done
+files:
+  calls.txt: the calls
+  s1/surf/lh.volume:
+  | mris_convert
+
+## newer-thickness
+$ vertexvol --s s1 --lh
+status 0
+| @DIR@/s1/surf
+|  <
+| vertexvol Done
+
+## no-label
+$ vertexvol --s s1 --lh
+status 0
+| @DIR@/s1/surf
+| mris_calc -o lh.area.mid lh.area add lh.area.pial
+| stand-in mris_calc -o lh.area.mid lh.area add lh.area.pial
+| mris_calc -o lh.area.mid lh.area.mid div 2
+| stand-in mris_calc -o lh.area.mid lh.area.mid div 2
+| mris_convert --volume s1 lh @DIR@/s1/surf/lh.volume
+| stand-in mris_convert --volume s1 lh @DIR@/s1/surf/lh.volume
+|  <
+| vertexvol Done
+files:
+  calls.txt: the calls
+  s1/surf/lh.area.mid:
+  | mris_calc
+  s1/surf/lh.volume:
+  | mris_convert
+
+## no-label-made-already
+$ vertexvol --s s1 --lh
+status 0
+| @DIR@/s1/surf
+| mris_convert --volume s1 lh @DIR@/s1/surf/lh.volume
+| stand-in mris_convert --volume s1 lh @DIR@/s1/surf/lh.volume
+|  <
+| vertexvol Done
+files:
+  calls.txt: the calls
+  s1/surf/lh.volume:
+  | mris_convert
+
+## no-area-made-already
+$ vertexvol --s s1 --lh
+status 0
+| @DIR@/s1/surf
+| mris_calc -o lh.area.mid lh.area add lh.area.pial
+| stand-in mris_calc -o lh.area.mid lh.area add lh.area.pial
+| mris_calc -o lh.area.mid lh.area.mid div 2
+| stand-in mris_calc -o lh.area.mid lh.area.mid div 2
+|  <
+| vertexvol Done
+files:
+  calls.txt: the calls
+  s1/surf/lh.area.mid:
+  | mris_calc
+
+## no-th3
+$ vertexvol --s s1 --lh --no-th3
+status 0
+| @DIR@/s1/surf
+| mris_calc -o lh.area.mid lh.area add lh.area.pial
+| stand-in mris_calc -o lh.area.mid lh.area add lh.area.pial
+| mris_calc -o lh.area.mid lh.area.mid div 2
+| stand-in mris_calc -o lh.area.mid lh.area.mid div 2
+| mris_calc -o lh.volume lh.area.mid mul lh.thickness
+| stand-in mris_calc -o lh.volume lh.area.mid mul lh.thickness
+|  <
+| vertexvol Done
+files:
+  calls.txt: the calls
+  s1/surf/lh.area.mid:
+  | mris_calc
+  s1/surf/lh.volume:
+  | mris_calc
+
+## no-th3-made-already
+$ vertexvol --s s1 --lh --no-th3
+status 0
+| @DIR@/s1/surf
+| mris_calc -o lh.volume lh.area.mid mul lh.thickness
+| stand-in mris_calc -o lh.volume lh.area.mid mul lh.thickness
+|  <
+| vertexvol Done
+files:
+  calls.txt: the calls
+  s1/surf/lh.volume:
+  | mris_calc
+
+## no-th3-then-th3
+$ vertexvol --s s1 --lh --no-th3 --th3
+status 0
+| @DIR@/s1/surf
+| mris_calc -o lh.area.mid lh.area add lh.area.pial
+| stand-in mris_calc -o lh.area.mid lh.area add lh.area.pial
+| mris_calc -o lh.area.mid lh.area.mid div 2
+| stand-in mris_calc -o lh.area.mid lh.area.mid div 2
+| mris_convert --volume s1 lh @DIR@/s1/surf/lh.volume
+| stand-in mris_convert --volume s1 lh @DIR@/s1/surf/lh.volume
+|  <
+| vertexvol Done
+files:
+  calls.txt: the calls
+  s1/surf/lh.area.mid:
+  | mris_calc
+  s1/surf/lh.volume:
+  | mris_convert
+
+## output
+$ vertexvol --s s1 --lh --o lh.other
+status 0
+| @DIR@/s1/surf
+| mris_calc -o lh.area.mid lh.area add lh.area.pial
+| stand-in mris_calc -o lh.area.mid lh.area add lh.area.pial
+| mris_calc -o lh.area.mid lh.area.mid div 2
+| stand-in mris_calc -o lh.area.mid lh.area.mid div 2
+| mris_convert --volume s1 lh @DIR@/s1/surf/lh.other
+| stand-in mris_convert --volume s1 lh @DIR@/s1/surf/lh.other
+|  <
+| vertexvol Done
+files:
+  calls.txt: the calls
+  s1/surf/lh.area.mid:
+  | mris_calc
+  s1/surf/lh.other:
+  | mris_convert
+
+## output-made-already
+$ vertexvol --s s1 --lh --o lh.other
+status 0
+| @DIR@/s1/surf
+|  <
+| vertexvol Done
+
+## output-folder
+$ vertexvol --s s1 --lh --o ../stats/lh.other
+status 0
+| @DIR@/s1/surf
+| mris_calc -o lh.area.mid lh.area add lh.area.pial
+| stand-in mris_calc -o lh.area.mid lh.area add lh.area.pial
+| mris_calc -o lh.area.mid lh.area.mid div 2
+| stand-in mris_calc -o lh.area.mid lh.area.mid div 2
+| mris_convert --volume s1 lh @DIR@/s1/surf/../stats/lh.other
+| stand-in mris_convert --volume s1 lh @DIR@/s1/surf/../stats/lh.other
+|  <
+| vertexvol Done
+files:
+  calls.txt: the calls
+  s1/stats/lh.other:
+  | mris_convert
+  s1/surf/lh.area.mid:
+  | mris_calc
+
+## output-absolute
+$ vertexvol --s s1 --lh --o @DIR@/lh.other
+status 1
+| @DIR@/s1/surf
+| mris_calc -o lh.area.mid lh.area add lh.area.pial
+| stand-in mris_calc -o lh.area.mid lh.area add lh.area.pial
+| mris_calc -o lh.area.mid lh.area.mid div 2
+| stand-in mris_calc -o lh.area.mid lh.area.mid div 2
+| mris_convert --volume s1 lh @DIR@/s1/surf/@DIR@/lh.other
+| stand-in mris_convert --volume s1 lh @DIR@/s1/surf/@DIR@/lh.other
+| <date>
+| ERROR: vertexvol
+| mris_convert --volume s1 lh @DIR@/s1/surf/@DIR@/lh.other
+standard error:
+| @DIR@/bin/mris_convert: line 13: @DIR@/s1/surf/@DIR@/lh.other: No such file or directory
+files:
+  calls.txt: the calls
+  s1/surf/lh.area.mid:
+  | mris_calc
+
+## output-absolute-no-th3
+$ vertexvol --s s1 --lh --o /none/lh.other --no-th3
+status 1
+| @DIR@/s1/surf
+| mris_calc -o lh.area.mid lh.area add lh.area.pial
+| stand-in mris_calc -o lh.area.mid lh.area add lh.area.pial
+| mris_calc -o lh.area.mid lh.area.mid div 2
+| stand-in mris_calc -o lh.area.mid lh.area.mid div 2
+| mris_calc -o /none/lh.other lh.area.mid mul lh.thickness
+| stand-in mris_calc -o /none/lh.other lh.area.mid mul lh.thickness
+| <date>
+| ERROR: vertexvol
+| mris_calc -o /none/lh.other lh.area.mid mul lh.thickness
+standard error:
+| @DIR@/bin/mris_calc: line 23: /none/lh.other: No such file or directory
+files:
+  calls.txt: the calls
+  s1/surf/lh.area.mid:
+  | mris_calc
+
+## ending
+$ FS_GII=.gii vertexvol --s s1 --lh
+status 0
+| @DIR@/s1/surf
+| mris_calc -o lh.area.mid.gii lh.area.gii add lh.area.pial.gii
+| stand-in mris_calc -o lh.area.mid.gii lh.area.gii add lh.area.pial.gii
+| mris_calc -o lh.area.mid.gii lh.area.mid.gii div 2
+| stand-in mris_calc -o lh.area.mid.gii lh.area.mid.gii div 2
+| mris_convert --volume s1 lh @DIR@/s1/surf/lh.volume.gii
+| stand-in mris_convert --volume s1 lh @DIR@/s1/surf/lh.volume.gii
+|  <
+| vertexvol Done
+files:
+  calls.txt: the calls
+  s1/surf/lh.area.mid.gii:
+  | mris_calc
+  s1/surf/lh.volume.gii:
+  | mris_convert
+
+## ending-no-th3
+$ FS_GII=.gii vertexvol --s s1 --lh --no-th3
+status 0
+| @DIR@/s1/surf
+| mris_calc -o lh.area.mid.gii lh.area.gii add lh.area.pial.gii
+| stand-in mris_calc -o lh.area.mid.gii lh.area.gii add lh.area.pial.gii
+| mris_calc -o lh.area.mid.gii lh.area.mid.gii div 2
+| stand-in mris_calc -o lh.area.mid.gii lh.area.mid.gii div 2
+| mris_calc -o lh.volume.gii.gii lh.area.mid.gii mul lh.thickness.gii
+| stand-in mris_calc -o lh.volume.gii.gii lh.area.mid.gii mul lh.thickness.gii
+|  <
+| vertexvol Done
+files:
+  calls.txt: the calls
+  s1/surf/lh.area.mid.gii:
+  | mris_calc
+  s1/surf/lh.volume.gii.gii:
+  | mris_calc
+
+## no-effect
+$ vertexvol --s s1 --lh --log l.log --nolog --no-log --tmp t --tmpdir u --cleanup --nocleanup
+status 0
+| @DIR@/s1/surf
+| mris_calc -o lh.area.mid lh.area add lh.area.pial
+| stand-in mris_calc -o lh.area.mid lh.area add lh.area.pial
+| mris_calc -o lh.area.mid lh.area.mid div 2
+| stand-in mris_calc -o lh.area.mid lh.area.mid div 2
+| mris_convert --volume s1 lh @DIR@/s1/surf/lh.volume
+| stand-in mris_convert --volume s1 lh @DIR@/s1/surf/lh.volume
+|  <
+| vertexvol Done
+files:
+  calls.txt: the calls
+  s1/surf/lh.area.mid:
+  | mris_calc
+  s1/surf/lh.volume:
+  | mris_convert
+
+## relative-folder
+$ SUBJECTS_DIR=. vertexvol --s s1 --lh
+status 1
+| @DIR@/s1/surf
+| mris_calc -o lh.area.mid lh.area add lh.area.pial
+| stand-in mris_calc -o lh.area.mid lh.area add lh.area.pial
+| mris_calc -o lh.area.mid lh.area.mid div 2
+| stand-in mris_calc -o lh.area.mid lh.area.mid div 2
+| mris_convert --volume s1 lh ./s1/surf/lh.volume
+| stand-in mris_convert --volume s1 lh ./s1/surf/lh.volume
+| <date>
+| ERROR: vertexvol
+| mris_convert --volume s1 lh ./s1/surf/lh.volume
+standard error:
+| @DIR@/bin/mris_convert: line 13: ./s1/surf/lh.volume: No such file or directory
+files:
+  calls.txt: the calls
+  s1/surf/lh.area.mid:
+  | mris_calc
+
+## subject-slash
+$ vertexvol --s s1/ --lh
+status 0
+| @DIR@/s1/surf
+| mris_calc -o lh.area.mid lh.area add lh.area.pial
+| stand-in mris_calc -o lh.area.mid lh.area add lh.area.pial
+| mris_calc -o lh.area.mid lh.area.mid div 2
+| stand-in mris_calc -o lh.area.mid lh.area.mid div 2
+| mris_convert --volume s1/ lh @DIR@/s1//surf/lh.volume
+| stand-in mris_convert --volume s1/ lh @DIR@/s1//surf/lh.volume
+|  <
+| vertexvol Done
+files:
+  calls.txt: the calls
+  s1/surf/lh.area.mid:
+  | mris_calc
+  s1/surf/lh.volume:
+  | mris_convert
+
+## first-fails
+$ FAIL=mris_calc:1 vertexvol --s s1 --lh
+status 1
+| @DIR@/s1/surf
+| mris_calc -o lh.area.mid lh.area add lh.area.pial
+| stand-in mris_calc -o lh.area.mid lh.area add lh.area.pial
+| <date>
+| ERROR: vertexvol
+| mris_calc -o lh.area.mid lh.area add lh.area.pial
+standard error:
+| stand-in mris_calc fails
+files:
+  calls.txt: the calls
+
+## second-fails
+$ FAIL=mris_calc:2 vertexvol --s s1 --lh
+status 1
+| @DIR@/s1/surf
+| mris_calc -o lh.area.mid lh.area add lh.area.pial
+| stand-in mris_calc -o lh.area.mid lh.area add lh.area.pial
+| mris_calc -o lh.area.mid lh.area.mid div 2
+| stand-in mris_calc -o lh.area.mid lh.area.mid div 2
+| <date>
+| ERROR: vertexvol
+| mris_calc -o lh.area.mid lh.area.mid div 2
+standard error:
+| stand-in mris_calc fails
+files:
+  calls.txt: the calls
+  s1/surf/lh.area.mid:
+  | mris_calc
+
+## third-fails
+$ FAIL=mris_calc:3 vertexvol --s s1 --lh --no-th3
+status 1
+| @DIR@/s1/surf
+| mris_calc -o lh.area.mid lh.area add lh.area.pial
+| stand-in mris_calc -o lh.area.mid lh.area add lh.area.pial
+| mris_calc -o lh.area.mid lh.area.mid div 2
+| stand-in mris_calc -o lh.area.mid lh.area.mid div 2
+| mris_calc -o lh.volume lh.area.mid mul lh.thickness
+| stand-in mris_calc -o lh.volume lh.area.mid mul lh.thickness
+| <date>
+| ERROR: vertexvol
+| mris_calc -o lh.volume lh.area.mid mul lh.thickness
+standard error:
+| stand-in mris_calc fails
+files:
+  calls.txt: the calls
+  s1/surf/lh.area.mid:
+  | mris_calc
+
+## convert-fails
+$ FAIL=mris_convert vertexvol --s s1 --lh
+status 1
+| @DIR@/s1/surf
+| mris_calc -o lh.area.mid lh.area add lh.area.pial
+| stand-in mris_calc -o lh.area.mid lh.area add lh.area.pial
+| mris_calc -o lh.area.mid lh.area.mid div 2
+| stand-in mris_calc -o lh.area.mid lh.area.mid div 2
+| mris_convert --volume s1 lh @DIR@/s1/surf/lh.volume
+| stand-in mris_convert --volume s1 lh @DIR@/s1/surf/lh.volume
+| <date>
+| ERROR: vertexvol
+| mris_convert --volume s1 lh @DIR@/s1/surf/lh.volume
+standard error:
+| stand-in mris_convert fails
+files:
+  calls.txt: the calls
+  s1/surf/lh.area.mid:
+  | mris_calc
+
+## real
+$ vertexvol --s s1 --lh
+status 0
+(the programs' own lines are left out)
+files:
+  s1/surf/lh.area.mid: 258 numbers, 6e71a077c390, the first 2.587463 2.587463 2.587463 2.587463 2.882075 2.587463, their sum 1308.79768
+  s1/surf/lh.volume: 258 numbers, 5df830bcfce1, the first 5.091613 0 5.091613 5.091613 8.449372 5.091614, their sum 2735.13643
+
+## real-right
+$ vertexvol --s s1 --rh
+status 0
+(the programs' own lines are left out)
+files:
+  s1/surf/rh.area.mid: 258 numbers, 6e71a077c390, the first 2.587463 2.587463 2.587463 2.587463 2.882075 2.587463, their sum 1308.79768
+  s1/surf/rh.volume: 258 numbers, 5df830bcfce1, the first 5.091613 0 5.091613 5.091613 8.449372 5.091614, their sum 2735.13643
+
+## real-no-th3
+$ vertexvol --s s1 --lh --no-th3
+status 0
+(the programs' own lines are left out)
+files:
+  s1/surf/lh.area.mid: 258 numbers, 6e71a077c390, the first 2.587463 2.587463 2.587463 2.587463 2.882075 2.587463, their sum 1308.79768
+  s1/surf/lh.volume: 258 numbers, 82a20f2c63c2, the first 5.174926 5.174926 5.174926 5.174926 8.646225 5.174926, their sum 3100.05389
+
+## real-output-without-hemisphere
+$ vertexvol --s s1 --lh --o other
+status 0
+(the programs' own lines are left out)
+files:
+  s1/surf/lh.area.mid: 258 numbers, 6e71a077c390, the first 2.587463 2.587463 2.587463 2.587463 2.882075 2.587463, their sum 1308.79768
+  s1/surf/lh.other: 258 numbers, 5df830bcfce1, the first 5.091613 0 5.091613 5.091613 8.449372 5.091614, their sum 2735.13643

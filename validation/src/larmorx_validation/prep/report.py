@@ -227,7 +227,7 @@ def _spread(rows: Sequence[Mapping[str, Any]]) -> list[str]:
 
 
 #: The surface part's steps, a table of their own.
-SURFACES = ("fs-way", "fs-mask", "fs-labels", "surfaces", "middle", "ribbon", "fslr-way", "fslr", "bold-bbr", "bold-gray")  # fmt: skip
+SURFACES = ("fs-way", "fs-mask", "fs-labels", "surfaces", "middle", "ribbon", "fslr-way", "fslr-folds", "fslr", "bold-bbr", "bold-gray")  # fmt: skip
 
 
 def _is_functional(row: Mapping[str, Any]) -> bool:
@@ -246,6 +246,7 @@ def _surfaces(rows: Sequence[Mapping[str, Any]]) -> list[str]:
             if row["mode"] == mode:
                 name = row["result"].split(": ")[-1].removesuffix(" L").removesuffix(" R")
                 name = f"FreeSurfer's head {name}" if row["step"] == "fs-way" else name
+                name = f"{name}, made here (`mris_expand`)" if row["step"] == "middle" else name
                 found.setdefault(name, {})[f"{row['run']} {row['result']}"] = row
         if found:
             lines += [title, "", *_furthest(found), ""]

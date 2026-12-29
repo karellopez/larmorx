@@ -51,7 +51,8 @@ class Panel:
     scale: float | None = None  # an integer image's scale factor (scl_slope)
     inter: float = 0.0
     #: output id -> {"on": panel id, "window": [lo, hi]}: the output (a mask) is drawn over
-    #: that panel's image, in that window
+    #: that panel's image, in that window; with "colors" (value -> [red, green, blue, name], a colour
+    #: table's) a volume of labels, each in its own colour
     overlay: dict | None = None
 
 
@@ -448,6 +449,22 @@ def poster_overlay(
     pad = np.pad(on, 1)
     inner = pad[:-2, 1:-1] & pad[2:, 1:-1] & pad[1:-1, :-2] & pad[1:-1, 2:]
     rgb = np.where((on & ~inner)[..., None], edge, rgb)
+    rgba = np.dstack([np.rint(rgb).astype(np.uint8), np.where(shown, 255, 0).astype(np.uint8)])
+    return _webp(rgba, ctx)
+
+
+def poster_regions(
+    ctx: Context, base: np.ndarray, labels: np.ndarray, shown: np.ndarray, lo: float, hi: float, colors: dict, plain: float = 0,
+) -> str:  # fmt: skip
+    """A still volume of labels over an image, two thirds of each label's own colour (``colors``: value ->
+    [red, green, blue, name]; ``plain``: a value beside 0 that leaves the image as it is), as the site's viewer draws it
+    (lossless WebP)."""
+    g = np.clip((base.astype(np.float64) - lo) * 255.0 / ((hi - lo) or 1.0), 0, 255)[..., None]
+    fill = np.full((*labels.shape, 3), 128.0)
+    for value, c in colors.items():
+        fill[labels == float(value)] = c[:3]
+    on = (labels != 0) & (labels != plain)
+    rgb = np.where(on[..., None], g + (fill - g) * 0.65, np.repeat(g, 3, axis=2))
     rgba = np.dstack([np.rint(rgb).astype(np.uint8), np.where(shown, 255, 0).astype(np.uint8)])
     return _webp(rgba, ctx)
 

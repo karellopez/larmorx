@@ -436,7 +436,7 @@ pub(crate) fn as_volume(p: &mut Process, name: &[u8]) -> Result<Option<Annotatio
         let file = if has_folder(name) {
             name.to_vec()
         } else {
-            let here = std::env::current_dir().unwrap_or_default();
+            let here = larmorx_fs_core::system::working_folder();
             [here.to_string_lossy().as_bytes(), b"/", name].concat()
         };
         return Ok(of_file(p, &file));

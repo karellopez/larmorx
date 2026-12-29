@@ -41,5 +41,9 @@ apptainer exec --cleanenv --contain --env OPENBLAS_CORETYPE=Haswell -B FOLDER:/e
   each way moves a run's brain from where the scanner put it.
 - `t1w_fit.py`: how well a functional run lies on the T1w, fMRIPrep's and larmorprepx's kept whole runs, the same voxels for all.
 - `goodvoxels_check.py`: `--project-goodvoxels`, which no recorded run used, against fMRIPrep's own workflow in its image. ds002422-sub-02's `task-rest`, 2026-12-27: the same 42,475 voxels of 95,940, with the replicas and with the defaults.
+- `surface_series_check.py`: a functional run on surfaces as GIFTI files (`fsnative`, `fsaverage5`, `fsaverage`, `onavg:den-10k`, `fsLR:den-32k`), which no recorded run asked for, against fMRIPrep's own workflows in its image. ds002422-sub-02's `task-rest`, ten volumes, 2026-12-28: the same numbers everywhere, with
+  the replicas and with the defaults; `--medial-surface-nan` does nothing there (PIPE-111).
+- `fslr_ways.py`, `fslr_ways.json`: the way to fsLR by FreeSurfer's registration alone, by MSM and by larmorx's own registration, on the three recorded participants with surfaces: how near each comes to fMRIPrep's record, how well the three people lie on each other, the distortion; and how far MSM lies
+  from itself when the last bit of its input changes. The tables of docs/larmorprepx/comparison.md, "The way to fsLR".
 - `acompcor_masks.py`: PIPE-79 measured: the masks aCompCor's components come from, made fMRIPrep's way with FreeSurfer and its way without, on the seven recorded functional runs with surfaces.
 - `without_msm.py`: what MSM alone changes on fsLR, and what is left between the `larmorprepx` command's CIFTI files and fMRIPrep's without it. ds002422-sub-02, 2026-12-27: all of the difference is MSM's.

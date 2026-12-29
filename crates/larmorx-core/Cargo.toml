@@ -8,11 +8,14 @@ repository.workspace = true
 
 [dependencies]
 bytemuck.workspace = true
+# the files fetched from outside (assets): their archives and their SHA-256
+bzip2.workspace = true
+flate2.workspace = true
 ndarray.workspace = true
 num-complex.workspace = true
 rayon.workspace = true
+sha2.workspace = true
 thiserror.workspace = true
 
 [dev-dependencies]
-# zlib-rs's inflater checks the compressor's streams (tests only).
-flate2.workspace = true
+tempfile.workspace = true

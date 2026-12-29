@@ -1,0 +1,42 @@
+{
+ "defect": null,
+ "description": "a defect whose middle lies on a plane between two voxels",
+ "expect": "pass",
+ "found": {
+  "detail": "the answer: 'SUBJECTS_DIR=. OMP_NUM_THREADS=3 -orig_name orig.nofix -out_name new -seed 301835 -warnings -int -match 0 -write drawn lh': reproduce: err at 4270: 'ertices\\n   location: [ (6,13,16) - average intensity = 113.357 ]\\n      -gray ( 109.66 , 2.' / 'ertices\\n   location: [ (6,13,15) - avera",
+  "n": 843,
+  "seed": "20261228",
+  "shrink_moves": [
+   "dropped program (mris_topo_fixer)"
+  ],
+  "signature": [
+   "the answer"
+  ]
+ },
+ "id": "topo-fixer-location",
+ "implementations": [
+  "clean-room"
+ ],
+ "reason": "a defect's place is the mean of its vertices' voxels, in single precision",
+ "recipe": {
+  "extra": {
+   "seed": 1644787981
+  },
+  "features": {
+   "extreme": false
+  },
+  "groups": [],
+  "inputs": {},
+  "n": 843,
+  "options": [
+   "mris_topo_fixer"
+  ],
+  "seed": "20261228",
+  "tool": "freesurfer-topo-fixer"
+ },
+ "rule": null,
+ "status": "fixed",
+ "suite": "freesurfer-topo-fixer",
+ "tier": "smoke",
+ "tool": "freesurfer-topo-fixer"
+}

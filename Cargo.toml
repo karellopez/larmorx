@@ -66,7 +66,7 @@ ruzstd = "0.9.1"
 bzip2 = "0.6.1"
 proptest = "1.11.0"
 tempfile = "3.27.0"
-# Test-only: SHA-256 for the AFNI replicas' golden tests (larmorx-cli/tests/afni_replica_golden.rs).
+# SHA-256: the files fetched from outside (larmorx_core::assets), and tests.
 sha2 = { version = "0.11.0", default-features = false }
 
 # The released files' profile (`maturin build --profile dist`, `cargo build --profile dist`): the

@@ -185,9 +185,18 @@ Every option gives FreeSurfer's files on the small heads of the validation (`--u
 the same bytes but for the nodes' places, which agree to 0.0002 voxel where the steps have a fixed size.
 `-uncompress` and `-bigventricles` choose the size of each step by a search, which the last bits of its
 numbers decide: there the nodes agree to 0.003 and to 0.02 voxel, and where the search is long (many
-compressed nodes, a whole head's ventricles) the two programs' ways part. On a head with ventricles of 154 mL
-(ds002422) FreeSurfer's morph lies as far from larmorx's as larmorx's own do from each other when the last
-digit of the linear transform changes: 0.5 to 0.9 voxel in the brain.
+compressed nodes, a whole head's ventricles) two runs part as soon as one last digit differs, FreeSurfer's
+own as well as larmorx's. So the two programs are compared by how far their runs lie apart when the seventh
+digit of the linear transform changes (`-FIXED -levels 1 -bigventricles -A 4 -N 4`, the nodes' mean
+distance in voxels; `reproduce`):
+
+| Head | FreeSurfer with itself | larmorx with itself | between the two |
+|---|---|---|---|
+| ds004173 (noise added; 3 and 8 runs) | 0.174 | 0.172 | 0.180 |
+| ds002422, ventricles of 154 mL (3 and 8 runs) | 0.447 | 0.651 | 0.586 |
+
+The two programs differ no more than each does from itself. Where their nodes stand alike they find the
+same ventricles in the head (`v.mgz`), voxel for voxel.
 
 ### Examples of `mri_ca_register`
 
@@ -219,7 +228,9 @@ behaviour where it has one ([the register](upstream-defects.md)). recon-all's ca
   crashes, or goes on with the name `(null)`. Here the command ends with a message.
 - **FS-20**: with `-bigventricles` a voxel whose value is a bin's own is not counted in the ventricles' and
   caudates' histograms, so on a head of whole numbers, which every `norm.mgz` is, both stay empty and the
-  ventricles are not grown at all. Here they are counted.
+  ventricles are not grown at all. Here they are counted. On a head with ventricles of 154 mL the labels then
+  miss 6.3 % of the dark voxels joined to the ventricles, with FreeSurfer's way 10.3 %; on three heads with
+  smaller ventricles (11 to 44 mL) the two ways miss as many (within 0.4 %).
 - **FS-273**: more than 100 `-ri` files are written past a table of 100. Here the command ends with a
   message, in both modes.
 - **FS-280**: `-VF` with a file that cannot be made crashes after the last registration, before the
@@ -229,6 +240,8 @@ behaviour where it has one ([the register](upstream-defects.md)). recon-all's ca
 - **FS-1486**: a head of unsigned 16-bit voxels is never blurred. Here it is blurred like the other
   types.
 
+- **FS-343**: `-GSMOOTH` with `-INSERT` crashes where the smoothed atlas has no such structure yet. Here the
+  structure is inserted.
 - **FS-615**: `-T2MASK` crashes where a voxel outside the brain is left. Here the mask is made.
 - **FS-1352**: `-cross-sequence` and `-RENORM_MAP` crash with an atlas that has no label above 100. Here
   every label is looked at.
@@ -249,6 +262,9 @@ behaviour where it has one ([the register](upstream-defects.md)). recon-all's ca
   goes on with the values alone, or crashes with several images. Here the atlas is refused.
 - **FS-2460**: after `-align` FreeSurfer draws the nodes to where their structures were found, but loses those
   places after its first step, a tenth of the way. Here they are kept.
+- **FS-2465**: after `-L` or `-X`, FreeSurfer takes the nodes on the grid's outer faces for folded ones
+  whenever it undoes folds, and draws the border inwards. Here the border stays. recon-all's longitudinal
+  call makes no folds to undo (measured on one time point), so its result does not change.
 
 Several other behaviours are kept in both modes, because pipelines may rely on them or because
 correcting them has not been measured yet. The specification lists them

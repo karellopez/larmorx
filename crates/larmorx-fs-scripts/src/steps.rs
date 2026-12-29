@@ -10,7 +10,9 @@ use std::io::Write;
 use std::sync::{Arc, Mutex, OnceLock, PoisonError, mpsc};
 
 use larmorx_core::defects::{Notice, UpstreamDefects};
+use larmorx_fs_core::files::Here;
 use larmorx_fs_core::romp::thread_count;
+use larmorx_fs_core::strings::file_name_only;
 use larmorx_fs_core::{Environment, Process, Stop};
 
 use crate::{ABORTED, Body, CRASHED};
@@ -51,6 +53,7 @@ fn body(name: &[u8]) -> Option<Body> {
         larmorx_fs_cortex::PROGRAMS,
         larmorx_fs_measures::PROGRAMS,
         larmorx_fs_surfaces::PROGRAMS,
+        larmorx_fs_topology::PROGRAMS,
         larmorx_fs_volumes::PROGRAMS,
     ];
     let mut all = crates.into_iter().flatten();
@@ -152,15 +155,28 @@ impl Write for Held {
     }
 }
 
+/// The end of the line in which a program that draws numbers without a seed names itself: by its process's name, which is not the program's here.
+const UNSEEDED: &[u8] = b" supposed to be reproducible but seed not set\n";
+/// The most letters of a process's name.
+const PROCESS_NAME: usize = 15;
+
 /// Standard error into the same pipe. FreeSurfer's library writes standard output out before its own errors.
-struct Told(Pipe);
+struct Told {
+    pipe: Pipe,
+    program: Vec<u8>,
+}
 
 impl Write for Told {
     fn write(&mut self, b: &[u8]) -> std::io::Result<usize> {
         if b.starts_with(b"error: ") {
-            self.0.pass(b"", |n| n);
+            self.pipe.pass(b"", |n| n);
         }
-        let _ = self.0.to.send((Stream::Err, called(b, &self.0.names)));
+        let text = if b.ends_with(UNSEEDED) {
+            [&self.program[..], UNSEEDED].concat()
+        } else {
+            called(b, &self.pipe.names)
+        };
+        let _ = self.pipe.to.send((Stream::Err, text));
         Ok(b.len())
     }
 
@@ -190,6 +206,7 @@ pub(crate) fn launch_called(
 ) -> Option<Ended> {
     let body = body(argv.first()?)?;
     let (to, pieces) = mpsc::channel();
+    let here = Here::now();
     std::thread::scope(|scope| {
         let step = scope.spawn(move || {
             let pipe = Pipe {
@@ -197,14 +214,21 @@ pub(crate) fn launch_called(
                 to,
                 names: names.into(),
             };
-            let told = Told(pipe.clone());
+            let mut program = file_name_only(&argv[0]);
+            program.truncate(PROCESS_NAME);
+            let told = Told {
+                pipe: pipe.clone(),
+                program,
+            };
             let free = LINE_BY_LINE.iter().any(|n| n.as_bytes() == argv[0]);
             let often = OFTEN.as_bytes() == &argv[0][..];
             let out = Held { pipe, free, often };
             let mut p = Process::new(env.clone(), mode, Box::new(out), Box::new(told));
             p.progname = argv[0].clone();
             p.set_io_threads(thread_count(p.env.get("OMP_NUM_THREADS")));
-            let status = body(&mut p, argv).unwrap_or_else(Stop::status);
+            let status = here
+                .enter(|| body(&mut p, argv))
+                .unwrap_or_else(Stop::status);
             let notices = p.take_notices().into_vec();
             let ended = Ended { status, notices };
             if ended.signal().is_none() {

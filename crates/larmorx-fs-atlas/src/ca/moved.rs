@@ -244,9 +244,11 @@ impl<'a> Moved<'a> {
         mut labels: Option<&mut [u16]>,
     ) {
         let one = self.region.len().max(1);
+        // (what lies near is judged on the first input's volume for all of them)
+        let mut near = Vec::new();
         for (k, values) in values.chunks_exact_mut(one).enumerate() {
             let labels = labels.as_deref_mut().filter(|_| k == 0);
-            self.build_one(label, context, (k, values), labels);
+            self.build_one(label, context, (k, values), labels, &mut near);
         }
     }
 
@@ -256,6 +258,7 @@ impl<'a> Moved<'a> {
         context: usize,
         (k, values): (usize, &mut [f32]),
         mut labels: Option<&mut [u16]>,
+        around: &mut Vec<bool>,
     ) {
         let own = |o: usize| (self.point[o] != NONE).then(|| self.most[self.point[o] as usize]);
         let mean = |o: usize| self.means[self.point[o] as usize * self.inputs + k];
@@ -287,8 +290,10 @@ impl<'a> Moved<'a> {
         if context == 0 {
             return;
         }
-        let near = near(values, self.region.n, context);
-        let rim: Vec<(usize, Most)> = near
+        if k == 0 {
+            *around = near(values, self.region.n, context);
+        }
+        let rim: Vec<(usize, Most)> = around
             .par_iter()
             .enumerate()
             .with_min_len(4096)
@@ -496,8 +501,9 @@ impl<'a> Moved<'a> {
         let border = &self.onto.all[..data.len()];
         let counts = (first[2]..last[2].max(first[2]))
             .into_par_iter()
+            // (on the heap: a waiting task holds its accumulator on the stack)
             .map(|z| {
-                let mut counts = [0u32; 256];
+                let mut counts = vec![0u32; 256];
                 for y in first[1]..last[1] {
                     for x in first[0]..last[0] {
                         let o = (z * dims[1] + y) * dims[0] + x;
@@ -517,7 +523,7 @@ impl<'a> Moved<'a> {
                 counts
             })
             .reduce(
-                || [0u32; 256],
+                || vec![0u32; 256],
                 |mut a, b| {
                     for (a, b) in a.iter_mut().zip(b) {
                         *a += b;

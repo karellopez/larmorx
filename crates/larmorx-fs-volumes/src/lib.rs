@@ -49,6 +49,7 @@
 pub mod annotation;
 pub mod ants_denoise;
 pub mod ants_n4;
+pub mod apart;
 pub mod argparse;
 pub mod atlas;
 pub mod avi2talxfm;

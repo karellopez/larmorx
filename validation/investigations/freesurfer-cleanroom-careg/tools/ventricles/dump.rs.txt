@@ -1,0 +1,39 @@
+// SPDX-License-Identifier: Apache-2.0
+// What `estimate.py` reads: pasted into `careg/ventricles.rs`, `Shared::estimate`, before `let mut out = vec![false; ...]`,
+// in a build with the feature `diagnostics` (LARMORX_CAREG_VENT_DUMP=<folder>); each call overwrites the one before.
+        if let Some(d) = crate::diag::text("LARMORX_CAREG_VENT_DUMP") {
+            let put = |n: &str, b: Vec<u8>| std::fs::write(format!("{d}/{n}"), b).expect("a folder");
+            put("prior.u32", self.back.prior.iter().flat_map(|v| v.to_le_bytes()).collect());
+            put("label.u16", reg.label.iter().flat_map(|v| v.to_le_bytes()).collect());
+            put("pos.f64", reg.pos.iter().flatten().flat_map(|v| f64::from(*v).to_le_bytes()).collect());
+            put("orig.f64", reg.orig.iter().flatten().flat_map(|v| f64::from(*v).to_le_bytes()).collect());
+            put("image.f32", reg.image.data.iter().flat_map(|v| v.to_le_bytes()).collect());
+            put("pstart.u32", atlas.prior_start.iter().flat_map(|v| v.to_le_bytes()).collect());
+            put("plabel.u16", atlas.prior_label.iter().flat_map(|v| v.to_le_bytes()).collect());
+            put("pvalue.f32", atlas.prior_value.iter().flat_map(|v| v.to_le_bytes()).collect());
+            put("ptotal.i32", atlas.prior_total.iter().flat_map(|v| v.to_le_bytes()).collect());
+            let mut names: Vec<u16> = (0..reg.pos.len())
+                .filter(|&i| VENTRICLES.contains(&reg.label[i]))
+                .flat_map(|i| atlas.prior_label[atlas.prior_start[i] as usize..atlas.prior_start[i + 1] as usize].to_vec())
+                .collect();
+            names.sort_unstable();
+            names.dedup();
+            put("names.u16", names.iter().flat_map(|v| v.to_le_bytes()).collect());
+            // (each label's mean at each point of the classes, the nearest trained one where it has none)
+            let [ax, ay, az] = atlas.node_dims;
+            let means: Vec<f32> = names
+                .iter()
+                .flat_map(|&l| {
+                    (0..ax * ay * az)
+                        .into_par_iter()
+                        .map(|n| {
+                            let grid = [n / (ay * az), n / az % ay, n % az];
+                            crate::model::trained_class(atlas, n, l)
+                                .or_else(|| crate::model::nearest_class(atlas, grid, l))
+                                .map_or(-1e6, |c| atlas.class_mean[c])
+                        })
+                        .collect::<Vec<f32>>()
+                })
+                .collect();
+            put("means.f32", means.iter().flat_map(|v| v.to_le_bytes()).collect());
+        }

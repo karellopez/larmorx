@@ -848,8 +848,8 @@ id = "freesurfer-mri-ca-register-clean-room"
 title = "FreeSurfer's mri_ca_register (the nonlinear registration to a labelled atlas, from which recon-all labels the subcortical structures)"
 eco = "freesurfer"
 use = ["larmorx freesurfer mri_ca_register", "lx.freesurfer.mri_ca_register"]
-how = "clean room, `experimental` (2026-12-22, its other options 2026-12-27: recon-all's calls, the longitudinal one and `-bigventricles` included, atlases of several images and every option, with every message, exit status and failure case; written from one specification of the whole program and black-box runs, judged on its outputs against FreeSurfer's own spread; FS-20, FS-271, FS-280, FS-1483, FS-1486, FS-2320 to FS-2328 and FS-2460 corrected by default); the replica will be in `larmorx-freesurfer`"
-validation = "[{freesurfer-mri-ca-register-clean-room.pass} of {freesurfer-mri-ca-register-clean-room.compared}](record:freesurfer-mri-ca-register-clean-room) compared cases pass, {freesurfer-mri-ca-register-clean-room.expected} more are expected divergences: on six heads with seven versions of each, its morphs and the labels made from them are within FreeSurfer's own spread (how far FreeSurfer's move when the head's voxels change by one unit), by the rule decided before the trial; the same bytes at any thread count; FreeSurfer's peak memory"
+how = "clean room, `experimental` (2026-12-22, its other options 2026-12-28: recon-all's calls, the longitudinal one and `-bigventricles` included, atlases of several images and every option, with every message, exit status and failure case; written from one specification of the whole program and black-box runs, judged on its outputs against FreeSurfer's own spread; FS-20, FS-271, FS-280, FS-343, FS-1483, FS-1486, FS-2320 to FS-2328, FS-2460 and FS-2465 corrected by default); the replica will be in `larmorx-freesurfer`"
+validation = "[{freesurfer-mri-ca-register-clean-room.pass} of {freesurfer-mri-ca-register-clean-room.compared}](record:freesurfer-mri-ca-register-clean-room) compared cases pass, {freesurfer-mri-ca-register-clean-room.expected} more are expected divergences: on six heads with seven versions of each, its morphs and the labels made from them are within FreeSurfer's own spread (how far FreeSurfer's move when the head's voxels change by one unit), by the rule decided before the trial, and with `-bigventricles` its runs lie no further from FreeSurfer's than FreeSurfer's from each other (two heads); the same bytes at any thread count; FreeSurfer's peak memory"
 
 [[tool]]
 id = "freesurfer-mri-em-register-clean-room"
@@ -1142,7 +1142,7 @@ id = "freesurfer-expand"
 title = "FreeSurfer's mris_expand, clean room (a surface moved outwards by a distance or a share of the cortex's thickness: the surface in its middle)"
 eco = "freesurfer"
 use = ["larmorx freesurfer mris_expand"]
-how = "clean room, `experimental` (2026-12-27: every option, message, exit status and failure case of `specs/mris_expand.md`, but the lines about a vertex of `-v` and the log of `-w`, whose snapshots are from the specification alone; the replica in `larmorx-freesurfer`, not released yet; FS-2057 to FS-2068 and FS-2380 corrected by default)"
+how = "clean room, `experimental` (2026-12-27: every option, message, exit status and failure case of `specs/mris_expand.md`, but the lines about a vertex of `-v`; `-w`'s log, targets and snapshots are from the specification alone, for FreeSurfer's program is never run with them; the replica in `larmorx-freesurfer`, not released yet; FS-2057 to FS-2068 and FS-2380 corrected by default)"
 validation = "[{freesurfer-expand.pass} of {freesurfer-expand.compared}](record:freesurfer-expand) cases: the same exit status, output, messages and files with `reproduce`; by default the same, or the defect named; sMRIPrep's call on recorded heads, every vertex and every line, in both modes"
 
 [[record]]
@@ -1178,6 +1178,34 @@ id = "freesurfer-anatomical-stats"
 larmorx = "`larmorx freesurfer mris_anatomical_stats` (clean room, `crates/larmorx-fs-surfaces`)"
 reference = "FreeSurfer 8.2.0's `mris_anatomical_stats`, run beside larmorx in a folder made for the case; recon-all's own tables"
 status = "`experimental` ({freesurfer-anatomical-stats.pass} of {freesurfer-anatomical-stats.compared} cases identical)"
+
+[[tool]]
+id = "freesurfer-topo-fixer"
+title = "FreeSurfer's mris_topo_fixer, clean room (handles and holes cut open along loops of the surface's own faces)"
+eco = "freesurfer"
+use = ["larmorx freesurfer mris_topo_fixer"]
+how = "clean room, `experimental` (2026-12-28: every option, message and failure case of `specs/mris_topo_fixer.md`; the replica in `larmorx-freesurfer`, not released yet; FS-1541, FS-1543, FS-1545, FS-1547, FS-1548 corrected by default)"
+validation = "[{freesurfer-topo-fixer.pass} of {freesurfer-topo-fixer.compared}](record:freesurfer-topo-fixer) cases: on made subjects the same exit status, output, messages and files with `reproduce`; by default the same, or the defect named; on three hemispheres of recorded heads the same faces, the vertices within two last digits"
+
+[[record]]
+id = "freesurfer-topo-fixer"
+larmorx = "`larmorx freesurfer mris_topo_fixer` (clean room, `crates/larmorx-fs-topology`)"
+reference = "FreeSurfer 8.2.0's `mris_topo_fixer`, run beside larmorx in a folder made for the case"
+status = "`experimental` ({freesurfer-topo-fixer.pass} of {freesurfer-topo-fixer.compared} cases within the thresholds)"
+
+[[tool]]
+id = "freesurfer-remove-intersection"
+title = "FreeSurfer's mris_remove_intersection, clean room (the faces of a surface that cut each other drawn apart)"
+eco = "freesurfer"
+use = ["larmorx freesurfer mris_remove_intersection"]
+how = "clean room, `experimental` (2026-12-28: every option, format, message and failure case of `specs/mris_remove_intersection.md`; the replica in `larmorx-freesurfer`, not released yet; FS-1509 to FS-1515 corrected by default)"
+validation = "[{freesurfer-remove-intersection.pass} of {freesurfer-remove-intersection.compared}](record:freesurfer-remove-intersection) cases: the same exit status, output, messages and files with `reproduce`; by default the same, or the defect named; recon-all's calls on the recorded heads, every byte of the surface but its date"
+
+[[record]]
+id = "freesurfer-remove-intersection"
+larmorx = "`larmorx freesurfer mris_remove_intersection` (clean room, `crates/larmorx-fs-topology`)"
+reference = "FreeSurfer 8.2.0's `mris_remove_intersection`, run beside larmorx in a folder made for the case; recon-all's own surfaces"
+status = "`experimental` ({freesurfer-remove-intersection.pass} of {freesurfer-remove-intersection.compared} cases identical)"
 
 [[tool]]
 id = "freesurfer-fix-topology"
@@ -1404,6 +1432,20 @@ id = "freesurfer-bbr"
 larmorx = "`lx.freesurfer.bbregister` and `larmorx freesurfer bbregister` (clean room, `crates/larmorx-fs-cortex`)"
 reference = "FreeSurfer 8.2.0's `bbregister`, run beside larmorx in a folder made for the case; its results on real heads"
 status = "`experimental` ({freesurfer-bbr.pass} of {freesurfer-bbr.compared} cases identical)"
+
+[[tool]]
+id = "freesurfer-fwhm"
+title = "FreeSurfer's mri_fwhm (how smooth a series of volumes is, a volume smoothed by a width or to one)"
+eco = "freesurfer"
+use = ["larmorx freesurfer mri_fwhm", "lx.freesurfer.mri_fwhm"]
+how = "clean room, `experimental` (2026-12-28: every option, message, exit status and failure case of `specs/mri_fwhm.md`; the replica in `larmorx-freesurfer`, not released yet; FS-2074 to FS-2079, FS-2230 to FS-2232, FS-2379, FS-2490 to FS-2492)"
+validation = "[{freesurfer-fwhm.pass} of {freesurfer-fwhm.compared}](record:freesurfer-fwhm) cases: the same exit status, output, messages and files with `reproduce`; by default the same, or the defect named; two functional series measured, smoothed and smoothed to a width, two heads' anatomical volumes smoothed and filtered: every file and line"
+
+[[record]]
+id = "freesurfer-fwhm"
+larmorx = "`lx.freesurfer.mri_fwhm` and `larmorx freesurfer mri_fwhm` (clean room, `crates/larmorx-fs-cortex`)"
+reference = "FreeSurfer 8.2.0's `mri_fwhm`, run beside larmorx in a folder made for the case and on real images"
+status = "`experimental` ({freesurfer-fwhm.pass} of {freesurfer-fwhm.compared} cases identical)"
 
 [[tool]]
 id = "freesurfer-label2vol"
@@ -1659,6 +1701,7 @@ status = "`experimental` ({freesurfer-mri-mergelabels-clean-room.pass} of {frees
 id = "freesurfer-label2label"
 title = "FreeSurfer's mri_label2label (a label of one head on another)"
 eco = "freesurfer"
+page = "/evidence/freesurfer-surface-labels/"
 use = ["larmorx freesurfer mri_label2label", "lx.freesurfer.mri_label2label"]
 how = "clean room, `experimental` (2026-12-27: every option, message, exit status and failure case of `specs/mri_label2label.md`, the four programs under its name included; the replica in `larmorx-freesurfer`, not released yet; FS-1451 to FS-1460, FS-1491 to FS-1502 and FS-2432 corrected by default)"
 validation = "[{freesurfer-label2label.pass} of {freesurfer-label2label.compared}](record:freesurfer-label2label) cases: the same exit status, output, messages and files with `reproduce`; by default the same, or the defect named; recon-all's 444 calls on the recorded heads"
@@ -1673,6 +1716,7 @@ status = "`experimental` ({freesurfer-label2label.pass} of {freesurfer-label2lab
 id = "freesurfer-surf2volseg"
 title = "FreeSurfer's mri_surf2volseg (a segmentation completed by the surfaces and the regions of the cortex)"
 eco = "freesurfer"
+page = "/evidence/freesurfer-ribbon/"
 use = ["larmorx freesurfer mri_surf2volseg", "lx.freesurfer.mri_surf2volseg"]
 how = "clean room, `experimental` (2026-12-27: every option, message, exit status and failure case of `specs/mri_surf2volseg.md`; `--debug` and `--crs-test` from the specification alone; the replica in `larmorx-freesurfer`, not released yet; FS-1947 to FS-1954, FS-2433 and FS-2434 corrected by default)"
 validation = "[{freesurfer-surf2volseg.pass} of {freesurfer-surf2volseg.compared}](record:freesurfer-surf2volseg) cases: the same exit status, output, messages and volume with `reproduce`; by default the same, or the defect named; recon-all's 30 calls on the recorded heads, every voxel"
@@ -1687,6 +1731,7 @@ status = "`experimental` ({freesurfer-surf2volseg.pass} of {freesurfer-surf2vols
 id = "freesurfer-label2annot"
 title = "FreeSurfer's mris_label2annot (labels joined into an annotation)"
 eco = "freesurfer"
+page = "/evidence/freesurfer-surface-labels/"
 use = ["larmorx freesurfer mris_label2annot", "lx.freesurfer.mris_label2annot"]
 how = "clean room, `experimental` (2026-12-27: every option, message, exit status and failure case of `specs/mris_label2annot.md`; the replica in `larmorx-freesurfer`, not released yet; FS-1648, FS-1649 and FS-1940 to FS-1946 corrected by default)"
 validation = "[{freesurfer-label2annot.pass} of {freesurfer-label2annot.compared}](record:freesurfer-label2annot) cases: the same exit status, output, messages and files with `reproduce`; by default the same, or the defect named; recon-all's 36 calls on the recorded heads"
@@ -1701,6 +1746,7 @@ status = "`experimental` ({freesurfer-label2annot.pass} of {freesurfer-label2ann
 id = "freesurfer-jacobian"
 title = "FreeSurfer's mris_jacobian (how much a mapping stretches each vertex)"
 eco = "freesurfer"
+page = "/evidence/freesurfer-surface-measures/"
 use = ["larmorx freesurfer mris_jacobian", "lx.freesurfer.mris_jacobian"]
 how = "clean room, `experimental` (2026-12-27: every option, message, exit status and failure case of `specs/mris_jacobian.md`; the replica in `larmorx-freesurfer`, not released yet; FS-1611 to FS-1613 corrected by default)"
 validation = "[{freesurfer-jacobian.pass} of {freesurfer-jacobian.compared}](record:freesurfer-jacobian) cases: the same exit status, output, messages and file with `reproduce`; by default the same, or the defect named; recon-all's 12 calls on the recorded heads"
@@ -1715,6 +1761,7 @@ status = "`experimental` ({freesurfer-jacobian.pass} of {freesurfer-jacobian.com
 id = "freesurfer-brainvol-stats"
 title = "FreeSurfer's mri_brainvol_stats (the volumes of the brain and its large parts)"
 eco = "freesurfer"
+page = "/evidence/freesurfer-surface-measures/"
 use = ["larmorx freesurfer mri_brainvol_stats", "lx.freesurfer.mri_brainvol_stats"]
 how = "clean room, `experimental` (2026-12-27: every option, message, exit status and failure case of `specs/mri_brainvol_stats.md`; the replica in `larmorx-freesurfer`, not released yet)"
 validation = "[{freesurfer-brainvol-stats.pass} of {freesurfer-brainvol-stats.compared}](record:freesurfer-brainvol-stats) cases: the same exit status, output, messages and table with `reproduce`; by default the same, or the defect named; recon-all's 6 calls on the recorded heads"
@@ -1729,6 +1776,7 @@ status = "`experimental` ({freesurfer-brainvol-stats.pass} of {freesurfer-brainv
 id = "freesurfer-paint"
 title = "FreeSurfer's mrisp_paint (an atlas's map seen from a subject's vertices)"
 eco = "freesurfer"
+page = "/evidence/freesurfer-surface-measures/"
 use = ["larmorx freesurfer mrisp_paint", "lx.freesurfer.mrisp_paint"]
 how = "clean room, `experimental` (2026-12-27: every option, message, exit status and failure case of `specs/mrisp_paint.md`, maps in every kind of picture and volume; the replica in `larmorx-freesurfer`, not released yet; FS-1614 to FS-1621 corrected by default)"
 validation = "[{freesurfer-paint.pass} of {freesurfer-paint.compared}](record:freesurfer-paint) cases: the same exit status, output, messages and file with `reproduce`; by default the same but for last digits (the vertices' angles correctly rounded), or the defect named; recon-all's 12 calls on the recorded heads"
@@ -1743,6 +1791,7 @@ status = "`experimental` ({freesurfer-paint.pass} of {freesurfer-paint.compared}
 id = "freesurfer-curvature-stats"
 title = "FreeSurfer's mris_curvature_stats (how much a surface bends as a whole)"
 eco = "freesurfer"
+page = "/evidence/freesurfer-surface-measures/"
 use = ["larmorx freesurfer mris_curvature_stats", "lx.freesurfer.mris_curvature_stats"]
 how = "clean room, `experimental` (2026-12-27: every option, message, exit status and failure case of `specs/mris_curvature_stats.md`; the replica in `larmorx-freesurfer`, not released yet; FS-1623 to FS-1634, FS-375 and FS-2436 corrected by default)"
 validation = "[{freesurfer-curvature-stats.pass} of {freesurfer-curvature-stats.compared}](record:freesurfer-curvature-stats) cases: the same exit status, output, messages and files with `reproduce`; by default the same but for last digits (the faces' angles correctly rounded), or the defect named; recon-all's 12 calls on the recorded heads"
@@ -1758,6 +1807,7 @@ status = "`experimental` ({freesurfer-curvature-stats.pass} of {freesurfer-curva
 id = "freesurfer-surface-convert"
 title = "FreeSurfer's mris_convert (a surface, its values or its regions in another format or space)"
 eco = "freesurfer"
+page = "/evidence/freesurfer-mris-convert/"
 use = ["larmorx freesurfer mris_convert", "lx.freesurfer.mris_convert"]
 how = "clean room, `experimental` (2026-12-27: every option, format, message, exit status and failure case of `specs/mris_convert.md`; the replica in `larmorx-freesurfer`, not released yet; FS-1962 to FS-1971, FS-2145, FS-2437 to FS-2448 and FS-2462 corrected by default)"
 validation = "[{freesurfer-surface-convert.pass} of {freesurfer-surface-convert.compared}](record:freesurfer-surface-convert) cases: the same exit status, output, messages and files with `reproduce`; by default the same but for last digits of `--angle` (correctly rounded), or the defect named; sMRIPrep's and `vertexvol`'s calls on six recorded heads"
@@ -1853,6 +1903,76 @@ reference = "FreeSurfer 8.2.0's `mergeseg`, run beside larmorx in a folder made 
 status = "`experimental` ({freesurfer-mergeseg-clean-room.pass} of {freesurfer-mergeseg-clean-room.compared} cases identical)"
 
 [[tool]]
+id = "freesurfer-vertexvol-clean-room"
+title = "FreeSurfer's vertexvol (the cortex's volume at each vertex)"
+eco = "freesurfer"
+use = ["larmorx freesurfer vertexvol", "lx.freesurfer.vertexvol"]
+how = "clean room, `experimental` (2026-12-28: every option, message, exit status and failure case of `specs/vertexvol.md`; GIFTI's names with `FS_GII` wait for that format's writer; the replica in `larmorx-freesurfer`, not released yet; FS-1976, FS-1977 and FS-1274 corrected by default)"
+validation = "[{freesurfer-vertexvol-clean-room.pass} of {freesurfer-vertexvol-clean-room.compared}](record:freesurfer-vertexvol-clean-room) cases: the same exit status, output, files and log with `reproduce`; by default the same, or the defect named; recon-all's two files on the recorded heads, every byte"
+
+[[record]]
+id = "freesurfer-vertexvol-clean-room"
+larmorx = "`lx.freesurfer.vertexvol` and `larmorx freesurfer vertexvol` (clean room, `crates/larmorx-fs-scripts`)"
+reference = "FreeSurfer 8.2.0's `vertexvol`, run beside larmorx in a folder made for the case; recon-all's own files"
+status = "`experimental` ({freesurfer-vertexvol-clean-room.pass} of {freesurfer-vertexvol-clean-room.compared} cases identical)"
+
+[[tool]]
+id = "freesurfer-pctsurfcon-clean-room"
+title = "FreeSurfer's pctsurfcon (the contrast between white and gray matter)"
+eco = "freesurfer"
+use = ["larmorx freesurfer pctsurfcon", "lx.freesurfer.pctsurfcon"]
+how = "clean room, `experimental` (2026-12-28: every option, message, exit status and failure case of `specs/pctsurfcon.md`; the replica in `larmorx-freesurfer`, not released yet; FS-1274 corrected by default)"
+validation = "[{freesurfer-pctsurfcon-clean-room.pass} of {freesurfer-pctsurfcon-clean-room.compared}](record:freesurfer-pctsurfcon-clean-room) cases: the same exit status, output, files and log with `reproduce`; by default the same, or the defect named; recon-all's map on the recorded heads, every value, and its table"
+
+[[record]]
+id = "freesurfer-pctsurfcon-clean-room"
+larmorx = "`lx.freesurfer.pctsurfcon` and `larmorx freesurfer pctsurfcon` (clean room, `crates/larmorx-fs-scripts`)"
+reference = "FreeSurfer 8.2.0's `pctsurfcon`, run beside larmorx in a folder made for the case; recon-all's own files"
+status = "`experimental` ({freesurfer-pctsurfcon-clean-room.pass} of {freesurfer-pctsurfcon-clean-room.compared} cases identical)"
+
+[[tool]]
+id = "freesurfer-defect2seg-clean-room"
+title = "FreeSurfer's defect2seg (a surface's defects as a volume)"
+eco = "freesurfer"
+use = ["larmorx freesurfer defect2seg", "lx.freesurfer.defect2seg"]
+how = "clean room, `experimental` (2026-12-28: every option, message, exit status and failure case of `specs/defect2seg.md`; the replica in `larmorx-freesurfer`, not released yet; FS-1503 to FS-1508 and FS-1274 corrected by default)"
+validation = "[{freesurfer-defect2seg-clean-room.pass} of {freesurfer-defect2seg-clean-room.compared}](record:freesurfer-defect2seg-clean-room) cases: the same exit status, output, files and log with `reproduce`; by default the same, or the defect named; recon-all's labels, points and volume on the recorded heads, every byte and voxel, and every line of its log"
+
+[[record]]
+id = "freesurfer-defect2seg-clean-room"
+larmorx = "`lx.freesurfer.defect2seg` and `larmorx freesurfer defect2seg` (clean room, `crates/larmorx-fs-scripts`)"
+reference = "FreeSurfer 8.2.0's `defect2seg`, run beside larmorx in a folder made for the case; recon-all's own files"
+status = "`experimental` ({freesurfer-defect2seg-clean-room.pass} of {freesurfer-defect2seg-clean-room.compared} cases identical)"
+
+[[tool]]
+id = "freesurfer-fslregister-clean-room"
+title = "FreeSurfer's fslregister and mni152reg (a volume registered to a subject by FSL's FLIRT)"
+eco = "freesurfer"
+use = ["larmorx freesurfer fslregister", "larmorx freesurfer mni152reg"]
+how = "clean rooms, `experimental` (2026-12-28: every option, message, exit status and failure case of `specs/fslregister.md`; larmorx's own FLIRT and BET by default, the programs FreeSurfer's script starts with `reproduce`; the replicas in `larmorx-freesurfer`, not released yet; FS-2234, FS-2235, FS-2236 and FS-1274 corrected by default)"
+validation = "[{freesurfer-fslregister-clean-room.pass} of {freesurfer-fslregister-clean-room.compared}](record:freesurfer-fslregister-clean-room) cases: the same exit status, output, files and logs with `reproduce`; by default the registration of a recorded head 0.14 mm from FreeSurfer's on average"
+
+[[record]]
+id = "freesurfer-fslregister-clean-room"
+larmorx = "`larmorx freesurfer fslregister` and `larmorx freesurfer mni152reg` (clean rooms, `crates/larmorx-fs-cortex`)"
+reference = "FreeSurfer 8.2.0's `fslregister` and `mni152reg`, run beside larmorx in a folder made for the case"
+status = "`experimental` ({freesurfer-fslregister-clean-room.pass} of {freesurfer-fslregister-clean-room.compared} cases passed)"
+
+[[tool]]
+id = "freesurfer-classic-scripts-clean-room"
+title = "FreeSurfer's fs_temp_dir and extract_talairach_avi_QA.awk (a temporary folder; the quality of the match to Talairach space)"
+eco = "freesurfer"
+use = ["larmorx freesurfer fs_temp_dir", "larmorx freesurfer extract_talairach_avi_QA.awk"]
+how = "clean rooms, `experimental` (2026-12-28: every option, message, exit status and failure case of `specs/freesurfer-classic-small.md` §3 and §5; the replicas in `larmorx-freesurfer`, not released yet; FS-2203 and FS-1679 corrected by default)"
+validation = "[{freesurfer-classic-scripts-clean-room.pass} of {freesurfer-classic-scripts-clean-room.compared}](record:freesurfer-classic-scripts-clean-room) cases: the same exit status, output and folders with `reproduce`; by default the same, or the defect named; the logs of every recorded head"
+
+[[record]]
+id = "freesurfer-classic-scripts-clean-room"
+larmorx = "`larmorx freesurfer fs_temp_dir` and `larmorx freesurfer extract_talairach_avi_QA.awk` (clean rooms, `crates/larmorx-fs-scripts`)"
+reference = "FreeSurfer 8.2.0's own, run beside larmorx in a folder made for the case; recon-all's own logs"
+status = "`experimental` ({freesurfer-classic-scripts-clean-room.pass} of {freesurfer-classic-scripts-clean-room.compared} cases identical)"
+
+[[tool]]
 id = "freesurfer-seg2cc-clean-room"
 title = "FreeSurfer's seg2cc (the corpus callosum's labels in a segmentation)"
 eco = "freesurfer"
@@ -1899,6 +2019,7 @@ status = "`experimental` ({freesurfer-relabel-hypointensities-clean-room.pass} o
 id = "freesurfer-small-transforms"
 title = "FreeSurfer's small programs of linear transforms (put together, applied to points, multiplied, checked)"
 eco = "freesurfer"
+page = "/evidence/freesurfer-transforms/"
 use = ["larmorx freesurfer mri_concatenate_lta", "larmorx freesurfer mri_map_cpdat", "larmorx freesurfer mri_matrix_multiply", "larmorx freesurfer avi2talxfm", "larmorx freesurfer talairach_afd", "lx.freesurfer.mri_concatenate_lta", "lx.freesurfer.mri_map_cpdat", "lx.freesurfer.mri_matrix_multiply", "lx.freesurfer.avi2talxfm", "lx.freesurfer.talairach_afd"]
 how = "clean rooms, `experimental` (2026-12-27: every option, format, message, exit status and failure case of `specs/freesurfer-longitudinal.md` §1 and §2 and `specs/freesurfer-classic-small.md` §1, §2 and §4; the replicas in `larmorx-freesurfer`, not released yet; FS-1672 to FS-1678, FS-1680, FS-2086 to FS-2092 corrected by default)"
 validation = "[{freesurfer-small-transforms.pass} of {freesurfer-small-transforms.compared}](record:freesurfer-small-transforms) cases: the same exit status, output, messages and files with `reproduce`; by default the same, or the defect named; recon-all's own calls of `talairach_afd` on six recorded heads and of `mri_concatenate_lta` in a longitudinal base"
@@ -1913,6 +2034,7 @@ status = "`experimental` ({freesurfer-small-transforms.pass} of {freesurfer-smal
 id = "freesurfer-small-volumes"
 title = "FreeSurfer's small programs of volumes (compared, edits found and kept, time points fused and added)"
 eco = "freesurfer"
+page = "/evidence/freesurfer-volumes-compared/"
 use = ["larmorx freesurfer mri_diff", "larmorx freesurfer mri_seg_diff", "larmorx freesurfer mri_compile_edits", "larmorx freesurfer mri_fuse_segmentations", "larmorx freesurfer mri_add_new_tp", "lx.freesurfer.mri_diff", "lx.freesurfer.mri_seg_diff", "lx.freesurfer.mri_compile_edits", "lx.freesurfer.mri_fuse_segmentations", "lx.freesurfer.mri_add_new_tp"]
 how = "clean rooms, `experimental` (2026-12-27: every option, format, message, exit status and failure case of `specs/freesurfer-longitudinal.md` §3 to §5 and `specs/freesurfer-small-scripts.md` §5 and §15; the replicas in `larmorx-freesurfer`, not released yet; FS-1807, FS-1808, FS-2083, FS-2088, FS-2090, FS-2091, FS-2093 to FS-2095, FS-2098, FS-2100 to FS-2102, FS-2201 and FS-2202 corrected by default)"
 validation = "[{freesurfer-small-volumes.pass} of {freesurfer-small-volumes.compared}](record:freesurfer-small-volumes) cases: the same exit status, output, messages and files with `reproduce`; by default the same, or the defect named; 17 calls on recorded heads, recon-all's own of `mri_fuse_segmentations` and `mri_diff` in a longitudinal run among them"
@@ -1922,3 +2044,18 @@ id = "freesurfer-small-volumes"
 larmorx = "`mri_diff`, `mri_seg_diff`, `mri_compile_edits`, `mri_fuse_segmentations`, `mri_add_new_tp` in `lx.freesurfer` and `larmorx freesurfer` (clean rooms, `crates/larmorx-fs-volumes`)"
 reference = "FreeSurfer 8.2.0's programs, each run beside larmorx in a folder made for the case"
 status = "`experimental` ({freesurfer-small-volumes.pass} of {freesurfer-small-volumes.compared} cases identical)"
+
+
+[[tool]]
+id = "freesurfer-watershed"
+title = "FreeSurfer's mri_watershed (a head without its skull)"
+eco = "freesurfer"
+use = ["larmorx freesurfer mri_watershed"]
+how = "clean room, `experimental` (2026-12-28: every option, message, exit status and failure case of `specs/mri_watershed.md`; the replica in `larmorx-freesurfer`, not released yet; FS-1650 to FS-1671, FS-1851 and FS-2399 as the page says)"
+validation = "[{freesurfer-watershed.pass} of {freesurfer-watershed.compared}](record:freesurfer-watershed) cases: the same exit status, output, messages, volumes and surfaces with `reproduce`; by default the same, or the defect named; recon-all's `brainmask.auto.mgz` of the recorded heads: every byte"
+
+[[record]]
+id = "freesurfer-watershed"
+larmorx = "`larmorx freesurfer mri_watershed` (clean room, `crates/larmorx-fs-volumes`)"
+reference = "FreeSurfer 8.2.0's `mri_watershed`, run beside larmorx in a folder made for the case"
+status = "`experimental` ({freesurfer-watershed.pass} of {freesurfer-watershed.compared} cases identical)"

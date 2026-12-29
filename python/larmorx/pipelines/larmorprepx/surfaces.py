@@ -7,8 +7,10 @@
 4. :func:`segmentation_on_t1w`: FreeSurfer's segmentations on the T1w's grid.
 5. :func:`native_surfaces`: the surfaces in the T1w's space, and what is measured on them.
 6. :func:`cortical_ribbon`: the voxels between the two surfaces; :func:`cortex_masks`: the vertices that are cortex.
-7. :func:`register_to_fslr`: the way to fsLR, the template surface both hemispheres share.
+7. :func:`register_to_fslr`: the way to fsLR, the template surface both hemispheres share; :func:`refine_by_folds`: the same
+   refined by the folds.
 8. :func:`surfaces_on_fslr`, :func:`maps_on_fslr`: the surfaces and the measures there.
+9. :func:`second_contrast`: the T2w image on the T1w, by the cortex' surface.
 
 A pair of files is the left hemisphere's and the right one's, in this order.
 
@@ -24,17 +26,19 @@ Corrected by default (``upstream_defects="reproduce"`` gives fMRIPrep's result):
 - PIPE-107: a voxel of the refined mask's rim is judged by the grey matter around it; within seven voxels of the image's
   first planes the neighbourhood comes out empty (a negative start of a slice counts from the other end), so such
   a voxel is never taken in. Here the neighbourhood ends at the border.
+- PIPE-114: the T2w's way to the T1w is made of two, as a functional run's, and multiplied in the wrong order, as there (PIPE-108).
 """
 
 from __future__ import annotations
 
+import logging
 import os
 import re
 import shutil
 from collections.abc import Mapping
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 
 import numpy as np
 
@@ -43,18 +47,20 @@ from larmorx.pipelines.larmorprepx import _cifti, _gifti, _lta
 from larmorx.pipelines.larmorprepx._images import read, write_like
 from larmorx.pipelines.larmorprepx.settings import Settings
 from larmorx.pipelines.larmorprepx.templates import FsLR
-from larmorx.pipelines.larmorprepx.tools import Tool, freesurfer_variables, port
+from larmorx.pipelines.larmorprepx.tools import Tool, freesurfer_variables, own, port
 from larmorx.pipelines.larmorprepx.work import Work, stage
 
 __all__ = [
     "BrainMask",
     "Cortex",
     "CortexMaps",
+    "FoldsWay",
     "FsLRSurfaces",
     "HeadWay",
     "Pair",
     "Reconstruction",
     "ReconstructionError",
+    "SecondContrast",
     "Surfaces",
     "cortex_masks",
     "cortical_ribbon",
@@ -64,12 +70,15 @@ __all__ = [
     "programs",
     "reconstruction",
     "refine_brain_mask",
+    "refine_by_folds",
     "register_reconstruction",
     "register_to_fslr",
+    "second_contrast",
     "segmentation_on_t1w",
     "surfaces_on_fslr",
 ]
 
+_LOGGER = logging.getLogger("larmorx.larmorprepx")
 #: The left hemisphere's file and the right one's.
 Pair = tuple[Path, Path]
 HEMISPHERES = (("L", "lh"), ("R", "rh"))
@@ -90,10 +99,11 @@ ON_SURFACE = ("white", "pial", "inflated", "sphere", "sphere.reg", "thickness", 
 @dataclass(frozen=True)
 class Reconstruction:
     """FreeSurfer's ``folder`` of a participant and the ``files`` the pipeline reads in it, by their names below it
-    (``"surf/lh.white"``)."""
+    (``"surf/lh.white"``); ``tools``: what made it, when larmorprepx did (:mod:`.reconall`)."""
 
     folder: Path = field(metadata={"not_in_key": True})
     files: Mapping[str, Path]
+    tools: tuple[Tool, ...] = field(default=(), metadata={"not_in_key": True})
 
     def __getitem__(self, name: str) -> Path:
         return self.files[name]
@@ -123,18 +133,26 @@ def reconstruction(folder: str | os.PathLike[str]) -> Reconstruction:
             if (root / name).is_file():
                 names.append(name)
                 break
+    if (
+        root / "mri/T2.mgz"
+    ).is_file():  # the T2w image that recon-all refined the outer surface with
+        names.append("mri/T2.mgz")
     return Reconstruction(root, {n: root / n for n in names})
 
 
-def programs() -> list[tuple[str, str, str]]:
+def programs(second: bool = False) -> list[tuple[str, str, str]]:
     """The programs with a clean room and a replica, or a replica alone, that these stages run, and what for
-    (:func:`.tools.check`)."""
+    (:func:`.tools.check`); ``second``: with a T2w image (:func:`second_contrast`)."""
+    t2w = [
+        ("freesurfer", p, "the T2w image on the T1w") for p in ("bbregister", "tkregister2_cmdl")
+    ]
     return [
         ("freesurfer", "mri_robust_register", "FreeSurfer's head on the T1w"),
         ("freesurfer", "mri_vol2vol", "FreeSurfer's segmentations on the T1w"),
         ("freesurfer", "mris_convert", "the surfaces as GIFTI files"),
         ("freesurfer", "mris_expand", "the surface in the middle of the cortex"),
         ("workbench", "wb_command", "the cortical ribbon and fsLR"),
+        *(t2w if second else ()),
     ]
 
 
@@ -562,6 +580,107 @@ def register_to_fslr(
 
 
 @dataclass(frozen=True)
+class FoldsWay:
+    """The participant's ``sphere`` on fsLR, laid there by its folds, and of each hemisphere what tells whether it is laid well.
+    ``agreement``: the correlation of its folds' depth with the average's. ``ambiguity``: how little the place stands out.
+    ``area``, ``shape``: how much the triangles' areas and shapes changed (the logarithm to base 2, the mean; 1: doubled or
+    halved). ``moved``: how far the vertices lie from where FreeSurfer's registration puts them (mm on a sphere of 100 mm, the
+    mean). ``kept``: the folds found no clear place, so the sphere is FreeSurfer's, and the numbers are those of the one turned
+    away."""
+
+    sphere: Pair
+    agreement: tuple[float, float]
+    ambiguity: tuple[float, float]
+    area: tuple[float, float]
+    shape: tuple[float, float]
+    moved: tuple[float, float]
+    kept: tuple[bool, bool]
+    tools: tuple[Tool, ...] = ()
+
+
+#: Above this ambiguity a cortex may have been laid on the wrong folds (docs/api/surface-register.md).
+AMBIGUOUS = 0.75
+
+
+@stage("folds", version=1)
+def refine_by_folds(
+    sphere: Pair,
+    sulc: Pair,
+    before: Pair,
+    template: FsLR,
+    *,
+    distortion: Literal["gentle", "moderate"] = "gentle",
+    lesion: Path | None = None,
+    white: Pair | None = None,
+    pial: Pair | None = None,
+    out_dir: Path,
+    settings: Settings,
+) -> FoldsWay:
+    """The participant's cortex laid on fsLR by the folds alone: larmorx's own registration (:func:`larmorx.surface.register`), in
+    the place where fMRIPrep runs MSM. ``sphere``: before any registration; ``sulc``: the folds' depth, FreeSurfer's;
+    ``before``: :func:`register_to_fslr`'s, which stands where the folds find no clear place. ``distortion``: how much it may
+    stretch: ``"gentle"``, about as much as MSM, or ``"moderate"``, about half of FreeSurfer's registration.
+    ``lesion``: a mask on the T1w's grid: what the folds say there counts nothing (with ``white`` and ``pial``, which say where
+    the cortex is)."""
+    from larmorx import surface
+
+    if template.fine is None or template.folds is None:
+        raise ValueError("the way refined by the folds needs fsLR's fine sphere and its folds")
+    files, found = [], []
+    for i, (_, h) in enumerate(HEMISPHERES):
+        weight = None
+        if lesion is not None:
+            assert white is not None and pial is not None
+            weight = surface.lesion_weight(lesion, white[i], pial[i], n_threads=settings.n_threads)
+        done = surface.register(
+            sphere[i], sulc[i], template.fine[i], template.folds[i],
+            invert=True, distortion=distortion, weight=weight, n_threads=settings.n_threads,
+        )  # fmt: skip
+        path = Path(out_dir) / f"{h}.folds.surf.gii"
+        if done.ambiguity > AMBIGUOUS:
+            shutil.copyfile(before[i], path)
+        else:
+            done.sphere.save_sphere(path)
+        files.append(path)
+        found.append(done)
+    left, right = found
+
+    def both(value: Any) -> Any:
+        return value(left), value(right)
+
+    return FoldsWay(
+        (files[0], files[1]),
+        agreement=both(lambda d: d.agreement[0]),
+        ambiguity=both(lambda d: d.ambiguity),
+        area=both(lambda d: d.area_mean),
+        shape=both(lambda d: d.shape_mean),
+        moved=tuple(_apart(d.sphere.points, p) for d, p in zip(found, before, strict=True)),  # type: ignore[arg-type]
+        kept=both(lambda d: d.ambiguity > AMBIGUOUS),
+        tools=own("lx.surface.register"),
+    )
+
+
+def _tell(folds: FoldsWay) -> None:
+    """How well it went, in the run's messages (also when the stage's result is one from before)."""
+    _LOGGER.info(
+        "fsLR: the folds agree with the average's at %.2f and %.2f; %.1f and %.1f mm from FreeSurfer's registration",
+        *folds.agreement, *folds.moved,
+    )  # fmt: skip
+    for side, kept in zip(("left", "right"), folds.kept, strict=True):
+        if kept:
+            _LOGGER.warning(
+                "the %s hemisphere's folds find no clear place on fsLR: FreeSurfer's registration stands", side
+            )  # fmt: skip
+
+
+def _apart(points: np.ndarray, other: Path) -> float:
+    """How far two spheres' points lie from each other on the sphere (mm, radius 100; the mean)."""
+    a, b = (np.asarray(p, dtype=np.float64) for p in (points, _gifti.read(other).of("POINTSET").data))  # fmt: skip
+    a, b = (p / np.linalg.norm(p, axis=1, keepdims=True) for p in (a, b))
+    return float(200 * np.arcsin(np.minimum(np.linalg.norm(a - b, axis=1) / 2, 1)).mean())
+
+
+@dataclass(frozen=True)
 class FsLRSurfaces:
     """The participant's surfaces with fsLR's vertices."""
 
@@ -692,6 +811,64 @@ def _described(template: FsLR) -> dict[str, Any]:
 
 
 # ------------------------------------------------------------------------------------------------
+# 9. The T2w image
+
+
+@dataclass(frozen=True)
+class SecondContrast:
+    """The T2w ``image`` on the T1w's grid, and the raw images (``sources``) it was made from."""
+
+    image: Path
+    sources: tuple[Path, ...] = field(metadata={"not_in_key": True})
+    tools: tuple[Tool, ...] = ()
+
+
+@stage("t2w", version=1)
+def second_contrast(
+    reference: Path,
+    made: Reconstruction,
+    to_t1w: Path,
+    t1w: Path,
+    sources: tuple[Path, ...],
+    *,
+    out_dir: Path,
+    settings: Settings,
+) -> SecondContrast:
+    """sMRIPrep's stage 7: ``reference``, the participant's T2w image or the average of several, registered to the cortex' surface
+    (``bbregister --t2 --init-coreg``) and interpolated once on the grid of the ``t1w`` (Lanczos)."""
+    from larmorx import ants, freesurfer
+    from larmorx.transforms._linalg import matmul
+    from larmorx.transforms.chain import _itk_linear_text
+
+    out = Path(out_dir)
+    implementation, tool = port("freesurfer", "bbregister", settings)
+    found = out / "bbregister.lta"
+    with freesurfer_variables(settings, made.folder.parent):
+        freesurfer.bbregister(
+            reference, made.folder.name, found, t2=True, init_coreg=True, dof6=True, gm_proj_abs=2, wm_proj_abs=1, nolog=True,
+            subjects_dir=made.folder.parent, implementation=implementation, **settings.tool,
+        )  # fmt: skip
+    way, head = _lta.read_way(found), _way(to_t1w)
+    whole, theirs = matmul(way, head), matmul(head, way)
+    corners = np.array([[x, y, z, 1.0] for x in (-80, 80) for y in (-110, 80) for z in (-60, 90)])
+    apart = float(np.linalg.norm((corners @ (whole - theirs).T)[:, :3], axis=1).max())
+    if apart > 0:
+        detail = "the way from FreeSurfer's space to the T1w's is multiplied on the wrong side of the way to it: "
+        detail += f"{apart:.3g} mm on the head's outside" if settings.reproduce else f"on its own here ({apart:.3g} mm on the head's outside)"  # fmt: skip
+        _defects.warn([("PIPE-114", "sMRIPrep init_anat_fit_wf", settings.upstream_defects, detail)])  # fmt: skip
+    path = out / "to_t1w.txt"
+    path.write_text(_itk_linear_text(theirs if settings.reproduce else whole), encoding="utf-8", newline="\n")  # fmt: skip
+    laid = ants.apply_transforms(
+        reference, t1w, path, interpolation="LanczosWindowedSinc", precision="float32", **settings.tool
+    )  # fmt: skip
+    image = write_like(np.asarray(laid.data, dtype=np.float32), read(t1w), out / "t2w.nii.gz", n_threads=settings.n_threads)  # fmt: skip
+    for f in out.iterdir():
+        if f not in (path, image):
+            shutil.rmtree(f) if f.is_dir() else f.unlink()
+    return SecondContrast(image, tuple(sources), (tool, *own("antsApplyTransforms")))
+
+
+# ------------------------------------------------------------------------------------------------
 # Everything, in order
 
 
@@ -699,7 +876,8 @@ def _described(template: FsLR) -> dict[str, Any]:
 class Cortex:
     """What the surface part gives. ``made``: FreeSurfer's folder; ``way``: between its head and the T1w; ``aseg``,
     ``aparc``: its segmentations on the T1w's grid; ``surfaces``; ``ribbon``: the cortex' voxels; ``vertices``: the cortex'
-    vertices; ``sphere``: the participant's, on fsLR; for CIFTI files, the surfaces and maps there."""
+    vertices; ``sphere``: the participant's, on fsLR, by FreeSurfer's registration; ``folds``: the same refined by the folds
+    (``None``: not asked for); for CIFTI files, the surfaces and maps there."""
 
     made: Reconstruction
     way: HeadWay
@@ -709,10 +887,16 @@ class Cortex:
     ribbon: Path
     vertices: Pair
     sphere: Pair
+    folds: FoldsWay | None = None
     on_fslr: FsLRSurfaces | None = None
     maps: CortexMaps | None = None
     #: What made the ribbon, the cortex' vertices and the sphere on fsLR.
     tools: tuple[Tool, ...] = ()
+
+    @property
+    def to_fslr(self) -> Pair:
+        """The sphere that leads to fsLR: the refined one when there is one."""
+        return self.sphere if self.folds is None else self.folds.sphere
 
 
 def fit_cortex(
@@ -723,10 +907,13 @@ def fit_cortex(
     work: Work,
     settings: Settings,
     *,
+    lesion: Path | None = None,
+    distortion: Literal["gentle", "moderate"] = "gentle",
     cifti: bool = False,
 ) -> Cortex:
-    """Stages 4 to 8. ``way`` is :func:`register_reconstruction`'s; ``t1w``: the T1w without its bias field; ``cifti``:
-    surfaces and maps on fsLR too."""
+    """Stages 4 to 8. ``way`` is :func:`register_reconstruction`'s; ``t1w``: the T1w without its bias field; ``lesion``: a
+    mask on its grid; ``cifti``: surfaces and maps on fsLR too. The way to fsLR is refined by the folds when ``template``
+    holds the average's, with this ``distortion`` (:func:`refine_by_folds`)."""
     head = made["mri/T1.mgz"]
     aseg, aparc = (
         work.run(segmentation_on_t1w, made[f"mri/{name}.mgz"], head, t1w, way.to_t1w, settings=settings)
@@ -736,15 +923,23 @@ def fit_cortex(
     ribbon = work.run(cortical_ribbon, t1w, native.white, native.pial, settings=settings)
     vertices = work.run(cortex_masks, native.midthickness, native.thickness, settings=settings)
     sphere = work.run(register_to_fslr, native.registration, template, settings=settings)
-    there = maps = None
-    if cifti:
-        there = work.run(
-            surfaces_on_fslr, native.white, native.pial, native.midthickness, sphere, template,
-            settings=settings,
+    folds = None
+    if template.folds is not None:
+        hidden = {} if lesion is None else {"lesion": lesion, "white": native.white, "pial": native.pial}  # fmt: skip
+        folds = work.run(
+            refine_by_folds, native.sphere, native.sulc, sphere, template, distortion=distortion, **hidden, settings=settings
         )  # fmt: skip
-        maps = work.run(
-            maps_on_fslr, native, vertices, sphere, there.midthickness, template,
-            subject=made.folder.name, settings=settings,
-        )  # fmt: skip
+        _tell(folds)
     tools = (_workbench(settings)[1],)
-    return Cortex(made, way, aseg, aparc, native, ribbon, vertices, sphere, there, maps, tools)
+    done = Cortex(made, way, aseg, aparc, native, ribbon, vertices, sphere, folds, tools=tools)
+    if not cifti:
+        return done
+    there = work.run(
+        surfaces_on_fslr, native.white, native.pial, native.midthickness, done.to_fslr, template,
+        settings=settings,
+    )  # fmt: skip
+    maps = work.run(
+        maps_on_fslr, native, vertices, done.to_fslr, there.midthickness, template,
+        subject=made.folder.name, settings=settings,
+    )  # fmt: skip
+    return replace(done, on_fslr=there, maps=maps)

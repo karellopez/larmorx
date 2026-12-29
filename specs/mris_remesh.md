@@ -225,7 +225,7 @@ after: <average quality as %g>`, an empty line. (**No rebuild follows the last s
 A surface of the point count and triangle count (surfio's allocation); each point's current and original coordinates
 set to its coordinates rounded to `float`; each triangle in order attached to its three points (the missing neighbour
 links added, as the surface spec's face attachment does); the neighbour lists completed (surfio §87); the metric
-properties computed.
+properties computed. A GIFTI output's `SurfaceCenterX/Y/Z` are the new surface's: the middle of its box after the last faces that cut others were smoothed away.
 
 ## 11. Failures, defects and their switches (`larmorx_core::defects`)
 

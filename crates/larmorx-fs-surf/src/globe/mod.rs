@@ -53,8 +53,6 @@ struct Pairs {
     near: Vec<Places>,
     /// The distances wanted, as angles on the sphere.
     wanted: Vec<Row>,
-    /// The most rows of a pack.
-    most: usize,
 }
 
 #[derive(Debug)]

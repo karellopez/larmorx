@@ -50,10 +50,17 @@ def anatomy(n: int, larger: float = 0.0) -> np.ndarray:
     return labels
 
 
+#: What a rare tissue of the ventricles (the choroid plexus) has for a mean.
+RARE = {31: 45.0, 63: 45.0}
+
+
 @cache
-def atlas() -> bytes:
-    """An atlas of 32^3 prior points and 16^3 points of classes: each prior point its label and its neighbours'."""
+def atlas(rare: bool = False) -> bytes:
+    """An atlas of 32^3 prior points and 16^3 points of classes: each prior point its label and its neighbours'.
+    ``rare``: the lower half of the ventricles holds the choroid plexus too, in so few subjects at most points that
+    no class of it was trained there."""
     labels = anatomy(32)
+    mean = MEAN | RARE
     priors: dict[tuple, list] = {}
     classes: dict[tuple, set] = {}
     for i in np.ndindex(32, 32, 32):
@@ -62,13 +69,18 @@ def atlas() -> bytes:
             q = int(labels[tuple(np.clip(np.array(i) + d, 0, 31))])
             count[q] = count.get(q, 0) + 1
         priors[i] = [(k, n / 9) for k, n in sorted(count.items())]
+        if rare and labels[i] in (4, 43) and i[1] >= 14:
+            few = 0.2 if (i[0] + i[1] + i[2]) % 7 == 0 else 0.002
+            own = {4: 31, 43: 63}[int(labels[i])]
+            priors[i] = sorted([(k, p * (1 - few)) for k, p in priors[i]] + [(own, few)])
+            count[own] = 1
         classes.setdefault(tuple(v // 2 for v in i), set()).update(count)
     out = [struct.pack(">fff3i3i2i", 5.0, 2.0, 4.0, 32, 32, 32, 16, 16, 16, 1, 1)]
     for x, y, z in np.ndindex(16, 16, 16):
         own = sorted(classes[x, y, z])
         out.append(struct.pack(">2i", len(own), 100))
         for k in own:
-            out.append(struct.pack(">iff", k, MEAN[k] + ((x * 7 + y * 3 + z * 5) % 5) * 0.5, 16.0 + (x + y + z) % 3))  # fmt: skip
+            out.append(struct.pack(">iff", k, mean[k] + ((x * 7 + y * 3 + z * 5) % 5) * 0.5, 16.0 + (x + y + z) % 3))  # fmt: skip
     for i in np.ndindex(32, 32, 32):
         out.append(struct.pack(">2i", len(priors[i]), 100))
         out += [struct.pack(">if", *k) for k in priors[i]]

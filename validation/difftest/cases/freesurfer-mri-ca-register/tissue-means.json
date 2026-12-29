@@ -1,0 +1,209 @@
+{
+ "defect": null,
+ "description": "-cross-sequence-new: the scale between two tissues in double precision",
+ "expect": "pass",
+ "found": {
+  "detail": "reproduce: FreeSurfer's: v.txt: displacements up to 1e-06, 134 means (up to 8e-06); fix, without a notice: v.txt: displacements up to 1e-06, 134 means (up to 8e-06)",
+  "n": 254,
+  "seed": "20261228",
+  "shrink_moves": [],
+  "signature": [
+   "fix, without a notice",
+   "reproduce: FreeSurfer's"
+  ]
+ },
+ "id": "tissue-means",
+ "implementations": [
+  "clean-room"
+ ],
+ "reason": "",
+ "recipe": {
+  "extra": {
+   "head": {
+    "dtype": "uint8",
+    "fall": 2,
+    "gain": 95,
+    "kind": "one",
+    "larger": 3,
+    "noise": 1,
+    "seed": 288951015,
+    "spots": 30
+   }
+  },
+  "features": {
+   "area": 1,
+   "atlas sigma": 4,
+   "averages": 64,
+   "blur": 1,
+   "distance": 1,
+   "dt": 0.1,
+   "dtype": "uint8",
+   "exp_k": 40,
+   "extreme": false,
+   "fall": 2,
+   "folds": 0,
+   "gain": 95,
+   "head": "one",
+   "intensities": "j.txt",
+   "jacobian": 0.5,
+   "label": 2,
+   "larger ventricles": 3,
+   "levels": 1,
+   "likelihood": 0.1,
+   "longest": 0.1,
+   "map": 0.2,
+   "momentum": 0.5,
+   "noise": 1,
+   "option -A": false,
+   "option -B": true,
+   "option -DIST": false,
+   "option -DT": false,
+   "option -GSMOOTH": false,
+   "option -J": false,
+   "option -K": false,
+   "option -LIKELIHOOD": false,
+   "option -LL": false,
+   "option -L_LABEL": false,
+   "option -M": true,
+   "option -MAP": false,
+   "option -MAX_GRAD": false,
+   "option -NEG": false,
+   "option -NOCEREBELLUM": false,
+   "option -REGULARIZE": false,
+   "option -REGULARIZE_MEAN": false,
+   "option -RELABEL": false,
+   "option -RENORM": false,
+   "option -RESET": true,
+   "option -S": false,
+   "option -SMOOTHNESS": false,
+   "option -TWM": false,
+   "option -USEVAR": false,
+   "option -WM": false,
+   "option -area": false,
+   "option -mask": false,
+   "option -no-re-init": false,
+   "option -ri": false,
+   "option -scale_smoothness": false,
+   "option -secondpassrenorm": false,
+   "option -side": false,
+   "option -uncompress": false,
+   "option -write_gca": false,
+   "option way": true,
+   "own likelihood": 0.5,
+   "ratio": false,
+   "regular means": 0.5,
+   "regular variances": 0.1,
+   "scaled": 1,
+   "searched steps": false,
+   "side": "-RH",
+   "sigma": 3,
+   "smoothness": 5,
+   "spots": 30,
+   "start": "-T",
+   "steps": 2,
+   "way": "-cross-sequence-new"
+  },
+  "groups": [
+   {
+    "args": [
+     "-levels",
+     "1"
+    ],
+    "name": "-levels",
+    "optional": false
+   },
+   {
+    "args": [
+     "-N",
+     "2"
+    ],
+    "name": "-N",
+    "optional": false
+   },
+   {
+    "args": [
+     "-FIXED"
+    ],
+    "name": "-FIXED",
+    "optional": false
+   },
+   {
+    "args": [
+     "-VF",
+     "v.txt"
+    ],
+    "name": "-VF",
+    "optional": true
+   },
+   {
+    "args": [
+     "-M",
+     "0.5"
+    ],
+    "name": "-M",
+    "optional": true
+   },
+   {
+    "args": [
+     "-B",
+     "1"
+    ],
+    "name": "-B",
+    "optional": true
+   },
+   {
+    "args": [
+     "-RESET",
+     "-RESET_AVGS",
+     "64"
+    ],
+    "name": "-RESET",
+    "optional": true
+   },
+   {
+    "args": [
+     "-cross-sequence-new"
+    ],
+    "name": "way",
+    "optional": true
+   },
+   {
+    "args": [
+     "-T",
+     "h.lta"
+    ],
+    "name": "start",
+    "optional": false
+   },
+   {
+    "args": [
+     "h.mgh",
+     "a.gca",
+     "o.m3z"
+    ],
+    "name": "files",
+    "optional": false
+   }
+  ],
+  "inputs": {},
+  "n": 254,
+  "options": [
+   "-B",
+   "-FIXED",
+   "-M",
+   "-N",
+   "-RESET",
+   "-VF",
+   "-levels",
+   "start",
+   "way"
+  ],
+  "seed": "20261228",
+  "tool": "freesurfer-mri-ca-register"
+ },
+ "rule": null,
+ "status": "fixed",
+ "suite": "freesurfer-mri-ca-register-clean-room",
+ "tier": "smoke",
+ "tool": "freesurfer-mri-ca-register"
+}

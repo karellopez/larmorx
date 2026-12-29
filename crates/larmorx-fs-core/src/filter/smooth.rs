@@ -21,8 +21,9 @@ use crate::process::{Process, Stop, codes};
 use crate::sse;
 use crate::volume::{Dst, VolOut, Vols};
 
-/// The rows of a slice the pass from slice to slice takes together.
+/// The rows of a slice the pass from slice to slice takes together, and with more than two threads: each holds them of every slice.
 const ROWS: usize = 8;
+const FEWER: usize = 4;
 /// Values below this in size cannot overflow a weighted sum.
 const LARGE: f32 = 1e37;
 
@@ -118,11 +119,12 @@ fn smooth(
         );
     }
     if let Some(k) = across {
-        let mut tiles: Vec<Vec<&mut [[u8; 4]]>> = (0..h.div_ceil(ROWS))
+        let together = if threads > 2 { FEWER } else { ROWS };
+        let mut tiles: Vec<Vec<&mut [[u8; 4]]>> = (0..h.div_ceil(together))
             .map(|_| Vec::with_capacity(d))
             .collect();
         for slice in v.chunks_mut(w * h) {
-            for (t, rows) in tiles.iter_mut().zip(slice.chunks_mut(ROWS * w)) {
+            for (t, rows) in tiles.iter_mut().zip(slice.chunks_mut(together * w)) {
                 t.push(rows);
             }
         }

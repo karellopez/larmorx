@@ -5,7 +5,7 @@
 - **Validated:** larmorx freesurfer mris_place_surface (the clean room, crates/larmorx-fs-surfaces)
 - **Reference:** FreeSurfer 8.2.0's mris_place_surface, run beside larmorx in a folder made for the case; recon-all's own files and log
 - **Test data:** larmorx-testdata `c9e326c56e38`, tier `standard`
-- **Generated:** 2026-12-27 on Linux x86_64, with `python -m larmorx_validation parity freesurfer-place --tier standard`
+- **Generated:** 2026-12-28 on Linux x86_64, with `python -m larmorx_validation parity freesurfer-place --tier standard`
 - **Original programs:** 581 runs: 0 from the oracle cache, 581 run (581 never cached: the original varies); cache `<workspace>/oracles/cache`, mode `use`
 
 **Compared:** 419 chosen lines on 25 made heads (voxels of 0.7 to 2 mm, oblique volumes, volumes of whole and of real numbers, surfaces that cross themselves), seeded heads with seeded options, and recon-all's calls on the recorded heads: exit status, both streams and every file written.
@@ -30,7 +30,7 @@
 
 | Component | Version |
 |---|---|
-| larmorx | 0.1.0rc1 (6f92d6a4c304) |
+| larmorx | 0.1.0rc1 (a43679a1934b) |
 | larmorx-testdata | c9e326c56e38 |
 | Python | 3.12.16 |
 | Platform | Linux x86_64 (Linux-6.8.0-138-generic-x86_64-with-glibc2.35) |

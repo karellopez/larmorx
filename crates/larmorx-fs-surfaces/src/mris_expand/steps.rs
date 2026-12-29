@@ -138,6 +138,7 @@ impl Way<'_> {
     }
 
     fn step(&mut self, p: &mut Process, s: &mut Shape, averages: i32) -> Result<(), Stop> {
+        // T:x-other
         self.wide = if let Some(spacer) = &self.spacer {
             spacer.measure(p, s)?
         } else {
@@ -147,11 +148,12 @@ impl Way<'_> {
         if let Some(h) = &mut self.holds {
             h.look(s, &self.start, &mut self.target);
         }
+        // T:x-measure
         let mut d = self.pull(p, s, averages)?;
+        // T:x-pull
         self.tries.rule = Rule {
             longest: LONGEST,
             voxel: self.wide,
-            short: true,
         };
         self.tries.begin(s);
         moves::step(
@@ -161,6 +163,7 @@ impl Way<'_> {
             &mut self.refused,
             self.o.dt as f32,
         );
+        // T:moves
         if self.o.weights.longest_spring != 0.0
             && let Some(h) = &mut self.holds
         {
@@ -260,7 +263,10 @@ pub(super) fn expand(
     if let Some(mut share) = share {
         // (the shares of a map are for `-tmap`; after a `-thickness` behind it nobody takes them)
         shares = share.shares.filter(|_| o.own);
-        aim(p, s, share.sphere, &mut share.pial, share.wide)?;
+        // T:x-begin
+        let pial = &mut share.pial;
+        aim(p, s, share.sphere, pial, share.wide, share.radius)?;
+        // T:x-aim
         outer = share.pial;
         // every vertex takes part from here on, those without a thickness too; those outside the label stay where they are
         if share.outside.is_some() {
@@ -300,6 +306,8 @@ pub(super) fn expand(
     let mut layout = Layout::default();
     // (FreeSurfer's count of steps goes on from one surface to the next, less the steps of the rounds planned: not all of them come)
     let mut done = 0i64;
+    // (the snapshots' own does not go back)
+    let mut made = 0i64;
     let all = i64::from(plan.rounds) * i64::from(plan.steps);
     for k in 1..=o.surfaces {
         way.target = if o.share {
@@ -324,7 +332,10 @@ pub(super) fn expand(
         way.spacer = if lean { Spacer::new(s) } else { None };
         way.tries = Tries::new(across, p.mode().reproduce(), layout, s);
         if o.snapshots.is_some() {
-            write_targets(p, surface, s, &way.target, output, k)?;
+            if k == 1 {
+                snapshot(p, surface, s, output, 0)?;
+            }
+            write_targets(p, surface, s, &way.target, output, k - 1)?;
         }
         let mut averages = o.averages[0];
         while averages >= o.averages[1] {
@@ -333,10 +344,11 @@ pub(super) fn expand(
                 done += 1;
                 p.put_out(format!("\rstep {done} of {all}     ").as_bytes());
                 way.step(p, s, averages)?;
+                made += 1;
                 if o.snapshots
-                    .is_some_and(|n| n > 0 && done % i64::from(n) == 0)
+                    .is_some_and(|n| n > 0 && made % i64::from(n) == 0)
                 {
-                    snapshot(p, surface, s, output, done)?;
+                    snapshot(p, surface, s, output, made)?;
                 }
             }
             if averages == 0 {

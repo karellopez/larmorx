@@ -30,6 +30,10 @@ const SERIES: [f32; 6] = [
     63.0 / 2_883_584.0,
 ];
 
+/// The rows of neighbours fetched at a time: what is written is read again when it has left the processor's queue of writes, and all of it
+/// stays in the nearest cache (six of 4, 6, 8, 12, 16, 24 and all 76: `validation/investigations/freesurfer-cleanroom-surfaces/kernels`, `pair_rows`).
+const AHEAD: usize = 6;
+
 /// The fours of the vertices at some places.
 #[inline(always)]
 pub(super) fn fetch(from: &Near, places: &[Places], to: &mut [Four]) {
@@ -46,7 +50,16 @@ struct Sums {
     by: Many,
     far_squares: Many,
     pull: Triple<Many>,
-    far: Many,
+    /// As whole numbers, which stand in the same order: the compiler keeps their greatest in one vector (of floats it made four).
+    far: [u32; LANES],
+}
+
+impl Sums {
+    /// Whether a square is above a number.
+    #[inline(always)]
+    fn beyond(&self, x: f32) -> bool {
+        self.far.iter().any(|&f| f32::from_bits(f) > x)
+    }
 }
 
 #[inline(always)]
@@ -57,15 +70,6 @@ fn dot(a: Triple<Many>, b: Triple<Many>) -> Many {
 #[inline(always)]
 fn size(x: Many) -> Many {
     Many(x.0.map(f32::abs))
-}
-
-#[inline(always)]
-fn larger(a: Many, b: Many) -> Many {
-    let mut r = [0f32; LANES];
-    for i in 0..LANES {
-        r[i] = if a.0[i] > b.0[i] { a.0[i] } else { b.0[i] };
-    }
-    Many(r)
 }
 
 /// The angle of chords `c` whose squares are `x`, where they are above [`NEAR`].
@@ -83,12 +87,37 @@ fn angle(c: Many, x: Many) -> Many {
     a
 }
 
+/// Lists for the rows fetched at a time.
+struct Lists {
+    fours: Vec<Four>,
+    q: [Vec<f32>; 3],
+}
+
+impl Lists {
+    fn of(rows: usize) -> Lists {
+        Lists {
+            fours: vec![[0.0; 4]; rows * LANES],
+            q: lists(rows),
+        }
+    }
+
+    /// The positions at some rows of places, each coordinate in a list of its own.
+    #[inline(always)]
+    fn fill(&mut self, at: &Near, places: &[Places]) {
+        let fours = &mut self.fours[..places.len() * LANES];
+        fetch(at, places, fours);
+        turn(fours, self.q.each_mut().map(|l| &mut l[..]));
+    }
+}
+
 /// The sums over some rows, with every distance a chord or, `ANGLES`, an angle beyond.
 #[inline(always)]
 fn rows<const PULL: bool, const ANGLES: bool>(
-    q: &[Vec<f32>; 3],
+    at: &Near,
+    near: &[Places],
     wanted: &[[f32; LANES]],
     p: Triple<Many>,
+    to: &mut Lists,
 ) -> Sums {
     let none = Many([0.0; LANES]);
     let mut s = Sums {
@@ -97,32 +126,48 @@ fn rows<const PULL: bool, const ANGLES: bool>(
         by: none,
         far_squares: none,
         pull: [none; 3],
-        far: none,
+        far: [0; LANES],
     };
-    for (r, wanted) in wanted.iter().enumerate() {
-        let y = less(row(q, r + 1), p);
-        let x = dot(y, y);
-        let c = x.sqrt();
-        let d = if ANGLES { angle(c, x) } else { c };
-        let e = d.sub(Many(*wanted));
-        s.squares = s.squares.add(e.mul(e));
-        s.by = s.by.add(e.mul(d));
-        s.far_squares = s.far_squares.add(d.mul(d));
-        s.far = larger(s.far, x);
-        if PULL {
-            // (no offset pulls nowhere)
-            let mut by = [0f32; LANES];
-            for i in 0..LANES {
-                by[i] = e.0[i] / if c.0[i] > 1e-15 { c.0[i] } else { 1e-15 };
-            }
-            for k in 0..3 {
-                s.pull[k] = s.pull[k].add(y[k].mul(Many(by)));
-            }
-        } else {
-            s.sizes = s.sizes.add(size(e));
+    for (near, wanted) in near.chunks(AHEAD).zip(wanted.chunks(AHEAD)) {
+        to.fill(at, near);
+        for (r, wanted) in wanted.iter().enumerate() {
+            add::<PULL, ANGLES>(&mut s, row(&to.q, r), p, wanted);
         }
     }
     s
+}
+
+/// A row's part of the sums.
+#[inline(always)]
+fn add<const PULL: bool, const ANGLES: bool>(
+    s: &mut Sums,
+    q: Triple<Many>,
+    p: Triple<Many>,
+    wanted: &[f32; LANES],
+) {
+    let y = less(q, p);
+    let x = dot(y, y);
+    let c = x.sqrt();
+    let d = if ANGLES { angle(c, x) } else { c };
+    let e = d.sub(Many(*wanted));
+    s.squares = s.squares.add(e.mul(e));
+    s.by = s.by.add(e.mul(d));
+    s.far_squares = s.far_squares.add(d.mul(d));
+    for i in 0..LANES {
+        s.far[i] = s.far[i].max(x.0[i].to_bits());
+    }
+    if PULL {
+        // (no offset pulls nowhere)
+        let mut by = [0f32; LANES];
+        for i in 0..LANES {
+            by[i] = e.0[i] / if c.0[i] > 1e-15 { c.0[i] } else { 1e-15 };
+        }
+        for k in 0..3 {
+            s.pull[k] = s.pull[k].add(y[k].mul(Many(by)));
+        }
+    } else {
+        s.sizes = s.sizes.add(size(e));
+    }
 }
 
 /// The same sums for one vertex, whatever the distances.
@@ -167,26 +212,24 @@ pub(super) fn look<const PULL: bool>(
     to: &mut [Four],
     e: &mut Energy,
 ) {
-    let mut fours = vec![[0f32; 4]; (pairs.most + 1) * LANES];
-    let mut q = lists(pairs.most + 1);
+    let mut some = Lists::of(AHEAD);
     let (mut squares, mut sizes) = ([0f64; LANES], [0f64; LANES]);
     let (mut by_distance, mut far) = ([0f64; LANES], [0f64; LANES]);
     for pack in &pairs.packs {
         let r = pack.at as usize..(pack.at + pack.rows) as usize;
-        let fours = &mut fours[..(r.len() + 1) * LANES];
-        fetch(at, &[pack.own], &mut fours[..LANES]);
-        fetch(at, &pairs.near[r.clone()], &mut fours[LANES..]);
-        turn(fours, q.each_mut().map(|l| &mut l[..]));
-        let wanted = &pairs.wanted[r];
-        let p = row(&q, 0);
-        let mut s = rows::<PULL, false>(&q, wanted, p);
+        let (near, wanted) = (&pairs.near[r.clone()], &pairs.wanted[r]);
+        some.fill(at, &[pack.own]);
+        let p = row(&some.q, 0);
+        let mut s = rows::<PULL, false>(at, near, wanted, p, &mut some);
         let count = pack.count as usize;
-        if s.far.0.iter().any(|&x| x > NEAR) {
-            s = rows::<PULL, true>(&q, wanted, p);
+        if s.beyond(NEAR) {
+            s = rows::<PULL, true>(at, near, wanted, p, &mut some);
         }
-        if s.far.0.iter().any(|&x| x > FAR) {
+        if s.beyond(FAR) {
+            let mut all = Lists::of(near.len() + 1);
+            all.fill(at, &[&[pack.own][..], near].concat());
             for i in 0..count {
-                let t = one(&q, wanted, i);
+                let t = one(&all.q, wanted, i);
                 s.squares.0[i] = t[0] as f32;
                 s.sizes.0[i] = t[1] as f32;
                 s.by.0[i] = t[5] as f32;

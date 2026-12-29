@@ -10,11 +10,14 @@
 //! lattice's points then fall between its voxels.
 //!
 //! Nothing is downloaded here: [`to_fetch`] says what to fetch, from where and into which folder,
-//! and larmorx's Python package does it at the first use.
+//! and the `larmorx` command and larmorx's Python package do it at the first use, by the library's one
+//! service ([`larmorx_core::assets`], whose table has the files' addresses, sizes and SHA-256).
 
 use std::io::Read;
 use std::path::{Path, PathBuf};
 
+pub use larmorx_core::assets::ToFetch;
+use larmorx_core::assets::{self, table};
 use larmorx_fs_core::Environment;
 use larmorx_fs_core::files::path_of;
 use sha2::{Digest, Sha256};
@@ -29,39 +32,17 @@ pub const MASK: &str = "711-2B_as_mni_average_305_mask";
 /// The atlas's grid: 256³ voxels of 1 mm.
 pub const SIDE: usize = 256;
 
-/// FreeSurfer's public content store (spec §3.2), where the fetched files come from.
-const STORE: &str =
-    "https://surfer.nmr.mgh.harvard.edu/pub/dist/freesurfer/repo/annex.git/annex/objects/";
+/// The two images that FreeSurfer distributes, by their roots.
+const KNOWN: [&str; 2] = [ATLAS, MASK];
 
-/// A file FreeSurfer distributes: its name, size, SHA-256 and folder in the store.
-struct Known {
-    name: &'static str,
-    sha256: &'static str,
-    folder: &'static str,
+/// The image of a root of [`KNOWN`] in the table of the files larmorx fetches.
+fn known(name: &str) -> Option<&'static assets::File> {
+    let name = KNOWN.iter().find(|k| **k == name)?;
+    table::FREESURFER_TALAIRACH.file(&format!("average/{name}.4dfp.img"))
 }
-
-const KNOWN: [Known; 2] = [
-    Known {
-        name: ATLAS,
-        sha256: "c3b831fa24ac7962f32437ce52c44eb495dd3583fafb287ea1970b3d195eed5d",
-        folder: "6f3/e34",
-    },
-    Known {
-        name: MASK,
-        sha256: "07fd8fd7f95492b2aed699864b0524241ca661bbe92cb302f365a1a0700f4fe7",
-        folder: "10c/52c",
-    },
-];
 
 /// The size of a 256³ single-precision image.
 const BYTES: usize = SIDE * SIDE * SIDE * 4;
-
-impl Known {
-    fn url(&self) -> String {
-        let key = format!("SHA256E-s{BYTES}--{}.4dfp.img", self.sha256);
-        format!("{STORE}{}/{key}/{key}", self.folder)
-    }
-}
 
 /// The grid of an atlas's image.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -119,25 +100,12 @@ pub struct Atlas {
 }
 
 /// The environment variable that names larmorx's data cache (every tool's).
-pub const CACHE_ENV: &str = "LARMORX_DATA_DIR";
+pub const CACHE_ENV: &str = assets::CACHE_ENV;
 
-/// The folder of FreeSurfer 8.2.0's atlases in larmorx's data cache: `$LARMORX_DATA_DIR`, else the
-/// platform's user cache folder (`$XDG_CACHE_HOME` or `~/.cache` on Linux, `~/Library/Caches` on
-/// macOS, `%LOCALAPPDATA%` on Windows) with `larmorx` in it.
+/// The folder of FreeSurfer 8.2.0's atlases in larmorx's data cache ([`assets::cache_dir`]).
 pub fn data_folder(env: &Environment) -> Option<PathBuf> {
-    let var = |n: &str| env.non_empty(n).map(path_of);
-    let base = var(CACHE_ENV).or_else(|| {
-        if cfg!(windows) {
-            var("LOCALAPPDATA").map(|d| d.join("larmorx").join("cache"))
-        } else if cfg!(target_os = "macos") {
-            var("HOME").map(|d| d.join("Library").join("Caches").join("larmorx"))
-        } else {
-            var("XDG_CACHE_HOME")
-                .or_else(|| var("HOME").map(|d| d.join(".cache")))
-                .map(|d| d.join("larmorx"))
-        }
-    })?;
-    Some(base.join("freesurfer-8.2.0").join("average"))
+    let base = assets::cache_dir(&|n| env.non_empty(n).map(|v| path_of(v).into()))?;
+    Some(base.join(table::FREESURFER_FOLDER).join("average"))
 }
 
 /// The folders an atlas is looked for in: `given` alone, else `$FREESURFER_HOME/average` and
@@ -160,16 +128,6 @@ fn found(env: &Environment, given: Option<&Path>, atlas: &str) -> Option<PathBuf
     places(env, given).into_iter().find(has)
 }
 
-/// A file of FreeSurfer's distribution that larmorx fetches.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct ToFetch {
-    /// Its name in the folder.
-    pub name: String,
-    pub url: String,
-    pub bytes: u64,
-    pub sha256: &'static str,
-}
-
 /// What a run with FreeSurfer's own atlas lacks: larmorx's data cache folder and the files to
 /// fetch into it; `None` when the atlas is there, is another one, or has no folder to go to.
 pub fn to_fetch(
@@ -181,16 +139,9 @@ pub fn to_fetch(
         return None;
     }
     let folder = data_folder(env)?;
-    let files = KNOWN
-        .iter()
-        .filter(|k| !image_path(&folder, k.name).is_file())
-        .map(|k| ToFetch {
-            name: format!("{}.4dfp.img", k.name),
-            url: k.url(),
-            bytes: BYTES as u64,
-            sha256: k.sha256,
-        })
-        .collect();
+    let images = |f: &assets::File| f.path.ends_with(".img");
+    let mut files = assets::to_fetch(&table::FREESURFER_TALAIRACH, &folder, images);
+    files.sort_by_key(|f| !f.name.starts_with(ATLAS));
     Some((folder, files))
 }
 
@@ -208,13 +159,13 @@ pub fn find_folder(
     for d in places(env, given) {
         m.push_str(&format!(" {}", d.display()));
     }
-    if KNOWN.iter().any(|k| k.name == atlas) {
+    if known(atlas).is_some() {
         m.push_str(
-            "\nFreeSurfer distributes them; larmorx's Python package (pip install larmorx) fetches \
-             them at the first use. By hand, save",
+            "\nFreeSurfer distributes them; larmorx fetches them at the first use (`larmorx fetch \
+             freesurfer-talairach` ahead of it). By hand, save",
         );
-        for k in &KNOWN {
-            m.push_str(&format!("\n  {}\n    as {}.4dfp.img", k.url(), k.name));
+        for k in KNOWN {
+            m.push_str(&format!("\n  {}\n    as {k}.4dfp.img", url(k)));
         }
         match given.map(Path::to_path_buf).or_else(|| data_folder(env)) {
             Some(d) => m.push_str(&format!("\nin {}", d.display())),
@@ -223,6 +174,12 @@ pub fn find_folder(
         m.push_str(", or set FREESURFER_HOME to an installed FreeSurfer 8.2.0");
     }
     Err(m)
+}
+
+/// The address of a known image.
+fn url(name: &str) -> String {
+    let url = known(name).and_then(assets::File::url);
+    url.unwrap_or_default().into_owned()
 }
 
 /// The image file of the 4dfp root `name` in `folder`.
@@ -425,8 +382,9 @@ fn sample_at(
 pub fn load(folder: &Path, atlas: &str) -> Result<Atlas, String> {
     // FreeSurfer's own images need no header (it is not in the store they are fetched from)
     let grid = |name: &str| {
-        let known = KNOWN.iter().any(|k| k.name == name);
-        if known && (atlas == ATLAS || !folder.join(format!("{name}.4dfp.ifh")).is_file()) {
+        if known(name).is_some()
+            && (atlas == ATLAS || !folder.join(format!("{name}.4dfp.ifh")).is_file())
+        {
             Ok(STANDARD)
         } else {
             read_grid(folder, name)
@@ -445,13 +403,13 @@ pub fn load(folder: &Path, atlas: &str) -> Result<Atlas, String> {
             return sample_at(&path, g, &sets, name == MASK);
         }
         let (values, sha) = read_at(&path, &sets)?;
-        match KNOWN.iter().find(|k| k.name == name) {
+        match known(name) {
             Some(k) if k.sha256 != sha => Err(format!(
                 "{}: its SHA-256 is {sha}, FreeSurfer's file has {}; delete it and fetch it again \
                  (from {})",
                 path.display(),
                 k.sha256,
-                k.url()
+                url(name)
             )),
             _ => Ok(values),
         }
@@ -493,16 +451,6 @@ mod tests {
         assert_eq!((s[0][0], s[0][1], s[2][0]), (0.375, 1.0, 0.0));
         assert!(s.iter().all(|a| a.is_sorted()));
         assert_eq!(STANDARD.scanner(), super::super::program::MNI305);
-    }
-
-    #[test]
-    fn the_store_s_addresses() {
-        assert_eq!(
-            KNOWN[1].url(),
-            "https://surfer.nmr.mgh.harvard.edu/pub/dist/freesurfer/repo/annex.git/annex/objects/\
-             10c/52c/SHA256E-s67108864--07fd8fd7f95492b2aed699864b0524241ca661bbe92cb302f365a1a0700f4fe7.4dfp.img/\
-             SHA256E-s67108864--07fd8fd7f95492b2aed699864b0524241ca661bbe92cb302f365a1a0700f4fe7.4dfp.img"
-        );
     }
 
     #[test]

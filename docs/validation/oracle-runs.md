@@ -565,6 +565,17 @@ in each run's `RUN_INFO.txt` (`<workspace>/oracles/fmriprep-25.2.6-yardstick/<ru
 | `ds000228-sub-pixar008-surfaces` | 147 |
 | `ds002422-sub-02-surfaces` | 202 |
 
+## FreeSurfer 8.2.0 on what fMRIPrep gave FreeSurfer 7.3.2 (2026-12-28)
+
+For [larmorprepx's own reconstruction](../larmorprepx/comparison.md) ("The reconstruction itself"): FreeSurfer 8.2.0's `recon-all -no-v8` on the T1w reference and the brain of the three runs with surfaces above, in fMRIPrep's nine calls (without `-parallel`, so that each file belongs to one step), 4 threads (ITK 1), `LC_ALL=C.UTF-8`, every step
+recorded (`validation/investigations/larmorprepx-recon-all`: `record.sh`, `queue.sh`). In `<workspace>/oracles/freesurfer-8.2.0/fmriprep-inputs/<run>/`, private. All three ended with exit status 0; every voxel and vertex is FreeSurfer 7.3.2's.
+
+| Participant | Steps recorded | Hours (beside other work) |
+|---|---:|---:|
+| `ds000005-sub-01` | 197 | 1.7 |
+| `ds002422-sub-02` | 197 | 2.3 |
+| `ds000228-sub-pixar008` | 197 | 1.6 |
+
 ## sdcflows 2.17.1's own runs (2026-11-08)
 
 sdcflows' BIDS app, the newest release, on eight field-map datasets (the field maps' part B, D8 (d)), in

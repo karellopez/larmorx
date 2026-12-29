@@ -7,7 +7,7 @@
 mod options;
 
 use larmorx_core::defects::{FS_2136, FS_2137, FS_2138, FS_2512, FS_2513};
-use larmorx_fs_core::files::path_of;
+use larmorx_fs_core::files::{as_path, path_of};
 use larmorx_fs_core::{Environment, Process, Stop};
 
 use crate::experts::{self, Experts};
@@ -373,11 +373,11 @@ fn threads(p: &mut Process, o: &Options) -> Result<Vec<u8>, Stop> {
 /// `ln -sf`: a link `name` in `folder` to the file `target` beside it, or what `ln` says when it cannot be made. Where links are not to
 /// be had (a Windows account without the right to make them) the name gets a copy of the file.
 fn link(folder: &[u8], target: &[u8], name: &[u8]) -> Result<(), Vec<u8>> {
-    let mut at = path_of(folder).join(path_of(name));
+    let mut at = path_of(folder).join(as_path(name));
     let mut shown = name.to_vec();
     if at.is_dir() {
         // (a folder of this name gets the link inside)
-        at.push(path_of(target));
+        at.push(as_path(target));
         shown.extend([b"/", target].concat());
     }
     let old = std::fs::symlink_metadata(&at).is_ok();
@@ -395,11 +395,11 @@ fn link(folder: &[u8], target: &[u8], name: &[u8]) -> Result<(), Vec<u8>> {
 
 #[cfg(unix)]
 fn symbolic(_: &[u8], target: &[u8], at: &std::path::Path) -> std::io::Result<()> {
-    std::os::unix::fs::symlink(path_of(target), at)
+    std::os::unix::fs::symlink(as_path(target), at)
 }
 
 #[cfg(windows)]
 fn symbolic(folder: &[u8], target: &[u8], at: &std::path::Path) -> std::io::Result<()> {
-    std::os::windows::fs::symlink_file(path_of(target), at)
-        .or_else(|_| std::fs::copy(path_of(folder).join(path_of(target)), at).map(drop))
+    std::os::windows::fs::symlink_file(as_path(target), at)
+        .or_else(|_| std::fs::copy(path_of(folder).join(as_path(target)), at).map(drop))
 }

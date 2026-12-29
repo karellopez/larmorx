@@ -59,7 +59,9 @@ POINTS = "8 2 2\n-8 2 2\n6 6 -8\ninfo\nnumpoints 3\nuseRealRAS 0\n"
 OWN = {
     "points.dat": lambda: POINTS.encode(),
     "q.m3z": lambda: made.squeezed(label_small),
+    "turned.m3z": lambda: made.squeezed(label_small, share=1.3),
     "w.gca": made.atlas,
+    "p.gca": lambda: made.atlas(True),
     "w.mgh": lambda: made.head(label_small, 5.0, True),
     "wf.mgh": lambda: made.head(label_small, 6.0, False),
 }
@@ -99,10 +101,15 @@ CASES = {
     "white-matter-first": f"{V} -WM {END}",
     "temporal-lobe": f"{V} -TL a.gca {END}",
     "temporal-lobe-earlier": f"{V} -TL a.gca -L h.m3z identity.nofile {GIVEN}",
+    "temporal-lobe-map": f"{V} -MAP .5 -TL a.gca {END}",
+    "temporal-lobe-earlier-map": f"{F} -MAP .5 -TL a.gca -L h.m3z h.lta {GIVEN}",
+    "temporal-lobe-earlier-two": f"{F} -TL two.gca -X h.m3z h.mgh h2.mgh two.gca o.m3z",
+    "temporal-lobe-barrier": f"{F} -LL 0 -LABEL 0 -TL a.gca -X h.m3z {GIVEN}",
     # the atlas
     "smooth-atlas": f"{V} -GSMOOTH 4 {END}",
     "left-smooth": f"{V} -LH -NOCEREBELLUM -GSMOOTH 3 {END}",
     "right": f"{V} -RH {END}",
+    "right-given": f"{V} -RH -INSERT 17 100 20 30 30 2 -X h.m3z {GIVEN}",
     "own-variances": f"{V} -USEVAR {END}",
     "regular": f"{V} -REGULARIZE .3 -REGULARIZE_MEAN .4 {END}",
     "intensities": f"{V} -RENORM r.txt {END}",
@@ -111,6 +118,7 @@ CASES = {
     "flash": f"{V} -FLASH -T h.lta t.mgh pd.gca o.m3z",
     "insert": f"{V} -INSERT 17 100 20 30 30 2 {END}",
     "subjects-histograms": f"{V} -histo-norm {END}",
+    "subjects-histograms-dark": f"{F} -histo-norm -mask m.mgh {END}",
     "scales": f"{V} -ri i.txt -ri j.txt {END}",
     "sequence": f"{V} -cross-sequence {END}",
     "sequence-new": f"{V} -cross-sequence-new {END}",
@@ -131,6 +139,7 @@ CASES = {
     "aligned-start": f"{V} -align -T h.lta g.mgh a.gca o.m3z",
     "aligned-start-float": "-levels 2 -N 1 -FIXED -A 16 -VF v.txt -align -T h.lta f.mgh a.gca o.m3z",
     "aligned-start-loose": "-levels 2 -N 1 -FIXED -tol 1 -align -write_gca q.gca -T h.lta g.mgh a.gca o.m3z",
+    "aligned-start-terms": f"{V} -align -DIST 1 -area 1 -T h.lta g.mgh a.gca o.m3z",
     # squeezed nodes relieved
     "uncompress": f"{V} -uncompress -X q.m3z {GIVEN}",
     "uncompress-searched": f"-levels 2 -N 40 -uncompress -VF v.txt -X q.m3z {GIVEN}",
@@ -140,6 +149,10 @@ CASES = {
     "ventricles-first-level": f"{ALONE} -MIN_AVGS 16384 wf.mgh w.gca o.m3z",
     "ventricles-then-all": "-levels 1 -N 2 -FIXED -VF v.txt -bigventricles -MIN_AVGS 16384 wf.mgh w.gca o.m3z",
     "ventricles-none": f"{ALONE} {END}",
+    "ventricles-placed": f"{ALONE} -MIN_AVGS 4096 -T h.lta w.mgh p.gca o.m3z",
+    "ventricles-placed-float": f"{ALONE} -MIN_AVGS 4096 -T h.lta wf.mgh p.gca o.m3z",
+    "ventricles-given": f"{ALONE} -MIN_AVGS 4096 -L h.m3z h.lta w.mgh p.gca o.m3z",
+    "ventricles-likelihood": f"{ALONE} -MIN_AVGS 16384 -LIKELIHOOD .5 wf.mgh w.gca o.m3z",
     # the terms
     "map": f"{V} -MAP .5 {END}",
     "distance": f"{V} -DIST 1 {END}",
@@ -151,14 +164,20 @@ CASES = {
     "likelihood": f"{V} -LIKELIHOOD .5 {END}",
     "likelihood-alone": f"-levels 2 -N 2 -FIXED -VF v.txt -LL 0 -LIKELIHOOD .5 {END}",
     "two-likelihoods": f"{F} -LIKELIHOOD .5 {TWO}",
+    "two-likelihoods-control-points": f"{F} -LIKELIHOOD .5 -TWM points.dat {TWO}",
     "control-points": f"{V} -TWM points.dat {END}",
+    "control-points-blurred": f"{V} -B 1 -TWM points.dat -T h.lta dim.mgh a.gca o.m3z",
+    "control-points-tissue": f"{V} -FLASH_PARMS fp.txt -TR 20 -TE 3 -ALPHA 30 -TWM points.dat {END}",
     "relabelled": f"-levels 2 -N 2 -FIXED -RELABEL 1 -VF v.txt {END}",
     "relabelled-later": f"-levels 2 -N 2 -FIXED -RELABEL_AVGS 64 -VF v.txt {END}",
     # the schedule
     "reset": f"-levels 2 -N 1 -FIXED -RESET -RESET_AVGS 64 -VF v.txt {END}",
     "two-passes": f"-levels 2 -N 1 -FIXED -scale_smoothness 1 -VF v.txt {END}",
+    "two-passes-ended": f"-levels 2 -N 1 -FIXED -scale_smoothness 1 -MIN_AVGS 100 -VF v.txt {END}",
+    "levels-ended": f"-levels 4 -N 1 -FIXED -MIN_AVGS 16 -VF v.txt {END}",
     "unscaled": f"-levels 2 -N 1 -FIXED -scale_smoothness 0 -VF v.txt {END}",
     "folds-allowed": f"{V} -NEG 1 {END}",
+    "folds-given": f"{V} -NEG 1 -X turned.m3z {GIVEN}",
     "zero-nodes": f"{V} -Z 0 {END}",
     "no-blur": f"{V} -S 0 {END}",
     # several images
@@ -178,6 +197,7 @@ CASES = {
     "two-flash": f"{V} -FLASH -T h.lta t.mgh t.mgh pd.gca o.m3z",
     "two-for-one": f"{F} -T h.lta h.mgh h2.mgh a.gca o.m3z",
     "two-inserted": f"{F} -INSERT 17 100 20 30 30 2 {TWO}",
+    "two-inserted-aligned": f"{F} -align -INSERT 17 100 20 30 30 2 -write_gca q.gca {TWO}",
     "two-intensities": f"{F} -RENORM r.txt {TWO}",
     "one-of-two": f"{F} -T h.lta h.mgh two.gca o.m3z",
     # what is written
@@ -206,6 +226,10 @@ SEARCHED = {
     "ventricles": (2e-2, 5e-3),
     "ventricles-first-level": (1e-3, 5e-3),
     "ventricles-then-all": (1e-3, 5e-3),
+    "ventricles-placed": (1e-3, 5e-3),
+    "ventricles-placed-float": (1e-3, 5e-3),
+    "ventricles-given": (1e-3, 5e-3),
+    "ventricles-likelihood": (1e-3, 5e-3),
 }
 
 
@@ -377,7 +401,8 @@ def difference(name: str, a: str | bytes | None, b: str | bytes | None, near: fl
         if x.shape != y.shape:
             return f"{x.shape} against {y.shape}"
         e = np.abs(x[:, :3] - y[:, :3]).max()
-        means = (x[:, 3] != y[:, 3]).sum()
+        # (a class's mean to the last of single precision's digits)
+        means = (np.abs(x[:, 3] - y[:, 3]) > 2e-7 * np.abs(x[:, 3]) + 1e-6).sum()
         return "" if e <= near and not means else f"displacements up to {e:.3g}, {means} means (up to {np.abs(x[:, 3] - y[:, 3]).max():.3g})"  # fmt: skip
     if len(a) == len(b) and (at := volume_of(name, a)):
         # the places of the nodes as a volume's voxels, whatever stands before and after them

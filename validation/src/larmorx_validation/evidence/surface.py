@@ -75,6 +75,14 @@ def diverging(value: np.ndarray, rng: float) -> np.ndarray:
     return PAPER * (1 - np.abs(t)) + np.where(t < 0, NEG, POS) * np.abs(t)
 
 
+def regions(value: np.ndarray, colors: dict[str, list]) -> np.ndarray:
+    """Each vertex in its region's colour; one without a region light grey."""
+    out = np.tile(np.array([200, 195, 186]) / 255.0, (len(value), 1))
+    for k, c in colors.items():
+        out[value == float(k)] = np.array(c[:3]) / 255.0
+    return out
+
+
 PALETTES = {"folds": folds, "sequential": sequential, "diverging": diverging}
 
 
@@ -209,9 +217,11 @@ class Surface:
         note: str = "",
         instead: str = "",
         ends: tuple[str, str] | None = None,
+        colors: dict[int, tuple] | None = None,
     ) -> None:
         """Values the panels can be painted with; ``None``: each panel's own (``instead``: the paint of a panel
-        that has none, an input's). ``ends``: words at the colour bar's two ends in place of its numbers."""
+        that has none, an input's). ``ends``: words at the colour bar's two ends in place of its numbers.
+        ``colors`` with the palette ``regions``: value -> (red, green, blue, name), a colour table's."""
         d = {
             "id": pid,
             "label": label,
@@ -221,6 +231,7 @@ class Surface:
             "note": note,
             **({"else": instead} if instead else {}),
             **({"ends": list(ends)} if ends else {}),
+            **({"colors": {str(k): list(c) for k, c in colors.items()}} if colors else {}),
         }
         self.paints.append(d)
         d |= {"own": True} if value is None else self._store(f"paints:{pid}", value.astype("<f4"))
@@ -276,7 +287,11 @@ class Surface:
                 p = next(x for x in self.paints if x["id"] == p["else"])
                 paint = p["id"]
             value = self.values[f"{pid}:{paint}" if p.get("own") else f"paints:{paint}"]
-            colour = PALETTES[p["palette"]](value.astype(np.float64), p["range"])
+            colour = (
+                regions(value, p["colors"])
+                if p["palette"] == "regions"
+                else PALETTES[p["palette"]](value.astype(np.float64), p["range"])
+            )
         else:
             colour = (diverging if signed else sequential)(value.astype(np.float64), rng)
         # (two programs' panels are often the same picture: it is drawn once)

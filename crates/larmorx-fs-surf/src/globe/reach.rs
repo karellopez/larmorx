@@ -32,8 +32,10 @@ pub struct Reach {
 #[derive(Clone, Debug, Default)]
 pub struct Rings7 {
     start: Vec<u32>,
-    /// How many of each list are of the whole rings.
+    /// How many of each list are of the whole rings, and how many of those drawn, the first ones, are of the last whole ring: these stand in
+    /// the list twice.
     whole: Vec<u16>,
+    twice: Vec<u16>,
     near: Vec<u32>,
     distance: Vec<f32>,
 }
@@ -96,16 +98,19 @@ struct Search<'a> {
     /// The vertices found, and where each ring ends.
     all: Vec<u32>,
     ends: Vec<usize>,
+    /// The edges of a vertex that lead to the next ring.
+    out: Vec<(u32, f32)>,
     /// Of a ring: the directions its vertices are seen in, and the cosine of the angle to the nearest one drawn.
     toward: [Vec<f32>; 3],
     nearest: Vec<f32>,
 }
 
 impl Search<'_> {
-    /// The rings around `v`: the next ring is found from the last one's edges, with the least way there; then the ways along the ring's own
-    /// edges are looked at, in the ring's order.
+    /// The rings around `v`. A vertex's way is the least one there is over the ring before; then the ways along the ring's own edges are looked
+    /// at, in the ring's order. Its edges are gone through once for both: with its own way known, it gives the next ring theirs.
     fn walk(&mut self, v: u32) {
-        let step = self.reach.rings as u32 + 1;
+        let rings = self.reach.rings as u32;
+        let step = rings + 1;
         if self.now > u32::MAX - 2 * step {
             self.seen.fill(Seen::default());
             self.now = 0;
@@ -122,44 +127,51 @@ impl Search<'_> {
         };
         let p = self.at[v as usize];
         let mut from = 0;
-        for r in 1..=self.reach.rings as u32 {
+        for r in 0..=rings {
             let end = self.all.len();
             for i in from..end {
                 let u = self.all[i] as usize;
-                let far = self.seen[u].along;
                 let edges = self.start[u] as usize..self.start[u + 1] as usize;
+                let (own, after) = (now + r, now + r + 1);
+                let mut far = self.seen[u].along;
+                self.out.clear();
                 for (&w, &e) in self.near[edges.clone()].iter().zip(&self.edge[edges]) {
+                    let s = self.seen[w as usize];
+                    let d = e + s.along;
+                    if s.ring == own && d < far {
+                        far = d;
+                    }
+                    if s.ring < now || s.ring == after {
+                        self.out.push((w, e));
+                    }
+                }
+                self.seen[u].along = far;
+                if r == rings {
+                    continue;
+                }
+                for &(w, e) in &self.out {
                     let s = &mut self.seen[w as usize];
                     let d = e + far;
                     if s.ring < now {
                         *s = Seen {
-                            ring: now + r,
+                            ring: after,
                             along: d,
                         };
                         self.all.push(w);
-                    } else if s.ring == now + r && d < s.along {
+                    } else if d < s.along {
                         s.along = d;
                     }
                 }
             }
+            if r == rings {
+                break;
+            }
             from = end;
-            if r <= 2 {
+            if r < 2 {
                 // (straight to the first two rings)
                 for &w in &self.all[end..] {
                     self.seen[w as usize].along = length(&p, &self.at[w as usize]);
                 }
-            }
-            for &w in &self.all[end..] {
-                let mut best = self.seen[w as usize].along;
-                let edges = self.start[w as usize] as usize..self.start[w as usize + 1] as usize;
-                for (&u, &e) in self.near[edges.clone()].iter().zip(&self.edge[edges]) {
-                    let s = self.seen[u as usize];
-                    let d = e + s.along;
-                    if s.ring == now + r && d < best {
-                        best = d;
-                    }
-                }
-                self.seen[w as usize].along = best;
             }
             self.ends.push(self.all.len());
         }
@@ -266,6 +278,7 @@ impl Globe {
                 now: 0,
                 all: Vec::with_capacity(512),
                 ends: Vec::with_capacity(reach.rings + 1),
+                out: Vec::with_capacity(16),
                 toward: Default::default(),
                 nearest: Vec::new(),
             };
@@ -280,6 +293,7 @@ impl Globe {
                     part.distance.push(length(&at[v as usize], &at[w as usize]));
                 }
                 part.whole.push((ends(reach.whole) - 1) as u16);
+                let mut twice = 0;
                 let mut random = Stream::new(reach.seed, order.old_of()[v as usize]);
                 for r in reach.whole.max(1)..=reach.rings {
                     if reach.each == 0 || r < reach.whole {
@@ -292,12 +306,16 @@ impl Globe {
                     } else {
                         s.draw(v, ring.clone(), &mut random, &mut taken);
                     }
+                    if r == reach.whole {
+                        twice = taken.len() as u16;
+                    }
                     for &i in &taken {
                         let w = s.all[ring.start + i];
                         part.near.push(w);
                         part.distance.push(s.seen[w as usize].along);
                     }
                 }
+                part.twice.push(twice);
             }
         });
         let mut all = Rings7::default();
@@ -305,6 +323,7 @@ impl Globe {
             let base = all.near.len() as u32;
             all.start.extend(p.start.iter().map(|s| s + base));
             all.whole.extend(p.whole);
+            all.twice.extend(p.twice);
             all.near.extend(p.near);
             all.distance.extend(p.distance);
         }
@@ -367,6 +386,7 @@ impl Rings7 {
             out.near.extend(&self.near[r.start..r.start + many]);
             out.distance.extend(&self.distance[r.start..r.start + many]);
             out.whole.push(many as u16);
+            out.twice.push(0);
         }
         out.start.push(out.near.len() as u32);
         out
@@ -412,19 +432,21 @@ impl Rings7 {
             for (v, to) in part {
                 let r = self.of(v);
                 let whole = usize::from(self.whole[v]);
-                for (i, to) in to.iter_mut().enumerate() {
+                let twice = whole + usize::from(self.twice[v]);
+                for (i, to) in to.iter_mut().enumerate().skip(whole) {
                     let (w, d) = (self.near[r.start + i], self.distance[r.start + i]);
-                    if i >= whole {
-                        // drawn: with the straight one when it stands in the whole rings, else with the other's
-                        let other =
-                            place(v, w, false).or_else(|| place(w as usize, v as u32, true));
-                        if let Some(o) = other {
-                            *to = (d + self.distance[o]) * 0.5;
-                        }
+                    // drawn: with the straight one when it stands in the whole rings, else with the other's
+                    let other = if i < twice {
+                        place(v, w, false)
+                    } else {
+                        place(w as usize, v as u32, true)
+                    };
+                    if let Some(o) = other {
+                        *to = (d + self.distance[o]) * 0.5;
                     }
                 }
                 // the last whole ring's, of those drawn by one of the two
-                for i in whole..r.len() {
+                for i in whole..twice {
                     let (w, d) = (self.near[r.start + i], self.distance[r.start + i]);
                     if let Some(o) = place(v, w, false) {
                         to[o - r.start] += (d - self.distance[o]) * 0.25;
@@ -436,11 +458,10 @@ impl Rings7 {
         let mut more: Vec<(usize, f32)> = Vec::new();
         for v in 0..n {
             let r = self.of(v);
-            for i in r.start + usize::from(self.whole[v])..r.end {
+            let first = r.start + usize::from(self.whole[v]);
+            for i in first..first + usize::from(self.twice[v]) {
                 let w = self.near[i] as usize;
-                if place(v, self.near[i], false).is_some()
-                    && let Some(o) = place(w, v as u32, false)
-                {
+                if let Some(o) = place(w, v as u32, false) {
                     more.push((o, (self.distance[i] - self.distance[o]) * 0.25));
                 }
             }
@@ -486,7 +507,6 @@ impl Patch {
                     }
                 }
             }
-            p.most = p.most.max(rows);
         }
         self.pairs = p;
     }

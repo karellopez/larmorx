@@ -42,6 +42,7 @@ class Out:
     unit: str
     where: str  # the line above a vertex's numbers
     map_note: str = ""  # what the comparisons' maps show
+    names: dict[str, str] | None = None  # a value's name (a region's)
 
     @property
     def base(self) -> str:
@@ -61,11 +62,15 @@ def step(ctx: core.Context, tool: str, program: str, case: str, run: str, which:
 
 
 def comparisons(ctx: core.Context, program: str, sides: list[Side], outs: list[Out], values: dict[str, dict[str, np.ndarray]],
-                effect: tuple[str, str] | None, compact: bool = False) -> list[dict]:  # fmt: skip
+                effect: tuple[str, str] | None, compact: bool = False, tune: Callable[[list[dict]], list[dict]] | None = None,
+                judge: Callable[[dict], dict | None] | None = None) -> list[dict]:  # fmt: skip
     """Every comparison with its numbers and its maps, an output each. ``values``: run -> output -> array;
     ``effect``: the words of FreeSurfer's output less its input (the run ``in``); ``compact``: a distance's map is computed
-    by the viewer, from the two surfaces."""
+    by the viewer, from the two surfaces. ``tune``: a page's own list of comparisons, made of the usual one; ``judge``: its
+    verdict and reason (none: the usual ones) for a comparison with numbers that differ."""
     diffs = fs.comparisons(program, sides, "fs")
+    if tune:
+        diffs = tune(diffs)
     if effect:
         diffs.append({"id": "fs-in", "a": "fs", "b": "in", "kind": "effect", "label": f"{fs.original_name(program)} − its input", "port": "original", "links": [],
                       "role_label": "the original against its input: what the program changed", "on": "a"})  # fmt: skip
@@ -87,6 +92,10 @@ def comparisons(ctx: core.Context, program: str, sides: list[Side], outs: list[O
     same = {x["id"]: all(m["identical"] for m in x["metrics"].values()) for x in diffs}
     files = " and in ".join(f"`{o.base}`" for o in outs)
     fs.exact_verdicts([x for x in diffs if x["kind"] != "effect"], same, files, program)
+    if judge:
+        for x in diffs:
+            if x["kind"] != "effect":
+                x.update(judge(x) or {})
     if effect:
         diffs[-1]["verdict"], diffs[-1]["reason"] = None, effect[1]
     return diffs
@@ -96,17 +105,23 @@ def example(ctx: core.Context, *, ex_id: str, program: str, tool: str, entry, si
             source: tuple[str, str, dict, str], outs: list[Out], runs: dict[str, dict[str, np.ndarray]], effect: tuple[str, str] | None,
             shape: str, paint: str, title: str, summary: str, shows: str | Callable[[dict], str], command: str, note: str, caption: str,
             facts: list[dict], side: str = "lateral", zoom: float = 1.0, vertex: int | None = None, lines: dict | None = None,
-            tables: list | None = None, cut: surface_cut.Cut | None = None) -> dict:  # fmt: skip
+            tables: list | None = None, cut: surface_cut.Cut | None = None, tune: Callable[[list[dict]], list[dict]] | None = None,
+            judge: Callable[[dict], dict | None] | None = None, where: dict | None = None, times: str = "",
+            names: dict[str, tuple[str, str]] | None = None, shown: tuple[list[str], list[str]] = ([], [])) -> dict:  # fmt: skip
     """The example's JSON. ``source``: the input panel's name, its line, its arrays and the shape it is drawn on; ``runs``:
     a run's arrays (its outputs and its own paints); ``shows``: the sentence, or a function of the comparisons; ``cut``: the
-    image cut through the chosen vertex, with these surfaces' lines (a panel's or ``shapes:<id>``)."""
+    image cut through the chosen vertex, with these surfaces' lines (a panel's or ``shapes:<id>``). ``tune`` and ``judge``:
+    see :func:`comparisons`; ``where`` and ``times``: the facts on the call and its seconds when it is no recorded step; ``names``: a run's
+    own name and second line; ``shown``: further runs and comparisons that the page shows at first."""
     info = entry.info()
     name, sub, arrays, on = source
     sf.add("in", "input", name, sub, arrays, shape=on)
     for s in sides:
-        label, line = fs.label(program, s)
+        label, line = (names or {}).get(s.label) or fs.label(program, s)
         sf.add(s.label, s.who, label, line, runs[s.label])
-    diffs = comparisons(ctx, program, sides, outs, {"in": arrays, **runs}, effect, sf.compact)
+    diffs = comparisons(
+        ctx, program, sides, outs, {"in": arrays, **runs}, effect, sf.compact, tune, judge
+    )
     by = {x["id"]: x for x in diffs}
     ports = [s.label for s in sides if s.who != "original" and s.mode == "fix"]
     first = outs[0]
@@ -114,8 +129,8 @@ def example(ctx: core.Context, *, ex_id: str, program: str, tool: str, entry, si
         towards = surface.normals(runs["fs"]["position"].reshape(-1, 3), faces) @ surface.camera(hemi, side)[2]  # fmt: skip
         d = np.linalg.norm((runs["fs"]["position"].astype(np.float64) - arrays["position"]).reshape(-1, 3), axis=1)  # fmt: skip
         vertex = int(np.argmax(np.where(towards > 0.8, d, -1.0)))
-    default = {"output": first.id, "shape": shape, "paint": paint, "side": side, "vertex": vertex, "zoom": zoom, "panels": ["in", "fs", *ports],
-               "diffs": [*(["fs-in"] if effect else []), *(f"{p}-fs" for p in ports)], "compare": {"a": "in" if effect else "fs", "b": "fs" if effect else ports[-1]}}  # fmt: skip
+    default = {"output": first.id, "shape": shape, "paint": paint, "side": side, "vertex": vertex, "zoom": zoom, "panels": ["in", "fs", *shown[0], *ports],
+               "diffs": [*(["fs-in"] if effect else []), *(f"{p}-fs" for p in ports), *shown[1]], "compare": {"a": "in" if effect else "fs", "b": "fs" if effect else ports[-1]}}  # fmt: skip
     rot = surface.camera(hemi, side)
     near = {"zoom": zoom, "at": vertex}
     post_p = {
@@ -140,21 +155,22 @@ def example(ctx: core.Context, *, ex_id: str, program: str, tool: str, entry, si
         cuts["cut"], cut_still = surface_cut.store(ctx, cut, named, faces, vertex)
     ds = page.data_of(head)
     extra = [["The original against its input: what the program changed", ["fs-in"]]] if effect else []  # fmt: skip
-    good = all(x["verdict"] == "bit-identical" for x in diffs if x["kind"] == "main")
-    n_ports = "Both ports give" if len(ports) == 2 else "The replica gives"
+    accounted = ("bit-identical", "identical-cr", "d13") if judge else ("bit-identical",)
+    good = all(x["verdict"] in accounted for x in diffs if x["kind"] == "main")
+    n_ports = "Both ports give" if len(ports) == 2 else "The clean room gives" if ports == ["clean-fix"] else "The replica gives"  # fmt: skip
     text = shows(by) if callable(shows) else shows
     return {
         "id": ex_id, "title": title, "summary": summary,
         "facts": [
             {"label": "Data", "text": f"{ds['dataset']}, {ds['subject']} ({ds['licence']}): {page.HEADS[head]}; the {side_name(hemi)} hemisphere, {sf.count:,} vertices and {len(faces):,} faces. A cortical surface shows no face"},
-            {"label": "Step", "text": f"recon-all's step {info['step'].split('-')[0].lstrip('0')} on this head (classic stream), its folder rebuilt as it was before the step"},
+            where or {"label": "Step", "text": f"recon-all's step {info['step'].split('-')[0].lstrip('0')} on this head (classic stream), its folder rebuilt as it was before the step"},
             {"label": "Command", "text": f"`{command}`"},
             *facts,
-            {"label": "Seconds", "text": page.seconds(program, sides, info)},
+            {"label": "Seconds", "text": times or page.seconds(program, sides, info)},
             {"label": "Programs", "text": "; ".join(info["versions"].values())},
         ],
         "surface": sf.describe(),
-        "outputs": [{"id": o.id, "kind": o.kind, "name": o.name, "label": f"{o.base}: {o.name.lower()}", "unit": o.unit, "windows": [], "where": o.where, "map_note": o.map_note} for o in outs],
+        "outputs": [{"id": o.id, "kind": o.kind, "name": o.name, "label": f"{o.base}: {o.name.lower()}", "unit": o.unit, "windows": [], "where": o.where, "map_note": o.map_note, **({"names": o.names} if o.names else {})} for o in outs],
         "panels": sf.panels, "diffs": diffs, "default": default,
         "poster": {"aspect": 1, "panels": post_p, "diffs": post_d, "ranges": ranges, "caption": caption, **({"cut": cut_still} if cut else {})},
         "chain": None, "metrics_note": note,

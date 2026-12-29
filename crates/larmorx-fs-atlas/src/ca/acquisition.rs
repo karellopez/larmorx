@@ -227,7 +227,9 @@ fn most_like(p: &mut Process, file: &File, input: &Mri) -> Result<i32, End> {
             a2 += a * a;
             c2 += c * c;
         }
-        both / (a2.sqrt() * c2.sqrt())
+        let size = a2.sqrt() * c2.sqrt();
+        // (values that no subject has are like none)
+        if size == 0.0 { 0.0 } else { both / size }
     };
     p.note(
         &FS_1355,

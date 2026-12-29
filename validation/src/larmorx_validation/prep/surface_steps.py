@@ -196,6 +196,19 @@ def _sphere(run: Recorded) -> surfaces.Pair:
     return _pair(run, "space-fsLR_desc-msmsulc_sphere.surf.gii")
 
 
+def _folds_recorded(run: Recorded) -> Results:
+    return _named("refined fsLR sphere", _sphere(run)) if _has(run) else {}
+
+
+def _folds(run: Recorded, settings: Settings, folder: Path) -> Results:
+    s = _native(run)
+    before = _pair(run, "space-fsLR_desc-reg_sphere.surf.gii")
+    made = surfaces.refine_by_folds(
+        s.sphere, s.sulc, before, _fslr(run), out_dir=folder, settings=settings
+    )
+    return _named("refined fsLR sphere", made.sphere)
+
+
 def _on_fslr_recorded(run: Recorded) -> Results:
     if not _has(run):
         return {}
@@ -249,7 +262,7 @@ def cortex(run: Recorded, folder: Path) -> surfaces.Cortex | None:
         run.derivative("*_desc-ribbon_mask.nii.gz"),
         _pair(run, "desc-cortex_mask.label.gii"),
         _sphere(run),
-        surfaces.FsLRSurfaces(*on_fslr),
+        on_fslr=surfaces.FsLRSurfaces(*on_fslr),
     )
 
 
@@ -316,5 +329,6 @@ STEPS = (
     ("middle", "the surface in the middle of the cortex (mris_expand)", _middle_recorded, _middle, True),
     ("ribbon", "the cortical ribbon and the cortex' vertices, from the surfaces", _ribbon_recorded, _ribbon),
     ("fslr-way", "the way to fsLR, from the sphere laid on fsaverage", _fslr_way_recorded, _fslr_way),
+    ("fslr-folds", "the way to fsLR refined by the folds: larmorx's own registration, against fMRIPrep's by MSM", _folds_recorded, _folds),
     ("fslr", "surfaces and maps on fsLR, from fMRIPrep's sphere there (MSM's)", _on_fslr_recorded, _on_fslr),
 )  # fmt: skip

@@ -126,7 +126,7 @@ def volume(path: Path, seed: int) -> None:
 T, Q = "-thickness lh.white 0.5 lh.mid", "-thickness -navgs 2 0"
 LINES: dict[str, tuple[str, list[str]]] = {
     "share": ("a share of the thickness: sMRIPrep's call, other shares, names, averages, weights", [
-        T, "-thickness rh.white 0.5 rh.mid", "-thickness fine/lh.white 0.5 fine/lh.mid", f"{Q} lh.white 1 lh.out", f"{Q} lh.white 0 lh.out", f"{Q} lh.white -0.3 lh.out", f"{Q} lh.white 2 lh.out",
+        T, "-thickness -navgs 2 0 alone/lh.white 0.5 lh.out", "-thickness -navgs 1 0 alone/lh.white 0.8 lh.out", "-thickness rh.white 0.5 rh.mid", "-thickness fine/lh.white 0.5 fine/lh.mid", f"{Q} lh.white 1 lh.out", f"{Q} lh.white 0 lh.out", f"{Q} lh.white -0.3 lh.out", f"{Q} lh.white 2 lh.out",
         f"{Q} -pial lh.barepial lh.barewhite 0.5 lh.out", f"{Q} -thickness_name thin lh.white 0.5 lh.out", f"{Q} -thickness_name none lh.white 0.5 lh.out", f"{Q} -pial outer lh.white 0.5 lh.out", f"{Q} -pial none lh.white 0.5 lh.out", f"{Q} -pial lh.outer lh.white 0.5 lh.out",
         "-thickness -navgs 4 1 lh.white 0.5 lh.out", f"{Q} -t 1 lh.white 0.5 lh.out", f"{Q} -nbrs 1 lh.white 0.5 lh.out", f"{Q} -nbrs 3 lh.white 0.5 lh.out", f"{Q} -location 0.4 lh.white 0.5 lh.out", f"{Q} -location 0 lh.white 0.5 lh.out",
         f"{Q} -convex 0.1 -curv 0.2 -nspring 0.1 -tspring 0.2 -angle 0.05 lh.white 0.5 lh.out", f"{Q} -norm 0.3 -max_spring 0.05 -spring_norm 0.1 lh.white 0.8 lh.out", f"{Q} -o outer -angle 0.2 lh.white 0.5 lh.out"]),
@@ -287,8 +287,8 @@ def suite() -> Suite:
         cases=cases,
         run_case=run_case,
         notes="The clean room was written from `specs/mris_expand.md` and runs of FreeSurfer's program. Not compared: `-w` (snapshots) and `-v`, with which FreeSurfer's licence check may "
-        "print the licence file (`-v` prints its own line here and nothing about the vertex, `-w` writes the targets, how far they are, and snapshots, but no log); a run without a sphere (FS-2380: an "
-        "error by default; with `reproduce` the program goes on as FreeSurfer does, and its surface is not FreeSurfer's to the last bit); the calls FreeSurfer never ends (`-t 0`, `-navgs 0 0` with "
+        "print the licence file (`-v` prints its own line here and nothing about the vertex; `-w`'s log, targets and snapshots are from the "
+        "specification alone); the calls FreeSurfer never ends (`-t 0`, `-navgs 0 0` with "
         "a share, `-n` with `-a` and a distance, a label of a few vertices with a share); `-tmap random` with a deviation above 0, whose seed is the clock's.",
         highlights=lambda results: [
             f"**Compared:** {sum(len(v) for _, v in LINES.values())} chosen lines on made surfaces of 258 and 1,026 vertices, seeded surfaces with seeded options, and sMRIPrep's call on recorded heads: exit status, both streams and every file written.",

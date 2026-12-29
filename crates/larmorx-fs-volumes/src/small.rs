@@ -11,6 +11,7 @@ use larmorx_fs_core::files::path_of;
 use larmorx_fs_core::mri::Mri;
 use larmorx_fs_core::{Process, Stop};
 
+use crate::apart::at_once;
 use crate::input::Reader;
 
 /// A volume below this many bytes is read on one thread, a larger one on a few.
@@ -35,6 +36,23 @@ impl Volumes {
     /// The volume, or the program's end with status 1 after the reader's message.
     pub fn need(&mut self, p: &mut Process, name: &[u8]) -> Result<Mri, Stop> {
         self.read(p, name)?.ok_or(Stop::Exit(1))
+    }
+
+    /// Several volumes that are read one after the other: at once where there are threads.
+    pub fn need_all<const N: usize>(
+        &mut self,
+        p: &mut Process,
+        names: [&[u8]; N],
+    ) -> Result<[Mri; N], Stop> {
+        // (a reader each: only one that has a message would have to know of the others, and then they are read in turn)
+        if let Some(all) = at_once(p, |p, k| Volumes::default().read(p, names[k])) {
+            return Ok(all);
+        }
+        let mut all = Vec::with_capacity(N);
+        for name in names {
+            all.push(self.need(p, name)?);
+        }
+        all.try_into().map_err(|_| Stop::Exit(1))
     }
 }
 

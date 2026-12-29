@@ -1,0 +1,236 @@
+{
+ "defect": null,
+ "description": "-INSERT with two images: the first image's mean and variance alone; -align's context judged on the first image",
+ "expect": "pass",
+ "found": {
+  "detail": "reproduce: FreeSurfer's: output: @@ -119,4 +119,4 @@\n      -det = 1.100, M=\n      - 1.03865  -0.07026  -0.04633   2.59044;\n      - 0.03692   1.04555   0.04214  -3.88258;\n      - 0.14428  -0.06952   1.",
+  "n": 301,
+  "seed": "20261231",
+  "shrink_moves": [],
+  "signature": [
+   "reproduce: FreeSurfer's"
+  ]
+ },
+ "id": "inserted-two-aligned",
+ "implementations": [
+  "clean-room"
+ ],
+ "reason": "",
+ "recipe": {
+  "extra": {
+   "head": {
+    "dtype": "uint8",
+    "fall": 15,
+    "gain": 107,
+    "kind": "two",
+    "larger": 5,
+    "noise": 0,
+    "seed": 1984225514,
+    "spots": 30
+   }
+  },
+  "features": {
+   "area": 0.5,
+   "atlas sigma": 4,
+   "averages": 16,
+   "blur": 1,
+   "bright": 100,
+   "distance": 1,
+   "dt": 0.1,
+   "dtype": "uint8",
+   "exp_k": 5,
+   "extreme": false,
+   "fall": 15,
+   "folds": 0,
+   "gain": 107,
+   "head": "two",
+   "intensities": "i.txt",
+   "jacobian": 0,
+   "label": 0.5,
+   "label distance": 20,
+   "larger ventricles": 5,
+   "last level": 16,
+   "levels": 1,
+   "likelihood": 1,
+   "longest": 0.1,
+   "map": 0.5,
+   "momentum": 0,
+   "noise": 0,
+   "option -A": false,
+   "option -B": false,
+   "option -DIST": false,
+   "option -DT": false,
+   "option -EXAMPLE": false,
+   "option -FLASH_PARMS": false,
+   "option -GSMOOTH": false,
+   "option -INSERT": true,
+   "option -J": false,
+   "option -K": false,
+   "option -LABEL_DIST": false,
+   "option -LIKELIHOOD": false,
+   "option -LL": true,
+   "option -L_LABEL": false,
+   "option -M": false,
+   "option -MAP": false,
+   "option -MAX_GRAD": false,
+   "option -MIN_AVGS": false,
+   "option -NEG": false,
+   "option -NOCEREBELLUM": false,
+   "option -NSMALL": false,
+   "option -REGULARIZE": false,
+   "option -REGULARIZE_MEAN": false,
+   "option -RELABEL": false,
+   "option -RENORM": false,
+   "option -RESET": false,
+   "option -S": false,
+   "option -SMOOTHNESS": false,
+   "option -T2MASK": false,
+   "option -TL": false,
+   "option -TOL": true,
+   "option -TWM": false,
+   "option -USEVAR": false,
+   "option -WM": false,
+   "option -area": false,
+   "option -histo-norm": false,
+   "option -mask": false,
+   "option -no-re-init": false,
+   "option -ri": false,
+   "option -scale_smoothness": false,
+   "option -secondpassrenorm": false,
+   "option -side": true,
+   "option -uncompress": false,
+   "option -write_gca": false,
+   "option way": true,
+   "own likelihood": 0.2,
+   "ratio": false,
+   "regular means": 0.2,
+   "regular variances": 0.5,
+   "scaled": 1,
+   "searched steps": false,
+   "side": "-LH",
+   "sigma": 3,
+   "small steps": 3,
+   "smoothness": 0,
+   "spots": 30,
+   "start": "-T",
+   "steps": 1,
+   "tolerance": 0.01,
+   "way": "-align"
+  },
+  "groups": [
+   {
+    "args": [
+     "-levels",
+     "1"
+    ],
+    "name": "-levels",
+    "optional": false
+   },
+   {
+    "args": [
+     "-N",
+     "1"
+    ],
+    "name": "-N",
+    "optional": false
+   },
+   {
+    "args": [
+     "-FIXED"
+    ],
+    "name": "-FIXED",
+    "optional": false
+   },
+   {
+    "args": [
+     "-VF",
+     "v.txt"
+    ],
+    "name": "-VF",
+    "optional": true
+   },
+   {
+    "args": [
+     "-LL",
+     "1"
+    ],
+    "name": "-LL",
+    "optional": true
+   },
+   {
+    "args": [
+     "-LH"
+    ],
+    "name": "-side",
+    "optional": true
+   },
+   {
+    "args": [
+     "-align"
+    ],
+    "name": "way",
+    "optional": true
+   },
+   {
+    "args": [
+     "-TOL",
+     "0.01"
+    ],
+    "name": "-TOL",
+    "optional": true
+   },
+   {
+    "args": [
+     "-INSERT",
+     "17",
+     "100",
+     "20",
+     "30",
+     "30",
+     "2"
+    ],
+    "name": "-INSERT",
+    "optional": true
+   },
+   {
+    "args": [
+     "-T",
+     "h.lta"
+    ],
+    "name": "start",
+    "optional": false
+   },
+   {
+    "args": [
+     "h.mgh",
+     "h2.mgh",
+     "two.gca",
+     "o.m3z"
+    ],
+    "name": "files",
+    "optional": false
+   }
+  ],
+  "inputs": {},
+  "n": 301,
+  "options": [
+   "-FIXED",
+   "-INSERT",
+   "-LL",
+   "-N",
+   "-TOL",
+   "-VF",
+   "-levels",
+   "-side",
+   "start",
+   "way"
+  ],
+  "seed": "20261231",
+  "tool": "freesurfer-mri-ca-register"
+ },
+ "rule": null,
+ "status": "fixed",
+ "suite": "freesurfer-mri-ca-register-clean-room",
+ "tier": "smoke",
+ "tool": "freesurfer-mri-ca-register"
+}

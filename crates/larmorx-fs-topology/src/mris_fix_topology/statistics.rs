@@ -134,7 +134,7 @@ pub(crate) struct Spread {
     first_dot: f64,
     dot_size: f64,
     /// The frequencies of pairs of intensities (inside, outside).
-    joint: Grid,
+    pub joint: Grid,
     pub logs: Logs,
 }
 
@@ -175,14 +175,16 @@ pub(crate) fn smoothed(p: &mut Process, h: &Histogram) -> Result<Histogram, Stop
 }
 
 /// The distribution of the curvatures' pairs.
-struct Pairs {
-    image: Vec<f32>,
-    from: [f32; 2],
-    size: [f32; 2],
-    means: [f32; 2],
+pub(crate) struct Pairs {
+    pub image: Vec<f32>,
+    pub from: [f32; 2],
+    pub size: [f32; 2],
+    pub means: [f32; 2],
+    /// The two curvatures' own distributions.
+    pub each: [Histogram; 2],
 }
 
-fn curvature_pairs(k: &[[f32; 2]]) -> Pairs {
+pub(crate) fn curvature_pairs(k: &[[f32; 2]]) -> Pairs {
     let (mut low, mut high) = ([100_000f32; 2], [-100_000f32; 2]);
     for q in k {
         for a in 0..2 {
@@ -236,6 +238,7 @@ fn curvature_pairs(k: &[[f32; 2]]) -> Pairs {
         from: low,
         size,
         means: [usual_mean(&each_one[0]), usual_mean(&each_one[1])],
+        each: each_one,
     }
 }
 
@@ -374,6 +377,8 @@ pub(crate) struct Around {
     /// The means of the two and their logarithms.
     pub means: [f32; 2],
     pub mean_logs: [f32; 2],
+    /// The two distributions, white and gray.
+    pub counts: [Histogram; 2],
 }
 
 /// The vertices within four edges of a defect's hull that are in no defect: their intensities' distributions. `near` gives a vertex's
@@ -431,12 +436,14 @@ pub(crate) fn around<'a>(
             .map(|&c| logs.single(c))
             .collect::<Vec<f32>>()
     };
-    let (white, gray) = (table(&white), table(&gray));
+    let counts = [white, gray];
+    let (white, gray) = (table(&counts[0]), table(&counts[1]));
     let bin = |v: f32| nearest(v.into()).clamp(0, 255) as usize;
     Ok(Around {
         mean_logs: [white[bin(means[0])], gray[bin(means[1])]],
         white,
         gray,
         means,
+        counts,
     })
 }

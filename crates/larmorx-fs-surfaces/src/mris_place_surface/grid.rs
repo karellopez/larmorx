@@ -9,6 +9,7 @@ use larmorx_core::math;
 use larmorx_fs_core::maths::matrix::Matrix;
 use larmorx_fs_core::mri::{Mri, VolGeom, types};
 use larmorx_fs_core::{Process, Stop};
+use larmorx_fs_surf::threads::{each, pieces, team_size};
 
 /// `FLT_EPSILON` of C, in double precision.
 const EPSILON: f64 = f32::EPSILON as f64;
@@ -17,12 +18,21 @@ const EPSILON: f64 = f32::EPSILON as f64;
 pub(crate) trait Voxel: Copy + Send + Sync + PartialEq {
     /// Whether the volume is one of bytes.
     const BYTES: bool;
+    /// Nothing: 0.
+    const NONE: Self;
     fn number(self) -> f64;
     /// The nearest number a voxel can hold.
     fn of(v: f32) -> Self;
     /// The voxels at the corners of eight cells, each cell by its first voxel's place: the four of the lower side on the first axis in the
     /// order of [`Grid::at`]'s sum, then those behind them. `row` and `slice`: the places from one voxel to the next on the other axes.
     fn corners(voxels: &[Self], at: &[u32; 8], row: usize, slice: usize) -> [Eight; 8];
+    /// The greatest difference between the voxels of two lists, one by one.
+    fn furthest_apart(a: &[Self], b: &[Self]) -> f64 {
+        let pairs = a.iter().zip(b);
+        pairs.fold(0.0, |most, (a, b)| {
+            most.max((a.number() - b.number()).abs())
+        })
+    }
 }
 
 /// Eight numbers.
@@ -30,12 +40,19 @@ pub(crate) type Eight = [f64; 8];
 
 impl Voxel for u8 {
     const BYTES: bool = true;
+    const NONE: u8 = 0;
     #[inline(always)]
     fn number(self) -> f64 {
         f64::from(self)
     }
     fn of(v: f32) -> u8 {
         v as u8
+    }
+    fn furthest_apart(a: &[u8], b: &[u8]) -> f64 {
+        let pairs = a.iter().zip(b);
+        pairs
+            .fold(0u8, |most, (a, b)| most.max(a.abs_diff(*b)))
+            .into()
     }
     #[inline(always)]
     fn corners(voxels: &[u8], at: &[u32; 8], row: usize, slice: usize) -> [Eight; 8] {
@@ -76,6 +93,7 @@ impl Voxel for u8 {
 
 impl Voxel for f32 {
     const BYTES: bool = false;
+    const NONE: f32 = 0.0;
     #[inline(always)]
     fn number(self) -> f64 {
         f64::from(self)
@@ -176,27 +194,35 @@ pub(crate) struct Grid<T> {
 
 impl<T: Voxel> Grid<T> {
     /// The voxels of `m`, each through `of`.
-    pub fn new(p: &mut Process, m: &Mri, of: impl Fn(f32) -> T) -> Result<Grid<T>, Stop> {
+    pub fn new(p: &mut Process, m: &Mri, of: impl Fn(f32) -> T + Sync) -> Result<Grid<T>, Stop> {
         let g = &m.geom;
         let size = [g.width, g.height, g.depth].map(|e| e.max(0) as usize);
         let n = size.iter().product();
+        // (a list as long as the volume, a piece of it to a thread)
+        fn turned<const N: usize, T: Voxel>(
+            v: &[u8],
+            n: usize,
+            of: impl Fn([u8; N]) -> T + Sync,
+        ) -> Vec<T> {
+            let mut all = vec![T::NONE; n];
+            let from = &v.as_chunks::<N>().0[..n];
+            each(team_size(), pieces(&mut all, 1 << 16), |(first, to)| {
+                for (to, b) in to.iter_mut().zip(&from[first..]) {
+                    *to = of(*b);
+                }
+            });
+            all
+        }
         let voxels = match (&m.voxels, m.kind) {
-            (Some(v), types::UCHAR) if v.len() >= n => {
-                v[..n].iter().map(|&b| of(f32::from(b))).collect()
-            }
+            (Some(v), types::UCHAR) if v.len() >= n => turned(v, n, |[b]| of(f32::from(b))),
             (Some(v), types::FLOAT) if v.len() >= 4 * n => {
-                let numbers = v.as_chunks::<4>().0[..n].iter();
-                numbers.map(|b| of(f32::from_le_bytes(*b))).collect()
+                turned(v, n, |b| of(f32::from_le_bytes(b)))
             }
             (Some(v), types::INT) if v.len() >= 4 * n => {
-                let numbers = v.as_chunks::<4>().0[..n].iter();
-                numbers.map(|b| of(i32::from_le_bytes(*b) as f32)).collect()
+                turned(v, n, |b| of(i32::from_le_bytes(b) as f32))
             }
             (Some(v), types::SHORT) if v.len() >= 2 * n => {
-                let numbers = v.as_chunks::<2>().0[..n].iter();
-                numbers
-                    .map(|b| of(f32::from(i16::from_le_bytes(*b))))
-                    .collect()
+                turned(v, n, |b| of(f32::from(i16::from_le_bytes(b))))
             }
             _ => {
                 let mut all = Vec::with_capacity(n);

@@ -48,6 +48,8 @@ reported, status 1: `ERROR: must supply an input`; `ERROR: must supply a label o
    input's colour table and times (whole numbers; degrees of freedom 1; without the input's intent and version).
 9. Reports `mri_cor2label completed SUCCESSFULLY`; status 0 (FS-1960).
 
+**In one pipe** (both streams together, as a script's log has them): the program writes out what it printed after step 3's matrix, then keeps the rest to its end: `Scanning the volume` and `mri_cor2label completed SUCCESSFULLY` (reported) stand before `Loading surf ...`, `Found ...` and all after them (printed) **(observed)**.
+
 ## 3. Threads
 
 One.
@@ -62,7 +64,7 @@ One.
 - FS-1960: a label or an overlay that cannot be written: status 0; larmorx status 1.
 - FS-2515: `--surf-path` after `--surf`: the subject is lost, `<SUBJECTS_DIR>//surf/<hemi>.<surface>` is read, status 1; larmorx reads the file that `--surf-path` names.
 - FS-2516: `--surf-path` where `SUBJECTS_DIR` is not set: an error (status 252), though nothing of a subject is read; larmorx writes the label.
-- FS-1961: a surface's name of 2,000 bytes or more: an abort (status 134); larmorx keeps it.
+- FS-1961: a surface's name of 2,000 bytes or more: `*** buffer overflow detected ***: terminated` on standard error, status 134: with `--surf-path` while the options are read (nothing printed yet), with `--surf` when the whole name is put together (step 1's input read, step 3 before `Loading surf`); larmorx keeps the name.
 
 ## 5. Validation plan (for the clean room)
 

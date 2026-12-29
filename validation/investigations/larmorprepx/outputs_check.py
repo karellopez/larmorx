@@ -24,7 +24,9 @@ def main() -> None:
     )
     more = sorted(b - a)
     print(f"{len(a)} files of fMRIPrep's, {len(a - b)} missing here: {sorted(map(str, a - b))}")
-    print(f"{len(more)} more here, all JSON files: {all(p.suffix == '.json' for p in more)}")
+    print(
+        f"{len(more)} more here; but for JSON files: {[p.name for p in more if p.suffix != '.json']}"
+    )
     for p in sorted(a & b):
         x, y = theirs / p, out / p
         if p.suffix == ".h5":

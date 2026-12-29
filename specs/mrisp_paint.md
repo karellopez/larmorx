@@ -81,6 +81,8 @@ the mean radius, as float. For every vertex (ripped ones too), all in float unle
 - the sample is `(1-du) dv P(u0,v1) + du dv P(u1,v1) + (1-du)(1-dv) P(u0,v0) + du (1-dv) P(u1,v0)`, each weight's product
   first, the terms added in the order written (the order of the first two matters only for which NaN is kept).
 
+A variance below 0 has no root: the text of `errno` it leaves (`Numerical argument out of domain`) is what the next error's first line says (`-variance` without `SUBJECTS_DIR`).
+
 Note the column of a vertex at the pole's far side: a column is folded, its row is not turned by half a turn (FreeSurfer's
 behaviour, kept: it matters only within the last column).
 

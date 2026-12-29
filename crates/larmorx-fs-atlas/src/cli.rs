@@ -137,6 +137,8 @@ pub struct Settings {
     pub least_ratio: f64,
     /// `-ri`'s files.
     pub intensity_files: Vec<Vec<u8>>,
+    /// Whether every option is one that recon-all's calls use, or one that changes no energy.
+    pub usual: bool,
     /// `-invert-and-save`'s morph and inverse.
     pub invert_and_save: Option<(Vec<u8>, Vec<u8>)>,
     /// The names after the options (inputs, atlas, output).
@@ -172,6 +174,7 @@ impl Default for Settings {
             regularize_mean: 0.0,
             align_after: false,
             use_variance: false,
+            usual: true,
             noneg: 1,
             nsmall: 1,
             integration: 0,
@@ -260,6 +263,26 @@ fn shown(a: &Option<Vec<u8>>) -> String {
     )
 }
 
+/// The options of recon-all's calls (`-bigventricles -smoothness` with its own flag), and those that say how many steps are
+/// made. (`-T`, `-A`, `-L`, `-X` and `-N` are single letters.)
+const USUAL: [&str; 15] = [
+    "nobigventricles",
+    "bigventricles",
+    "smoothness",
+    "smooth",
+    "align-after",
+    "mask",
+    "levels",
+    "min_avgs",
+    "fixed",
+    "threads",
+    "t",
+    "a",
+    "l",
+    "x",
+    "n",
+];
+
 /// Parses the options of `argv` (`argv[0]` the program), printing their messages.
 pub fn parse(p: &mut Process, argv: &[Vec<u8>], place: &Place) -> Parsed {
     let mut s = Settings::default();
@@ -268,6 +291,7 @@ pub fn parse(p: &mut Process, argv: &[Vec<u8>], place: &Place) -> Parsed {
         let arg = argv[i].clone();
         let opt = String::from_utf8_lossy(&arg[1..]).into_owned();
         let name = opt.to_ascii_lowercase();
+        s.usual &= USUAL.contains(&name.as_str());
         let mut a = Args { argv, next: i + 1 };
         // FS-271: a number (or a file read at once) missing ends the program.
         macro_rules! num {

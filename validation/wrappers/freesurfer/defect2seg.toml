@@ -31,3 +31,13 @@ rh_points = { is = "file: Those of the right one.", path = "{subjects_dir}/{subj
 "--sd" = "`subjects_dir`"
 "--o, --t, --lh, --rh" = "each file by its own name, instead of a subject's: use the command line"
 "--nolog, --no-log, --tmp, --tmpdir, --cleanup, --nocleanup, --debug" = "for looking at its work"
+
+[clean_room]
+crate = "larmorx-fs-scripts"
+record = "freesurfer-defect2seg-clean-room"
+about = """
+The script is a function here: no shell and no other program is started. On the recorded heads of both streams the labels and the points are FreeSurfer's, byte for byte, every voxel
+of the volume is, and every line of the log. The colours in the volume's table are drawn: the same ones at every run here, others at every run of FreeSurfer's (FS-04; both the same
+with `FREESURFER_SEED`).
+
+**Speed**, a first estimate on a busy machine: a recorded head in 1.1 s (FreeSurfer: 24 to 28 s)."""

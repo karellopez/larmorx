@@ -122,7 +122,7 @@ the white matter, the inflated output and the output).
    `float`).
 5. Prints `reading wm segmentation from <wm>...`; the white-matter volume read the same way (`... could not read wm
    volume from <file>`).
-6. Prints `Reading original properties of <orig>`; the original surface's positions and properties read (§23, §25;
+6. Prints `Reading original properties of <orig>`; the original surface's positions read, **kept as the original ones as they are, and only then measured** (where the measuring moves a vertex without a normal, §40, it moves the current positions alone; the seventh chain's 45) (§23, §25;
    failure: `mris_fix_topology: could not read original surface <orig>`, status 1). Prints `Reading vertex positions
    of <inflated>`; the inflated positions read as the current ones (failure: `... could not read inflated surface
    <inflated>`); saved as the temporary positions; the canonical positions current again; metric properties.
@@ -531,7 +531,7 @@ representation...`, the surface rebuilt without ripped vertices and faces (`<n> 
 removed from triangulation`). Then the program: the intersections removed (by default; `-int` keeps them), **but from the current positions, which are not
 those written** (§5: FS-1756: its lines end with `terminating search with 0 intersecting`, the file holds its crossing faces, and `-int`
 gives the same file: observed): they are the temporary ones, outside the patches the original surface's as read and never smoothed, inside them the
-places of the last matching round, `after
+places of the last matching round (**After the greedy search** the metric properties are computed on these current positions first: a vertex without a normal, and its neighbours in the order of the corrected surface's own lists, are moved by §40's rule, and the crossings are counted on the moved places: 644, 1,220 and 432 at the first step on three recorded heads **(observed)**; after `-ga` they are counted as they stand: two heads differ when they are measured first.), `after
 topology correction, eno=<x> (nv=<n>, nf=<n>, ne=<n>, g=<(2 - x) / 2>)`, the white-matter volume's geometry, with
 `-wi` the temporary positions, which are not the inflated ones (FS-2206), written to `<hemi>.<inflated name><suffix>` first (**before** the crossing faces are taken out of the positions; it is announced as `writing corrected surface to <...inflated...>` too), then `writing corrected surface to
 <sdir>/<subject>/<surf dir>/<hemi>.<out name><suffix>...` and the file (original positions); the orientation changes of the surface written

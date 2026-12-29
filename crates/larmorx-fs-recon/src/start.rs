@@ -12,7 +12,7 @@ use crate::stage::{Stage, Texts, To};
 use crate::steps::Step;
 use crate::system::{file, physical, real, uname, whole};
 use crate::texts;
-use crate::words::{Line, text, words};
+use crate::words::{text, words};
 
 /// What the checks leave: the run, ready for its first step.
 pub(crate) fn start<'a>(
@@ -25,9 +25,14 @@ pub(crate) fn start<'a>(
 ) -> Result<Stage<'a>, Stop> {
     let reproduce = p.mode().reproduce();
     files(p, &mut o)?;
+    let subjects = o
+        .subjects
+        .clone()
+        .or_else(|| p.env.get("SUBJECTS_DIR").map(<[u8]>::to_vec))
+        .unwrap_or_default();
     if o.t2pial && o.flairpial {
         p.put_out(b"Cannot specify both T2 and FLAIR for pial correction.\n");
-        return Err(early_exit(p, o.subject.as_deref()));
+        return Err(early_exit(p, o.subject.as_deref(), Some(&subjects)));
     }
     if let Some(group) = o.group.clone() {
         let own = own_group();
@@ -39,7 +44,7 @@ pub(crate) fn start<'a>(
                 group,
                 b"\n"
             ]);
-            return Err(early_exit(p, o.subject.as_deref()));
+            return Err(early_exit(p, o.subject.as_deref(), Some(&subjects)));
         }
         p.note(
             &FS_1809,
@@ -57,7 +62,7 @@ pub(crate) fn start<'a>(
                 args.join(&b' '),
                 b"\n"
             ]);
-            return Err(early_exit(p, o.subject.as_deref()));
+            return Err(early_exit(p, o.subject.as_deref(), Some(&subjects)));
         }
     }
     if let Some(mask) = &o.umask {
@@ -147,9 +152,66 @@ pub(crate) fn start<'a>(
     s.version()?;
     s.call()?;
 
-    s.folders();
     s.first_lines(args)?;
     Ok(s)
+}
+
+/// What a call asks for that larmorx has no clean room of: FreeSurfer 8's own stream, which is what recon-all runs without `-no-v8`, and its
+/// neural networks one by one.
+pub(crate) fn lacking(p: &Process, args: &[Vec<u8>]) -> Option<String> {
+    const NETWORKS: [(&str, &str); 13] = [
+        ("-synthstrip", "mri_synthstrip"),
+        ("-synthseg", "mri_synthseg"),
+        ("-cblum-from-synthseg", "mri_synthseg"),
+        ("-synthseg-for-surf", "mri_synthseg"),
+        ("-synthsr", "mri_synthsr"),
+        ("-synthmorph", "fs-synthmorph-reg"),
+        ("-samseg", "samseg"),
+        ("-samseg-reg", "run_samseg"),
+        ("-topofit", "topofit"),
+        ("-josareg", "mris_register_josa"),
+        ("-fix-ento-wm", "mri_entowm_seg"),
+        ("-fix-mca-dura", "mri_mcadura_seg"),
+        ("-fix-vsinus", "mri_vsinus_seg"),
+    ];
+    const WHERE: &str = "FreeSurfer's networks run with larmorx's exact replica (--implementation replica, the package larmorx-freesurfer), which looks for them in your own FreeSurfer";
+    let last = |words: [&[u8]; 2]| args.iter().rposition(|a| words.contains(&&a[..]));
+    let (new, old) = (last([b"-v8", b"--v8"]), last([b"-no-v8", b"--no-v8"]));
+    let stream = match (new, old) {
+        (None, None) => p.env.get("FS_V8_XOPTS") != Some(b"0"),
+        (new, old) => new > old,
+    };
+    if stream {
+        return Some(format!(
+            "recon-all runs FreeSurfer 8's own stream unless -no-v8 is given, and larmorx has no clean room of its neural networks yet: add -no-v8 for the classic stream. {WHERE}"
+        ));
+    }
+    if let Some((flag, program)) = NETWORKS
+        .iter()
+        .find(|(f, _)| args.iter().any(|a| a == f.as_bytes()))
+    {
+        return Some(format!(
+            "recon-all {flag}: larmorx has no clean room of {program} yet. {WHERE}"
+        ));
+    }
+    let restart = args.iter().any(|a| a == b"-restart");
+    restart.then(|| "recon-all -restart, a flag of FreeSurfer's developers, is not there: without it a call goes on where the last one stopped (-autorecon2, -autorecon3, single steps)".to_owned())
+}
+
+/// `-skip-done`: the subject's folder where it is finished already.
+pub(crate) fn done_already(p: &Process, args: &[Vec<u8>]) -> Option<Vec<u8>> {
+    args.iter().find(|a| *a == b"-skip-done")?;
+    let after = |flags: &[&[u8]]| {
+        args.iter()
+            .rposition(|a| flags.contains(&&a[..]))
+            .and_then(|k| args.get(k + 1))
+            .cloned()
+    };
+    let subject = after(&[b"-s", b"-sid", b"-subjid", b"-subject"])?;
+    let subjects = after(&[b"-sd"]).or_else(|| p.env.get("SUBJECTS_DIR").map(<[u8]>::to_vec))?;
+    let folder = text![subjects, b"/", crate::system::last_part(&subject)];
+    let there = |n: &str| path_of(&text![folder, b"/scripts/recon-all.", n]).exists();
+    (there("done") && !there("error")).then_some(folder)
 }
 
 /// `rca-config`: the texts of the parameters and of the arguments that are none, or the end where it refuses the call.
@@ -202,26 +264,22 @@ fn files(p: &mut Process, o: &mut Options) -> Result<(), Stop> {
         let place = path_of(name);
         if !place.exists() {
             p.put_out(&text![b"ERROR: cannot find ", name, b"\n"]);
-            return Err(early_exit(p, subject.as_deref()));
+            return Err(early_exit(p, subject.as_deref(), None));
         }
         if image && place.is_dir() {
             p.put_out(texts::FOLDER.as_bytes());
-            return Err(early_exit(p, subject.as_deref()));
+            return Err(early_exit(p, subject.as_deref(), None));
         }
         *name = physical(name);
     }
     if let Some(name) = &mut o.notify {
         *name = physical(name);
     }
-    if o.hires {
-        p.put_out(b"INFO: hi-res volumes are conformed to the min voxel size\n");
-    } else if o.least {
-        p.put_out(b"INFO: all volumes are conformed to the min voxel size\n");
-    }
+    
     Ok(())
 }
 
-/// The flags that exclude each other, and the rules of the longitudinal stream.
+/// The flags that exclude each other, and the rules of the longitudinal stream, in the script's order.
 fn conflicts(p: &mut Process, o: &Options, subjects: &[u8], subject: &[u8]) -> Result<(), Stop> {
     let mut refuse = |text: &[u8]| {
         p.put_out(text);
@@ -229,6 +287,7 @@ fn conflicts(p: &mut Process, o: &Options, subjects: &[u8], subject: &[u8]) -> R
     };
     let within = |name: &[u8]| text![subjects, b"/", name];
     let there = |name: &[u8]| path_of(name).exists();
+    let long_name = |name: &[u8]| name.windows(6).any(|w| w == b".long.");
     if o.conf2hires {
         if o.hires {
             return refuse(b"ERROR: cannot use -hires with -conf2hires\n");
@@ -237,17 +296,28 @@ fn conflicts(p: &mut Process, o: &Options, subjects: &[u8], subject: &[u8]) -> R
             return refuse(b"ERROR: cannot use -cm with -conf2hires\n");
         }
         if o.base.is_some() {
-            return refuse(b"ERROR: cannot use -base with -conf2hires\n");
+            return refuse(b"ERROR: do not use -conf2hires with -base (it is unneeded)\n");
+        }
+    } else {
+        let mark = text![within(subject), b"/scripts/DoConf2Hires"];
+        if there(&mark) && (o.steps.has(Step::Pial) || o.t2pial || o.flairpial) {
+            return refuse(&text![
+                b"ERROR: previous calls to recon-all included -conf2hires but this one does not.\nIf you want to run without conf2hires, delete file ",
+                mark,
+                b"\n"
+            ]);
         }
     }
-    let g = &o.given;
-    if g.topofit.is_some() || g.josa {
-        return refuse(b"ERROR: cannot use ML routines\n");
-    }
-    if g.samseg && g.synthseg {
-        return refuse(b"ERROR: cannot specify -samseg AND -synthseg\n");
+    let second = o.t2.is_some() || o.flair.is_some() || o.t2pial || o.flairpial;
+    if o.base.is_some() && second {
+        return refuse(
+            b"ERROR: do not use T2 or FLAIR when creating the longitudinal base image.\n",
+        );
     }
     if let Some((point, base)) = &o.long {
+        if long_name(point) {
+            return refuse(texts::LONG_POINT.as_bytes());
+        }
         let (point_folder, base_folder) = (within(point), within(base));
         if !there(&point_folder) {
             return refuse(&text![
@@ -255,6 +325,9 @@ fn conflicts(p: &mut Process, o: &Options, subjects: &[u8], subject: &[u8]) -> R
                 point_folder,
                 b"\n       does not exist!\n\n"
             ]);
+        }
+        if long_name(base) {
+            return refuse(texts::LONG_BASE.as_bytes());
         }
         if !there(&base_folder) {
             return refuse(&text![
@@ -264,11 +337,19 @@ fn conflicts(p: &mut Process, o: &Options, subjects: &[u8], subject: &[u8]) -> R
             ]);
         }
         let list = text![base_folder, b"/base-tps"];
-        let names = std::fs::read(path_of(&list)).unwrap_or_default();
-        if !o.add_point && !names.split(|&c| c == b'\n').any(|l| l == &point[..]) {
+        let Ok(names) = std::fs::read(path_of(&list)) else {
+            return refuse(&text![b"ERROR: file ", list, b" does not exist!\n\n"]);
+        };
+        let names = crate::words::split(&names);
+        if !o.add_point && !names.contains(point) {
             return refuse(&text![b"ERROR: ", point, b" is not in ", list, b"\n\n"]);
         }
-    } else if subject.windows(6).any(|w| w == b".long.") {
+        if names.contains(base) {
+            return refuse(&texts::own_list(&list));
+        }
+        return Ok(());
+    }
+    if long_name(subject) && subject != b"xhemi" {
         return refuse(texts::LONG_NAME.as_bytes());
     }
     let is_base = there(&text![within(subject), b"/base-tps"]);
@@ -279,10 +360,8 @@ fn conflicts(p: &mut Process, o: &Options, subjects: &[u8], subject: &[u8]) -> R
         if o.base_points.is_empty() {
             return refuse(b"ERROR: must specify subjects for base subject using -base-tp\n");
         }
-        if o.t2.is_some() || o.flair.is_some() || o.t2pial || o.flairpial {
-            return refuse(
-                b"ERROR: do not use T2 or FLAIR when creating the longitudinal base image.\n",
-            );
+        if o.base_points.contains(base) {
+            return refuse(texts::OWN_POINT.as_bytes());
         }
     } else if is_base && o.long_samseg.is_none() {
         return refuse(&texts::is_base(subject));
@@ -316,26 +395,58 @@ impl Stage<'_> {
         Ok(())
     }
 
-    /// The checks of the call itself.
+    /// The checks of the call itself, in the script's order.
     fn call(&mut self) -> Result<(), Stop> {
         let reproduce = self.mode().reproduce();
         let g = self.o.given.clone();
         self.atlases()?;
         if self.o.experts.cleaned {
-            self.p.note(
-                &FS_1811,
-                if reproduce {
-                    "refused"
-                } else {
-                    "the kept options are removed"
-                },
-            );
+            let told = if reproduce {
+                "refused"
+            } else {
+                "the kept options are removed"
+            };
+            self.p.note(&FS_1811, told);
             if reproduce {
                 return Err(self.refused("ERROR: cannot specify both -xopts-clean and -xopts-use"));
             }
         }
+        if self.o.washu && self.o.mprage {
+            let told = if reproduce {
+                "refused"
+            } else {
+                "-washu_mprage takes the place of -mprage"
+            };
+            self.p.note(&FS_1810, told);
+            if reproduce {
+                return Err(self.refused("ERROR: cannot specify both -mprage and -washu_mprage"));
+            }
+            self.o.mprage = false;
+        }
+        self.experts()?;
+        if self.o.conf2hires {
+            let _ = std::fs::create_dir_all(path_of(&self.at("scripts")));
+            let _ = std::fs::write(path_of(&self.at("scripts/DoConf2Hires")), b"");
+        }
+        if let Some(name) = &self.o.notify {
+            let _ = std::fs::remove_file(path_of(name));
+            if let Some(folder) = path_of(name).parent() {
+                let _ = std::fs::create_dir_all(folder);
+            }
+        }
+        let auto = self.at("mri/filled.auto.mgz");
+        if self.o.steps.has(Step::Fill) && !self.o.filled_edit && path_of(&auto).exists() {
+            self.p.put_out(&texts::filled(&auto));
+            return Err(Stop::Exit(1));
+        }
         if g.fix_ga && !g.fix_ento {
             return Err(self.refused("ERROR: --fix-ento-wm is necessary with --fix-ga"));
+        }
+        self.implied();
+        let mut steps = self.o.steps;
+        steps.put(Step::StopMask, false);
+        if steps.is_empty() && !self.asks_more() {
+            return Err(self.refused(texts::NOTHING.trim_end()));
         }
         let w = &self.o.watershed;
         if w.less && w.more {
@@ -344,33 +455,9 @@ impl Stage<'_> {
         if (w.less || w.more) && w.threshold.is_some() {
             return Err(self.refused("ERROR: cannot specify -wsmore or -wsless and -wsthresh"));
         }
-        if self.o.washu && self.o.mprage {
-            self.p.note(
-                &FS_1810,
-                if reproduce {
-                    "refused"
-                } else {
-                    "-washu_mprage takes the place of -mprage"
-                },
-            );
-            if reproduce {
-                return Err(self.refused("ERROR: cannot specify both -mprage and -washu_mprage"));
-            }
-            self.o.mprage = false;
-        }
-        if self.o.steps.is_empty() && !self.asks_more() {
-            return Err(self.refused(texts::NOTHING.trim_end()));
-        }
         if self.o.parallel && self.o.one_side().is_some() {
             return Err(self.refused("ERROR: cannot use -parallel with a single hemi"));
         }
-        if g.synthseg && g.cblum {
-            return Err(self.refused("ERROR: cannot -synthseg and -cblum-from-synthseg"));
-        }
-        if g.synthseg && g.synthseg_surf {
-            return Err(self.refused("ERROR: cannot -synthseg and -synthseg-for-surf"));
-        }
-        self.implied();
         Ok(())
     }
 
@@ -464,12 +551,12 @@ impl Stage<'_> {
 
     fn first_lines(&mut self, args: &[Vec<u8>]) -> Result<(), Stop> {
         let build = text![crate::records::build(&self.home), b"\n"];
+        let _ = std::fs::create_dir_all(path_of(&self.at("scripts")));
         let _ = std::fs::write(
             path_of(&self.at("scripts/lastcall.build-stamp.txt")),
             &build,
         );
         let _ = std::fs::write(path_of(&self.at("scripts/patchdir.txt")), b"\n");
-        self.parameters_kept();
         let before = crate::system::listed(self.p, &self.at("scripts/recon-all.log"));
         self.p.put_out(&text![
             b"INFO: SUBJECTS_DIR is ",
@@ -483,9 +570,9 @@ impl Stage<'_> {
         }
         if self.o.super_clean {
             self.super_clean();
-            self.folders();
-            self.parameters_kept();
         }
+        self.folders();
+        self.parameters_kept();
         self.p
             .put_out(&text![uname(), b"\n", file("/etc/os-release")]);
         self.open();
@@ -501,10 +588,9 @@ impl Stage<'_> {
         );
         self.running()?;
         self.open_status();
-        for name in ["scripts/recon-all.error", "scripts/recon-all.done"] {
-            let _ = std::fs::remove_file(path_of(&self.at(name)));
+        for name in [self.at("scripts/recon-all.error"), self.done_name()] {
+            let _ = std::fs::remove_file(path_of(&name));
         }
-        self.experts()?;
         self.wait()?;
         if self.o.dry {
             self.say(To::BOTH, texts::DRY.trim_end());
@@ -528,22 +614,24 @@ impl Stage<'_> {
     /// The files of expert options: the subjects' folder's, the call's, kept for later runs.
     fn experts(&mut self) -> Result<(), Stop> {
         let kept = self.at("scripts/expert-options");
-        let there = path_of(&kept).exists();
         if self.o.experts.cleaned {
             let _ = std::fs::remove_file(path_of(&kept));
         }
         if let Some(given) = self.o.expert.clone() {
-            if there && !self.o.experts.overwritten && !self.o.experts.cleaned {
-                return Err(self.refused(text![
-                    b"ERROR: expert options file ",
-                    kept,
-                    b" already exists, but no -xopts-* flag"
-                ]));
+            if path_of(&kept).exists() && !self.o.experts.overwritten {
+                self.p.put_out(&texts::experts(&given));
+                return Err(Stop::Exit(1));
             }
             let text = std::fs::read(path_of(&given)).unwrap_or_default();
+            let _ = std::fs::create_dir_all(path_of(&self.at("scripts")));
             let _ = std::fs::write(path_of(&kept), text);
         }
         let global = text![self.subjects, b"/global-expert-options.txt"];
+        if path_of(&global).exists() {
+            let _ = std::fs::create_dir_all(path_of(&self.at("scripts")));
+            let copy = self.at("scripts/global-expert-options.copy");
+            let _ = std::fs::copy(path_of(&global), path_of(&copy));
+        }
         for name in [global, kept] {
             if path_of(&name).exists() {
                 self.experts.push(name);
@@ -719,13 +807,18 @@ pub(crate) fn cleaned(kind: Clean) -> &'static [&'static str] {
         Clean::ControlPoints => &["tmp/control.dat"],
         Clean::WhiteMatter => &["mri/wm.mgz", "mri/wm.seg.mgz"],
         Clean::FinalSurfs => &["mri/brain.finalsurfs.manedit.mgz"],
-        Clean::T2 => &["mri/T2.mgz"],
-        Clean::Flair => &["mri/FLAIR.mgz"],
+        Clean::T2 => &[
+            "mri/T2.mgz",
+            "mri/transforms/T2raw.lta",
+            "mri/transforms/T2raw.auto.lta",
+        ],
+        Clean::Flair => &[
+            "mri/FLAIR.mgz",
+            "mri/transforms/FLAIRraw.lta",
+            "mri/transforms/FLAIRraw.auto.lta",
+        ],
         Clean::Experts => &["scripts/expert-options"],
         Clean::Filled => &["mri/filled.mgz"],
         Clean::Inferior => &["tmp/twm.dat"],
     }
 }
-
-#[allow(dead_code)]
-type Unused = Line;

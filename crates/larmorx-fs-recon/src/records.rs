@@ -31,25 +31,63 @@ pub(crate) fn version(home: &[u8]) -> Vec<u8> {
     text![VERSION, b" (", build(home), b")"]
 }
 
-/// The lines of the error exit before anything is written: on standard output alone.
-pub(crate) fn early_exit(p: &mut Process, subject: Option<&[u8]>) -> Stop {
+/// The error exit before the run's texts are there: its lines on standard output alone; its two files in `subjects`, once the flags are read.
+pub(crate) fn early_exit(p: &mut Process, subject: Option<&[u8]>, subjects: Option<&[u8]>) -> Stop {
     let now = p.now();
     let now = date(p, now);
-    let line = text![
-        b"recon-all -s ",
-        subject.unwrap_or_default(),
-        b" exited with ERRORS at ",
-        now
-    ];
+    let subject = subject.unwrap_or_default();
     p.put_out(&text![
         uname(),
-        b"\n\n",
-        line,
+        b"\n\nrecon-all -s ",
+        subject,
+        b" exited with ERRORS at ",
+        now,
         b"\n\nFor more details, see the log file \n",
         HELP,
         b"\n\n"
     ]);
+    if let Some(folder) = subjects.filter(|_| !subject.is_empty()) {
+        let scripts = text![folder, b"/", subject, b"/scripts/"];
+        let home = p.env.get("FREESURFER_HOME").unwrap_or_default().to_vec();
+        let record = error_record(subject, &now, &home, &crate::system::real(b"."), b"");
+        let error = text![scripts, b"recon-all.error"];
+        if std::fs::write(path_of(&error), record).is_ok() {
+            let _ = std::fs::write(path_of(&text![scripts, b"recon-all.done"]), b"1\n");
+        } else if p.mode().reproduce() {
+            p.put_err(&text![error, b": No such file or directory.\n"]);
+        }
+    }
     Stop::Exit(1)
+}
+
+/// `scripts/recon-all.error`.
+fn error_record(subject: &[u8], now: &[u8], home: &[u8], folder: &[u8], last: &[u8]) -> Vec<u8> {
+    let machine = who();
+    text![
+        b"------------------------------\nSUBJECT ",
+        subject,
+        b"\nDATE ",
+        now,
+        b"\nUSER ",
+        machine[0],
+        b"\nHOST ",
+        machine[1],
+        b"\nPROCESSOR ",
+        machine[2],
+        b"\nOS ",
+        machine[3],
+        b"\n",
+        uname(),
+        b"\n",
+        version(home),
+        b"\n",
+        home,
+        b"/bin/recon-all\nPWD ",
+        folder,
+        b"\nCMD ",
+        last,
+        b"\n"
+    ]
 }
 
 /// The error exit (§6).
@@ -67,32 +105,7 @@ pub(crate) fn error_exit(s: &mut Stage) {
     s.say(To::OUT, log);
     s.say(To::BOTH, HELP);
     s.say(To::OUT, "");
-    let machine = who();
-    let record = text![
-        b"------------------------------\nSUBJECT ",
-        s.subject,
-        b"\nDATE ",
-        now,
-        b"\nUSER ",
-        machine[0],
-        b"\nHOST ",
-        machine[1],
-        b"\nPROCESSOR ",
-        machine[2],
-        b"\nOS ",
-        machine[3],
-        b"\n",
-        uname(),
-        b"\n",
-        version(&s.home),
-        b"\n",
-        s.home,
-        b"/bin/recon-all\nPWD ",
-        s.folder,
-        b"\nCMD ",
-        s.last,
-        b"\n"
-    ];
+    let record = error_record(&s.subject, &now, &s.home, &s.folder, &s.last);
     let _ = std::fs::write(path_of(&s.at("scripts/recon-all.error")), record);
     let done = s.done_name();
     let _ = std::fs::write(path_of(&done), b"1\n");
@@ -124,7 +137,7 @@ fn parted(name: &[u8], append: bool) -> bool {
 
 impl Stage<'_> {
     /// `recon-all.done`, or the file of `-done`.
-    fn done_name(&self) -> Vec<u8> {
+    pub fn done_name(&self) -> Vec<u8> {
         self.o
             .done
             .clone()

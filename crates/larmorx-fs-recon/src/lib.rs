@@ -35,6 +35,10 @@ use larmorx_fs_core::{Environment, Process, Stop};
 use crate::options::{Unread, parse};
 use crate::words::text;
 
+/// The usage and the help, as the script prints them.
+const USAGE: &str = include_str!("usage.txt");
+const HELP: &str = include_str!("help.txt");
+
 /// The program's name.
 pub const NAME: &str = "recon-all";
 
@@ -60,6 +64,27 @@ pub fn run(
     status
 }
 
+/// Whether the call asks for a text instead of a run: FreeSurfer looks for the letters in every argument, so in a subject's name too (FS-1274).
+fn asked(p: &mut Process, args: &[Vec<u8>], word: &str) -> bool {
+    let alone = args
+        .iter()
+        .any(|a| a == word.as_bytes() || a.strip_prefix(b"-") == Some(word.as_bytes()));
+    let inside = args
+        .iter()
+        .any(|a| a.windows(word.len()).any(|w| w == word.as_bytes()));
+    if alone == inside {
+        return alone;
+    }
+    let reproduce = p.mode().reproduce();
+    let told = if reproduce {
+        format!("the end at a word that holds {word}")
+    } else {
+        format!("a word that holds {word} is a word")
+    };
+    p.note(&larmorx_core::defects::FS_1274, told);
+    reproduce
+}
+
 fn whole(
     p: &mut Process,
     args: &[Vec<u8>],
@@ -71,15 +96,36 @@ fn whole(
         .non_empty("FREESURFER_HOME")
         .map(<[u8]>::to_vec)
         .unwrap_or_default();
-    if args.iter().any(|a| a == b"-version" || a == b"--version") {
+    if args.is_empty() {
+        p.put_out(USAGE.as_bytes());
+        return Ok(1);
+    }
+    if asked(p, args, "-help") {
+        p.put_out(&text![USAGE, records::version(&home), b"\n", HELP]);
+        return Ok(1);
+    }
+    if asked(p, args, "-version") {
         p.put_out(&text![records::build(&home), b"\n"]);
+        return Ok(0);
+    }
+    if let Some(text) = start::lacking(p, args) {
+        p.put_err(&text![b"larmorx: ", text, b"\n"]);
+        return Ok(1);
+    }
+    if let Some(folder) = start::done_already(p, args) {
+        let name = crate::system::last_part(&folder).to_vec();
+        p.put_out(&text![
+            b"Skipping ",
+            name,
+            b" because --skip-done specified and done file exists and error file does not exist\n"
+        ]);
         return Ok(0);
     }
     let parameters = start::parameters(p, &home, args)?;
     let o = match parse(p, args) {
         Ok(o) => o,
         Err(Unread::Stop(stop)) => return Err(stop),
-        Err(Unread::Flag(flag)) => {
+        Err(Unread::Flag(flag, subject)) => {
             p.put_out(&text![
                 b"ERROR: Flag ",
                 flag,
@@ -87,11 +133,7 @@ fn whole(
                 args.join(&b' '),
                 b"\n"
             ]);
-            let subject = args
-                .iter()
-                .position(|a| a == b"-s")
-                .and_then(|k| args.get(k + 1));
-            return Err(records::early_exit(p, subject.map(Vec::as_slice)));
+            return Err(records::early_exit(p, subject.as_deref(), None));
         }
     };
     let mut s = start::start(p, programs, o, args, home, parameters)?;

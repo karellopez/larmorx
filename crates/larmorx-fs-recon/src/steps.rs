@@ -325,18 +325,6 @@ pub(crate) const GROUPS: &[Group] = &[
         &[SegStats],
     ),
     (
-        "surfonly",
-        &[TO_INFLATE1, TO_WHITE, FROM_WHITE],
-        &[SegStats],
-    ),
-    (
-        "surfsonly",
-        &[TO_INFLATE1, TO_WHITE, FROM_WHITE],
-        &[SegStats],
-    ),
-    ("surf", &[TO_INFLATE1, TO_WHITE, FROM_WHITE], &[SegStats]),
-    ("surfs", &[TO_INFLATE1, TO_WHITE, FROM_WHITE], &[SegStats]),
-    (
         "autorecon2-synthseg",
         &[&[AsegMerge], VOLUMES, TO_INFLATE1, TO_WHITE, FROM_WHITE],
         &[SegStats],

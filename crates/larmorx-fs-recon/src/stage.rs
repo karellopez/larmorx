@@ -10,7 +10,7 @@ use larmorx_fs_core::{Environment, Process, Stop};
 
 use crate::options::Options;
 use crate::programs::{Call, Ended, Programs, Stream};
-use crate::system::{self, Clocked, date, physical, real, why};
+use crate::system::{self, Clocked, date, real, why};
 use crate::words::{Line, split, text, words};
 
 /// Where a line goes.
@@ -26,8 +26,6 @@ impl To {
     pub const BOTH: To = To(3);
     /// These and the list of commands.
     pub const ALL: To = To(7);
-    /// The log and the status.
-    pub const RECORDS: To = To(10);
 
     fn has(self, other: To) -> bool {
         self.0 & other.0 != 0
@@ -413,12 +411,6 @@ impl Stage<'_> {
         self.work(line)
     }
 
-    /// Tells a command and runs it.
-    pub fn plain(&mut self, line: &Line) -> Result<(), Stop> {
-        self.tell(line);
-        self.work(line)
-    }
-
     /// Shows a command of a step whose hemispheres run side by side with `-parallel`, and runs it at once without.
     pub fn beside(&mut self, together: &mut Together, line: &Line) -> Result<(), Stop> {
         self.show(line);
@@ -637,11 +629,6 @@ impl Stage<'_> {
                 b"\n"
             ]
         })
-    }
-
-    /// The physical name of a file that the caller named.
-    pub fn whole(&self, name: &[u8]) -> Vec<u8> {
-        physical(name)
     }
 
     /// The options of a hemisphere for the programs of the volume steps: `-lh` where the call is for one.

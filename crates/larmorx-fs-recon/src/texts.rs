@@ -16,6 +16,8 @@ pub(crate) const LONG_NAME: &str = "\nERROR: Are you trying to run or re-run a l
 pub(crate) const DRY: &str =
     "INFO: -dontrun flag is in effect, so subsequent commands\nmay not have accurate arguments!\n";
 
+pub(crate) const NOT_COMPARED: &str = "INFO: mri_seg_diff was not actually executed,\nso subsequent commands (shown with -dontrun)\nmay not have accurate arguments!";
+
 pub(crate) const RUNS: &str = "Only one run found so motion\ncorrection will not be performed. I'll\ncopy the run to rawavg and continue.\n";
 
 pub(crate) const TALAIRACH_KEPT: &str = "\nINFO: transforms/talairach.xfm already exists!\nThe new transforms/talairach.auto.xfm will not be copied to transforms/talairach.xfm\nThis is done to retain any edits made to transforms/talairach.xfm\nAdd the -clean-tal flag to recon-all to overwrite transforms/talairach.xfm\n\n";
@@ -55,4 +57,27 @@ pub(crate) fn is_running(subject: &[u8], mark: &[u8]) -> Vec<u8> {
         b". It could\nalso be that recon-all was running at one point but\ndied in an unexpected way. If it is the case that there\nis a process running, you can kill it and start over or\njust let it run. If the process has died, you should type:\n\n rm ", mark,
         b"\n\nand re-run. Or you can add -no-isrunning to the recon-all\ncommand-line. The contents of this file are:\n", rule, b"\n", text, rule, b"\n"
     ]
+}
+
+/// A time point named with `.long.`.
+pub(crate) const LONG_POINT: &str = "\nERROR: Detected \\'.long.\\' in a subject id!\n\n       If you are trying to run or re-run a longitudinal time point\n       please specify the following parameters:\n\n       \\' -long <tpNid> <templateid> \\'\n\n       where <tpNid> is the time point id (SAME as cross sectional\n       ID) and <templateid> is the ID created in the -base run.\n       The directory <tpNid>.long.<templateid> will be created\n       automatically or used for output, if it already exists.\n\n       If you are running a \\'-base\\' please specify a different name.\n       Usage of \\'.long.\\' is reserved for the automatically created\n       longitudinal output.\n\n";
+/// A base named with `.long.`.
+pub(crate) const LONG_BASE: &str = "\nERROR: The <templateid> may not contain .long. (reserved for\n       automatic output of a longitudinal time point).\n       Specify the <templateid> for this subject template \n       (created during the -base run):\n\n       \\' -long  <tpNid> <templateid> \\'\n\n";
+/// A base that is one of its time points.
+pub(crate) const OWN_POINT: &str = "ERROR: you need to specify a new ID for the base/template. \nIt cannot be one of the time points.\nFind more info at:\nhttp://surfer.nmr.mgh.harvard.edu/fswiki/LongitudinalProcessing\n";
+
+/// `filled.auto.mgz` of a run with that option, and none now.
+pub(crate) fn filled(auto: &[u8]) -> Vec<u8> {
+    let words = [b"ERROR: " as &[u8], b" exists but option is not turned on for this run\nThis probably means that you ran with the option turned on at some point\nIf you do not want to use this option, then delete the auto file with\n  rm -f ", b"\n  Note that if you have made edits to filled.mgz, they will be lost when you re-run\nIf you want to run with this option, then add -allow-filled-edit or run\n  setenv FS_ALLOW_FILLED_EDIT 1\n\n"];
+    words.join(auto)
+}
+
+/// An options file of an earlier run, and another in the call.
+pub(crate) fn experts(given: &[u8]) -> Vec<u8> {
+    text![b"ERROR: there is a pre-existing expert options file and\nyou have specified an expert options file on the command-line.\nIf you want to use the file specified on the command-line,\nyou must run with -xopts-overwrite, or you may edit the \nexisting file ", given, b" (and not use the -expert option).\n"]
+}
+
+/// A base whose list names itself.
+pub(crate) fn own_list(list: &[u8]) -> Vec<u8> {
+    text![b"ERROR: Template/base ID cannot be the same as a time point ID\n       (in ", list, b")\n\n       Find more info at:\n       http://surfer.nmr.mgh.harvard.edu/fswiki/LongitudinalProcessing\n\n"]
 }

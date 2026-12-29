@@ -624,7 +624,6 @@ impl Stage<'_> {
         }
         if self.o.steps.has(Step::SurfReg) {
             self.title(0, "Surf Reg ");
-            self.enter("scripts");
             if !self.o.dry {
                 let expert = path_of(&self.at("scripts/expert-options"))
                     .exists()

@@ -275,7 +275,7 @@ impl Stage<'_> {
             self.o.one_side().map(|h| format!("--{h}")),
             self.x(&key)
         ]);
-        if self.o.dry || self.needed(made, &sources) {
+        if self.needed(made, &sources) {
             self.step(&line)?;
             self.touch("apas2aseg", &line);
         } else {
@@ -381,7 +381,6 @@ impl Stage<'_> {
             for h in self.each() {
                 self.title(LABELS, &format!("{name} {h}"));
                 self.go("scripts");
-                self.next(&mut both);
                 let colours = match annot.strip_prefix("aparc") {
                     Some(rest) => format!("../label/aparc.annot{rest}.ctab"),
                     None => String::new(),
@@ -408,6 +407,7 @@ impl Stage<'_> {
                         h,
                         *surface
                     ];
+                    self.next(&mut both);
                     self.beside(&mut both, &last)?;
                 }
                 self.touch(&format!("{h}.{touch}"), &last);
@@ -768,9 +768,11 @@ impl Stage<'_> {
             if !path_of(&text![self.subjects, b"/V1_average"]).exists() {
                 self.enter("mri");
                 self.last = b"tkregister2_cmdl".to_vec();
-                return Err(
-                    self.refuse("ERROR: V1_average subject does not exist in SUBJECTS_DIR!")
+                self.say(
+                    To::OUT,
+                    "ERROR: V1_average subject does not exist in SUBJECTS_DIR!",
                 );
+                return Err(self.failed());
             }
             let line = words!["predict_v1.sh", &self.subject, h];
             self.step(&line)?;
@@ -897,6 +899,7 @@ impl Stage<'_> {
         }
         self.all(both)?;
         let mut both = Together::default();
+        let (mut done, mut last) = (Vec::new(), Vec::new());
         for h in self.each() {
             for measure in &measures {
                 for width in &widths {
@@ -932,14 +935,16 @@ impl Stage<'_> {
                     ];
                     self.next(&mut both);
                     self.beside(&mut both, &line)?;
-                    let touch =
-                        String::from_utf8_lossy(&text![h, b".", measure, b".", width, b".qcache"])
-                            .into_owned();
-                    self.touch(&touch, &line);
+                    done.push(text![h, b".", measure, b".", width, b".qcache"]);
+                    last = line;
                 }
             }
         }
-        self.all(both)
+        self.all(both)?;
+        for name in done {
+            self.touch(&String::from_utf8_lossy(&name), &last);
+        }
+        Ok(())
     }
 
     fn subfields(&mut self) -> Result<(), Stop> {

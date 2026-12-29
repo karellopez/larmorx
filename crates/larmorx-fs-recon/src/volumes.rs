@@ -4,6 +4,7 @@
 use larmorx_fs_core::Stop;
 use larmorx_fs_core::files::path_of;
 
+use crate::options::Clean;
 use crate::stage::{Stage, To};
 use crate::start::cleaned;
 use crate::steps::Step;
@@ -15,6 +16,9 @@ use crate::words::{text, words};
 const LONG: usize = 44;
 const EM: usize = 37;
 const CA: usize = 38;
+
+/// What a person changed in the segmentation.
+const EDITS: &str = "aseg.manedit.mgz";
 
 const TAL: &str = "transforms/talairach.xfm";
 
@@ -34,7 +38,7 @@ impl Stage<'_> {
             self.motion()?;
         }
         self.conformed()?;
-        self.networks()?;
+
         if let Some(own) = self.o.emreg_mask.clone() {
             let (orig, made) = (
                 self.at("mri/orig.mgz"),
@@ -78,14 +82,14 @@ impl Stage<'_> {
 
     fn clean(&mut self) -> Result<(), Stop> {
         let asked = self.o.clean.clone();
-        let order = [
-            &crate::options::ALL[..],
-            &[crate::options::Clean::T2, crate::options::Clean::Flair],
-        ]
-        .concat();
+        let order = [&crate::options::ALL[..], &[Clean::T2, Clean::Flair]].concat();
         for kind in order.into_iter().filter(|k| asked.contains(k)) {
             for name in cleaned(kind) {
                 let (from, to) = (self.at(name), self.at("trash"));
+                let second = matches!(kind, Clean::T2 | Clean::Flair);
+                if second && !path_of(&from).exists() {
+                    continue;
+                }
                 self.show(&words!["mv", "-f", &from, &to]);
                 if self.o.dry {
                     continue;
@@ -373,7 +377,9 @@ impl Stage<'_> {
             self.say(To::OUT, format!("#{}", "-".repeat(47)));
             self.go("");
             self.step(&line)?;
-            self.touch("motion_correct", &line);
+            if !self.o.dry {
+                self.touch("motion_correct", &line);
+            }
         }
         self.told_header(&raw)?;
         let orig = self.at("mri/orig.mgz");
@@ -502,31 +508,7 @@ impl Stage<'_> {
         }
     }
 
-    /// The steps by neural networks: larmorx has none of them.
-    fn networks(&mut self) -> Result<(), Stop> {
-        if self.o.dry {
-            return Ok(());
-        }
-        let g = self.o.given.clone();
-        let asked = [
-            (g.synthstrip, "mri_synthstrip"),
-            (g.synthseg || g.cblum || g.synthseg_surf, "mri_synthseg"),
-            (g.synthsr, "mri_synthsr"),
-            (g.synthmorph, "fs-synthmorph-reg"),
-            (g.fix_mca, "mri_mcadura_seg"),
-            (g.fix_vsinus, "mri_vsinus_seg"),
-            (g.fix_ento, "mri_entowm_seg"),
-            (g.samseg || self.o.samseg_reg, "samseg"),
-        ];
-        match asked
-            .iter()
-            .find(|(on, program)| *on && !self.programs.has(program))
-        {
-            Some((_, program)) => Err(self.lacking(program)),
-            None => Ok(()),
-        }
-    }
-
+    /// The end at a program that has no clean room yet.
     pub fn lacking(&mut self, program: &str) -> Stop {
         let text = format!(
             "larmorx does not have a clean room of {program} yet: larmorx-freesurfer's recon-all (--implementation replica) runs it from your own FreeSurfer"
@@ -638,7 +620,7 @@ impl Stage<'_> {
             ];
             self.work(&last)?;
         }
-        let clean = tries > 0 || self.o.clean.contains(&crate::options::Clean::Talairach);
+        let clean = tries > 0 || self.o.clean.contains(&Clean::Talairach);
         if self.there(TAL) && !clean {
             self.put(To::ALL, texts::TALAIRACH_KEPT.as_bytes());
         } else {
@@ -651,9 +633,7 @@ impl Stage<'_> {
         }
         self.touch("talairach", &last);
         let lta = "transforms/talairach.xfm.lta";
-        if self.o.dry
-            || crate::system::outdated(&self.here(lta.as_bytes()), &[self.here(TAL.as_bytes())])
-        {
+        if crate::system::outdated(&self.here(lta.as_bytes()), &[self.here(TAL.as_bytes())]) {
             let to = text![self.home, b"/average/mni305.cor.mgz"];
             let line = words![
                 "lta_convert",
@@ -741,6 +721,9 @@ impl Stage<'_> {
             let awk = text![self.home, b"/bin/extract_talairach_avi_QA.awk"];
             self.show(&words!["awk", "-f", awk, &log]);
             self.show(&words!["tal_QC_AZS", &log]);
+            if self.o.dry {
+                return Ok(true);
+            }
             let (value, text) = quality(&std::fs::read(path_of(&log)).unwrap_or_default());
             let _ = std::fs::write(
                 path_of(&self.at("mri/transforms/talairach_avi_QA.log")),
@@ -794,6 +777,13 @@ impl Stage<'_> {
                     self.o.nu_iterations.clone()
                 };
                 let bytes = self.o.to_bytes && (self.o.dry || self.there(TAL));
+                if self.o.to_bytes && !bytes {
+                    self.say(
+                        To::BOTH,
+                        "WARNING: transforms/talairach.xfm does not exist!",
+                    );
+                    self.say(To::BOTH, "It will not be used by mri_nu_correct.mni.");
+                }
                 let line = words![
                     "mri_nu_correct.mni",
                     ["--i", "orig.mgz"],
@@ -913,7 +903,7 @@ impl Stage<'_> {
             return self.own_mask();
         }
         let (atlas, lta) = (self.gca_skull(), "transforms/talairach_with_skull.lta");
-        let made = !self.there(lta) || self.o.clean.contains(&crate::options::Clean::Lta);
+        let made = !self.there(lta) || self.o.clean.contains(&Clean::Lta);
         if !w.no_gca && !w.from_talairach && self.o.emreg_strip && made {
             let line = words![
                 "mri_em_register",
@@ -930,7 +920,7 @@ impl Stage<'_> {
         if self.o.multistrip {
             return self.multistrip(&atlas, lta);
         }
-        let clean = self.o.clean.contains(&crate::options::Clean::BrainMask);
+        let clean = self.o.clean.contains(&Clean::BrainMask);
         let keep = (self.there("brainmask.auto.mgz") && self.there("brainmask.mgz") && !clean)
             .then(|| {
                 words![
@@ -1016,7 +1006,7 @@ impl Stage<'_> {
 
     /// The mask of `-xmask` in the place of a mask of the skull's.
     fn own_mask(&mut self) -> Result<(), Stop> {
-        let clean = self.o.clean.contains(&crate::options::Clean::BrainMask);
+        let clean = self.o.clean.contains(&Clean::BrainMask);
         if self.there("brainmask.mgz") && !clean {
             self.put(To::ALL, texts::OWN_MASK_KEPT.as_bytes());
             return Ok(());
@@ -1047,7 +1037,7 @@ impl Stage<'_> {
 
     /// The mask that a person may edit.
     fn masked(&mut self) -> Result<(), Stop> {
-        let clean = self.o.clean.contains(&crate::options::Clean::BrainMask);
+        let clean = self.o.clean.contains(&Clean::BrainMask);
         if self.there("brainmask.mgz") && !clean {
             self.put(To::ALL, texts::OWN_MASK_KEPT.as_bytes());
             return Ok(());
@@ -1065,7 +1055,7 @@ impl Stage<'_> {
         let heights = given.unwrap_or_else(|| words![["5", "10", "20", "30"]]);
         let volumes = ["orig", "orig_nu", "T1"];
         let mask = |v: &str, h: &[u8]| text![b"brainmask_", v, b"_PFH", h, b".auto.mgz"];
-        let clean = self.o.clean.contains(&crate::options::Clean::BrainMask);
+        let clean = self.o.clean.contains(&Clean::BrainMask);
         let keep = self.there("brainmask.auto.mgz") && self.there("brainmask.mgz") && !clean;
         let mut together = crate::stage::Together::default();
         for v in volumes {
@@ -1362,45 +1352,62 @@ impl Stage<'_> {
             } else {
                 words!["aseg.auto.mgz"]
             };
-            if self.o.dry || self.needed("aseg.presurf.mgz", &from) {
-                let line = if edited {
-                    words![
-                        "mri_seg_diff",
-                        ["--seg", "aseg.auto.mgz"],
-                        ["--diff-in", "aseg.manedit.mgz"],
-                        ["--merged", "aseg.presurf.mgz"]
-                    ]
-                } else {
-                    words!["cp", "aseg.auto.mgz", "aseg.presurf.mgz"]
-                };
-                self.show(&line);
-                if !edited || self.o.dry {
-                    self.work(&line)?;
-                } else if self.listen(&line)?.1 != 0 {
-                    return Err(self.failed());
-                }
-                self.touch("asegmerge", &line);
+            if edited {
+                self.compared(&words![
+                    "mri_seg_diff",
+                    ["--seg", "aseg.auto.mgz"],
+                    ["--diff-in", EDITS],
+                    ["--merged", "aseg.presurf.mgz"]
+                ])?;
+            } else if self.needed("aseg.presurf.mgz", &from) {
+                self.step(&words!["cp", "aseg.auto.mgz", "aseg.presurf.mgz"])?;
             }
+            let last = crate::words::split(&self.last);
+            self.touch("asegmerge", &last);
         }
         Ok(())
     }
 
     /// What a person changed in the segmentation is kept before it is made again.
     fn edits(&mut self) -> Result<(), Stop> {
-        if self.o.clean.contains(&crate::options::Clean::Aseg) {
+        if self.o.clean.contains(&Clean::Aseg) {
             self.step(&words!["rm", "-f", "aseg.presurf.mgz", "aseg.manedit.mgz"])?;
         }
-        if self.there("aseg.auto.mgz") && self.there("aseg.presurf.mgz") && !self.o.dry {
-            let line = words![
+        if !self.there("aseg.auto.mgz") || !self.there("aseg.presurf.mgz") {
+            return Ok(());
+        }
+        // (edits that are kept already: today's are put on top of them)
+        let more = self.there(EDITS);
+        let made = if more { "aseg.manedit.tmp.mgz" } else { EDITS };
+        self.compared(&words![
+            "mri_seg_diff",
+            ["--seg1", "aseg.auto.mgz"],
+            ["--seg2", "aseg.presurf.mgz"],
+            "--diff",
+            made
+        ])?;
+        if more && self.there(made) {
+            self.compared(&words![
                 "mri_seg_diff",
-                ["--seg1", "aseg.auto.mgz"],
-                ["--seg2", "aseg.presurf.mgz"],
-                ["--diff", "aseg.manedit.mgz"]
-            ];
-            self.show(&line);
-            if self.listen(&line)?.1 != 0 {
-                return Err(self.failed());
-            }
+                "--seg",
+                EDITS,
+                "--diff-in",
+                made,
+                "--merged",
+                EDITS
+            ])?;
+            self.step(&words!["rm", made])?;
+        }
+        Ok(())
+    }
+
+    /// A step of `mri_seg_diff`: its words after it, and with `-dontrun` what that means for the rest.
+    fn compared(&mut self, line: &crate::words::Line) -> Result<(), Stop> {
+        self.show(line);
+        if self.o.dry {
+            self.say(To::BOTH, texts::NOT_COMPARED);
+        } else if self.listen(line)?.1 != 0 {
+            return Err(self.failed());
         }
         Ok(())
     }
@@ -1420,7 +1427,7 @@ impl Stage<'_> {
                 ["aseg.presurf.mgz", "brainmask.mgz"],
                 self.o.normed.then_some("norm.mgz")
             ];
-            if self.o.dry || self.needed("brain.mgz", &sources) {
+            if self.needed("brain.mgz", &sources) {
                 self.normalize_again()?;
             }
         }
@@ -1511,7 +1518,7 @@ impl Stage<'_> {
     fn separate(&mut self, segmentation: &str) -> Result<(), Stop> {
         self.title(LONG, "WM Segmentation");
         self.enter("mri");
-        let clean = self.o.clean.contains(&crate::options::Clean::WhiteMatter);
+        let clean = self.o.clean.contains(&Clean::WhiteMatter);
         let there = self.there("wm.mgz") && !clean;
         let edited = there && self.edited_white_matter()?;
         let keep = there && self.there("wm.seg.mgz");
@@ -1519,7 +1526,6 @@ impl Stage<'_> {
             self.step(&words!["cp", "wm.mgz", "wm.seg.mgz"])?;
         }
         if self.o.wm_from_aseg {
-            let _ = std::fs::write(path_of(&self.at("scripts/wmseg-from-aseg")), b"");
             self.step(&words![
                 "mri_binarize",
                 ["--i", "aseg.presurf.mgz"],
@@ -1539,11 +1545,12 @@ impl Stage<'_> {
                 ["--no_scale", "1"],
                 "wm.seg.mgz"
             ])?;
+            let _ = std::fs::write(path_of(&self.at("scripts/wmseg-from-aseg")), b"");
         } else {
             let mut from = "brain.mgz";
             if !self.o.given.no_denoise {
                 from = "antsdn.brain.mgz";
-                if self.o.dry || self.needed(from, &["brain.mgz".into()]) {
+                if self.needed(from, &["brain.mgz".into()]) {
                     self.step(&words![
                         "AntsDenoiseImageFs",
                         ["-i", "brain.mgz"],
@@ -1567,7 +1574,7 @@ impl Stage<'_> {
                 option("-ghi", &o.ghi)
             ];
             let line = words![line, self.x("mri_segment"), from, "wm.seg.mgz"];
-            if self.o.dry || self.needed("wm.seg.mgz", &[from.into()]) {
+            if self.needed("wm.seg.mgz", &[from.into()]) {
                 self.step(&line)?;
             }
         }
@@ -1668,9 +1675,7 @@ impl Stage<'_> {
         }
         let line = words!["rm", "wm1.mgz", "wm255.mgz"];
         self.step(&line)?;
-        if self.o.dry {
-            return Ok(false);
-        }
+        found.resize(2, Vec::new());
         let some = |n: &Vec<u8>| n != b"0";
         let edited = found.iter().any(some);
         if edited {

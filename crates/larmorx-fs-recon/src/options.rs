@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! recon-all's arguments (`specs/recon-all.md` §2): read in order, a later one wins.
 
+use larmorx_fs_core::files::path_of;
 use larmorx_fs_core::{Process, Stop};
 
 use crate::steps::{DASHED, GROUPS, NO_ASEG, NO_SUBCORTICAL, ON, ONE_SIDE, SINGLE, Step, Steps};
@@ -27,7 +28,6 @@ pub(crate) struct Options {
     pub parallel: bool,
     pub dry: bool,
     pub force: bool,
-    pub skip_done: bool,
     /// What is moved to the trash first.
     pub clean: Vec<Clean>,
     pub super_clean: bool,
@@ -97,7 +97,6 @@ pub(crate) struct Options {
     pub atlas_folder: Option<Vec<u8>>,
     pub cortex_atlas: Option<Vec<u8>>,
     pub cortex_folder: Option<Vec<u8>>,
-    pub gca_output: Option<Vec<u8>>,
     // the registration to the atlas and its labels
     pub ventricles: bool,
     pub renorm: bool,
@@ -138,9 +137,7 @@ pub(crate) struct Options {
     pub base_control: bool,
     pub base_edits: bool,
     pub fuse: bool,
-    pub force_update: bool,
     pub v8: bool,
-    pub restart: Option<Vec<u8>>,
     pub mail: Option<Vec<u8>>,
     pub check_version: bool,
 }
@@ -254,7 +251,6 @@ impl Options {
             parallel: false,
             dry: false,
             force: false,
-            skip_done: false,
             clean: Vec::new(),
             super_clean: false,
             surface_volume: false,
@@ -314,7 +310,6 @@ impl Options {
             atlas_folder: None,
             cortex_atlas: None,
             cortex_folder: None,
-            gca_output: None,
             ventricles: false,
             renorm: false,
             uncompressed: false,
@@ -350,9 +345,7 @@ impl Options {
             base_control: false,
             base_edits: false,
             fuse: true,
-            force_update: true,
             v8: false,
-            restart: None,
             mail: None,
             check_version: true,
         }
@@ -400,8 +393,8 @@ fn short(p: &mut Process, flag: &[u8], what: &str) -> Stop {
 
 /// How an argument that is no flag ends the call.
 pub(crate) enum Unread {
-    /// It and all the arguments are told, then the error exit.
-    Flag(Vec<u8>),
+    /// It and all the arguments are told, then the error exit of the subject known by then.
+    Flag(Vec<u8>, Option<Vec<u8>>),
     Stop(Stop),
 }
 
@@ -426,6 +419,11 @@ pub(crate) fn parse(p: &mut Process, args: &[Vec<u8>]) -> Result<Options, Unread
             b"-nuintensitycor-3T" | b"-nuintensitycor-3t" => o.three_tesla = true,
             b"-fix-diag-only" => o.diagonal_only = true,
             b"-T2pial-only" | b"-autorecon3-T2pial" => o.t2pial = true,
+            b"-cm" => {
+                p.put_out(b"INFO: all volumes are conformed to the min voxel size\n");
+            }
+            b"-hires" => p.put_out(b"INFO: hi-res volumes are conformed to the min voxel size\n"),
+            b"-conform-dc" => p.put_out(b"INFO: keeping DC when conforming\n"),
             _ => {}
         }
         if steps(&mut o.steps, flag)
@@ -435,7 +433,7 @@ pub(crate) fn parse(p: &mut Process, args: &[Vec<u8>]) -> Result<Options, Unread
         {
             continue;
         }
-        return Err(Unread::Flag(flag.clone()));
+        return Err(Unread::Flag(flag.clone(), o.subject));
     }
     Ok(o)
 }
@@ -536,7 +534,8 @@ fn switch(o: &mut Options, flag: &[u8]) -> bool {
         b"-cm" => o.least = true,
         b"-hires" => (o.least, o.hires, o.given.decimate) = (true, true, true),
         b"-conf2hires" => {
-            o.conf2hires = true;
+            (o.conf2hires, o.hires, o.least, o.cubic) = (true, false, false, false);
+            o.steps.put(Step::Pial, false);
         }
         b"-cubic" => o.cubic = true,
         b"-nocubic" | b"-no-cubic" => o.cubic = false,
@@ -738,9 +737,9 @@ fn valued(p: &mut Process, o: &mut Options, flag: &[u8], v: &mut Values) -> Resu
         b"-T2" => (o.t2, o.t2pial) = (Some(v.one(p, flag)?), true),
         b"-FLAIR" => (o.flair, o.flairpial) = (Some(v.one(p, flag)?), true),
         b"-xmask" => o.xmask = Some(v.one(p, flag)?),
-        b"-hemi" => o.sides = vec![side(p, o.subject.as_deref(), flag, v)?],
+        b"-hemi" => o.sides = vec![side(p, o, flag, v)?],
         b"-autorecon-hemi" => {
-            o.sides = vec![side(p, o.subject.as_deref(), flag, v)?];
+            o.sides = vec![side(p, o, flag, v)?];
             o.own_texts = true;
             ONE_SIDE.0.iter().for_each(|s| o.steps.with(Steps::of(s)));
             o.steps.without(Steps::of(ONE_SIDE.1));
@@ -848,29 +847,46 @@ fn valued(p: &mut Process, o: &mut Options, flag: &[u8], v: &mut Values) -> Resu
                 b"watershedtemplate" => Some("-wat+temp"),
                 _ => {
                     p.put_out(&text![b"ERROR: -watershed argument ", how, b" unrecognized.\nValid arguments are: atlas, nowatershed, normal, watershedonly,\nand watershedtemplate.\n"]);
-                    return Err(crate::records::early_exit(p, o.subject.as_deref()));
+                    return Err(ended(p, o));
                 }
             };
         }
-        b"-restart" => o.restart = Some(v.one(p, flag)?),
+        b"-make" => {
+            p.put_out(b"ERROR: -make is no longer supported\n");
+            return Err(Stop::Exit(1));
+        }
+        b"-echo" | b"-debug" => {
+            p.put_err(b"larmorx: recon-all's trace of its commands is not given\n")
+        }
+        b"-patch" => {
+            let patch = v.one(p, flag)?;
+            if !path_of(&patch).exists() {
+                p.put_out(&text![b"ERROR: cannot find patch ", patch, b"\n"]);
+                return Err(Stop::Exit(1));
+            }
+        }
         b"-waitfor" => {
             let name = v.one(p, flag)?;
             o.wait_for.push(name);
         }
         b"-license" => {
-            v.one(p, flag)?;
+            let license = v.one(p, flag)?;
+            if !path_of(&license).exists() {
+                p.put_out(&text![b"ERROR: cannot find ", license, b"\n"]);
+                return Err(Stop::Exit(1));
+            }
         }
         _ => return Ok(false),
     }
     Ok(true)
 }
 
-fn side(
-    p: &mut Process,
-    subject: Option<&[u8]>,
-    flag: &[u8],
-    v: &mut Values,
-) -> Result<&'static str, Stop> {
+/// The error exit while the flags are read.
+fn ended(p: &mut Process, o: &Options) -> Stop {
+    crate::records::early_exit(p, o.subject.as_deref(), None)
+}
+
+fn side(p: &mut Process, o: &Options, flag: &[u8], v: &mut Values) -> Result<&'static str, Stop> {
     let side = v.one(p, flag)?;
     match &side[..] {
         b"lh" => Ok("lh"),
@@ -881,7 +897,7 @@ fn side(
                 side,
                 b", must be either lh or rh\n"
             ]);
-            Err(crate::records::early_exit(p, subject))
+            Err(ended(p, o))
         }
     }
 }

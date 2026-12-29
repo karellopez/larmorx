@@ -24,9 +24,9 @@ PROGRAMS = [
 ]
 PARTS = {
     251: "posterior",
-    252: "middle, posterior",
+    252: "middle posterior",
     253: "central",
-    254: "middle, anterior",
+    254: "middle anterior",
     255: "anterior",
 }
 HEADS = (
@@ -104,7 +104,10 @@ def merged(ctx: core.Context, ex_id: str, run: str, *, title: str, summary: str,
     files = {f"{n}.mgz": page.finished(run, f"mri/{n}.mgz") for n in ("aseg", "surface.defects", "brain")}  # fmt: skip
     call = Call((MERGE, "--src", "aseg.mgz", "--merge", "surface.defects.mgz", "--segid", "999", "--o", "marked.mgz"), files, {"marked.mgz": "marked.mgz"})  # fmt: skip
     entry = clean.calls(ctx, TOOL, ex_id, f"{MERGE} on {run}: FreeSurfer 8.2.0's script and LARMORX's clean room", call)  # fmt: skip
-    own, was = clean.read(entry.dir / "fs" / "marked.mgz"), clean.read(entry.dir / "in" / "aseg.mgz")
+    own, was = (
+        clean.read(entry.dir / "fs" / "marked.mgz"),
+        clean.read(entry.dir / "in" / "aseg.mgz"),
+    )
     changed = int(np.count_nonzero(own != was))
     colors = clean.colour_table(np.unique(np.concatenate([np.unique(own), np.unique(was)])))
     colors["999"] = [255, 60, 60, "where a surface was corrected"]

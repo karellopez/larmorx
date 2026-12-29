@@ -1907,7 +1907,7 @@ id = "freesurfer-vertexvol-clean-room"
 title = "FreeSurfer's vertexvol (the cortex's volume at each vertex)"
 eco = "freesurfer"
 use = ["larmorx freesurfer vertexvol", "lx.freesurfer.vertexvol"]
-how = "clean room, `experimental` (2026-12-28: every option, message, exit status and failure case of `specs/vertexvol.md`; GIFTI's names with `FS_GII` wait for that format's writer; the replica in `larmorx-freesurfer`, not released yet; FS-1976, FS-1977 and FS-1274 corrected by default)"
+how = "clean room, `experimental` (2026-12-28: every option, message, exit status and failure case of `specs/vertexvol.md`; GIFTI's names with `FS_GII` too; the replica in `larmorx-freesurfer`, not released yet; FS-1976, FS-1977, FS-2464 and FS-1274 corrected by default)"
 validation = "[{freesurfer-vertexvol-clean-room.pass} of {freesurfer-vertexvol-clean-room.compared}](record:freesurfer-vertexvol-clean-room) cases: the same exit status, output, files and log with `reproduce`; by default the same, or the defect named; recon-all's two files on the recorded heads, every byte"
 
 [[record]]
@@ -1977,7 +1977,7 @@ id = "freesurfer-seg2cc-clean-room"
 title = "FreeSurfer's seg2cc (the corpus callosum's labels in a segmentation)"
 eco = "freesurfer"
 use = ["larmorx freesurfer seg2cc"]
-how = "clean room, `experimental` (2026-12-27: every option, message, exit status and failure case of `specs/seg2cc.md`; a segmentation that is not conformed is not done yet; the replica in `larmorx-freesurfer`, not released yet; FS-1275, FS-1279, FS-1280 and FS-1274 corrected by default)"
+how = "clean room, `experimental` (2026-12-27: every option, message, exit status and failure case of `specs/seg2cc.md`, a segmentation that is not conformed among them (2026-12-29); the replica in `larmorx-freesurfer`, not released yet; FS-1275, FS-1276, FS-1279, FS-1280 and FS-1274 corrected by default)"
 validation = "[{freesurfer-seg2cc-clean-room.pass} of {freesurfer-seg2cc-clean-room.compared}](record:freesurfer-seg2cc-clean-room) cases: the same exit status, output, log and files with `reproduce`; by default the same, or the defect named; recon-all's step on the recorded heads: every voxel, every line of the log"
 
 [[record]]

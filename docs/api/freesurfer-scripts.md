@@ -56,9 +56,9 @@ Every option and message is FreeSurfer's (`--help` gives its text), but `--debug
 first run over translations alone needs a schedule of FSL's, FreeSurfer's copy or that of `$FSLDIR`; without either it is left out, with a line that says so. `--verbose` is compared in the open probe
 alone.
 
-**What they need of FreeSurfer:** nothing. `mni152reg` needs FSL's brain. Without `FREESURFER_HOME` the logs name the script alone and the version larmorx follows.
-
-**Not done yet:** `seg2cc` on a segmentation that is not a cube of voxels as small as its smallest size (recon-all's always is one): it says so and ends with status 1.
+**What they need of FreeSurfer:** nothing. Without `FREESURFER_HOME` the logs name the script alone and the version larmorx follows. `seg2cc` puts FreeSurfer's colour table
+(`FreeSurferColorLUT.txt`) into a segmentation that is not a cube of voxels as small as its smallest size: without FreeSurfer it comes from larmorx's data cache, fetched at the first use
+(`larmorx fetch`), or from `--ctab`. `mni152reg` needs FSL's brain.
 
 ## Speed
 
@@ -73,6 +73,7 @@ By default larmorx does what the script means to do and says so; with `--upstrea
 
 - **FS-1274**: a word that holds `-help` or `-version` anywhere (a subject called `a-help`) is taken for the option.
 - **FS-1275**: `seg2cc --expert` always ends the script. Here its file is checked, and used by nothing.
+- **FS-1276**: `seg2cc --ctab` has no effect. Here its table goes into the segmentation, where the script puts one in.
 - **FS-1279**, **FS-1280**: `seg2cc` with a relative `SUBJECTS_DIR`, `--log` or `--tmp` looks for them again from the subject's folder.
 - **FS-1341**: `mergeseg` ends where `SUBJECTS_DIR` is not set, though it reads nothing there.
 - **FS-1679**: `extract_talairach_avi_QA.awk` prints `0,00000` for the quality where the machine's language writes a comma; here the numbers have a point.

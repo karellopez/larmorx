@@ -2,11 +2,11 @@
 //! The command line (`specs/seg2cc.md` §3).
 
 use larmorx_core::defects::{FS_1275, FS_2511};
-use larmorx_fs_core::{Process, Stop};
+use larmorx_fs_core::{Process, Stop, system};
 
 use crate::experts::{DOUBLED, Experts};
 use crate::frame::{LogName, line, refuse, there, undefined, unrecognized, untraced, value};
-use crate::shell::why;
+use crate::shell::{whole, why};
 
 pub(super) struct Options {
     pub subject: Option<Vec<u8>>,
@@ -14,6 +14,8 @@ pub(super) struct Options {
     pub made: Vec<u8>,
     pub given: Vec<u8>,
     pub norm: Vec<u8>,
+    /// `--ctab`: a whole name, as it is read from the subject's folder.
+    pub table: Option<Vec<u8>>,
     /// `mri_cc`'s options for a head of one hemisphere.
     pub left: bool,
     pub right: bool,
@@ -29,6 +31,7 @@ pub(super) fn parse(p: &mut Process, args: &[Vec<u8>]) -> Result<Options, Stop> 
         made: b"aseg.auto".to_vec(),
         given: b"aseg.auto_noCCseg".to_vec(),
         norm: b"norm".to_vec(),
+        table: None,
         left: false,
         right: false,
         log: LogName::Own,
@@ -43,8 +46,9 @@ pub(super) fn parse(p: &mut Process, args: &[Vec<u8>]) -> Result<Options, Stop> 
             b"--cc" => o.made = value(p, flag, &mut rest)?,
             b"--nocc" => o.given = value(p, flag, &mut rest)?,
             b"--n" => o.norm = value(p, flag, &mut rest)?,
-            // (the table goes to `mergeseg`, which only the second path runs; the threads to nothing)
-            b"--ctab" | b"--threads" => {
+            // (only the second path uses it)
+            b"--ctab" => o.table = Some(from_here(value(p, flag, &mut rest)?)),
+            b"--threads" => {
                 value(p, flag, &mut rest)?;
             }
             b"--expert" => {
@@ -68,6 +72,15 @@ pub(super) fn parse(p: &mut Process, args: &[Vec<u8>]) -> Result<Options, Stop> 
         }
     }
     Ok(o)
+}
+
+/// A name with the folder the script starts in.
+fn from_here(name: Vec<u8>) -> Vec<u8> {
+    if whole(&name) {
+        return name;
+    }
+    let here = system::working_directory().unwrap_or_default();
+    [&here[..], b"/", &name].concat()
 }
 
 /// `--expert`: its file is looked at and used by nothing; FreeSurfer's script ends in any case (FS-1275).

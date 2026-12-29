@@ -118,7 +118,7 @@ def export(ctx: core.Context) -> dict:
         made[parameters] = (entry, others, cost)
         for s in CALLED[1:]:
             text = (entry.dir / s.label / OUT).read_bytes()
-            mean, most = apart(own, text)
+            mean, most = apart(own, text) if text != own else (0.0, 0.0)
             verdict = "bit-identical" if text == own else "within-variability" if mean <= max(o[0] for o in others) else "divergence"  # fmt: skip
             rows.append({"head": f"{parameters} parameters", "sub": fs.label(SCRIPT, s)[1].split(" · ", 1)[1], "cells": [common.cell(mean), common.cell(most), common.cell(cost.get(s.label, cost["fs"]), "sig6")], "verdict": verdict})  # fmt: skip
         mean, most = (max(o[i] for o in others) for i in (0, 1))
@@ -177,7 +177,7 @@ def export(ctx: core.Context) -> dict:
         "provenance": common.provenance(info, f"{TOOL}/{entry.case}", [ds]),
         "order": fs.order(parts["panels"], diffs),
         "shows": {"text": f"With `reproduce` the registration is FreeSurfer's, byte for byte. By default it lies {mean:.2f} mm away on average, a small part of the BOLD image's voxel.",
-                  "verdicts": [{"diff": k, "port": "clean-room", "verdict": by[k]["verdict"]} for k in ("clean-fix-fs", "clean-fs")]},
+                  "verdicts": [{"diff": k, "port": "clean-room", "verdict": by[k]["verdict"]} for k in ("clean-fix-fs",)]},
         "tables": [table],
     }  # fmt: skip
     return clean.document(ctx, TOOL, SCRIPT, PROGRAMS, examples=[example], entries=entries, tables=[], shown={SCRIPT: {"head-6": "bold-ds000005"}}, times=scripts.TIMES)  # fmt: skip

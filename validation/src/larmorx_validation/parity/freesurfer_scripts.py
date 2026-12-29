@@ -10,13 +10,15 @@ from __future__ import annotations
 import contextlib
 import os
 import re
+import shlex
+import shutil
 from collections import Counter
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Iterator, Sequence
 from pathlib import Path
 
 import numpy as np
 
-from larmorx_validation.parity.freesurfer_file_names import freesurfer_env
+from larmorx_validation.parity.freesurfer_file_names import freesurfer_env, larmorx
 from larmorx_validation.parity.freesurfer_lines import (
     Files,
     Folder,
@@ -26,6 +28,7 @@ from larmorx_validation.parity.freesurfer_lines import (
     folder,
     folder_then,
     run,
+    undated,
 )
 from larmorx_validation.parity.harness import Case, CheckList
 
@@ -148,6 +151,48 @@ def without_home(checks: CheckList, lines: Lines, opened: Callable, *asked: str)
                 if home:
                     checks(f"{home}{line}: reproduce", r.reproduce == r.theirs, detail=first_difference(r.reproduce, r.theirs))  # fmt: skip
                 checks(f"{home}{line}: the default", r.default == whole and r.default[0][0] == 0, detail=first_difference(r.default, whole))  # fmt: skip
+
+
+def without_freesurfer(checks: CheckList, lines: Lines, opened: Callable, asked: str, needs: Sequence[str], made: Sequence[str]) -> None:  # fmt: skip
+    """A line where FreeSurfer is not installed, by default: its data files (``needs``) from larmorx's data cache, which is never filled here from
+    outside; what it makes (``made``) is what it makes with FreeSurfer's own folder. Without the files it says what is missing, and nothing is made."""
+    home = Path(freesurfer_env()["FREESURFER_HOME"])
+    held: dict[str, list[bytes]] = {}
+    for which in ("FreeSurfer's folder", "larmorx's data cache", "nowhere"):
+        with opened(lines.fill) as at:
+            env = {"SUBJECTS_DIR": str(at.where), "TZ": "UTC", "LARMORX_OFFLINE": "1", "LARMORX_DATA_DIR": str(at.where / "data")}  # fmt: skip
+            if which.startswith("FreeSurfer"):
+                env["FREESURFER_HOME"] = str(home)
+            elif which.startswith("larmorx"):
+                for name in needs:
+                    to = at.where / "data/freesurfer-8.2.0" / name
+                    to.parent.mkdir(parents=True, exist_ok=True)
+                    shutil.copyfile(home / name, to)
+            (code, out, err), notices = larmorx(
+                lines.program, shlex.split(asked), at.where, env, "fix"
+            )
+            told = "".join(notices)
+            if which == "nowhere":
+                missing = "LARMORX_OFFLINE is set" in err and "larmorx fetch" in err
+                checks(f"{asked}: {which}", code == 1 and missing and not any((at.where / m).exists() for m in made), detail=(out + err)[-300:])  # fmt: skip
+                continue
+            checks(f"{asked}: with {which}", code == 0, detail="" if code == 0 else (out + err)[-300:])  # fmt: skip
+            if code == 0:
+                held[which] = [undated((at.where / m).read_bytes()) for m in made]
+                checks(f"{asked}: nothing fetched with {which}", "fetching" not in told, detail=told[:300])  # fmt: skip
+    # (the names of the files' own folders stand in the tags behind a volume's voxels)
+    alike = len(held) == 2 and all(_data(a) == _data(b) for a, b in zip(*held.values(), strict=True))  # fmt: skip
+    checks(f"{asked}: the same files with both", alike)
+
+
+def _data(held: bytes) -> bytes:
+    """A volume's header and voxels, or another file whole but for the text at its end that names folders."""
+    if held[:4] == b"\0\0\0\1":
+        n = np.frombuffer(held, ">i4", 7)
+        return held[: 284 + int(np.prod(n[1:5])) * {0: 1, 1: 4, 3: 4, 4: 2}[int(n[5])] + 20]
+    from larmorx_validation.parity import freesurfer_register
+
+    return freesurfer_register.told(held)[0]
 
 
 def run_lines(case: Case, checks: CheckList, lines: Lines, opened: Callable) -> None:

@@ -15,7 +15,8 @@ use crate::frame::{
     Asked, Frame, LogName, VERSION, as_given, asked, installed, line, refuse, there, undefined,
     words,
 };
-use crate::shell::{number, outdated, whole, why};
+use crate::outside;
+use crate::shell::{folder_of, number, outdated, whole, why};
 use options::{ATLAS, Options, count, parse};
 
 const PROGRAM: &str = "rca-surfreg";
@@ -105,20 +106,25 @@ impl Work {
         Ok(work)
     }
 
-    /// The atlases' folder: FreeSurfer's own when none is given.
+    /// The atlases' folder: FreeSurfer's own when none is given; without FreeSurfer, larmorx's own copy of the files.
     fn atlases(&mut self, p: &mut Process) -> Result<(), Stop> {
         if self.o.atlases.is_some() || self.o.josa {
             return Ok(());
         }
-        let Some(home) = &self.home else {
-            return Err(refuse(
-                p,
-                &[
-                    b"ERROR: FREESURFER_HOME is not set: the folding atlas is read from its folder average (or from --tif-path)",
-                ],
-            ));
-        };
-        self.o.atlases = Some([&home[..], b"/average"].concat());
+        let home = self.home.as_ref().filter(|h| !h.is_empty());
+        self.o.atlases = Some(match home {
+            Some(home) => [&home[..], b"/average"].concat(),
+            None => {
+                let mut folder = Vec::new();
+                for side in self.sides() {
+                    let name = self.o.atlas.as_deref().unwrap_or(ATLAS);
+                    let name = String::from_utf8_lossy(name);
+                    let file = outside::file(p, &format!("average/{side}.{name}"))?;
+                    folder = folder_of(&file).to_vec();
+                }
+                folder
+            }
+        });
         Ok(())
     }
 

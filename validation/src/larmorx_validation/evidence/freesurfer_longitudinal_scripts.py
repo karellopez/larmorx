@@ -86,9 +86,7 @@ def session(ctx: core.Context) -> tuple[dict, object]:
     rows = []
     for name, what in files.items():
         own = numbers(entry.dir / "fs" / name)
-        differ = [
-            int(np.count_nonzero(numbers(entry.dir / s.label / name) != own)) for s in PORTS
-        ]
+        differ = [int(np.count_nonzero(numbers(entry.dir / s.label / name) != own)) for s in PORTS]
         rows.append({"head": f"`{name.replace(base, '<template>')}`", "sub": what, "cells": [common.cell(int(own.size), "count"), *(common.cell(d, "count") for d in differ)],
                      "verdict": "open" if any(differ) else "bit-identical"})  # fmt: skip
     return {

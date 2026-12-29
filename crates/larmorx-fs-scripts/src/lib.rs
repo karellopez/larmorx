@@ -32,7 +32,7 @@
 //! | `vertexvol` | `specs/vertexvol.md` | [`vertexvol`] |
 //!
 //! What they share: the shell's and the system's small programs ([`shell`]), the log, its first and its last lines ([`frame`]), the
-//! options' files ([`experts`]).
+//! options' files ([`experts`]), FreeSurfer's data files ([`outside`]).
 #![forbid(unsafe_code)]
 
 pub mod checks;
@@ -51,6 +51,7 @@ pub mod mri_mergelabels;
 pub mod mri_relabel_hypointensities;
 pub mod mri_volsynth;
 pub mod names;
+mod outside;
 pub mod pctsurfcon;
 mod python;
 pub mod rca_surfreg;

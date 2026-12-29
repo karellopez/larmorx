@@ -178,6 +178,25 @@ fn surfreg_ends_before_it_writes() {
     );
 }
 
+/// Without FreeSurfer's folder the atlases are asked of larmorx's data cache; nothing is fetched here, so the script says what is missing and
+/// writes nothing. With `reproduce` it ends as FreeSurfer's does.
+#[test]
+fn surfreg_without_freesurfer() {
+    let at = folder();
+    let env = [
+        ("FREESURFER_HOME", ""),
+        ("LARMORX_OFFLINE", "1"),
+        ("LARMORX_DATA_DIR", "@/data"),
+    ];
+    let (code, out, err) = run(at.path(), Fix, &env, "rca-surfreg --s s --rh --threads 1");
+    assert_eq!((code, &out[..]), (1, ""), "{err}");
+    let atlas = "average/rh.folding.atlas.acfb40.noaparc.i12.2016-08-02.tif";
+    assert!(err.contains(&format!("ERROR: {atlas}")), "{err}");
+    assert!(err.contains("`larmorx fetch`"), "{err}");
+    let logs = fs::read_dir(at.path().join("s/scripts")).unwrap();
+    assert_eq!(logs.count(), 0);
+}
+
 #[test]
 fn cortex_commands() {
     let at = folder();

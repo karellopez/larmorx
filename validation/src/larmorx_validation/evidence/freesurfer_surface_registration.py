@@ -81,7 +81,8 @@ def registration(ctx: core.Context, ex_id: str, run: str, hemi: str, *, title: s
     sf.shape("white", "Folded", white)
     sf.paint("folds", "Folds", fold, float(np.percentile(np.abs(fold), 90)), "folds", "mm", "the sulcal depth recon-all measured, valleys dark")  # fmt: skip
     least, most, pairs = spread(ctx, head, hemi)
-    far = {k: surface.apart(runs[k]["position"].reshape(-1, 3), runs["fs"]["position"].reshape(-1, 3)) for k in ("clean-fix", "fs-e1", "fs-e2")}  # fmt: skip
+    own = runs["fs"]["position"].reshape(-1, 3).astype(np.float64)
+    far = {k: np.linalg.norm(runs[k]["position"].reshape(-1, 3) - own, axis=1) for k in ("clean-fix", "fs-e1", "fs-e2")}  # fmt: skip
 
     def tune(diffs: list[dict]) -> list[dict]:
         for x in diffs:
@@ -111,14 +112,17 @@ def registration(ctx: core.Context, ex_id: str, run: str, hemi: str, *, title: s
     towards = surface.unit(runs["fs"]["position"].reshape(-1, 3)) @ surface.camera(hemi, "lateral")[2]  # fmt: skip
     vertex = int(np.argmax(np.where(towards > 0.75, far["clean-fix"], -1.0)))
     sec = fs.seconds(entry.info())
-    moved = surface.apart(runs["fs"]["position"].reshape(-1, 3), start)
+    said = {
+        "mm": f"{far['clean-fix'].mean():.2f}", "e1": f"{far['fs-e1'].mean():.2f}", "e2": f"{far['fs-e2'].mean():.2f}", "least": f"{least:.2f}", "most": f"{most:.2f}",
+        "moved": f"{np.linalg.norm(own - start, axis=1).mean():.0f}", "beyond": f"{surface.apart(own, start).mean():.0f}",
+    }  # fmt: skip
     ex = cortex.example(
         ctx, ex_id=ex_id, program=REG, tool=TOOL, entry=entry, sides=sides, head=head, hemi=hemi, faces=faces, sf=sf,
         source=(f"the input: {ball}", "the hemisphere as a sphere, not yet turned towards the atlas", {"position": start.reshape(-1)}, "own"),
         outs=[cortex.Out("position", f"surf/{out}", "position", "Registered sphere", "mm", "where the vertex lies on the sphere", "How far apart the two runs put each vertex")],
         runs=runs, effect=(REG, "What the registration does: the whole sphere turns, then every fold is pushed and pulled towards the average one."),
         shape="own", paint="folds", vertex=vertex, title=title, summary=summary,
-        shows=shows.format(mm=f"{far['clean-fix'].mean():.2f}", e1=f"{far['fs-e1'].mean():.2f}", e2=f"{far['fs-e2'].mean():.2f}", least=f"{least:.2f}", most=f"{most:.2f}", moved=f"{moved.mean():.0f}"),
+        shows=shows.format(**said),
         command=f"{REG} --s {name} --threads 4 --tif-path $FREESURFER_HOME/average --tif-name folding.atlas.acfb40.noaparc.i12.2016-08-02.tif",
         note=f"Distances in mm between the two places of each of the {len(start):,} vertices, on a sphere of 100 mm radius; the metrics count coordinates. The record's threshold: with `reproduce` every coordinate; by default the average distance.",
         caption=f"The {cortex.side_name(hemi)} hemisphere as a sphere, from its outer side, painted with its folds.",
@@ -131,8 +135,12 @@ def registration(ctx: core.Context, ex_id: str, run: str, hemi: str, *, title: s
         ex["default"][part].remove(one)
         ex["poster"][part].pop(one)
     ex["poster"]["ranges"].pop("clean-1-fs")
+    # (what the program changed is so much more that nothing else would be seen on its scale)
+    ex["default"]["diffs"].remove("fs-in")
+    for part in ("diffs", "ranges"):
+        ex["poster"][part].pop("fs-in")
     ex["shows"]["verdicts"] = [v for v in ex["shows"]["verdicts"] if v["diff"] != "clean-1-fs"]
-    ex["shows"]["text"] = shows.format(mm=f"{far['clean-fix'].mean():.2f}", e1=f"{far['fs-e1'].mean():.2f}", e2=f"{far['fs-e2'].mean():.2f}", least=f"{least:.2f}", most=f"{most:.2f}", moved=f"{moved.mean():.0f}")  # fmt: skip
+    ex["shows"]["text"] = shows.format(**said)
     ex["default"]["compare"] = {"a": "in", "b": "clean-fix"}
     if any(x["verdict"] == "open" for x in ex["diffs"]):
         raise ValueError(f"{ex_id}: an open difference")
@@ -181,7 +189,7 @@ def export(ctx: core.Context) -> dict:
     made = [
         registration(ctx, "surfreg-ds000005", "ds000005-sub-01-classic", "lh", title="The left hemisphere of ds000005 on the average folds",
                      summary="Everybody's folds differ, but the large ones have their place. The program first turns the sphere until the head's valleys lie best on the average valleys of 40 brains, then moves each vertex so that the folds fit still better, without crushing or tearing the surface.",
-                     shows="The registration moves a vertex by {moved} mm on average. The clean room's sphere lies {mm} mm from FreeSurfer's; FreeSurfer's own two runs shown here, with nothing but last bits of the input changed, lie {e1} and {e2} mm from it."),
+                     shows="The registration moves a vertex by {moved} mm on average, {beyond} mm of it beyond the turn of the whole sphere. The clean room's sphere lies {mm} mm from FreeSurfer's; FreeSurfer's own two runs shown here, with nothing but last bits of the input changed, lie {e1} and {e2} mm from it."),
         registration(ctx, "surfreg-ds005003", "ds005003-sub-RS001-classic", "lh", title="A hemisphere with a glioma",
                      summary="A tumour of about 70 ml pushes the folds of this frontal lobe aside. The average brain has no such folds, so the registration has less to hold on to, and its answer depends more on small things.",
                      shows="The clean room's sphere lies {mm} mm from FreeSurfer's. FreeSurfer's twelve runs on this hemisphere lie between {least} and {most} mm from each other."),

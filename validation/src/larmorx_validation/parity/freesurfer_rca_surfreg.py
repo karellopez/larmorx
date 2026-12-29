@@ -34,6 +34,7 @@ from larmorx_validation.parity.freesurfer_scripts import (
     recorded_log,
     run_lines,
     subject,
+    without_freesurfer,
 )
 from larmorx_validation.parity.harness import SKIPPED, Case, CaseResult, CheckList, Outcome, Suite
 
@@ -280,7 +281,7 @@ def run_loose(checks: CheckList) -> None:
 def cases(tier: str) -> list[Case]:
     if available():
         return []
-    out = [*LINES.cases(tier), Case("calls", "lines", "recon-all's own call on small spheres, and ends inside the program", ("loose", ""))]  # fmt: skip
+    out = [*LINES.cases(tier), Case("without-freesurfer", "lines", "the atlases from larmorx's data cache", ("alone", "")), Case("calls", "lines", "recon-all's own call on small spheres, and ends inside the program", ("loose", ""))]  # fmt: skip
     heads = [h for h in recorded() if any((h / "scripts").glob("rca-surfreg*.log"))]
     # (the smallest first; with one thread and with four FreeSurfer has the same files)
     heads = [h for h in heads if not h.parent.parent.name.endswith("-1thread")]
@@ -303,6 +304,10 @@ def run_case(case: Case, checks: CheckList) -> None:
         run_loose(checks)
     elif kind == "head":
         run_head(Path(what[0]), what[1], 4, checks)
+    elif kind == "alone":
+        atlases = [f"average/{side}.folding.atlas.acfb40.noaparc.i12.2016-08-02.tif" for side in ("lh", "rh")]  # fmt: skip
+        made = [f"s1/surf/{side}.sphere.reg" for side in ("lh", "rh")]
+        without_freesurfer(checks, LINES, opened, "--s s1 --threads 2", atlases, made)
     else:
         run_lines(case, checks, LINES, opened)
 

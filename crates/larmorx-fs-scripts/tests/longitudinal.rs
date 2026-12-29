@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! `rca-base-init` and `longmc` with stand-ins in the place of the programs that they run: the commands, in their order, and the files. (The
+//! `rca-base-init`, `longmc` and `seg2cc`'s way for a segmentation that is not conformed, with stand-ins in the place of the programs that they run: the commands, in their order, and the files. (The
 //! stand-ins hold for the whole process: these tests have a file of their own.)
 
 use std::fs::{self, OpenOptions};
@@ -26,9 +26,11 @@ impl Write for Kept {
     }
 }
 
-/// Every program but the crate's own scripts is a stand-in.
+/// Every program but the crate's own scripts, and of these `fscalc`, is a stand-in.
 fn find(name: &[u8]) -> Option<Body> {
-    (name.starts_with(b"mri_") || name.starts_with(b"tkregister2")).then_some(standing as Body)
+    let others = [&b"mri_"[..], b"tkregister2", b"fscalc"];
+    let other = others.iter().any(|begin| name.starts_with(begin));
+    other.then_some(standing as Body)
 }
 
 /// Writes its call down beside the subjects, and makes the files that it is asked for; `FAIL` names the program that fails.
@@ -59,7 +61,7 @@ fn standing(p: &mut Process, argv: &[Vec<u8>]) -> Result<i32, Stop> {
             fs::write(path_of(word), "made").unwrap();
         }
     }
-    let last = argv[argv.len() - 1].clone();
+    let last = argv.iter().rfind(|w| !w.starts_with(b"-")).unwrap().clone();
     if [&b"mri_convert"[..], b"mri_concatenate_lta"].contains(&&argv[0][..]) {
         fs::write(path_of(&last), "made").unwrap();
     }
@@ -105,6 +107,46 @@ fn run(
     (status.unwrap(), out, calls)
 }
 
+/// Every program starts in the subject's `mri` folder, and the names it gets are those from there; only the temporary folder's is whole.
+#[test]
+fn a_segmentation_that_is_not_conformed() {
+    let at = tempfile::tempdir().unwrap();
+    let mri = at.path().join("s/mri");
+    fs::create_dir_all(&mri).unwrap();
+    for name in ["aseg.auto_noCCseg.mgz", "norm.mgz"] {
+        fs::write(mri.join(name), "x").unwrap();
+    }
+    for name in ["FreeSurferColorLUT.txt", "sources.csh"] {
+        fs::write(at.path().join(name), "0 no 0 0 0 0\n").unwrap();
+    }
+    let line = "seg2cc --s s --tmp @/t -lh";
+    let (status, out, calls) = run(at.path(), Reproduce, &[], line);
+    assert_eq!(status, 0, "{out}");
+    let first = [
+        "mri_convert @/s/mri/norm.mgz norm.conf.mgz --conform_min",
+        "mri_label2vol --seg @/s/mri/aseg.auto_noCCseg.mgz --temp norm.conf.mgz --regheader --o aseg.auto_noCCseg.conf.mgz",
+        "mri_cc -norm norm.conf.mgz -aseg aseg.auto_noCCseg.conf.mgz -o aseg.auto.conf.mgz -lta transforms/cc_up.lta -lh s",
+        "mri_label2vol --seg aseg.auto.conf.mgz --temp @/s/mri/norm.mgz --regheader --o aseg.auto.noconf.mgz",
+        "mri_binarize --i aseg.auto.noconf.mgz --match 251 --o @/t/ccbin.mgh",
+    ];
+    // (the first of all asks whether the segmentation is conformed; its answer's name is whole)
+    assert_eq!(&calls[1..6], first, "{calls:?}");
+    let merges: Vec<&str> = out
+        .lines()
+        .filter(|l| l.starts_with("mergeseg --src"))
+        .collect();
+    assert_eq!(merges.len(), 5);
+    let end = "--tmpdir @/t/tmp.mergeseg --ctab @/FreeSurferColorLUT.txt";
+    let merge = |from: &str, label: u32| {
+        format!(
+            "mergeseg --src {from}.mgz --merge @/t/ccbin.mgh --o aseg.auto.mgz --segid {label} {end}"
+        )
+    };
+    assert_eq!(merges[0], merge("aseg.auto_noCCseg", 251));
+    assert_eq!(merges[4], merge("aseg.auto", 255));
+    assert!(mri.join("aseg.auto.noconf.mgz").is_file());
+}
+
 /// Two time points with a run each, one of them with two, and a base of theirs.
 fn folder() -> tempfile::TempDir {
     let at = tempfile::tempdir().unwrap();
@@ -136,10 +178,9 @@ fn a_base() {
         "rca-base-init -tp one -tp two -base-affine new",
     );
     let t = "@/new/mri/transforms";
+    // (the script goes to the folder of the transforms and names them from there; the program starts there)
     let back = |name: &str| {
-        format!(
-            "mri_concatenate_lta -invert1 {t}/{name}_to_new.lta identity.nofile {t}/new_to_{name}.lta"
-        )
+        format!("mri_concatenate_lta -invert1 {name}_to_new.lta identity.nofile new_to_{name}.lta")
     };
     let both = |kind: &str| format!("{t}/one_to_new{kind}.lta {t}/two_to_new{kind}.lta");
     let of = |volume: &str| {
@@ -179,7 +220,9 @@ fn a_base() {
         ),
     ];
     assert_eq!((status, calls), (0, whole.to_vec()), "{out}");
-    // (the script goes to the folder of the transforms and names them from there)
+    for name in ["new_to_one.lta", "new_to_two.lta"] {
+        assert!(at.path().join("new/mri/transforms").join(name).is_file());
+    }
     assert!(out.contains(
         "\n mri_concatenate_lta -invert1 one_to_new.lta identity.nofile new_to_one.lta \n"
     ));

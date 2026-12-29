@@ -96,7 +96,7 @@ A verdict says *Good* or *Look here*, and where; never that data cannot be used.
 |---|---|---|
 | The file | 29.3 MB (22 MB compressed) | 33.6 MB (25 MB compressed) |
 | fMRIPrep's report | 15.9 MB in 28 files | 25.1 MB in 36 files |
-| To make it (2 threads, a busy machine) | 1 min, 1.3 GB of memory | 1 min, 1.2 GB |
+| To make it (2 threads, a busy machine) | 53 s, 1.0 GB of memory | 65 s, 1.2 GB |
 | To open it, from a disk | the words and tables in half a second, each image when it comes on the screen | the same |
 
 Three fifths of it are the films: 5 to 7 MB a run of some 200 volumes at 3 to 4 mm. A long run costs no more than 10 MB, as its voxels are joined; twenty runs share 60 million numbers, about 40 MB.

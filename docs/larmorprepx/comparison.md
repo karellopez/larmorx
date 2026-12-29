@@ -136,6 +136,8 @@ ports, was run on the same images in fMRIPrep's calls, to tell what FreeSurfer c
 
 So with `--fs-reconall` the surfaces, and all that follows from them, are fMRIPrep's own when the pipeline's T1w reference and brain are. In the whole chain they are not quite: the brain comes from ANTs' registration, which moves with its threads ("The anatomy").
 
+- **Two files are laid out differently, with the same content.** `stats/?h.curv.stats` holds its block of numbers twice in fMRIPrep's folders: its calls run that step a second time, and FreeSurfer appends (440 lines; larmorprepx's 220 are the first block, line for line). And FreeSurfer, run one hemisphere at a time as fMRIPrep runs it, writes `lh.surface.defects.mgz` and `rh.surface.defects.mgz`, where a whole run
+  writes one `surface.defects.mgz`, as larmorprepx does: on ds000005-sub-01, 1,531 and 662 marked voxels, together the 2,193 of the one file.
 - **Time**: 39 to 50 minutes a head on 2 threads, 25 to 32 of them `mri_ca_register`'s (a first estimate, beside other work; FreeSurfer 8.2.0 took 1 h 34 to 2 h 17 on 4 threads at the same time). **Memory**: 4.4 GB at the peak (FreeSurfer's largest program: 2.1; the replica of `recon-all` keeps its programs' memory until a call ends).
 - **The table is for `--upstream-defects reproduce`.** By default FreeSurfer's errors are corrected, and 14 entries of the register are met on the way (FS-1756, triangles that cut each other left in the mended surface, for one; `larmorprepx.log` names them all). On ds000005-sub-01, from the same T1w and brain, that moves the white surface by 0.06 mm and
   the outer one by 0.08 mm on average (95 % within 0.21 and 0.26); the first voxels that differ are those of `norm`, 2.5 % of them; the structures' Dice is 0.964 on average, the thickness on fsaverage r = 0.955 (0.15 mm on average, the parcels' 0.6 % in the median), 97.8 % of the vertices keep their parcel. Which of the entries does most of it has not been looked at.
@@ -163,7 +165,7 @@ as before.
 So larmorprepx's reconstruction lies no further from fMRIPrep's than fMRIPrep's own two of one head do, in the heads measured (not the same head on both sides: ds000005 was recorded once). In ds002422 the two T1w references differ by 0.19 of 255 greys on average; the way parts in the balance of the intensities (`T1`: 1.5 greys) and the white matter's segmentation after it (557 and 617 ml). Four more
 reconstructions, with 2 and 8 threads, are being made.
 
-**The same command twice** (ds000005-sub-01 with its own reconstruction, 2026-12-28 and 29, another load on the computer): every image, surface, transform and table of the derivatives has the same bytes, and FreeSurfer's volumes and surfaces the same values (their tags hold the time).
+**The same command twice** (ds000005-sub-01 with its own reconstruction, 2026-12-28 and 29, another load on the computer): every image, surface, transform and table that both outputs hold has the same bytes, and FreeSurfer's 45 volumes and surfaces the same values (their tags hold the time). The JSON files were not compared: the second run's say more of the step that made a file.
 
 **Without any other package**: the same command on fMRIPrep's finished reconstruction, with no replica to be found, ends with exit 0 (27 min on 2 threads), and its 220 files have the same bytes as an earlier run's, whose CIFTI files and surfaces on fsLR were those made with the exact replica of `mris_convert`.
 

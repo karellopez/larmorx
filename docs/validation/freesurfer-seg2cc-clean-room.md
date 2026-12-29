@@ -1,14 +1,14 @@
 # Parity: FreeSurfer seg2cc: the clean room
 
-**All cases agree.** 27 cases on the `standard` tier: 27 pass, 0 rejected by both, 0 expected divergences, 0 failures.
+**All cases agree.** 29 cases on the `standard` tier: 29 pass, 0 rejected by both, 0 expected divergences, 0 failures.
 
 - **Validated:** larmorx freesurfer seg2cc (the clean room, crates/larmorx-fs-scripts)
 - **Reference:** FreeSurfer 8.2.0's seg2cc, run beside larmorx in a folder made for the case; recon-all's own files
 - **Test data:** larmorx-testdata `c9e326c56e38`, tier `standard`
-- **Generated:** 2026-12-28 on Linux x86_64, with `python -m larmorx_validation parity freesurfer-seg2cc-clean-room --tier standard`
-- **Original programs:** 297 runs: 0 from the oracle cache, 297 run (297 never cached: the original varies); cache `<workspace>/oracles/cache`, mode `use`
+- **Generated:** 2026-12-29 on Linux x86_64, with `python -m larmorx_validation parity freesurfer-seg2cc-clean-room --tier standard`
+- **Original programs:** 316 runs: 0 from the oracle cache, 316 run (316 never cached: the original varies); cache `<workspace>/oracles/cache`, mode `use`
 
-**Compared:** 83 chosen lines (every option, message and failure of the specification) and drawn ones on small made subjects, and recon-all's steps on the recorded heads: the segmentation with the callosum, every voxel, the transform, every line of the log. A segmentation that is not conformed is not done yet.
+**Compared:** 101 chosen lines (every option, message and failure of the specification) and drawn ones on small made subjects, and recon-all's steps on the recorded heads: the segmentation with the callosum, every voxel, the transform, every line of the log.
 
 ## Thresholds
 
@@ -22,15 +22,15 @@
 
 | Category | Cases | Pass | Both reject | Expected divergence | Fail |
 |---|---|---|---|---|---|
-| lines | 8 | 8 | 0 | 0 | 0 |
+| lines | 9 | 9 | 0 | 0 | 0 |
 | random | 2 | 2 | 0 | 0 | 0 |
-| recorded | 17 | 17 | 0 | 0 | 0 |
+| recorded | 18 | 18 | 0 | 0 | 0 |
 
 ## Environment
 
 | Component | Version |
 |---|---|
-| larmorx | 0.1.0rc1 (f35cf88c1f1c) |
+| larmorx | 0.1.0rc1 (67764474e085) |
 | larmorx-testdata | c9e326c56e38 |
 | Python | 3.12.16 |
 | Platform | Linux x86_64 (Linux-6.8.0-138-generic-x86_64-with-glibc2.35) |
@@ -39,7 +39,7 @@
 
 ## Notes
 
-The clean room was written from `specs/seg2cc.md` and runs of FreeSurfer's script, which was never opened. The path for a segmentation that is not a cube of voxels as small as its smallest size (recon-all's never is one) is not written yet: larmorx says so.
+The clean room was written from `specs/seg2cc.md` and runs of FreeSurfer's script, which was never opened.
 
 ## All cases
 
@@ -52,9 +52,11 @@ The clean room was written from `specs/seg2cc.md` and runs of FreeSurfer's scrip
 | `folders` | pass | 2/2 | the log and the temporary folder, relative names |
 | `callosum` | pass | 2/2 | a head whose callosum is found |
 | `other path` | pass | 2/2 | segmentations that are not conformed |
+| `a head not conformed` | pass | 2/2 | a head whose callosum is found in volumes made to conform |
 | `random-smoke` | pass | 2/2 | 12 lines drawn with volumes made for them |
 | `random-standard` | pass | 2/2 | 200 lines drawn with volumes made for them |
-| `home` | pass | 3/3 | FreeSurfer's folder not named or not there |
+| `home` | pass | 9/9 | FreeSurfer's folder not named or not there; no FreeSurfer |
+| `head-cut` | pass | 9/9 | a recorded head with a slice taken off: volumes that are not conformed |
 | `head-ds000114-sub-01-classic-long` | pass | 4/4 | recon-all's step on a recorded head |
 | `head-ds005454-sub-16-classic` | pass | 4/4 | recon-all's step on a recorded head |
 | `head-ds000228-sub-pixar008-classic` | pass | 4/4 | recon-all's step on a recorded head |

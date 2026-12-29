@@ -5,7 +5,7 @@
 - **Validated:** larmorx freesurfer defect2seg (the clean room, crates/larmorx-fs-scripts)
 - **Reference:** FreeSurfer 8.2.0's defect2seg, run beside larmorx in a folder made for the case
 - **Test data:** larmorx-testdata `c9e326c56e38`, tier `standard`
-- **Generated:** 2026-12-28 on Linux x86_64, with `python -m larmorx_validation parity freesurfer-defect2seg-clean-room --tier standard`
+- **Generated:** 2026-12-29 on Linux x86_64, with `python -m larmorx_validation parity freesurfer-defect2seg-clean-room --tier standard`
 - **Original programs:** 223 runs: 0 from the oracle cache, 223 run (223 never cached: the original varies); cache `<workspace>/oracles/cache`, mode `use`
 
 **Compared:** 61 chosen lines (every option, message and failure of the specification) and drawn ones on small made subjects, and recon-all's step on the recorded heads: the labels, the points, every voxel of the volume, every line of the log.
@@ -30,7 +30,7 @@
 
 | Component | Version |
 |---|---|
-| larmorx | 0.1.0rc1 (dd5a6d267d95) |
+| larmorx | 0.1.0rc1 (67764474e085) |
 | larmorx-testdata | c9e326c56e38 |
 | Python | 3.12.16 |
 | Platform | Linux x86_64 (Linux-6.8.0-138-generic-x86_64-with-glibc2.35) |

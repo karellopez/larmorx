@@ -2,7 +2,7 @@
  "environment": {
   "cpu": "AMD Ryzen 9 7945HX with Radeon Graphics",
   "larmorx": "0.1.0rc1",
-  "larmorx_commit": "dd5a6d267d95",
+  "larmorx_commit": "67764474e085",
   "larmorx_testdata_commit": "c9e326c56e38",
   "logical_cpus": 32,
   "os": "Linux-6.8.0-138-generic-x86_64-with-glibc2.35",
@@ -38,7 +38,7 @@
    "reported": {
     "how they compare": 29
    },
-   "seconds": 1.795,
+   "seconds": 1.772,
    "status": "pass"
   },
   {
@@ -54,7 +54,7 @@
    "reported": {
     "how they compare": 13
    },
-   "seconds": 9.525,
+   "seconds": 8.981,
    "status": "pass"
   },
   {
@@ -70,7 +70,7 @@
    "reported": {
     "how they compare": 6
    },
-   "seconds": 0.589,
+   "seconds": 0.622,
    "status": "pass"
   },
   {
@@ -86,7 +86,7 @@
    "reported": {
     "how they compare": 12
    },
-   "seconds": 5.304,
+   "seconds": 4.502,
    "status": "pass"
   },
   {
@@ -102,7 +102,7 @@
    "reported": {
     "how they compare": 124
    },
-   "seconds": 35.391,
+   "seconds": 41.678,
    "status": "pass"
   },
   {
@@ -113,9 +113,9 @@
    "failed_checks": [],
    "reason": "",
    "reported": {
-    "--s sub-16 --cortex (reproduce, 1 threads)": 1.45
+    "--s sub-16 --cortex (reproduce, 1 threads)": 1.54
    },
-   "seconds": 2.64,
+   "seconds": 2.594,
    "status": "pass"
   },
   {
@@ -126,9 +126,9 @@
    "failed_checks": [],
    "reason": "",
    "reported": {
-    "--s sub-01_ses-retest --cortex (fix, 4 threads)": 0.96
+    "--s sub-01_ses-retest --cortex (fix, 4 threads)": 0.85
    },
-   "seconds": 2.351,
+   "seconds": 2.668,
    "status": "pass"
   },
   {
@@ -139,9 +139,9 @@
    "failed_checks": [],
    "reason": "",
    "reported": {
-    "--s sub-01_ses-test --cortex (reproduce, 1 threads)": 2.15
+    "--s sub-01_ses-test --cortex (reproduce, 1 threads)": 1.78
    },
-   "seconds": 3.497,
+   "seconds": 3.295,
    "status": "pass"
   },
   {
@@ -152,9 +152,9 @@
    "failed_checks": [],
    "reason": "",
    "reported": {
-    "--s sub-01_base --cortex (fix, 4 threads)": 1.13
+    "--s sub-01_base --cortex (fix, 4 threads)": 0.95
    },
-   "seconds": 2.37,
+   "seconds": 2.587,
    "status": "pass"
   },
   {
@@ -165,9 +165,9 @@
    "failed_checks": [],
    "reason": "",
    "reported": {
-    "--s sub-pixar008 --cortex (reproduce, 1 threads)": 1.36
+    "--s sub-pixar008 --cortex (reproduce, 1 threads)": 1.72
    },
-   "seconds": 2.387,
+   "seconds": 3.459,
    "status": "pass"
   },
   {
@@ -178,9 +178,9 @@
    "failed_checks": [],
    "reason": "",
    "reported": {
-    "--s sub-pixar008 --cortex (fix, 4 threads)": 0.96
+    "--s sub-pixar008 --cortex (fix, 4 threads)": 0.82
    },
-   "seconds": 2.17,
+   "seconds": 2.577,
    "status": "pass"
   },
   {
@@ -193,7 +193,7 @@
    "reported": {
     "--s sub-16 --cortex (reproduce, 1 threads)": 1.62
    },
-   "seconds": 2.904,
+   "seconds": 3.483,
    "status": "pass"
   },
   {
@@ -204,9 +204,9 @@
    "failed_checks": [],
    "reason": "",
    "reported": {
-    "--s sub-01 --cortex (fix, 4 threads)": 1.16
+    "--s sub-01 --cortex (fix, 4 threads)": 0.84
    },
-   "seconds": 2.347,
+   "seconds": 2.056,
    "status": "pass"
   },
   {
@@ -217,9 +217,9 @@
    "failed_checks": [],
    "reason": "",
    "reported": {
-    "--s sub-01 --cortex (reproduce, 1 threads)": 1.43
+    "--s sub-01 --cortex (reproduce, 1 threads)": 1.67
    },
-   "seconds": 2.514,
+   "seconds": 3.389,
    "status": "pass"
   },
   {
@@ -230,9 +230,9 @@
    "failed_checks": [],
    "reason": "",
    "reported": {
-    "--s sub-603309 --cortex (fix, 4 threads)": 1.19
+    "--s sub-603309 --cortex (fix, 4 threads)": 0.81
    },
-   "seconds": 2.388,
+   "seconds": 2.409,
    "status": "pass"
   },
   {
@@ -243,9 +243,9 @@
    "failed_checks": [],
    "reason": "",
    "reported": {
-    "--s sub-CTS203 --cortex (reproduce, 1 threads)": 1.63
+    "--s sub-CTS203 --cortex (reproduce, 1 threads)": 1.95
    },
-   "seconds": 2.89,
+   "seconds": 3.825,
    "status": "pass"
   },
   {
@@ -256,9 +256,9 @@
    "failed_checks": [],
    "reason": "",
    "reported": {
-    "--s sub-603309 --cortex (fix, 4 threads)": 1.1
+    "--s sub-603309 --cortex (fix, 4 threads)": 0.84
    },
-   "seconds": 2.267,
+   "seconds": 2.671,
    "status": "pass"
   },
   {
@@ -269,9 +269,9 @@
    "failed_checks": [],
    "reason": "",
    "reported": {
-    "--s sub-02 --cortex (reproduce, 1 threads)": 1.79
+    "--s sub-02 --cortex (reproduce, 1 threads)": 1.61
    },
-   "seconds": 3.047,
+   "seconds": 3.481,
    "status": "pass"
   },
   {
@@ -282,9 +282,9 @@
    "failed_checks": [],
    "reason": "",
    "reported": {
-    "--s sub-02 --cortex (fix, 4 threads)": 1.07
+    "--s sub-02 --cortex (fix, 4 threads)": 0.89
    },
-   "seconds": 2.173,
+   "seconds": 2.564,
    "status": "pass"
   },
   {
@@ -295,9 +295,9 @@
    "failed_checks": [],
    "reason": "",
    "reported": {
-    "--s sub-RS001 --cortex (reproduce, 1 threads)": 1.52
+    "--s sub-RS001 --cortex (reproduce, 1 threads)": 1.8
    },
-   "seconds": 2.833,
+   "seconds": 3.751,
    "status": "pass"
   },
   {
@@ -308,9 +308,9 @@
    "failed_checks": [],
    "reason": "",
    "reported": {
-    "--s sub-RS001 --cortex (fix, 4 threads)": 1.04
+    "--s sub-RS001 --cortex (fix, 4 threads)": 0.9
    },
-   "seconds": 2.308,
+   "seconds": 2.946,
    "status": "pass"
   }
  ],

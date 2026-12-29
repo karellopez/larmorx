@@ -126,22 +126,21 @@ impl Reg<'_> {
         let mut big = fac * centre * 25600.0;
         let close = |a: f64, b: f64| (a - b).abs() < 1e-15;
         let mut round = 0;
-        // FREE (relay 37): a round stops at its first candidate whose RMS is above the one before it:
-        // the RMS along the line rises past its minimum. So it is with the options recon-all uses
-        // (432 of 432 searches); with others, and along the ventricles' pull, it can rise first and fall
-        // later, or have two minima, and every candidate up to `B` is tried (`every_size`, relay 49;
-        // LARMORX_CAREG_X=FULLSEARCH: always).
-        let stop_at_rise = !self.every_size && !experiment("FULLSEARCH");
         // FREE (relay 39): the first round's best is looked for from the previous search's on, one
         // candidate up or down at a time, instead of from the smallest candidate: along the line the
-        // RMS falls to one minimum and rises, so both find the same one (432 of 432 searches of two whole
-        // runs), this one with about half the candidates. When the way leads down to the round's first
-        // candidate, or to nothing below the current RMS, the round is made as written, with the
-        // energies already known.
+        // RMS falls to one minimum and rises, so both find the same one, this one with about half the
+        // candidates. So it is with the options recon-all uses; with others, and along the ventricles'
+        // pull, it can rise first and fall later, or have two minima, and every candidate up to `B` is
+        // tried (`every_size`, relay 49; LARMORX_CAREG_X=FULLSEARCH: always). When the way leads down to
+        // the round's first candidate, or to nothing below the current RMS, the rounds are made as
+        // written, with the energies already known, every candidate of them: near rest the RMS of
+        // neighbouring sizes differs in its last bits alone, and which is lowest is no matter of a rise
+        // (relay 50: stopping at one there took another size once in some thirty steps).
+        let from_the_last = !self.every_size && !experiment("FULLSEARCH");
         let mut tried: Vec<Option<Energy>> = Vec::new();
         // every size FreeSurfer tries, in its order: each leaves its rounding in the places ([`drift`])
         let mut sizes: Vec<f64> = Vec::new();
-        let found = if stop_at_rise && !experiment("NOBRACKET") {
+        let found = if from_the_last && !experiment("NOBRACKET") {
             let last = (0..)
                 .take_while(|&k| b * 4f64.powi(k) <= big)
                 .last()
@@ -170,13 +169,12 @@ impl Reg<'_> {
                 None => (j < k).then_some(false),
             };
             let pt = crate::prof::start();
-            self.scanned(g, (b, big, 0), rule, known, &mut sizes);
+            self.scanned(g, (b, big), rule, known, &mut sizes);
             crate::prof::add(15, pt);
         }
         while found.is_none() {
             round += 1;
             let mut dt = b;
-            let mut r_prev = f64::INFINITY;
             let mut known = std::mem::take(&mut tried).into_iter();
             while dt <= big {
                 let e = match known.next().flatten() {
@@ -200,11 +198,6 @@ impl Reg<'_> {
                 if close(dt_best, big) {
                     big *= 10.0;
                 }
-                if stop_at_rise && r > r_prev {
-                    self.scanned(g, (dt, big, 1), rule, |_| None, &mut sizes);
-                    break;
-                }
-                r_prev = r;
                 dt *= 4.0;
             }
             if round >= 11 {
@@ -255,24 +248,27 @@ impl Reg<'_> {
             }
         }
         crate::prof::add(6, pt);
+        if trace_search() {
+            eprintln!("trace sizes {sizes:?} best {dt_best:.12e}");
+        }
         let pt = crate::prof::start();
         drift(&mut self.pos, g, &sizes);
         crate::prof::add(14, pt);
         (dt_best, e_best)
     }
 
-    /// The sizes a round's scan tries from its candidate `first` on, `size, 4 size, ...` up to `big`: past the best one
+    /// The sizes a round's scan tries, `size, 4 size, ...` up to `big`: past the best one
     /// too, to the first that folds where no folds are allowed (`known(k)`: whether candidate `k` does). The search
     /// itself needs none of these energies.
     fn scanned(
         &self,
         g: &[D3],
-        (size, big, first): (f64, f64, i32),
+        (size, big): (f64, f64),
         rule: i32,
         known: impl Fn(usize) -> Option<bool>,
         sizes: &mut Vec<f64>,
     ) {
-        for k in first.. {
+        for k in 0.. {
             let dt = size * 4f64.powi(k);
             if dt > big {
                 break;

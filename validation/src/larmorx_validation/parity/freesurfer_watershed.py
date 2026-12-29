@@ -13,8 +13,10 @@ from __future__ import annotations
 
 import re
 import shutil
+from dataclasses import replace
 from pathlib import Path
 
+import nibabel as nib
 import numpy as np
 from scipy import ndimage
 
@@ -34,7 +36,7 @@ from larmorx_validation.parity.harness import SKIPPED, Case, CheckList, Outcome,
 SUITE = "freesurfer-watershed"
 PROGRAM = "mri_watershed"
 #: The defects by which FreeSurfer answers from memory that is not the file's (or crashes on it).
-MEMORY = ("FS-1650", "FS-1651", "FS-1652", "FS-1653", "FS-1658", "FS-1662")
+MEMORY = ("FS-1650", "FS-1651", "FS-1652", "FS-1653", "FS-1658")
 #: Kept by default.
 KEPT = ("FS-1664",)
 GCA = "average/RB_all_withskull_2020_01_02.gca"
@@ -167,7 +169,66 @@ def draw(rng: np.random.Generator, where: Path) -> str:
     return " ".join([f"FREESURFER_HOME={_HOME}", threads, *chosen, "r.mgz rout.mgz"])
 
 
-LINES_OF = Lines(PROGRAM, fill, LINES, RANDOM, draw, {"mask": mask, "memory": MEMORY, "kept": KEPT})
+HOW = {"mask": mask, "memory": MEMORY, "kept": KEPT}
+LINES_OF = Lines(PROGRAM, fill, LINES, RANDOM, draw, HOW)
+
+
+def changed(rng: np.random.Generator, v: np.ndarray, brain: np.ndarray) -> np.ndarray:
+    """A real head's voxels as another scanner or another person would give them: a shading, noise, a
+    lesion, no neck, another place in the volume (its transform is a little wrong then), brighter or darker."""
+    at = np.linspace(-1, 1, v.shape[0], dtype=np.float32)
+    x, y, z = at[:, None, None], at[None, :, None], at[None, None, :]
+    if rng.random() < 0.6:
+        a, b, c, d = (float(k) for k in rng.uniform(-0.15, 0.15, 4))
+        v = v * (1 + a * x + b * y + c * z + d * (x * x + y * y + z * z))
+    if rng.random() < 0.5:
+        sigma = float(rng.uniform(0.3, 5))
+        inside = 1 if rng.random() < 0.5 else (v > 0)
+        v = np.abs(v + sigma * inside * rng.standard_normal(v.shape, np.float32))
+    if rng.random() < 0.3:
+        middle = [int(rng.choice(np.flatnonzero(brain.any(axis=k)))) for k in ((1, 2), (0, 2), (0, 1))]
+        i, j, k = np.ogrid[tuple(slice(0, n) for n in v.shape)]
+        far = (i - middle[0]) ** 2 + (j - middle[1]) ** 2 + (k - middle[2]) ** 2
+        v = np.where(far < rng.integers(5, 20) ** 2, float(rng.choice([12, 40, 75, 140])), v)
+    if rng.random() < 0.15:
+        lowest = int(np.flatnonzero(brain.any(axis=(0, 2))).max())
+        v = np.where(np.arange(v.shape[1])[None, :, None] > lowest + rng.integers(-15, 15), 0, v)
+    if rng.random() < 0.3:
+        v = np.roll(v, tuple(int(k) for k in rng.integers(-12, 13, 3)), axis=(0, 1, 2))
+    if rng.random() < 0.3:
+        v = v * float(rng.uniform(0.6, 1.5))
+    return v
+
+
+def draw_real(rng: np.random.Generator, where: Path) -> str:
+    """A recorded head changed, and a line with it: most with the atlas, whose regions a change of the head
+    leaves without fluid or without grey matter."""
+    heads = [h / "mri" for h in recorded() if h.parent.parent.name.endswith("-classic")]
+    mri = heads[int(rng.integers(len(heads)))]
+    name = str(rng.choice(["T1.mgz", "T1.mgz", "nu.mgz", "orig.mgz"]))
+    image, brain = (nib.load(mri / n) for n in (name, "brainmask.auto.mgz"))
+    v = changed(
+        rng, np.asarray(image.dataobj).astype(np.float32), np.asarray(brain.dataobj) > 0
+    )
+    kind = int(rng.choice([mgh.UCHAR, mgh.UCHAR, mgh.SHORT, mgh.FLOAT]))
+    if kind != mgh.FLOAT:
+        v = np.clip(np.rint(v), 0, 255 if kind == mgh.UCHAR else 30000)
+    m = image.header.get_vox2ras()
+    centre = tuple(float(k) for k in (m @ [*(n / 2 for n in v.shape), 1])[:3])
+    mgh.write(where / "r.mgz", mgh.mgh(v, kind=kind, centre=centre))
+    shutil.copyfile(mri / "transforms" / "talairach_with_skull.lta", where / "t.lta")
+    options = {
+        A: 0.85, "-T1": 0.7 if name == "T1.mgz" else 0.1, "-noT1": 0.1, "-less": 0.15, "-more": 0.15, "-atlas": 0.15, f"-b {rng.uniform(0.1, 0.6):.2f}": 0.15, f"-w {rng.uniform(0.3, 1):.2f}": 0.15, "-no_ta": 0.1, "-no_wta": 0.1, "-no_seedpt": 0.1,
+        "-wat+temp": 0.05, "-first_temp": 0.1, "-n": 0.1, f"-h {rng.integers(5, 45)}": 0.2, f"-t {rng.integers(10, 150)}": 0.1, f"-dark {rng.integers(0, 8)}": 0.1, "-surf ./s": 0.15, "-brainsurf ./b": 0.2, "-LABEL": 0.1, "-xthresh 180": 0.1, "-mask r.mgz m.mgz": 0.1,
+    }  # fmt: skip
+    chosen = [o for o, q in options.items() if rng.random() < q]
+    if A not in chosen:
+        chosen = [o for o in chosen if not o.startswith(("-b ", "-w ", "-no_"))]
+    threads = f"OMP_NUM_THREADS={rng.choice([1, 1, 4])}"
+    return " ".join([f"FREESURFER_HOME={_HOME}", threads, *chosen, "r.mgz rout.mgz"])
+
+
+REAL_OF = Lines(PROGRAM, lambda where: None, {}, {}, draw_real, HOW)
 
 
 def run_head(at: Path, checks: CheckList) -> None:
@@ -182,6 +243,8 @@ def run_case(case: Case, checks: CheckList) -> None:
         raise Outcome(SKIPPED, why)
     if case.payload[0] == "recorded":
         run_head(Path(case.payload[1]), checks)
+    elif case.payload[0] == "changed":
+        REAL_OF.run(replace(case, payload=("random", case.payload[1])), checks)
     else:
         LINES_OF.run(case, checks)
 

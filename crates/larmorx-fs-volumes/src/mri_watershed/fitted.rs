@@ -13,7 +13,7 @@ use larmorx_fs_core::{Process, Stop};
 use super::balloon::{
     Around, Balloon, Grid, Layers, Until, V3, along, displaced, held, pulled, reach, three,
 };
-use super::basins::Watershed;
+use super::basins::{Watershed, brighter};
 use super::guide::Guide;
 use super::options::{Options, Template};
 use super::tissues::{self, Tissue};
@@ -53,9 +53,7 @@ pub fn fitted(
         source.extend_from_slice(input);
     }
     if found.scale != 1.0 {
-        for v in &mut source {
-            *v = (found.scale * f32::from(*v)).min(255.0) as u8;
-        }
+        brighter(&mut source, found.scale);
     }
     if let (Some(guide), true, Some(weight)) = (guide, o.weighted, o.weight) {
         p.put_out(b"Weighting the input with prior template \n");
@@ -162,14 +160,16 @@ fn placed(
         if w.value == 110 && w.max == 110 && w.variance == 5 {
             return Err(error(p, "\n Watershed Error !\n"));
         }
-        let text = "\n Watershed Error... Try with the T1-weighted volume\n";
-        return Err(error(p, text));
     }
     let [x, y, z] = centre.map(|v| v as i32);
     p.put_out(
         format!("\n      second estimation of the COG coord: x={x},y={y}, z={z}, r={radius}")
             .as_bytes(),
     );
+    if radius < 30 {
+        let text = "\n Watershed Error... Try with the T1-weighted volume\n";
+        return Err(error(p, text));
+    }
     if let Some([x, y, z]) = o.centre {
         centre = [x, y, z].map(f64::from);
         p.put_out(format!("\n      modification of the brain COG: x={x} y={y} z={z}").as_bytes());

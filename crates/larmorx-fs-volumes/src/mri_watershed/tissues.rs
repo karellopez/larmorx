@@ -242,11 +242,13 @@ pub fn measure(
     // §5.4.3
     let mut of = [Tissue::default(); region::COUNT];
     let count = if split { region::COUNT } else { 1 };
+    // (only with regions is anything too little: a brain without them goes on with nothing but zeros around it)
+    let empty = |counts: &Counts| split && counts[1..].iter().sum::<u64>() <= 10;
+    let nothing = "\n GLOBAL region of the brain empty !";
     for r in 0..count {
-        let above: u64 = fluid[r].iter().sum();
-        if above <= 10 {
+        if empty(&fluid[r]) {
             if r == 0 {
-                return Err(error(p, "\n GLOBAL region of the brain empty !"));
+                return Err(error(p, nothing));
             }
             of[r] = of[0];
         } else {
@@ -269,6 +271,7 @@ pub fn measure(
     let lowest = white.min - 10;
     let below = lowest - white.variance / 2;
     let mut grey = [[0u64; 256]; region::COUNT];
+    let mut deepest = [0f32; 4];
     for (v, &own) in regions.iter().enumerate() {
         let r = usize::from(own);
         // (FS-1661: a vertex without a region reads and counts in what stands beside the regions' numbers)
@@ -285,6 +288,7 @@ pub fn measure(
                 plane,
                 depth: h as f32,
             });
+            deepest.copy_from_slice(&values[32..]);
             let mean = values.iter().map(|&v| f64::from(v)).sum::<f64>() / 36.0;
             let spread = (values
                 .iter()
@@ -337,15 +341,31 @@ pub fn measure(
     }
     // §5.4.5
     let mut basins = doubles(&found.flooded);
+    // (FS-1662: a fluid of 0 or 1 asks for the counts of -1 and -2, which are the ends of the table before; of the first one,
+    // the last four values that step 4 looked at)
+    let end = |counts: &Counts| [counts[255] as f32, counts[254] as f32];
+    let bytes = u32::from_le_bytes(deepest.map(|v| v as u8));
+    let mut before = Before {
+        grey: end(&fluid[usize::from(region::OTHER)]),
+        fluid: [0.0, bytes as f32],
+    };
     for r in 0..count {
-        if grey[r].iter().sum::<u64>() > 10 {
+        if r > 0 {
+            before.fluid = end(&fluid[r - 1]);
+        }
+        let ends = end(&grey[r]);
+        if !empty(&grey[r]) {
             // (each region takes its fluid from what the one before it left)
             let least = white.min - 10;
             let (of, grey, fluid) = (&mut of[r], &grey[r], &fluid[r]);
-            the_grey(p, of, grey, fluid, &mut basins, csf, least);
-        } else if r > 0 {
-            (of[r].grey, of[r].grey_least) = (of[0].grey, of[0].grey_least);
+            before.grey = the_grey(p, of, [grey, fluid], &before, &mut basins, csf, least);
+            continue;
         }
+        before.grey = ends;
+        if r == 0 {
+            return Err(error(p, nothing));
+        }
+        (of[r].grey, of[r].grey_least) = (of[0].grey, of[0].grey_least);
     }
     bounds(p, o, &mut of[..count], lowest);
     Ok((of, csf))
@@ -397,29 +417,43 @@ fn the_fluid(p: &mut Process, counts: &mut Counts, c3: i32) -> Result<Tissue, St
     })
 }
 
-/// §5.4.5: a region's grey matter.
+/// What FreeSurfer finds at the places -1 and -2 of a region's tables (FS-1662).
+struct Before {
+    grey: [f32; 2],
+    fluid: [f32; 2],
+}
+
+/// §5.4.5: a region's grey matter; the last two of its counts, once they are worked on.
 fn the_grey(
     p: &mut Process,
     t: &mut Tissue,
-    counts: &Counts,
-    fluid: &Counts,
+    [counts, fluid]: [&Counts; 2],
+    before: &Before,
     basins: &mut [f64; 256],
     csf: i32,
     white: i32,
-) {
-    let near = |h: &[f64; 256]| {
-        (csf - 2..=csf + 2)
-            .filter(|k| (0..256).contains(k))
-            .fold(0f32, |s, k| s + h[k as usize] as f32)
+) -> [f32; 2] {
+    let reproduce = p.mode().reproduce();
+    let near = |h: &[f64; 256], before: [f32; 2]| {
+        let at = |k: i32| match usize::try_from(k) {
+            Ok(k) => h.get(k).map_or(0.0, |&v| v as f32),
+            Err(_) if reproduce => before[(-1 - k) as usize],
+            Err(_) => 0.0,
+        };
+        (csf - 2..=csf + 2).fold(0f32, |s, k| s + at(k))
     };
     if csf < 2 {
-        p.note(&FS_1662, "0 in both modes");
+        let what = if reproduce {
+            "FreeSurfer's numbers"
+        } else {
+            "0 there"
+        };
+        p.note(&FS_1662, what);
     }
     let fluid = doubles(fluid);
-    let sum = near(&fluid);
-    let reproduce = p.mode().reproduce();
-    let mut without = |h: &mut [f64; 256]| {
-        let own = near(h);
+    let sum = near(&fluid, before.fluid);
+    let mut without = |h: &mut [f64; 256], before: [f32; 2]| {
+        let own = near(h, before);
         if sum == 0.0 {
             let what = if reproduce {
                 "FreeSurfer's numbers"
@@ -443,9 +477,9 @@ fn the_grey(
         }
     };
     let mut grey = doubles(&smoothed(counts));
-    without(&mut grey);
+    without(&mut grey, before.grey);
     *basins = doubles(&smoothed(&basins.map(|v| v as u64)));
-    without(basins);
+    without(basins, [csf as f32, 0.0]);
     let peak = (0..256).fold(0, |best, k| if basins[k] > basins[best] { k } else { best }) as i32;
     let half = if peak == 0 {
         0
@@ -459,10 +493,10 @@ fn the_grey(
             p.put_out(b"\n Problem with the least square interpolation in GM_MIN calculation.");
         }
     }
-    // (whole numbers of 64 bits, which FS-1663's counts pass)
-    if basins.iter().fold(0u64, |s, &v| s.wrapping_add(v as u64)) < 100_000 {
+    if basins.iter().sum::<f64>() < 100_000.0 {
         basins.fill(1.0);
     }
+    // (products of whole numbers of 64 bits, which FS-1663's counts pass)
     let both: [f64; 256] =
         std::array::from_fn(|k| (basins[k] as u64).wrapping_mul(grey[k] as u64) as f64);
     let mut best = 0f32;
@@ -481,6 +515,7 @@ fn the_grey(
             p.put_out(b"\n (2) Problem with the least square interpolation in GM_MIN calculation.");
         }
     }
+    [grey[255] as f32, grey[254] as f32]
 }
 
 /// §5.4.6: the bounds that the fits use.

@@ -256,7 +256,8 @@ pub(super) fn brainstem(
     while z >= 0 && byte(&plane, [z, y, 0]) != 0 && front - z < thickest {
         z -= 1;
     }
-    let middle = z + 1 + (front - z) / 2;
+    // (where the slice is dark at the step's end that voxel is the point)
+    let middle = front - (front - z - 1).max(0) / 2;
     p.voxel_to_world(&mut m.geom, f64::from(x), f64::from(y), f64::from(middle))
         .map(Some)
 }

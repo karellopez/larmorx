@@ -103,15 +103,23 @@ fn on_grids_of(from: &Atlas, n: usize) -> Atlas {
     }
 }
 
+/// Whose numbers a class's covariance keeps of `J C J^T`, whose two triangles differ in their last bits (observed: the
+/// labelling program's written atlas holds the lower one's, the affine registration's log densities the upper one's).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Triangle {
+    Lower,
+    Upper,
+}
+
 /// Stores a class's covariance.
-fn store(atlas: &mut Atlas, c: usize, m: Option<&Matrix>) {
+fn store(atlas: &mut Atlas, c: usize, m: Option<&Matrix>, of: Triangle) {
     let (n, ncov) = (atlas.ninputs, atlas.ncov());
     let mut k = c * ncov;
     for r in 0..n {
         for col in r..n {
             atlas.class_cov[k] = match m {
-                // (the lower triangle's numbers, whose last bits are not the upper one's)
-                Some(m) => m.at(col as i32 + 1, r as i32 + 1),
+                Some(m) if of == Triangle::Lower => m.at(col as i32 + 1, r as i32 + 1),
+                Some(m) => m.at(r as i32 + 1, col as i32 + 1),
                 None => f32::from(u8::from(r == col)),
             };
             k += 1;
@@ -139,6 +147,7 @@ pub fn from_parameters(
     from: &Atlas,
     to: &[Sequence],
     shown: Shown,
+    of: Triangle,
 ) -> Result<Atlas, End> {
     let n = to.len();
     if from.ninputs != 2 {
@@ -180,7 +189,7 @@ pub fn from_parameters(
                         }
                         carried(p, &jacobian(tissue.0, tissue.1, to), &cov)?
                     };
-                    store(&mut out, c, m.as_ref());
+                    store(&mut out, c, m.as_ref(), of);
                     if told {
                         line(p, "predicted covariance matrix:");
                         let mut shown = Matrix::zeros(n as i32, n as i32, MATRIX_REAL);
@@ -354,7 +363,12 @@ impl Fit {
 }
 
 /// An atlas of FLASH images brought to other sequences.
-pub fn from_flash(p: &mut Process, from: &Atlas, to: &[Sequence]) -> Result<Atlas, End> {
+pub fn from_flash(
+    p: &mut Process,
+    from: &Atlas,
+    to: &[Sequence],
+    of: Triangle,
+) -> Result<Atlas, End> {
     no_neighbours(p, from)?;
     let source_sequences = recorded(from);
     let fit = Fit::new(&source_sequences);
@@ -407,7 +421,7 @@ pub fn from_flash(p: &mut Process, from: &Atlas, to: &[Sequence]) -> Result<Atla
                     }
                 }
             };
-            store(&mut out, c, m.as_ref());
+            store(&mut out, c, m.as_ref(), of);
         }
     }
     Ok(out)

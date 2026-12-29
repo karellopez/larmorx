@@ -823,7 +823,7 @@ fn to_the_inputs(
             p,
             format!("mapping GCA into {n}-dimensional FLASH space..."),
         );
-        atlas = flash::from_parameters(p, &atlas, sequences, s.shown)?;
+        atlas = flash::from_parameters(p, &atlas, sequences, s.shown, flash::Triangle::Upper)?;
         let text = model::add_to_variances(&mut atlas, 1.0);
         line(p, text);
         for t in model::repair_variances(&mut atlas) {
@@ -831,7 +831,7 @@ fn to_the_inputs(
         }
     } else if !s.nomap && !flash::same(&atlas, sequences) {
         line(p, "GCAcreateFLASHGCAfromFlashGCA...");
-        atlas = flash::from_flash(p, &atlas, sequences)?;
+        atlas = flash::from_flash(p, &atlas, sequences, flash::Triangle::Upper)?;
         for t in model::repair_variances(&mut atlas) {
             line(p, t);
         }

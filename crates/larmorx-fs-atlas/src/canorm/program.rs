@@ -557,7 +557,13 @@ fn to_the_inputs(
             p,
             format!("mapping T1/PD atlas into {frames}-dimensional FLASH space atlas"),
         );
-        *atlas = flash::from_parameters(p, atlas, sequences, flash::Shown::default())?;
+        *atlas = flash::from_parameters(
+            p,
+            atlas,
+            sequences,
+            flash::Shown::default(),
+            flash::Triangle::Lower,
+        )?;
         let text = likely::add_to_variances(atlas, 1.0);
         line(p, text);
         for t in likely::repair_variances(atlas) {
@@ -572,7 +578,7 @@ fn to_the_inputs(
                     atlas.ninputs
                 ),
             );
-            *atlas = flash::from_flash(p, atlas, sequences)?;
+            *atlas = flash::from_flash(p, atlas, sequences, flash::Triangle::Lower)?;
             for t in likely::repair_variances(atlas) {
                 line(p, t);
             }

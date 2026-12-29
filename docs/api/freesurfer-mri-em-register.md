@@ -188,6 +188,8 @@ Of the rarer options:
 - **FS-1387** (`-samples`), **FS-1388**, **FS-1389** (`-norm` of odd extents and other types), **FS-1445** (an
   atlas without neighbour statistics brought to other sequences): FreeSurfer crashes.
 - **FS-1441**, **FS-1442** (`-exvivo`): FreeSurfer takes the atlas's new brightness from the wrong places.
+- **FS-2325** (`-insert` with an atlas of several contrasts): FreeSurfer gives the structure no brightness but the first
+  contrast's, cannot invert its covariance and ends with an error. Here each contrast varies by itself.
 
 Of recon-all's options and the command line:
 

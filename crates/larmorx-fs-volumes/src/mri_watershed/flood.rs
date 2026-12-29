@@ -15,6 +15,8 @@ use crate::segmentation::parallel;
 
 /// A volume's side.
 const SIDE: usize = 256;
+/// The columns, rows and slices that are flooded.
+const INNER: std::ops::Range<usize> = 2..SIDE - 2;
 /// The bits of a place that hold a voxel's column, row and slice: 4 x 2 x 2 voxels to a line of memory, 8 x 8 x 8 beside
 /// each other.
 const BITS: [[u32; 8]; 3] = [
@@ -108,16 +110,14 @@ struct Piece {
 }
 
 fn ordered(v: &[u8], bricks: &Bricks, slices: std::ops::Range<usize>, brightest: usize) -> Piece {
-    const EDGE: std::ops::Range<usize> = 2..SIDE - 2;
-    let within = |z: &usize| EDGE.contains(z);
     let rows = || {
-        let of = |z| EDGE.map(move |y| (y, z));
-        slices.clone().filter(within).flat_map(of)
+        let of = |z| INNER.map(move |y| (y, z));
+        slices.clone().filter(|z| INNER.contains(z)).flat_map(of)
     };
     let row_at = |y: usize, z: usize| (y + SIDE * z) * SIDE;
     let mut counts = [0usize; 256];
     for (y, z) in rows() {
-        for &v in &v[row_at(y, z)..][EDGE] {
+        for &v in &v[row_at(y, z)..][INNER] {
             counts[usize::from(v)] += 1;
         }
     }
@@ -188,14 +188,13 @@ pub(super) fn flood(
         // (outside the inner region only the seeds count)
         let mut inner = v.to_vec();
         let slices = inner.par_chunks_mut(SIDE * SIDE).enumerate();
-        let edge = |k: usize| k < 2 || k >= SIDE - 2;
         slices.for_each(|(z, slice)| {
             for (y, row) in slice.chunks_mut(SIDE).enumerate() {
-                if edge(z) || edge(y) {
-                    row.fill(0);
+                if INNER.contains(&z) && INNER.contains(&y) {
+                    row[..INNER.start].fill(0);
+                    row[INNER.end..].fill(0);
                 } else {
-                    row[..2].fill(0);
-                    row[SIDE - 2..].fill(0);
+                    row.fill(0);
                 }
             }
         });
@@ -309,5 +308,62 @@ pub(super) fn flood(
         basins: basins.collect(),
         of: plain,
         values,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn neighbours_in_the_bricks() {
+        let bricks = Bricks::new();
+        let steps = [-65_536, 65_536, -256, 256, -1, 1];
+        for z in (2..254).step_by(9) {
+            for y in (2..254).step_by(7) {
+                for x in 2..254 {
+                    let k = x + SIDE * (y + SIDE * z);
+                    let place = bricks.place(k) as u32;
+                    assert_eq!(number(place) as usize, k);
+                    for (s, step) in (0..).zip(steps) {
+                        let near = bricks.place(k.wrapping_add_signed(step));
+                        assert_eq!(beside(place, s), near, "{x} {y} {z}, step {step}");
+                    }
+                }
+            }
+        }
+    }
+
+    /// Two hills and what lies between them: the lower one goes into the higher where they meet not far below its top, a
+    /// voxel between two hills that stay apart to the higher one, the seeds' basin to the brain's.
+    #[test]
+    fn hills() {
+        let at = |x: usize| x + SIDE * (100 + SIDE * 100);
+        let of = |values: &[u8], height: u8| {
+            let mut v = vec![0u8; SIDE * SIDE * SIDE];
+            values
+                .iter()
+                .enumerate()
+                .for_each(|(x, &value)| v[at(100 + x)] = value);
+            let found = flood(&v, [SIDE; 3], &[at(100)], 255, height, 90, 2);
+            let label = |x: usize| {
+                let mut k = found.of[at(100 + x)];
+                while found.basins[k as usize].up != k {
+                    k = found.basins[k as usize].up;
+                }
+                k
+            };
+            let labels: Vec<u32> = (0..values.len()).map(label).collect();
+            (labels, found)
+        };
+        let values = [255, 100, 80, 90, 120, 70, 110, 0];
+        let (labels, found) = of(&values, 10);
+        assert_eq!(labels, [1, 1, 1, 2, 2, 2, 3, 0]);
+        assert_eq!([1, 2, 3].map(|k| found.basins[k].size), [3, 3, 1]);
+        assert_eq!(found.basins[2].own as usize, at(104));
+        assert_eq!((found.values[80], found.values[100]), (1, 0));
+        let (labels, found) = of(&values, 20);
+        assert_eq!(labels, [1, 1, 1, 1, 1, 1, 1, 0]);
+        assert_eq!(found.basins[1].size, 7);
     }
 }

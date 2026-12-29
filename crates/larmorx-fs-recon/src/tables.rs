@@ -432,21 +432,34 @@ impl Stage<'_> {
                 self.put(To::BOTH, b"\nINFO: mri_segstats will not calculate Supratentorial\n      due to missing ribbon.mgz file\n");
             }
             let etiv = self.etiv();
-            let surfaces = there(self, "surf/lh.white") && there(self, "surf/rh.white");
+            let both = |s: &Stage, n: &str| {
+                ["lh", "rh"]
+                    .iter()
+                    .all(|h| there(s, &s.gii(&format!("surf/{h}.{n}"))))
+            };
+            let surfaces = both(self, "white");
             if !surfaces {
                 self.put(
                     To::ALL.and(To::STATUS),
-                    b"\nINFO: ?h.white surfaces not available to mri_segstats.\n\n",
+                    format!(
+                        "\nINFO: {} surfaces not available to mri_segstats.\n\n",
+                        self.gii("?h.white")
+                    )
+                    .as_bytes(),
                 );
             }
-            let outer = there(self, "surf/lh.pial") && there(self, "surf/rh.pial");
+            let outer = both(self, "pial");
             if surfaces && !outer {
                 self.put(
                     To::ALL.and(To::STATUS),
-                    b"\nINFO: ?h.pial surfaces not available to mri_segstats.\n\n",
+                    format!(
+                        "\nINFO: {} surfaces not available to mri_segstats.\n\n",
+                        self.gii("?h.pial")
+                    )
+                    .as_bytes(),
                 );
             }
-            let holes = there(self, "surf/lh.orig.nofix") && there(self, "surf/rh.orig.nofix");
+            let holes = both(self, "orig.nofix");
             let table = text![self.home, b"/ASegStatsLUT.txt"];
             let line = words![
                 "mri_segstats",

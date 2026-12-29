@@ -5645,6 +5645,8 @@ defects! {
         "mris_convert writes the normals (-n, an STL file) of the place where the surface was before -t, --left-right-rev, --to-surf or, for a patch, -o: not those of the surface it writes; corrected: the surface's own";
     FS_2449 = "FS-2449", "FreeSurfer", true,
         "recon-all -dontrun in a subjects folder without fsaverage tells the link to FreeSurfer's fsaverage and does not make it, then misses the average subject's labels behind it and ends with an error ('ERROR: Label BA1_exvivo does not exist in SUBJECTS_DIR fsaverage!', status 1) before the last steps are listed; corrected: the list goes on to its end";
+    FS_2450 = "FS-2450", "FreeSurfer", true,
+        "recon-all takes '.' and '..' for subjects' names: it makes a subject's folders and files (mri, surf, scripts, ...) in SUBJECTS_DIR itself or in the folder above it, and works on what lies there; corrected: an error, status 1, before anything is written (rule B)";
     FS_2462 = "FS-2462", "FreeSurfer", true,
         "mris_convert --combinesurfs to a FreeSurfer surface file writes the old quadrangle format, which loses faces when it is read again (7,669 of 10,240 of two surfaces come back); corrected: the triangle file, as every other output of this program";
     FS_2510 = "FS-2510", "FreeSurfer", true,

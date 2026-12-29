@@ -9,6 +9,7 @@
 //! (`validation/investigations/freesurfer-cleanroom-recon-all/`).
 #![forbid(unsafe_code)]
 
+mod folder;
 mod longitudinal;
 mod options;
 mod place;
@@ -24,6 +25,7 @@ mod texts;
 mod volumes;
 mod words;
 
+pub use folder::{Folder, PROGRAMS};
 pub use programs::{Call, Ended, Programs, Stream, Used};
 
 use std::io::Write;

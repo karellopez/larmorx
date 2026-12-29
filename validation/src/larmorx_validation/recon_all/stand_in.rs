@@ -220,7 +220,14 @@ fn main() {
     // (a program takes longer than the file system's clock ticks: what is made later is younger)
     std::thread::sleep(std::time::Duration::from_millis(8));
     if status == 0 {
-        for file in outputs(&program, &args) {
+        let gifti = std::env::var("FS_GII").is_ok_and(|v| v == ".gii");
+        for mut file in outputs(&program, &args) {
+            // (the programs add the ending to a surface's or a map's name by themselves)
+            let name = file.rsplit('/').next().unwrap_or_default().to_owned();
+            let other = [".gii", ".mgz", ".mgh", ".annot", ".label", ".stats", ".ctab", ".dat", ".log", ".lta", ".pointset"];
+            if gifti && (name.starts_with("lh.") || name.starts_with("rh.")) && !other.iter().any(|e| name.ends_with(e)) {
+                file += ".gii";
+            }
             let text = format!("{program} {}\n", args.join(" "));
             let more = file.ends_with("talairach_avi.log").then(|| said("talairach_avi:log")).flatten().unwrap_or_default();
             let text = format!("{text}{more}");

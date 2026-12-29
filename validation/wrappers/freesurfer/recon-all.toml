@@ -50,3 +50,22 @@ folder = { is = "folder: The subject's folder.", path = "{subjects_dir}/{subject
 [left_out]
 "-long, -base, -tp" = "the longitudinal stream, whose subjects get names of their own: use the command line"
 "-help" = "FreeSurfer's texts"
+
+[clean_room]
+crate = "larmorx-fs-recon"
+record = "freesurfer-recon-all-clean-room"
+about = """
+The classic stream (`v8=False`) on larmorx's own clean rooms: no FreeSurfer program, no shell; its atlases are still read from `FREESURFER_HOME`. Each
+step's program runs in a worker, a process of larmorx's own that is used again for the next step, so a program that crashes is a failed step and its memory
+goes back to the system. The steps, their words, the files, the records in `scripts/` and what is made again when a file is newer are FreeSurfer's; by
+default it differs only where a defect is corrected.
+
+**A whole head** with four threads, a first estimate: 5 min 39 s on a busy machine, where FreeSurfer's own run of the same head, recorded on another day, took
+2 h 50 min; 940 MiB for all its processes together at the most (FreeSurfer's largest program: 2.1 GB). Its files are not FreeSurfer's to the bit, as several of its programs are larmorx's own designs: on that head
+the white and the outer surface lie 0.32 and 0.35 mm from FreeSurfer's on average, the mean thickness differs by 0.02 mm and less, half of the values in
+`aseg.stats` by less than 1.2 % (those of the smallest structures by up to a third).
+
+**Refused**, before anything is written: FreeSurfer 8's own stream and its networks (`implementation="replica"` runs them with your own FreeSurfer), and the
+flags whose programs have no clean room yet (`-deface`, `-gcut`, `-multistrip`, `-rmneck`, `-use-mritotal`, `-high-myelin`, `-conf2hires`, `-lgi`, `-label-v1`,
+`-label-exvivo-ec-avg`, `-stopmask-scm`, `-subfields`); each message names the program. A subject cannot be named `.` or `..` (FreeSurfer makes a subject's
+folders in `SUBJECTS_DIR` itself or above it, FS-2450). `-mail` and `-sbatch` do nothing here but say so."""

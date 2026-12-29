@@ -194,9 +194,12 @@ impl Stage<'_> {
                 "mris_fix_topology",
                 ["-threads", "1"],
                 "-mgz",
-                ["-sphere", "qsphere.nofix"],
-                ["-inflated", "inflated.nofix"],
-                ["-orig", "orig.nofix"],
+                "-sphere",
+                self.gii("qsphere.nofix"),
+                "-inflated",
+                self.gii("inflated.nofix"),
+                "-orig",
+                self.gii("orig.nofix"),
                 "-out",
                 out,
                 self.o.genetic.then_some("-ga"),
@@ -211,7 +214,7 @@ impl Stage<'_> {
         }
         self.all(both)?;
         for h in &first {
-            let line = words!["mris_euler_number", format!("../surf/{h}.{out}")];
+            let line = words!["mris_euler_number", self.gii(&format!("../surf/{h}.{out}"))];
             self.show(&line);
             if self.o.dry {
                 continue;
@@ -225,8 +228,8 @@ impl Stage<'_> {
                 self.say(To::BOTH, format!("Trying new mris_topo_fixer on {h}..."));
                 self.step(&words![
                     "cp",
-                    format!("../surf/{h}.orig.nofix"),
-                    format!("../surf/{h}.{out}")
+                    self.gii(&format!("../surf/{h}.orig.nofix")),
+                    self.gii(&format!("../surf/{h}.{out}"))
                 ])?;
                 failed.push(h);
             }
@@ -454,6 +457,7 @@ impl Stage<'_> {
                 "--s",
                 &self.subject,
                 format!("--{h}"),
+                self.o.given.gii.then_some("--gii"),
                 self.o.given.fix_ga.then_some("--fix-ga"),
                 self.o.force.then_some("--force-update"),
                 self.x("CortexLabel")
@@ -550,8 +554,8 @@ impl Stage<'_> {
             names.push(format!("mris_curvature_white_{h}.cmd"));
             for kind in ["H", "K"] {
                 let (name, to) = (
-                    format!("{h}.white.{kind}"),
-                    format!("{h}.white.preaparc.{kind}"),
+                    self.gii(&format!("{h}.white.{kind}")),
+                    self.gii(&format!("{h}.white.preaparc.{kind}")),
                 );
                 for (line, what) in [
                     (words!["rm", "-f", &*name], "rm"),
@@ -598,7 +602,7 @@ impl Stage<'_> {
             return Ok(());
         }
         for h in self.sides() {
-            for name in [format!("{h}.white.H"), format!("{h}.inflated.H")] {
+            for name in ["white.H", "inflated.H"].map(|n| self.gii(&format!("{h}.{n}"))) {
                 if !self.there(&*name) {
                     return Err(self.refuse(format!("ERROR: cannot find {name}")));
                 }
@@ -825,7 +829,8 @@ impl Stage<'_> {
     fn measures(&mut self) -> Result<(), Stop> {
         for h in self.sides() {
             self.enter("mri");
-            let surf = |n: &str| format!("../surf/{h}.{n}");
+            let end = self.gii("");
+            let surf = |n: &str| format!("../surf/{h}.{n}{end}");
             let (white, pial) = (surf("white"), surf("pial"));
             let maps = [
                 (

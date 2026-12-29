@@ -3,7 +3,7 @@
 
 from pathlib import Path
 
-from recon import Scene
+from larmorx_validation.recon_all.recon import Scene
 
 ONE = {
     "T1.nii": "image\n",

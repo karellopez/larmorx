@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The checks before anything runs (`specs/recon-all.md` §3), the subject's folders, and what a call sets up before its first step.
 
-use larmorx_core::defects::{FS_1809, FS_1810, FS_1811, FS_1812, FS_1813, FS_1815, FS_1820};
+use larmorx_core::defects::{
+    FS_1809, FS_1810, FS_1811, FS_1812, FS_1813, FS_1815, FS_1820, FS_2450,
+};
 use larmorx_fs_core::files::path_of;
 use larmorx_fs_core::{Environment, Process, Stop, system as machine};
 
@@ -109,8 +111,12 @@ pub(crate) fn start<'a>(
             &text![b"ERROR: SUBJECTS_DIR ", folder, b" does not exist.\n"],
         );
     }
+    no_dots(p, &o, &subject)?;
     let subjects = real(&folder);
-    let own = text![subjects, b"/", subject];
+    let mut own = text![subjects, b"/", subject];
+    if subject == b"." || subject == b".." {
+        own = real(&own);
+    }
     conflicts(p, &o, &subjects, &subject)?;
     if !path_of(&own).exists()
         && o.inputs.is_empty()
@@ -130,6 +136,12 @@ pub(crate) fn start<'a>(
     set(&mut env, "SUBJECTS_DIR", &subjects);
     set(&mut env, "FREESURFER_HOME", &home);
     set(&mut env, "FREESURFER", &home);
+    if env.get("FS_GII") == Some(b".gii") {
+        o.given.gii = true;
+    }
+    if o.given.gii {
+        set(&mut env, "FS_GII", b".gii");
+    }
     set(&mut env, "OMP_NUM_THREADS", &count);
     set(&mut env, "ITK_GLOBAL_DEFAULT_NUMBER_OF_THREADS", &itk);
     for (name, value) in [
@@ -451,6 +463,35 @@ fn files(p: &mut Process, o: &mut Options) -> Result<(), Stop> {
     }
 
     Ok(())
+}
+
+/// `.` and `..` for a subject are the folder of the subjects itself and the one above it: FreeSurfer's script makes `mri`, `surf`, `scripts` ...
+/// there (FS-2450); refused.
+fn no_dots(p: &mut Process, o: &Options, subject: &[u8]) -> Result<(), Stop> {
+    let long = o.long.iter().flat_map(|(point, base)| [point, base]);
+    let mut names = std::iter::once(subject)
+        .chain(o.base.as_deref())
+        .chain(o.base_points.iter().map(Vec::as_slice))
+        .chain(long.map(Vec::as_slice));
+    let Some(name) = names.find(|n| matches!(crate::system::last_part(n), b"." | b"..")) else {
+        return Ok(());
+    };
+    let reproduce = p.mode().reproduce();
+    let told = if reproduce {
+        "taken for a subject"
+    } else {
+        "refused"
+    };
+    p.note(&FS_2450, told);
+    if reproduce {
+        return Ok(());
+    }
+    p.put_out(&text![
+        b"ERROR: a subject cannot be named ",
+        name,
+        b": that is the subjects' own folder or the one above it\n"
+    ]);
+    Err(Stop::Exit(1))
 }
 
 /// The flags that exclude each other, and the rules of the longitudinal stream, in the script's order.

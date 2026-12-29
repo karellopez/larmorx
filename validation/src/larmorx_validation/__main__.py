@@ -149,6 +149,7 @@ PARITY_MODULES = {
     "freesurfer-relabel-hypointensities-clean-room": "freesurfer_relabel_hypos",
     "freesurfer-volsynth-clean-room": "freesurfer_volsynth",
     "freesurfer-checks-clean-room": "freesurfer_checks",
+    "freesurfer-recon-all-clean-room": "freesurfer_recon_all",
     "freesurfer-small-scripts-clean-room": "freesurfer_small_scripts",
     "freesurfer-longitudinal-clean-room": "freesurfer_longitudinal",
     "dcm2niix": "dcm2niix",

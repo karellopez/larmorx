@@ -151,9 +151,30 @@ def stands(program: Path) -> Iterator[Path]:
         yield Path(d)
 
 
+def above(where: Path) -> dict[str, str]:
+    """The files beside the subjects' folder (a subject named ``..``)."""
+    return {
+        f"../{k}": v
+        for k, v in tree(where.parent).items()
+        if not k.startswith(f"{where.name}/") and k != where.name
+    }
+
+
+def alone(*folders: Path | str) -> list[str]:
+    """The words before a command that give it a ``/tmp`` of its own (bubblewrap), with the ``folders`` below it that it needs: the official
+    script's ``-onlyversions`` takes ``/tmp`` itself for the subject (FS-1815: ``mri``, ``surf``, ``scripts`` ... appeared there on 2026-12-29, and
+    a test of another part looked at them), and its small files lie there."""
+    words = ["bwrap", "--dev-bind", "/", "/", "--tmpfs", "/tmp", "--die-with-parent"]
+    for f in dict.fromkeys(os.path.realpath(f) for f in folders):
+        if f.startswith("/tmp/"):
+            words += ["--bind", f, f]
+    return words
+
+
 def plain(text: str, where: Path) -> str:
     """A text without what differs from run to run: folders, dates, process numbers, seconds, the machine."""
     text = text.replace(str(where), "<SD>").replace(str(HOME), "<FS>")
+    text = text.replace(str(where.parent), "<UP>")
     text = re.sub(r"\b\w{3}\.? +\d{1,2} \w{3} \d{4} \d\d:\d\d:\d\d \w+", "<DATE>", text)
     text = re.sub(r"\b\w{3} \w{3} +\d+ \d\d:\d\d:\d\d \w+ \d{4}", "<DATE>", text)
     text = re.sub(r"/tmp/tmp\.\w+", "<TMP>", text)
@@ -198,8 +219,9 @@ class Recon:
     ) -> list[Ran]:
         out = []
         with tempfile.TemporaryDirectory(prefix="lx-recon-") as d, stands(self.program) as stand:
-            where = Path(os.path.realpath(d)) / "sd"
-            where.mkdir()
+            # (deep enough that a subject named `..` or `../..` stays in this folder)
+            where = Path(os.path.realpath(d)) / "one/two/sd"
+            where.mkdir(parents=True)
             for name, text in scene.files.items():
                 p = where / name
                 if name.endswith("/"):
@@ -242,10 +264,17 @@ class Recon:
                         "LARMORX_UPSTREAM_DEFECTS": mode,
                         "LARMORX_RECON_ALL_PROGRAMS": str(stand),
                         "LARMORX_OFFLINE": "1",
+                        # (where this larmorx is, when it is no installed one)
+                        **{k: os.environ[k] for k in ("PYTHONPATH",) if k in os.environ},
                     }
                 # (the script and its stand-ins need little; a program that is none would take what it wants)
                 r = subprocess.run(
-                    ["prlimit", f"--as={MOST}", *argv],
+                    [
+                        *alone(Path(d), stand, self.program, *(self.ours or [])[:1]),
+                        "prlimit",
+                        f"--as={MOST}",
+                        *argv,
+                    ],
                     cwd=where,
                     env=e,
                     capture_output=True,
@@ -263,7 +292,7 @@ class Recon:
                         plain(r.stdout.decode("utf-8", "replace"), where),
                         plain(r.stderr.decode("utf-8", "replace"), where),
                         made,
-                        tree(where),
+                        tree(where) | above(where),
                     )
                 )
             if keep:

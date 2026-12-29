@@ -303,6 +303,26 @@ fn a_word_inside_a_name_is_no_call_for_help_unless_asked() {
 }
 
 #[test]
+fn the_subjects_own_folder_is_no_subject() {
+    let folder = Folder::new("dots");
+    for words in [
+        "-s .. -no-v8 -motioncor",
+        "-s x/.. -no-v8 -motioncor",
+        "-s . -no-v8 -motioncor -dontrun",
+        "-base .. -tp s -no-v8 -all",
+        "-long s . -no-v8 -all",
+    ] {
+        let (status, said, calls) = run(&folder, words, UpstreamDefects::Fix, None);
+        assert_eq!(status, 1, "{said}");
+        assert!(said.contains("a subject cannot be named"), "{said}");
+        assert!(calls.is_empty());
+    }
+    for made in ["scripts", "mri", "subjects/scripts", "subjects/mri"] {
+        assert!(!folder.0.join(made).exists(), "{made}");
+    }
+}
+
+#[test]
 fn an_installation_s_own_parameters_count_before_the_call_s() {
     let folder = Folder::new("site");
     std::fs::create_dir_all(folder.0.join("home/etc")).unwrap();

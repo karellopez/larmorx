@@ -1,23 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
 """Calls of ``recon-all`` drawn by chance, FreeSurfer's and larmorx's side by side with stand-ins:
 
-    python -P draw.py <stand-in> <candidate> [--seed 1] [--count 200] [--jobs 4] [--keep <differences.txt>] [--long]
+    python -m larmorx_validation.recon_all.draw <stand-in> <candidate> [--seed 1] [--count 200] [--jobs 4] [--keep <differences.txt>] [--long]
 
 A call that differs is kept whole, with its differences, at the end of a file. Flags of neural networks, of texts (``-help``) and of other
 programs (``-mail``) are left out: they are refused or not compared (README.md)."""
 
 import argparse
-import sys
 from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import numpy as np
 
-sys.path.insert(0, str(Path(__file__).parent))
-import ask
-import compare
-import recon
+from larmorx_validation.recon_all import ask, compare, recon
 
 GROUPS = [
     "-all",

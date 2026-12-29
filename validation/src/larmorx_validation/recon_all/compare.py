@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 """larmorx's ``recon-all`` beside FreeSurfer's on lines that ``ask.py`` has FreeSurfer's answers to:
 
-    python -P compare.py <stand-in> <candidate> <answers.json> [--mode reproduce] [--only <words>] [--show 6]
+    python -m larmorx_validation.recon_all.compare <stand-in> <candidate> <answers.json> [--mode reproduce] [--only <words>] [--show 6]
 
 Compared: the exit status, the calls of the programs (folder, threads, words), standard output, standard error, and every file. Kept out: what only
 one of the two can have (FreeSurfer's copy of its own script, the versions of its programs, the search path in the environment's record)."""
@@ -12,18 +12,15 @@ import json
 import re
 import shlex
 import shutil
-import sys
 from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).parent))
-import ask
-import recon
+from larmorx_validation.recon_all import ask, recon
 
 #: Never compared: FreeSurfer's script copies itself, and leaves the lists of commands of its jobs behind.
 LEFT_OUT = re.compile(
-    r"/scripts/recon-all\.local-copy$|/scripts/log$|^e\.txt$|/(?!recon-all)[\w.-]+\.cmd$"
+    r"(^|/)scripts/recon-all\.local-copy$|/scripts/log$|^e\.txt$|/(?!recon-all)[\w.-]+\.cmd$"
 )
 
 

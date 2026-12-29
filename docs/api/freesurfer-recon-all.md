@@ -15,9 +15,28 @@ It is in `main` and comes with the next release: 0.1.0rc1 does not have it.
 ## Ports
 
 It has **a replica**, FreeSurfer's program translated to Rust, in the package `larmorx-freesurfer` (FreeSurfer's licence: research
-use only; [licensing](../licensing.md)), which larmorx runs as a program of its own. Without that package the function raises
-`larmorx.ReplicaNotFoundError` and the command ends with status 127; both say how to install it. A clean room is to be written from
-[`specs/recon-all.md`](../../specs/recon-all.md). How the replica was compared with FreeSurfer's program: [the record](../validation/freesurfer-recon-all.md).
+use only; [licensing](../licensing.md)), which larmorx runs as a program of its own.
+How it was compared with FreeSurfer's program: [the record](../validation/freesurfer-recon-all.md).
+
+It has **a clean room** too (`crates/larmorx-fs-recon`, Apache-2.0), in `pip install larmorx`, written from
+[`specs/recon-all.md`](../../specs/recon-all.md) and runs of FreeSurfer's program only
+([PROVENANCE](../../crates/larmorx-fs-recon/PROVENANCE.md); [the record](../validation/freesurfer-recon-all-clean-room.md)).
+`implementation="auto"` (the default) takes the replica where its package is installed, and the clean room everywhere else.
+
+The classic stream (`v8=False`) on larmorx's own clean rooms: no FreeSurfer program, no shell; its atlases are still read from `FREESURFER_HOME`. Each
+step's program runs in a worker, a process of larmorx's own that is used again for the next step, so a program that crashes is a failed step and its memory
+goes back to the system. The steps, their words, the files, the records in `scripts/` and what is made again when a file is newer are FreeSurfer's; by
+default it differs only where a defect is corrected.
+
+**A whole head** with four threads, a first estimate: 5 min 39 s on a busy machine, where FreeSurfer's own run of the same head, recorded on another day, took
+2 h 50 min; 940 MiB for all its processes together at the most (FreeSurfer's largest program: 2.1 GB). Its files are not FreeSurfer's to the bit, as several of its programs are larmorx's own designs: on that head
+the white and the outer surface lie 0.32 and 0.35 mm from FreeSurfer's on average, the mean thickness differs by 0.02 mm and less, half of the values in
+`aseg.stats` by less than 1.2 % (those of the smallest structures by up to a third).
+
+**Refused**, before anything is written: FreeSurfer 8's own stream and its networks (`implementation="replica"` runs them with your own FreeSurfer), and the
+flags whose programs have no clean room yet (`-deface`, `-gcut`, `-multistrip`, `-rmneck`, `-use-mritotal`, `-high-myelin`, `-conf2hires`, `-lgi`, `-label-v1`,
+`-label-exvivo-ec-avg`, `-stopmask-scm`, `-subfields`); each message names the program. A subject cannot be named `.` or `..` (FreeSurfer makes a subject's
+folders in `SUBJECTS_DIR` itself or above it, FS-2450). `-mail` and `-sbatch` do nothing here but say so.
 
 ## Python
 
@@ -75,7 +94,7 @@ The command takes every option of FreeSurfer's program, spelled as its own. An a
 | `-help` | | FreeSurfer's texts. |
 | `SUBJECTS_DIR` | `subjects_dir` | The folder of the subjects. |
 | `--n-threads`, `OMP_NUM_THREADS` | `n_threads` | The threads, 0 every processor; the result does not depend on it. |
-| `--implementation`, `LARMORX_IMPLEMENTATION` | `implementation` | `auto` or `replica`. |
+| `--implementation`, `LARMORX_IMPLEMENTATION` | `implementation` | `auto`, `replica` or `clean-room`. |
 | `--rounding`, `LARMORX_ROUNDING` | `rounding` | `auto`, `exact` or `original`: whose last bits the exponentials, sines and the like have ([architecture](../architecture.md)). |
 | `--upstream-defects`, `LARMORX_UPSTREAM_DEFECTS` | `upstream_defects` | `fix` (default) or `reproduce`. |
 
@@ -131,5 +150,7 @@ What larmorx does about each, and FreeSurfer's behaviour with `upstream_defects=
 - **FS-2233**: mri_nu_correct.mni --mask with N4 (--ants-n4, recon-all's way) always ends with status 1: its script names the mask in a way AntsN4BiasFieldCorrectionFs does not know; larmorx gives it the mask by default (reproduce: FreeSurfer's end), noted.
 - **FS-2322**: mri_ca_register -TWM with points but without -T (with -L or -X too, so in recon-all's longitudinal call) crashes where it looks for the points in the atlas.
 - **FS-2136**: rca-surfreg outside recon-all takes the v8 options (FS_V8_XOPTS not set counts as 1) and then ends with 'FREESURFER: Undefined variable.' (status 1), as only recon-all sets FREESURFER; corrected: FREESURFER_HOME taken for it.
+- **FS-2449**: recon-all -dontrun in a subjects folder without fsaverage tells the link to FreeSurfer's fsaverage and does not make it, then misses the average subject's labels behind it and ends with an error ('ERROR: Label BA1_exvivo does not exist in SUBJECTS_DIR fsaverage!', status 1) before the last steps are listed; corrected: the list goes on to its end.
+- **FS-2450**: recon-all takes '.' and '..' for subjects' names: it makes a subject's folders and files (mri, surf, scripts, ...) in SUBJECTS_DIR itself or in the folder above it, and works on what lies there; corrected: an error, status 1, before anything is written (rule B).
 
 Those of FreeSurfer's library that every program shares are in [the register](../findings/upstream-defects.md).

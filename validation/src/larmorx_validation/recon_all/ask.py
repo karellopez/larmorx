@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 """FreeSurfer's answers to many command lines of ``recon-all``, with stand-ins (``recon.py``), kept in a JSON file:
 
-    python -P ask.py <stand-in> <lines> <answers.json> [--jobs 4] [--mode freesurfer|reproduce|fix --ours <command>]
+    python -m larmorx_validation.recon_all.ask <stand-in> <lines> <answers.json> [--jobs 4] [--mode freesurfer|reproduce|fix --ours <command>]
 
 A line of the file: the scene's name, then recon-all's words, parted by ``--`` where a second call follows; ``@fail=...`` and ``@say=...`` among
 them set the stand-ins. A line that has its answer already is not asked again."""
@@ -9,14 +9,11 @@ them set the stand-ins. A line that has its answer already is not asked again.""
 import argparse
 import json
 import shlex
-import sys
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import asdict
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).parent))
-import recon
-import scenes
+from larmorx_validation.recon_all import recon, scenes
 
 
 def ask(r: recon.Recon, who: str, mode: str, line: str) -> list[dict]:

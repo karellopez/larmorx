@@ -66,6 +66,11 @@ pub(crate) fn run(
         return elsewhere(&command, &args, &env, folder, out, err).unwrap_or(1);
     }
     env.remove(PROGRAM.as_bytes());
+    if let Some(folder) = std::env::var_os(larmorx_fs_recon::PROGRAMS) {
+        // (a test of recon-all's own work, with stand-ins)
+        let folder = larmorx_fs_recon::Folder::new(std::path::Path::new(&folder));
+        return larmorx_fs_recon::run(&args, env, mode, &folder, out, err);
+    }
     let workers = Workers {
         command,
         idle: Mutex::default(),

@@ -129,7 +129,7 @@ def functional(folder: Folder, run: Any, wrong: bool, n_threads: int) -> dict[st
     if (series := run.find("bold", desc="preproc", space=None)) is not None:
         image = grids.load(series.path, n_threads=n_threads)
         inside = mask.data > 0
-        mean, spread = measure.steadiness(image.data[inside], int(out["motion"]["unsteady"]))
+        mean, spread = measure.steadiness(image.data, inside, int(out["motion"]["unsteady"]))
         steady = measure.noise(mean, spread)
         points = grids.centres(mask.data.shape, mask.affine, inside)
         g = grids.sample(grey, points, np.linalg.inv(way), n_threads=n_threads)

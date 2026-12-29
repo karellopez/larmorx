@@ -538,7 +538,7 @@ class Gatherer:
         if way is not None and mask_file is not None and t1w_mask is not None and None not in maps:
             kinds, shares = regions.component_regions(
                 None if series is None else series.data, mask_file.path, t1w_mask.path, [m.path for m in maps if m is not None], way.path,
-                reconstructed=self.structures is not None, file=None if series is None or file is None else file.path, repetition=repetition, skip=skip, n_threads=self.n_threads,
+                reconstructed=self.structures is not None, repetition=repetition, skip=skip, n_threads=self.n_threads,
             )  # fmt: skip
             for name, share in shares.items():  # (the table of confounds names the kept ones alone)
                 if name in components:
@@ -549,7 +549,7 @@ class Gatherer:
             return out
         rim = (kinds & regions.RIM) > 0
         held = inside | rim
-        mean, spread = measure.steadiness(series.data[held], skip)
+        mean, spread = measure.steadiness(series.data, held, skip)
         level = float(np.median(mean[inside[held]]))
         steady = measure.noise(mean, spread)
         whole = np.zeros(inside.shape)

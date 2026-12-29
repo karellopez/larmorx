@@ -308,17 +308,21 @@ def motion(table: Mapping[str, np.ndarray], limit: float = 0.5) -> dict[str, flo
     return out
 
 
-def steadiness(series: np.ndarray, skip: int = 0) -> tuple[np.ndarray, np.ndarray]:
-    """Each voxel's mean over time and its standard deviation around a slow drift (a parabola), the first ``skip`` volumes left out.
-    ``series``: voxels x volumes."""
-    data = np.asarray(series[:, skip:], np.float32)
-    n = data.shape[1]
+def steadiness(series: np.ndarray, where: np.ndarray, skip: int = 0) -> tuple[np.ndarray, np.ndarray]:  # fmt: skip
+    """The mean over time of each voxel of the mask ``where`` and its standard deviation around a slow drift (a parabola), the first ``skip`` volumes
+    left out. ``series``: x, y, z, volumes. A part of the voxels at a time, so that a long run is held once."""
+    n = series.shape[3] - skip
     t = np.linspace(-1, 1, n)
-    base = np.linalg.qr(np.stack([np.ones(n), t, t * t], axis=1))[0].astype(np.float32)
-    mean = data.mean(axis=1, dtype=np.float64)
-    rest = data - mean[:, None].astype(np.float32)
-    rest = rest - (rest @ base) @ base.T
-    spread = np.sqrt(np.square(rest, dtype=np.float64).sum(axis=1) / max(n - 3, 1))
+    base = np.linalg.qr(np.stack([np.ones(n), t, t * t], axis=1))[0]
+    index = np.nonzero(where)
+    mean, spread = np.empty(len(index[0])), np.empty(len(index[0]))
+    for i in range(0, len(mean), 20_000):
+        part = tuple(x[i : i + 20_000] for x in index)
+        data = series[part][:, skip:].astype(np.float64)
+        mean[i : i + 20_000] = data.mean(axis=1)
+        data -= data.mean(axis=1)[:, None]
+        data -= (data @ base) @ base.T
+        spread[i : i + 20_000] = np.sqrt((data**2).sum(axis=1) / max(n - 3, 1))
     return mean, spread
 
 

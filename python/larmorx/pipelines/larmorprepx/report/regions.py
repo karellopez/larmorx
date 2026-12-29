@@ -18,6 +18,7 @@ from typing import Any
 import numpy as np
 
 from larmorx import _core
+from larmorx.image import Image
 from larmorx.pipelines.larmorprepx.confounds import _apply_transforms
 from larmorx.pipelines.larmorprepx.report.grids import load
 from larmorx.pipelines.larmorprepx.settings import Versions
@@ -38,7 +39,6 @@ def component_regions(
     way: Path,
     *,
     reconstructed: bool,
-    file: Path | None = None,
     repetition: float | None = None,
     skip: int = 0,
     n_threads: int = 1,
@@ -46,7 +46,7 @@ def component_regions(
     """The voxels of each kind on the run's grid, as sums of :data:`FLUID`, :data:`WHITE`, :data:`MOST` and :data:`RIM`. ``maps``: grey
     matter, white matter, fluid; ``series``: the run in its own space (x, y, z, volumes; float32); ``reconstructed``: with FreeSurfer the masks are made another way, as in the run.
 
-    And, given the same series as a ``file`` with its ``repetition`` time, the share of the variance that the first components of each kind hold, all
+    And, given the series and its ``repetition`` time, the share of the variance that the first components of each kind hold, all
     of them: the run's own table names those of the first half alone."""
     masks = import_module("larmorx.confounds.masks")
     header = import_module("larmorx.niworkflows.header")
@@ -87,16 +87,19 @@ def component_regions(
             rows = np.ascontiguousarray(series[inside_mask][:, skip:])
             most = _core.nipype_tcompcor_mask(rows, 0.02, str(v.numpy), n_threads)
             out[inside_mask] |= np.where(most, MOST, 0).astype(np.uint8)
-        if file is not None and repetition:
+        if series is not None and repetition:
             compcor = import_module("larmorx.confounds.compcor")
-            words: dict[str, Any] = {
-                "variance_threshold": 0.5, "pre_filter": "cosine", "repetition_time": repetition, "save_metadata": True, "failure_mode": "NaN",
-                "ignore_initial_volumes": skip, "merge_method": "none", "numpy_version": v.numpy, "scipy_version": v.scipy, "n_threads": n_threads,
-            }  # fmt: skip
-            found = compcor.acompcor(os.fspath(file), [*parts, rim], mask_names=list(SHARES), out_dir=node("i"), **words)  # fmt: skip
-            shares = _shares(found.metadata, SHARES)
-            found = compcor.tcompcor(os.fspath(file), os.fspath(mask), percentile_threshold=0.02, out_dir=node("j"), **words)  # fmt: skip
-            shares |= _shares(found.metadata, ("most variance",))
+
+            def described(voxels: Sequence[Any], names: Sequence[str]) -> dict[str, list[float]]:
+                _, _, found = compcor.compute_noise_components(
+                    series[..., skip:], voxels, 0.5, "cosine", 0, 128.0, repetition, "NaN", names,
+                    numpy_version=v.numpy, scipy_version=v.scipy, n_threads=n_threads,
+                )  # fmt: skip
+                return _shares(found, names)
+
+            shares = described([os.fspath(f) for f in (*parts, rim)], SHARES)
+            high = Image(((out & MOST) > 0).astype(np.uint8), grid.affine)
+            shares |= described([high], ("most variance",))
     return out, shares
 
 
@@ -104,6 +107,4 @@ def _shares(metadata: Mapping[str, Sequence[Any]], names: Sequence[str]) -> dict
     """The share of the variance that the first components hold, of each mask."""
     whole = [float(x) for x in metadata["cumulative_variance_explained"]]
     of = [str(x) for x in metadata["mask"]]
-    if len(names) == 1:
-        return {names[0]: whole}
     return {n: [x for x, m in zip(whole, of, strict=True) if m == n] for n in names}

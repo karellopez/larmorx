@@ -767,7 +767,7 @@ impl Stage<'_> {
             self.enter("label");
             if !path_of(&text![self.subjects, b"/V1_average"]).exists() {
                 self.enter("mri");
-                self.last = b"tkregister2_cmdl".to_vec();
+
                 self.say(
                     To::OUT,
                     "ERROR: V1_average subject does not exist in SUBJECTS_DIR!",

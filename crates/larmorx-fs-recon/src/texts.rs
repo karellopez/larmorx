@@ -22,7 +22,7 @@ pub(crate) const RUNS: &str = "Only one run found so motion\ncorrection will not
 
 pub(crate) const TALAIRACH_KEPT: &str = "\nINFO: transforms/talairach.xfm already exists!\nThe new transforms/talairach.auto.xfm will not be copied to transforms/talairach.xfm\nThis is done to retain any edits made to transforms/talairach.xfm\nAdd the -clean-tal flag to recon-all to overwrite transforms/talairach.xfm\n\n";
 
-pub(crate) const TALAIRACH_FAILED: &str = "\n\nManual Talairach alignment may be necessary, or\ninclude the -notal-check flag to skip this test,\nmaking sure the -notal-check flag follows -all\nor -autorecon1 in the command string.\nSee:\n\nhttp://surfer.nmr.mgh.harvard.edu/fswiki/FsTutorial/Talairach\n\n";
+pub(crate) const TALAIRACH_FAILED: &str = "\nManual Talairach alignment may be necessary, or\ninclude the -notal-check flag to skip this test,\nmaking sure the -notal-check flag follows -all\nor -autorecon1 in the command string.\nSee:\n\nhttp://surfer.nmr.mgh.harvard.edu/fswiki/FsTutorial/Talairach\n\n";
 
 pub(crate) const OWN_MASK_KEPT: &str = "\nINFO: brainmask.mgz already exists!\nIt will not be overwritten.\nThis is done to retain any edits made to brainmask.mgz.\nAdd the -clean-bm flag to recon-all to overwrite brainmask.mgz.\n\n";
 

@@ -24,7 +24,6 @@ const TAL: &str = "transforms/talairach.xfm";
 
 impl Stage<'_> {
     pub fn volumes(&mut self) -> Result<(), Stop> {
-        self.clean()?;
         if self.o.show_edits {
             self.show_edits()?;
         }
@@ -80,7 +79,7 @@ impl Stage<'_> {
 
     // ------------------------------------------------------------------ what a person edited
 
-    fn clean(&mut self) -> Result<(), Stop> {
+    pub fn clean(&mut self) -> Result<(), Stop> {
         let asked = self.o.clean.clone();
         let order = [&crate::options::ALL[..], &[Clean::T2, Clean::Flair]].concat();
         for kind in order.into_iter().filter(|k| asked.contains(k)) {
@@ -338,6 +337,7 @@ impl Stage<'_> {
             self.say(To::BOTH, "Checking for (invalid) multi-frame inputs...");
             let frames = self.asked("--nframes", run)?;
             if frames != b"1" {
+                self.last.clear();
                 let text = text![
                     b"ERROR: input(s) cannot have multiple frames!\n",
                     run,
@@ -626,7 +626,10 @@ impl Stage<'_> {
         } else {
             if self.there(TAL) {
                 let to = format!("transforms/bak/talairach.xfm.{}", minute(self.p));
-                self.work(&words!["cp", TAL, to])?;
+                let _ = std::fs::copy(
+                    path_of(&self.here(TAL.as_bytes())),
+                    path_of(&self.here(to.as_bytes())),
+                );
             }
             last = words!["cp", auto, TAL];
             self.step(&last)?;
@@ -720,7 +723,9 @@ impl Stage<'_> {
         if good && !total && path_of(&log).exists() {
             let awk = text![self.home, b"/bin/extract_talairach_avi_QA.awk"];
             self.show(&words!["awk", "-f", awk, &log]);
+            let last = self.last.clone();
             self.show(&words!["tal_QC_AZS", &log]);
+            self.last = last;
             if self.o.dry {
                 return Ok(true);
             }
@@ -736,7 +741,7 @@ impl Stage<'_> {
                 self.say(To::BOTH, "WARNING: Talairach QA check failed!");
                 self.say(
                     To::BOTH,
-                    format!("z-score of {score} is <= threshold of -9"),
+                    format!("z-score of {score} is <= threshold of -9\n"),
                 );
                 good = false;
             }
@@ -746,7 +751,7 @@ impl Stage<'_> {
         }
         self.put(To::BOTH, texts::TALAIRACH_FAILED.as_bytes());
         if !again {
-            self.say(To::BOTH, "ERROR: Talairach failed!");
+            self.say(To::BOTH, "\nERROR: Talairach failed!\n");
             return Err(self.failed());
         }
         let next = if tries == 0 {
@@ -1152,7 +1157,17 @@ impl Stage<'_> {
             self.go("mri");
         }
         if self.o.steps.has(Step::GcaReg) && !self.o.emreg_aseg {
-            // (the last command that ran stands there)
+            let (inner, outer) = (
+                crate::system::real(&self.at("mri/transforms")),
+                crate::system::real(&self.folder),
+            );
+            if !self.o.dry {
+                self.say(To::OUT, text![inner, b" ", outer, b" "]);
+                self.enter("mri/transforms");
+                let _ = self.link(b"talairach.xfm.lta", b"talairach.lta", true);
+                self.enter("mri");
+                self.say(To::OUT, text![outer, b" "]);
+            }
             self.touch("em_register", &Vec::new());
         }
         if self.o.steps.has(Step::GcaReg) && self.o.emreg_aseg && !self.long() {
@@ -1742,9 +1757,9 @@ impl Stage<'_> {
         let line = words![
             "mri_fill",
             ["-a", "../scripts/ponscc.cut.log"],
-            self.o.one_side().map(|h| format!("-{h}only")),
             self.seeds(),
             xform,
+            self.o.one_side().map(|h| format!("-{h}only")),
             self.o
                 .use_aseg
                 .then(|| words!["-segmentation", segmentation]),

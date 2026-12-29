@@ -128,7 +128,7 @@ pub(crate) struct Options {
     // the longitudinal stream
     pub base: Option<Vec<u8>>,
     pub base_points: Line,
-    pub base_init: bool,
+
     pub base_affine: bool,
     pub base_volume: Option<Vec<u8>>,
     pub long: Option<(Vec<u8>, Vec<u8>)>,
@@ -336,7 +336,7 @@ impl Options {
             cache: Cache::default(),
             base: None,
             base_points: Vec::new(),
-            base_init: true,
+
             base_affine: false,
             base_volume: None,
             long: None,
@@ -446,6 +446,9 @@ fn steps(steps: &mut Steps, flag: &[u8]) -> bool {
     if let Some((_, on, off)) = GROUPS.iter().find(|(n, ..)| n.as_bytes() == name) {
         on.iter().for_each(|s| steps.with(Steps::of(s)));
         steps.without(Steps::of(off));
+        if name == b"autorecon1" || name == b"all" {
+            steps.put(Step::BaseInit, true);
+        }
         return true;
     }
     let (single, found) = (|n: &[u8]| find(SINGLE, n), |n: &[u8]| find(DASHED, n));
@@ -638,8 +641,8 @@ fn switch(o: &mut Options, flag: &[u8]) -> bool {
         b"-no-th3" => o.th3 = false,
         b"-smooth-cortex-only" => o.cache.everywhere = false,
         b"-no-smooth-cortex-only" => o.cache.everywhere = true,
-        b"-base-init" => o.base_init = true,
-        b"-nobase-init" => o.base_init = false,
+        b"-base-init" => o.steps.put(Step::BaseInit, true),
+        b"-nobase-init" => o.steps.put(Step::BaseInit, false),
         b"-addtp" => o.add_point = true,
         b"-uselongbasectrlvol" => o.base_control = true,
         b"-uselongbasewmedits" => o.base_edits = true,

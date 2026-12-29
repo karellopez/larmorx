@@ -31,6 +31,8 @@ pub(crate) enum Step {
     Fix,
     AutoDetect,
     StopMask,
+    /// The base's own start.
+    BaseInit,
     WhitePreaparc,
     CortexLabel,
     Smooth2,
@@ -79,7 +81,7 @@ use Step::{
 
 /// A set of steps.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub(crate) struct Steps(u64);
+pub(crate) struct Steps(u128);
 
 impl Steps {
     pub fn of(steps: &[Step]) -> Steps {

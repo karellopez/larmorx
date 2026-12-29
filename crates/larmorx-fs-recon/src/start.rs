@@ -142,7 +142,12 @@ pub(crate) fn start<'a>(
         env,
         experts: Vec::new(),
         threads: count,
-        last: Vec::new(),
+        // (the last program whose version was asked for, FS-1829)
+        last: if reproduce {
+            b"tkregister2_cmdl".to_vec()
+        } else {
+            Vec::new()
+        },
         begun,
         parameters,
         running: Vec::new(),
@@ -275,7 +280,7 @@ fn files(p: &mut Process, o: &mut Options) -> Result<(), Stop> {
     if let Some(name) = &mut o.notify {
         *name = physical(name);
     }
-    
+
     Ok(())
 }
 
@@ -445,6 +450,7 @@ impl Stage<'_> {
         self.implied();
         let mut steps = self.o.steps;
         steps.put(Step::StopMask, false);
+        steps.put(Step::BaseInit, false);
         if steps.is_empty() && !self.asks_more() {
             return Err(self.refused(texts::NOTHING.trim_end()));
         }
@@ -478,8 +484,7 @@ impl Stage<'_> {
             || o.super_clean
             || o.show_edits
             || o.versions_only
-            || o.long.is_some()
-            || o.long_samseg.is_some()
+            || o.base.is_some()
     }
 
     /// Steps that other flags turn on and off.
@@ -571,6 +576,14 @@ impl Stage<'_> {
         if self.o.super_clean {
             self.super_clean();
         }
+        if self.o.versions_only {
+            // (the texts of the log on standard output, and no more files)
+            self.p
+                .put_out(b"\n\n\n#New# invocation of recon-all \n\n\n\n");
+            self.texts.told = true;
+            self.begin(args);
+            return Ok(());
+        }
         self.folders();
         self.parameters_kept();
         self.p
@@ -595,6 +608,7 @@ impl Stage<'_> {
         if self.o.dry {
             self.say(To::BOTH, texts::DRY.trim_end());
         }
+        self.clean()?;
         self.points();
         self.inferior()
     }

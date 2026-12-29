@@ -160,6 +160,7 @@ def plain(text: str, where: Path) -> str:
     text = re.sub(r"(?m)^(@#@FSTIME +)\S+ (\S+ N \d+) .*$", r"\1\2 *", text)
     text = re.sub(r"(?m)^(@#@FSLOADPOST )\S+ (\S+ N \d+) .*$", r"\1\2 *", text)
     text = re.sub(r"(?m)^pid \d+$", "pid *", text)
+    text = re.sub(r"(Run-Time-\w+) [\d.]+", r"\1 *", text)
     return text
 
 

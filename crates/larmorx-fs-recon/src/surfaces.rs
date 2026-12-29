@@ -365,7 +365,8 @@ impl Stage<'_> {
                 self.made(&limits, &from, &line, &format!("{h}.autodet.gw.stats"))?;
             }
         }
-        if self.o.steps.has(Step::StopMask) {
+        let placed = self.o.steps.has(Step::WhitePreaparc) || self.o.steps.has(Step::White);
+        if self.o.steps.has(Step::StopMask) && placed {
             self.stop_mask()?;
         }
         if self.o.steps.has(Step::WhitePreaparc) {
@@ -417,7 +418,6 @@ impl Stage<'_> {
                 ["--wmsa", "1"],
                 self.x("StopMaskSCM")
             ];
-            self.enter("");
             self.work(&line)?;
             let _ = std::fs::write(
                 path_of(&self.at("touch/stopmask.scm.txt")),
@@ -623,6 +623,13 @@ impl Stage<'_> {
             self.all(both)?;
         }
         if self.o.steps.has(Step::SurfReg) {
+            let kept = path_of(&self.at("scripts/expert-options")).exists();
+            if self.mode().reproduce() && kept && !self.o.dry {
+                self.p
+                    .note(&larmorx_core::defects::FS_1834, "FreeSurfer's end");
+                self.p.put_err(b"if: Expression Syntax.\n");
+                return Err(Stop::Exit(1));
+            }
             self.title(0, "Surf Reg ");
             if !self.o.dry {
                 let expert = path_of(&self.at("scripts/expert-options"))
@@ -647,15 +654,7 @@ impl Stage<'_> {
                     self.o.force.then_some("--force"),
                     expert
                 ];
-                if self.mode().reproduce()
-                    && !self.experts.is_empty()
-                    && path_of(&self.at("scripts/expert-options")).exists()
-                {
-                    self.p
-                        .note(&larmorx_core::defects::FS_1834, "FreeSurfer's end");
-                    self.p.put_err(b"if: Expression Syntax.\n");
-                    return Err(Stop::Exit(1));
-                }
+
                 self.say(To::BOTH, line.join(&b' '));
                 self.work(&line)?;
             }

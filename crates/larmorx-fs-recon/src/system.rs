@@ -133,7 +133,7 @@ pub(crate) fn memory() -> Vec<u8> {
         if value < 9.95 {
             format!("{value:.1}{unit}")
         } else {
-            format!("{value:.0}{unit}")
+            format!("{}{unit}", value as u64)
         }
     };
     let (total, free) = (kib("MemTotal"), kib("MemFree"));

@@ -6,6 +6,7 @@ use larmorx_fs_core::Stop;
 use larmorx_fs_core::files::path_of;
 
 use crate::stage::{Stage, To};
+use crate::steps::Step;
 use crate::words::{Line, text, words};
 
 impl Stage<'_> {
@@ -51,7 +52,12 @@ impl Stage<'_> {
 
     /// `rca-base-init`: the average head of the time points.
     pub fn begin_base(&mut self) -> Result<(), Stop> {
-        let Some(base) = self.o.base.clone().filter(|_| self.o.base_init) else {
+        let Some(base) = self
+            .o
+            .base
+            .clone()
+            .filter(|_| self.o.steps.has(Step::BaseInit))
+        else {
             return Ok(());
         };
         self.title(44, "Longitudinal Base Subject Creation");
@@ -413,7 +419,7 @@ impl Stage<'_> {
             return Ok(own);
         };
         let theirs = text![point, b"/", name];
-        if path_of(&theirs).exists() || self.o.dry {
+        if path_of(&theirs).exists() {
             return Ok(theirs);
         }
         Err(self.refuse(format!("ERROR: {name} missing in long and cross.")))

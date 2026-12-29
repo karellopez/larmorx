@@ -45,6 +45,8 @@ pub(crate) struct Texts {
     pub log: Option<File>,
     pub status: Option<File>,
     pub commands: Option<File>,
+    /// The log's text goes to standard output (`-onlyversions`).
+    pub told: bool,
 }
 
 /// The rule above most steps' names.
@@ -119,7 +121,7 @@ impl Stage<'_> {
 
     /// Text as it is.
     pub fn put(&mut self, to: To, text: &[u8]) {
-        if to.has(To::OUT) {
+        if to.has(To::OUT) || self.texts.told && to.has(To::LOG) {
             self.p.put_out(text);
         }
         if self.mode().reproduce() {
@@ -542,12 +544,14 @@ impl Stage<'_> {
     /// The command of a step that is done, in `touch`.
     pub fn touch(&mut self, name: &str, line: &Line) {
         let name = self.at(&format!("touch/{name}.touch"));
-        let text = if line.is_empty() {
-            Vec::new()
-        } else {
-            text![line.join(&b' '), b"\n"]
-        };
-        let _ = std::fs::write(path_of(&name), text);
+        if line.is_empty() {
+            // (the program `touch`: a file that is there keeps its text)
+            if let Ok(file) = appended(&name) {
+                let _ = file.set_modified(std::time::SystemTime::now());
+            }
+            return;
+        }
+        let _ = std::fs::write(path_of(&name), text![line.join(&b' '), b"\n"]);
     }
 
     /// `cp`, `rm -f`, `mv -f` and `ln`: the status, their words for what cannot be done told as the system's programs do.

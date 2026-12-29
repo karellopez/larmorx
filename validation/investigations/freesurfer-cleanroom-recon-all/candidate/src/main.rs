@@ -41,6 +41,8 @@ impl Programs for Folder {
     fn run(&self, call: &Call, text: &mut dyn FnMut(Stream, &[u8])) -> std::io::Result<Ended> {
         if SCRIPTS.iter().any(|s| s.as_bytes() == call.argv[0]) {
             let mut said = Vec::new();
+            // (such a step runs alone)
+            std::env::set_current_dir(path_of(call.folder))?;
             let status = larmorx_fs_scripts::as_step(call.argv, call.env, call.mode, &mut said).unwrap_or(1);
             text(Stream::Out, &said);
             return Ok(Ended { status, ..Ended::default() });

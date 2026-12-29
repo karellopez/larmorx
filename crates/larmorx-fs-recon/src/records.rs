@@ -209,7 +209,9 @@ impl Stage<'_> {
     /// The log's first lines, and the environment's record.
     pub fn begin(&mut self, args: &[Vec<u8>]) {
         let (now, words) = (self.now(), args.join(&b' '));
-        let system = text![uname(), b"\n", file("/etc/os-release")];
+        let [name, release] = [text![uname(), b"\n"], file("/etc/os-release")]
+            .map(|t| if self.texts.told { t.repeat(2) } else { t });
+        let system = text![name, release];
         let head = text![
             b"\n",
             now,
@@ -241,6 +243,9 @@ impl Stage<'_> {
         ];
         self.put(To::LOG, &head);
         self.versions();
+        if self.texts.told {
+            return;
+        }
         let env = self.at("scripts/recon-all.env");
         if path_of(&env).exists() {
             let _ = std::fs::rename(path_of(&env), path_of(&text![env, b".bak"]));

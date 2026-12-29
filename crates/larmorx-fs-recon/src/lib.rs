@@ -122,6 +122,13 @@ fn whole(
         return Ok(0);
     }
     let parameters = start::parameters(p, &home, args)?;
+    // (the script's own arguments: those that are no parameter)
+    let left = parameters[1].as_deref().unwrap_or_default();
+    let left = left.strip_suffix(b"\n").unwrap_or(left);
+    let left: Vec<u8> = left
+        .iter()
+        .map(|&c| if c == b'\n' { b' ' } else { c })
+        .collect();
     let o = match parse(p, args) {
         Ok(o) => o,
         Err(Unread::Stop(stop)) => return Err(stop),
@@ -130,7 +137,7 @@ fn whole(
                 b"ERROR: Flag ",
                 flag,
                 b" unrecognized.\n",
-                args.join(&b' '),
+                left,
                 b"\n"
             ]);
             return Err(records::early_exit(p, subject.as_deref(), None));

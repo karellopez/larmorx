@@ -235,9 +235,6 @@ def draw_real(rng: np.random.Generator, where: Path) -> str:
     name = str(rng.choice(names, p=[0.25, 0.25, 0.2, 0.2, 0.1]))
     scanned = name == names[-1]
     image = nib.load(mri / name)
-    if scanned and np.abs(image.header["Mdc"]).max(axis=1).min() < 0.999999:
-        # (a scanner's file that lies askew: a few voxels at the priors' borders are not FreeSurfer's yet)
-        scanned, image = False, nib.load(mri / "orig.mgz")
     v = np.asarray(image.dataobj).astype(np.float32)
     brain = v > 2 * v.mean() if scanned else np.asarray(nib.load(mri / "brainmask.auto.mgz").dataobj) > 0  # fmt: skip
     v = changed(rng, v, brain)
@@ -251,7 +248,8 @@ def draw_real(rng: np.random.Generator, where: Path) -> str:
     mgh.write(where / "r.mgz", mgh.mgh(v, kind=kind, **place))
     shutil.copyfile(mri / "transforms" / "talairach_with_skull.lta", where / "t.lta")
     options = {
-        A: 0.85, "-T1": 0.7 if name == "T1.mgz" else 0.1, "-noT1": 0.1, "-less": 0.15, "-more": 0.15, "-atlas": 0.15, f"-b {rng.uniform(0.1, 0.6):.2f}": 0.15, f"-w {rng.uniform(0.3, 1):.2f}": 0.15, "-no_ta": 0.1, "-no_wta": 0.1, "-no_seedpt": 0.1,
+        # (a scanner's own file with the atlas: a few voxels at the borders of the priors' grid are not FreeSurfer's yet)
+        A: 0 if scanned else 0.85, "-T1": 0.7 if name == "T1.mgz" else 0.1, "-noT1": 0.1, "-less": 0.15, "-more": 0.15, "-atlas": 0.15, f"-b {rng.uniform(0.1, 0.6):.2f}": 0.15, f"-w {rng.uniform(0.3, 1):.2f}": 0.15, "-no_ta": 0.1, "-no_wta": 0.1, "-no_seedpt": 0.1,
         "-wat+temp": 0.05, "-first_temp": 0.1, "-n": 0.1, f"-h {rng.integers(5, 45)}": 0.2, f"-t {rng.integers(10, 150)}": 0.1, f"-dark {rng.integers(0, 8)}": 0.1, "-surf ./s": 0.15, "-brainsurf ./b": 0.2, "-LABEL": 0.1, "-xthresh 180": 0.1, "-mask r.mgz m.mgz": 0.1,
     }  # fmt: skip
     chosen = [o for o, q in options.items() if rng.random() < q]

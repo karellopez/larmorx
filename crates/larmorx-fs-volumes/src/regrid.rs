@@ -419,6 +419,9 @@ impl<'a> Bytes<'a> {
     /// The values at the places that `by` makes of `(x step, y, z)` for `x` from 0. `last`: the sum of a
     /// coordinate starts with its last two terms.
     pub fn row(&self, by: &[[f64; 4]; 4], (step, last): (f64, bool), at: [f64; 2], to: &mut [f64]) {
+        if self.itself(by, step, at, to) {
+            return;
+        }
         wide::run(ByteRow {
             last,
             from: self,
@@ -427,6 +430,26 @@ impl<'a> Bytes<'a> {
             at,
             to,
         });
+    }
+
+    /// The voxels themselves where the places are theirs; false where they are not.
+    fn itself(&self, by: &[[f64; 4]; 4], step: f64, [y, z]: [f64; 2], to: &mut [f64]) -> bool {
+        let one = |i: usize, k: usize| f64::from(u8::from(i == k));
+        let itself = (0..4).all(|i| (0..4).all(|k| by[i][k] == one(i, k)));
+        let [w, h, d] = self.sampling.size.map(|n| n as usize);
+        let whole = |v: f64, n: usize| v.fract() == 0.0 && (0.0..n as f64).contains(&v);
+        let far = to.len().max(1) as f64 * step - step;
+        if !(itself && step >= 1.0 && whole(step, w) && whole(far, w))
+            || !(whole(y, h) && whole(z, d))
+        {
+            return false;
+        }
+        let row = &self.voxels[(z as usize * h + y as usize) * w..][..w];
+        let voxels = row.iter().step_by(step as usize);
+        to.iter_mut()
+            .zip(voxels)
+            .for_each(|(to, &v)| *to = f64::from(v));
+        true
     }
 }
 
@@ -448,7 +471,21 @@ impl Kernel for ByteRow<'_> {
         let [y, z] = self.at;
         let voxels = self.from.voxels;
         let one = |[x, y, z]: [i32; 3]| f32::from(voxels[((z * h + y) * w + x) as usize]);
+        // (the places of a row lie on a line: those well before it enters the volume and after it leaves are outside)
+        let (mut first, mut end) = (0f64, self.to.len() as f64);
+        for ([a, b, c, d], n) in self.by.iter().zip(s.size) {
+            let (from, by) = (b * y + c * z + d, a * self.step);
+            let ends = [-1.0, f64::from(n)].map(|v| (v - from) / by);
+            if ends.iter().all(|v| v.is_finite()) {
+                first = first.max(ends[0].min(ends[1]) - 1.0);
+                end = end.min(ends[0].max(ends[1]) + 2.0);
+            }
+        }
         for (k, to) in self.to.chunks_mut(LANES).enumerate() {
+            if ((k + 1) * LANES) as f64 <= first || (k * LANES) as f64 >= end {
+                to.fill(self.from.outside);
+                continue;
+            }
             let mut at = [[0f64; LANES]; 3];
             for (at, [a, b, c, d]) in at.iter_mut().zip(self.by) {
                 for (i, at) in at.iter_mut().enumerate() {

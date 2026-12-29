@@ -6,7 +6,7 @@ left the image its likelihood is far lower. With ``-NONEG -1 -MAX_GRAD 1e9 -A 0 
 (``-X``) the file then holds the program's direction with all its bits, term by term, and a model of a term in numpy
 either gives every number of it or not.
 
-    python -P bits.py barrier | smoothness | limit | likelihood | area | mixture --candidate <binary>
+    python -P bits.py barrier | smoothness | limit | likelihood | area --candidate <binary>
     python -P bits.py call --candidate <binary> '<options>' ...   # any small call: how many numbers of the morph differ
 
 FreeSurfer runs through the oracle-output cache. Each model prints how many of the numbers it does not give (0: found).

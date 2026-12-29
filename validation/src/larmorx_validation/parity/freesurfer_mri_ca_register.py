@@ -31,12 +31,12 @@ The cases:
     fixed steps through the whole schedule (every level, blur and registration, the renormalisation of the
     atlas), the label term with the momentum, large steps, folds and their removal; five searched steps per
     registration; and, on each head, one unsmoothed step whose file holds the direction of every node, the label
-    term's among them. FreeSurfer's final morph is larmorx's to the digits its file keeps;
+    term's among them. Every node of FreeSurfer's morph is larmorx's to the last bit (since 2026-12-29);
 ``small``
     the options that recon-all does not use, on an atlas of 64³ voxels and small heads of plain arithmetic (``small.py``
     beside the trial's tools): the input and its masks, an earlier morph, every change of the atlas, the other
     terms, the schedule, several images, the names of the output. With ``--upstream-defects reproduce`` every file and
-    line is FreeSurfer's, the morph node by node to 2e-4 voxel (the steps are fixed ones); in the corrected mode
+    line is FreeSurfer's, the morph too, byte for byte, but for the cases that ``small.py``'s ``LAST`` names; in the corrected mode
     too but for what :data:`BY_DEFAULT` names;
 ``command``
     the 23 command lines of §6.6: the messages, the failures, the exit statuses, in both modes of the
@@ -178,7 +178,7 @@ def judged(head: str) -> dict | None:
     """The trial's seven runs on ``head`` judged by the tool: its summary, each run's measures, the
     limits; ``None`` when a run is missing."""
     tool = _compare()
-    runs = {}
+    runs, other = {}, {}
     for r in tool.REALISATIONS:
         variant = tool.cand_variant(TRIAL, r)
         m = tool.variant_measures(head, variant, r)
@@ -186,6 +186,10 @@ def judged(head: str) -> dict | None:
             return None
         log = (tool.work(head, variant) / "register.log").read_text(errors="replace")
         runs[r] = (m, log.splitlines())
+        a, b = (tool.read_m3z(tool.work(head, v) / "mri" / "transforms" / "talairach.m3z") if v else
+                tool.read_m3z(tool.subject_mri(head) / "transforms" / "talairach.m3z")
+                for v in ("" if r == "recorded" else r, variant))  # fmt: skip
+        other[r] = int((a["pos"] != b["pos"]).any(-1).sum())
     band = tool.head_band(head)
     ok, lines, summary = tool.trial_judge(head, runs, band, False, tool.first_judge(head, TRIAL))
     if not summary["complete"]:
@@ -200,6 +204,7 @@ def judged(head: str) -> dict | None:
         "limits": tool.limits(band),
         "agree": float(np.mean([m["labels"]["agree"] for m, _ in runs.values()])),
         "structures": len(tool.judged_structures(head)),
+        "other": other,
     }
 
 
@@ -255,6 +260,10 @@ def run_trial(case: Case, checks: CheckList) -> None:
                    threshold=f"reported; {j['limits'][k]:.4g}")  # fmt: skip
         _limit(checks, "structures with a Dice or a volume outside FreeSurfer's spread", len(s["misses"]),
                tool.WHOLE_RULE["misses_per_head"])  # fmt: skip
+        exact = sum(n == 0 for n in j["other"].values())
+        checks("runs whose morph is FreeSurfer's, every node to the last bit", True, metric="abs", value=exact,
+               threshold="reported",
+               detail="nodes other: " + ", ".join(f"{r} {n:,}" for r, n in j["other"].items()))  # fmt: skip
         checks("voxels whose label is the same, percent", True, metric="abs",
                value=round(100 * j["agree"], 3), threshold="reported",
                detail=f"{j['structures']} structures judged; outside: {', '.join(s['misses']) or 'none'}")  # fmt: skip
@@ -337,15 +346,9 @@ def run_path(case: Case, checks: CheckList) -> None:
         name = "transforms/talairach.m3z"
         a, b = (tool.read_m3z(d / name) for d in (tool.work(head, f"exp-{tag}") / "mri", folder))
         for key, what in (("pos", "final"), ("orig", "original")):
-            d = np.linalg.norm(b[key].astype(np.float64) - a[key], axis=-1)
-            for part, v, limit in (("mean", d.mean(), 1e-4), ("99.99th percentile", np.percentile(d, 99.99), 1e-3),
-                                   ("largest", d.max(), 0.05)):  # fmt: skip
-                _limit(
-                    checks,
-                    f"the nodes' {what} positions, {part} distance (voxels of 1 mm)",
-                    float(v),
-                    limit,
-                )
+            other = int((a[key] != b[key]).any(-1).sum())
+            checks(f"the nodes' {what} positions: FreeSurfer's, every bit", other == 0, metric="max",
+                   value=other, threshold=0, detail=f"{other} of {a[key][..., 0].size} other")  # fmt: skip
         checks("the nodes' labels: FreeSurfer's", a["tags"][12] == b["tags"][12])
     finally:
         shutil.rmtree(folder, ignore_errors=True)
@@ -620,18 +623,20 @@ def highlights(results: list[CaseResult]) -> list[str]:
         limit = [str(c.threshold).split("; ")[1] for c in (mean, p95)]
         agree = v["voxels whose label is the same, percent"]
         misses = v["structures with a Dice or a volume outside FreeSurfer's spread"]
-        rows.append(f"| {r.case.removeprefix('trial-')} | {mean.value} ({limit[0]}) | {p95.value} ({limit[1]}) | "
+        exact = v["runs whose morph is FreeSurfer's, every node to the last bit"]
+        rows.append(f"| {r.case.removeprefix('trial-')} | {exact.value:g} of 7 | {mean.value} ({limit[0]}) | {p95.value} ({limit[1]}) | "
                     f"{agree.value} % | {misses.value:g} of {str(agree.detail).split()[0]} |")  # fmt: skip
     out = []
     if rows:
         out += ["**The trial** (tag " + TRIAL + f", the program at commit {TRIAL_COMMIT}): each head's seven runs "
-                "against FreeSurfer's runs on the same inputs, the means over the seven; in brackets the limit "
+                "against FreeSurfer's runs on the same inputs: how many of its morphs are FreeSurfer's to the last bit of "
+                "every node, and the means over the seven; in brackets the limit "
                 "from FreeSurfer's own spread (how far its morphs move when the input's voxels change by one "
                 "unit, at 95 %). The last column counts the structures whose overlap or volume is outside that "
                 "spread on this head: the rule allows eleven on a head, because so many checks at 95 % miss "
                 "now and then by chance, and none on four heads or more:", "",
-                "| Head | Displacement in the brain, mean (mm) | 95th percentile (mm) | Voxels with the same label | Structures outside |",
-                "|---|---|---|---|---|", *rows, ""]  # fmt: skip
+                "| Head | Morphs the same | Displacement in the brain, mean (mm) | 95th percentile (mm) | Voxels with the same label | Structures outside |",
+                "|---|---|---|---|---|---|", *rows, ""]  # fmt: skip
     times = RESULTS / "timing.json"
     if times.exists():
         t = json.loads(times.read_text())
@@ -657,19 +662,20 @@ def suite() -> Suite:
             ("each run", "the file's fixed fields FreeSurfer's, no folded node, the messages' forms FreeSurfer's"),
             ("the first steps' energies", "FreeSurfer's to 3 parts in 10,000"),
             ("the path (fixed steps, five searched steps, one unsmoothed step)",
-             "FreeSurfer's morph, node by node: 1e-4 voxel on average (its file keeps 1e-5 to 5e-5), 1e-3 for 99.99 % of the nodes, 0.05 at most"),
+             "FreeSurfer's morph, every node to the last bit"),
             ("the options recon-all does not use, on small data (--upstream-defects reproduce)",
-             "FreeSurfer's exit status, output and files, bytes; the morph's nodes to 2e-4 voxel, an energy to five digits"),
+             "FreeSurfer's exit status, output and files, bytes; in the cases that `small.py`'s `LAST` names the morph's nodes "
+             "to a last place or two of single precision"),
             ("the inverse of a morph (-invert-and-save)", "FreeSurfer's file and output, bytes"),
             ("the command line", "FreeSurfer's exit status and output, bytes (with --upstream-defects reproduce)"),
             ("threads", "identical files at 1, 2, 3 and 8 threads"),
         ],
         cases=cases,
         run_case=run_case,
-        notes="A program-level clean room: it is judged on the whole program's outputs, not bit for bit. The rule "
-        "(`specs/freesurfer-mri-ca-register.md` §6.3) was decided by the user before the trial; the runs and "
-        "the earlier trials: `validation/investigations/freesurfer-cleanroom-careg/README.md`. The replica will be in "
-        "`larmorx-freesurfer`.",
+        notes="A program-level clean room, judged on the whole program's outputs by a rule that the user decided before the "
+        "first trial (`specs/freesurfer-mri-ca-register.md` §6.3). Since trial " + TRIAL + " its morphs are FreeSurfer's to the last "
+        "bit where no rounding late in some 500 steps goes the other way; the table says how often. The runs and the earlier trials: "
+        "`validation/investigations/freesurfer-cleanroom-careg/README.md`. The replica is the program of `larmorx-freesurfer`.",
         packages=("nibabel",),
         highlights=highlights,
     )  # fmt: skip

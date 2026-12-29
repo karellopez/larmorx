@@ -21,6 +21,9 @@ open comparison tool `validation/investigations/freesurfer-mri-ca-register-compa
 
 It is judged on the program's outputs against FreeSurfer's own measured spread (the spec's §6), not call by call:
 `docs/porting-guide.md`, "Program-level clean rooms for the heavy programs" (the user, 2026-12-10).
+Since relay 50 (2026-12-29) its arithmetic is FreeSurfer's step by step, found by black-box runs on made images, grids and
+heads (`validation/investigations/freesurfer-cleanroom-careg/tools/bits/`, the README's section "To the last bit"): most whole
+registrations give FreeSurfer's morph byte for byte.
 
 ## Pieces
 
@@ -47,6 +50,7 @@ It is judged on the program's outputs against FreeSurfer's own measured spread (
 | the morph's inverse and the renormalisation by structure alignment, the label intensities written (`renorm.rs`; `specs/freesurfer-maths.md` §5.3; relay 29: the affine's map of §4.9 (FS-1482), the fit's grid accumulated in double and its scale stored as a float; relay 31: step 11's ranks on the means in single precision, step 2's bin size in single precision) | §4.9, §4.10, §3.6 | 27, 29, 31 |
 | `-invert-and-save`: a morph file read, its inverse written as a morph (`invert.rs`) | §2.5, §4.10 | 27 |
 | the other stated options (relay 32, the spec's relay 33): `-LH`, `-RH` and `-NOCEREBELLUM`'s removals (`model.rs`), `-RH`'s mapping line, `-ri`'s label scales (FS-1483), `-write_gca`'s atlas and `-VF`'s vector field (FS-280) (`options.rs`), `-B`'s blur in the input's type (`image.rs`), `-scale_smoothness`'s two passes (FS-1484: `-DIST` refused, so only the smoothness weight; `descent.rs`), `-RESET`'s two resets and `EXIT_AFTER_INT` (`program.rs`) | §4.11, §3.7, §4.9 step 10 | 32 |
+| the precisions and orders of FreeSurfer's sums, observed in its runs: the likelihood at single-precision places (§4.4), the slope from six whole samples, the smoothness neighbour by neighbour, the barrier's weights and the order of its eight parts, each term kept in single precision (`likelihood.rs`, `smooth.rs`, `barrier.rs`, `lanes.rs`, `reg.rs`); the label term's scan, classifier and outliers (`label.rs`); the drift of the places with every size a search tries, the energies taken where it leaves them (`descent.rs`); the unfolding's rounding before its count, its means (`unfold.rs`) | §4.4, §4.7, §4.8 and HANDOFF 522 to 552 | 50 |
 
 Measured on FreeSurfer's own program where the spec's text gave another result (relay 32, black-box runs with
 `-levels 1 -N k` and `-FIXED` through the open tool's runner; for the spec writer to confirm): the likelihood

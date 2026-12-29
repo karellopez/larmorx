@@ -186,15 +186,16 @@ Every command that runs an original program or uses the oracle cache starts with
 129 command lines for the inputs, masks, earlier morphs, changes of the atlas, terms, schedules, several images, output
 names, the ventricles registered first and squeezed nodes (`made.py` makes those heads, their atlas and that morph). The
 steps are of a fixed size, so that nothing depends on a search's last digits and the two morphs can be compared node by
-node; where a search is what is compared, `SEARCHED` says how far a node may lie.
+node; where a node may lie a last place away, `LAST` says how far.
 
 ```sh
 python -P small.py --candidate <candidate> --mode reproduce --jobs 3 --show
 python -P small.py --candidate <candidate> --mode fix --only 'two-.*'
 ```
 
-They are the parity suite's `small-*` cases. With `reproduce` all of them are FreeSurfer's (2026-12-28): the exit status,
-every line, every file, the nodes to 2e-4 voxel (0.001 to 0.02 in the six searched ones).
+They are the parity suite's `small-*` cases. With `reproduce` all of them are FreeSurfer's: the exit status, every line, every
+file, and since 2026-12-29 the morph byte for byte too, but for the cases that `LAST` names (a last place or two of single
+precision; `ventricles` 0.008 voxel).
 
 `tools/options/` holds the trials that found the methods, one a script; `trials.py` runs either program on made
 atlases, heads and morphs and has the energies and directions in numpy. They need `CANDIDATE` (the candidate's path) and
@@ -269,3 +270,20 @@ joined to the ventricles the labels lack
 
 The correction finds large ventricles and changes nothing measurable on the others. The option itself, in either mode, moves the other structures away from the labels of the usual call
 (mean dice of 15 structures, FreeSurfer's way and the default: 0.892 and 0.865, 0.867 and 0.858, 0.936 and 0.930, 0.960 and 0.958).
+
+## To the last bit (relay 50, 2026-12-29)
+
+A registration of a head is some 500 steps, and FreeSurfer's own runs part when a voxel changes by one unit: so larmorx's morphs were
+judged by that spread. But FreeSurfer's program gives the same bytes at 1, 2, 4 and 8 threads, so its arithmetic can be found. `tools/bits/`:
+
+| Script | What it does |
+|---|---|
+| `bits.py barrier \| smoothness \| limit \| likelihood \| area` | a constant or rough image against the small atlas makes a step of any size stay: the file then holds the program's direction with all its bits, and a model of one term in numpy gives every number of it or not |
+| `heads.py direction` | the same on a head at any state of a run: its front made bright. Every node's likelihood and label term, all bits, 25 seconds a state |
+| `sweep.py` | whole small registrations drawn at random, a second each: thousands of them find what happens once in hundreds of steps, `--only` and `--change` reduce it to a step |
+| `heads.py whole` | recon-all's call on the trial's 42 inputs beside FreeSurfer's runs |
+
+What decides is rare, so most rules were found one event at a time: two labels whose densities lie 2e-6 apart at one node (the classifier's mean is a sum times a
+single-precision reciprocal); an unknown node whose image is 8e-11, not 0; a cell all but flat, which turns when an unfolding rounds the places; a trial place that is an exact tie of the
+rounding it is sampled with, broken by the last double bit that an earlier trial left; an RMS that lies 1e-11 of itself from the middle between two single-precision
+numbers. `crates/larmorx-fs-atlas/PROVENANCE.md` lists the rules' places in the source.

@@ -10,9 +10,10 @@ intensity-normalised, skull-stripped head, and labels the subcortical structures
 is one of the slowest steps of the stream.
 
 larmorx's is a clean room of the whole program (``crates/larmorx-fs-atlas``, Apache-2.0, written from
-``specs/freesurfer-mri-ca-register.md``), built for speed. Its morphs are not FreeSurfer's bit for
-bit: they are judged against FreeSurfer's own spread, how far its morphs and the labels made from
-them move when the input's voxels change by one unit (``docs/validation/freesurfer-mri-ca-register-clean-room.md``).
+``specs/freesurfer-mri-ca-register.md``), built for speed. Most of its morphs are FreeSurfer's to the last bit;
+where a last digit differs once in some 500 steps the two take different ways from there, and stay within
+FreeSurfer's own spread, how far its morphs move when the input's voxels change by one unit
+(``docs/validation/freesurfer-mri-ca-register-clean-room.md``).
 ``implementation="replica"`` runs FreeSurfer's exact replica, the program ``larmorx-freesurfer``.
 
 The atlas is a file of FreeSurfer's (``$FREESURFER_HOME/average/RB_all_2020-01-02.gca`` in recon-all),

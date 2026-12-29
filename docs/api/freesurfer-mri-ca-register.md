@@ -29,12 +29,13 @@ package of its own, `larmorx-freesurfer` (built from `crates-freesurfer/` until 
 and `"auto"` (the default) takes the replica where that program is found. Without it `"replica"`
 raises `larmorx.ReplicaNotFoundError` in Python and ends the command with exit status 127.
 
-Its morphs are not FreeSurfer's bit for bit. The registration follows thousands of small steps, and
-FreeSurfer's own morph moves by several tenths of a millimetre on average when the input's voxels
-change by one unit. So the clean room is judged against that spread, on six heads with seven versions
-of each: how far its morphs are from FreeSurfer's, and how much the labels made from them differ
-([the record](../validation/freesurfer-mri-ca-register-clean-room.md)). The result is the same bytes at any thread
-count and on every processor.
+Its morph is FreeSurfer's, every node to the last bit, in @EXACT@ of 42 whole registrations: recon-all's call
+on six heads, each as recorded and with its voxels changed by one unit in six ways. A registration makes some
+500 steps, and each step's size hangs on the last digits of sums over two million nodes. Where one of those
+digits differs once, the two programs take different ways from there, as FreeSurfer's own runs do when a voxel
+changes by one unit; the other @PARTED@ morphs lie @FAR@ mm from FreeSurfer's on average, FreeSurfer's own runs
+0.4 to 0.9 mm from each other ([the record](../validation/freesurfer-mri-ca-register-clean-room.md)). The
+result is the same bytes at any thread count and on every processor.
 
 ## `mri_ca_register`
 
@@ -132,7 +133,7 @@ A run that fails raises `RuntimeError` with the program's messages, and a missin
 | `-REGULARIZE <v>`, `-REGULARIZE_MEAN <v>` | `regularize`, `regularize_mean` | how much the classes' variances and means are drawn to the atlas's average (0; 0.5 with `-align-after`) |
 | `-USEVAR`, `-NOVAR` | `use_variance` | the atlas's own variances instead of one for all |
 | `-align` | `align_before` | the atlas's brightness matched before the first registration, each structure moved onto the head by a transform of its own (written as `<name>_array.lta`), or by the earlier morph with `-L` and `-X`. Without an earlier morph the nodes are then drawn to where their structures were found |
-| `-no-re-init` | `same_start` | with `-align`: the nodes stay where they are after the matching |
+| `-no-re-init` | `same_start` | after `-align`: the nodes stay where they are after the matching (before it, FreeSurfer's `-align` takes it back) |
 | `-bigventricles` | `big_ventricles` | for enlarged ventricles: before the other registrations the ventricles are found in the head (written as `v.mgz` in the working folder) and the nodes around them are moved out over them |
 | `-secondpassrenorm` | `second_pass` | with `-align`: the matching done twice |
 | `-read_lta` | (command line only) | with `-align`: asks for `<name>_array.lta`; its transforms are not used, as in FreeSurfer |
@@ -181,14 +182,13 @@ accepted with FreeSurfer's messages.
 Every option is supported. `-NOBRIGHT` alone ends with a message: FreeSurfer's program crashes with it on
 every head.
 
-Every option gives FreeSurfer's files on the small heads of the validation (`--upstream-defects reproduce`):
-the same bytes but for the nodes' places, which agree to 0.0002 voxel where the steps have a fixed size.
-`-uncompress` and `-bigventricles` choose the size of each step by a search, which the last bits of its
-numbers decide: there the nodes agree to 0.003 and to 0.02 voxel, and where the search is long (many
-compressed nodes, a whole head's ventricles) two runs part as soon as one last digit differs, FreeSurfer's
-own as well as larmorx's. So the two programs are compared by how far their runs lie apart when the seventh
-digit of the linear transform changes (`-FIXED -levels 1 -bigventricles -A 4 -N 4`, the nodes' mean
-distance in voxels; `reproduce`):
+Every option gives FreeSurfer's files on the small heads of the validation (`--upstream-defects reproduce`),
+the morph too, byte for byte, with three exceptions. With `-LIKELIHOOD` one node in some 200 lies a last digit of
+single precision away (0.000008 voxel at most), and with `-align` one in some 400. With `-bigventricles` the
+first level is the same and the later ones part by a last digit. On whole heads two runs with it part as soon as
+one digit of the input changes, FreeSurfer's own as well as larmorx's, so the two programs are compared by how
+far their runs lie apart when the seventh digit of the linear transform changes (`-FIXED -levels 1 -bigventricles
+-A 4 -N 4`, the nodes' mean distance in voxels; `reproduce`):
 
 | Head | FreeSurfer with itself | larmorx with itself | between the two |
 |---|---|---|---|
@@ -230,7 +230,8 @@ behaviour where it has one ([the register](upstream-defects.md)). recon-all's ca
   caudates' histograms, so on a head of whole numbers, which every `norm.mgz` is, both stay empty and the
   ventricles are not grown at all. Here they are counted. On a head with ventricles of 154 mL the labels then
   miss 6.3 % of the dark voxels joined to the ventricles, with FreeSurfer's way 10.3 %; on three heads with
-  smaller ventricles (11 to 44 mL) the two ways miss as many (within 0.4 %).
+  smaller ventricles (11 to 44 mL) the two ways miss as many (within 0.4 %). So the correction stays the
+  default: it is better where the ventricles are large, which is what the option is for, and no worse elsewhere.
 - **FS-273**: more than 100 `-ri` files are written past a table of 100. Here the command ends with a
   message, in both modes.
 - **FS-280**: `-VF` with a file that cannot be made crashes after the last registration, before the

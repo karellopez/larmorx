@@ -442,10 +442,10 @@
     ]
    ],
    "again": {
-    "heads": 1,
-    "recordings": 2,
+    "heads": 2,
+    "recordings": 4,
     "most": 0.13554,
-    "median": 0.13554
+    "median": 0.07179
    }
   },
   "holes": {
@@ -469,10 +469,10 @@
     ]
    ],
    "again": {
-    "heads": 1,
-    "recordings": 2,
-    "most": 2.0,
-    "median": 2.0
+    "heads": 2,
+    "recordings": 4,
+    "most": 3.0,
+    "median": 2.5
    }
   },
   "place": {

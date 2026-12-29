@@ -1,6 +1,6 @@
 {
  "about": "SHA-256 of larmorx's outputs on Linux x86_64 for the golden cases in registry.py; every platform must reproduce them (docs/validation/golden.md). Written by scripts/record_golden.py; do not edit by hand.",
- "recorded": {"commit": "56018d383ff2ddbc60f40b8427bcde08207b067d", "date": "2026-12-29", "numpy": "2.3.5", "parity": "skipped", "platform": "Linux x86_64", "python": "3.12.16"},
+ "recorded": {"commit": "df54d796db19b10de44058e451b957e63fd30b75", "date": "2026-12-29", "numpy": "2.3.5", "parity": "skipped", "platform": "Linux x86_64", "python": "3.12.16"},
  "cases": {
   "cli.afni.3dAutomask": {
    "depth:data": {"dtype": "<i2", "sample": "00000000020000000000020000000000", "sha256": "5eb371e03027e458585e506ca5feeb8a4a1673ee77a63e6a8442b5b23c1c3c85", "shape": [24, 20, 16], "sum": "2792.0"},
@@ -10001,7 +10001,7 @@
   },
   "py.assets": {
    "refused": {"bytes": 93, "sha256": "ed60df817338d576bd3645cb3321933a80281ade0b27cf3d9e05b0da6903e001"},
-   "sets": {"bytes": 2009, "sha256": "546592bf2058e8156cfa4434afab0d6b3e45c4a7029b506ecde24e7352509780"}
+   "sets": {"bytes": 2009, "sha256": "0b3761867ae59b8cffca26a04b93c883fe337c11bfbfb0156a4fd8d90f72c9c1"}
   },
   "py.bids.layout": {
    "derivatives": {"dtype": "|u1", "sample": "5b6973422c722f5d", "sha256": "871e1d0cb7534fcce3f820cc1e8a3a570e846ca1ffe048d45245a694925c669c", "shape": [484], "sum": "42509.0"},

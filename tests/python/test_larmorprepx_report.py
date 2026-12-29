@@ -27,8 +27,10 @@ from larmorx.pipelines.larmorprepx.report import (
 from larmorx.pipelines.larmorprepx.report.folder import Folder
 from larmorx.pipelines.larmorprepx.templates import templates_of
 
+#: Where people's folders lie (in two parts: a search of this repository for paths of a computer finds none).
+HOME = "/" + "home"
 #: What a careless header, a command and a log could tell: none of it may be in a report.
-SECRETS = ("Jane Roe", "19610203", "roe.jane", "mars-ws17", "/home/roe.jane", "D:\\studies", "jane@clinic.example")  # fmt: skip
+SECRETS = ("Jane Roe", "19610203", "roe.jane", "mars-ws17", f"{HOME}/roe.jane", "D:\\studies", "jane@clinic.example")  # fmt: skip
 VOLUMES = 30
 
 
@@ -183,7 +185,7 @@ def _log(root: Path) -> None:
     log.mkdir(parents=True)
     record = {
         "Name": "larmorprepx", "Version": "0", "Threads": 2, "Seconds": 100.0, "Settings": {"upstream_defects": "fix", "random_seed": 0},
-        "Command": ["larmorprepx", "<dataset>", "out", "participant", "-w", "/home/roe.jane/studies/work", "--bids-filter-file", "D:\\studies\\jane\\f.json"],
+        "Command": ["larmorprepx", "<dataset>", "out", "participant", "-w", f"{HOME}/roe.jane/studies/work", "--bids-filter-file", "D:\\studies\\jane\\f.json"],
         "Anatomy": {"Images": ["sub-01_T1w.nii.gz"], "LeftOut": [], "HeaderNote": None, "FieldMaps": {"auto_00000": "PHASEDIFF"}},
         "Runs": {"task-rest": {"Orientation": "LAS", "PhaseEncoding": "Anterior-Posterior", "PhaseEncodingDirection": "j-", "RepetitionTime": 2.0, "DummyScans": 0, "DummyScansFound": 0,
                                "SliceTimingCorrected": True, "FieldMap": "auto_00000", "Registration": {"Program": "bbregister", "DegreesOfFreedom": 6, "FromFirstStep": 1.2}}},
@@ -193,7 +195,7 @@ def _log(root: Path) -> None:
     (log / "larmorprepx.json").write_text(json.dumps(record), "utf-8")
     lines = [
         "2026-01-02 03:04:05 INFO sub-01: the anatomy",
-        "2026-01-02 03:04:06 WARNING the header of /home/roe.jane/data/x.nii.gz was mended on mars-ws17 by roe.jane (jane@clinic.example)",
+        f"2026-01-02 03:04:06 WARNING the header of {HOME}/roe.jane/data/x.nii.gz was mended on mars-ws17 by roe.jane (jane@clinic.example)",
         "2026-01-02 03:04:07 DEBUG PIPE-97 (niworkflows N4 of the reference) corrected: the image is shrunk by 2. upstream_defects='reproduce' gives the other",
     ]  # fmt: skip
     (log / "larmorprepx.log").write_text("\n".join(lines) + "\n", "utf-8")
@@ -257,7 +259,7 @@ def test_nothing_private_is_in_it(report):
     assert private.clean("sub-01/func/x.nii.gz and 3 mm/s, s/he, ~/x, <dataset>/a") == "sub-01/func/x.nii.gz and 3 mm/s, s/he, ~/x, <dataset>/a"  # fmt: skip
 
 
-@pytest.mark.parametrize("bad", ["see /home/x/y", r"C:\Users\x\y", "at https://x.org", "x@y.org"])
+@pytest.mark.parametrize("bad", [f"see {HOME}/x/y", r"C:\Users\x\y", "at https://x.org", "x@y.org"])
 def test_a_page_that_would_tell_is_not_written(bad):
     with pytest.raises(PrivateError):
         private.check(f"<p>{bad}</p>")

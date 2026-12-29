@@ -197,7 +197,9 @@ replaced by words (`<dataset>/sub-01/...`).
 Four things differ from fMRIPrep on purpose. A field map without a name of its own is numbered within its participant (`auto_00000`), so its files' names do not depend on
 who else is processed. The random seed is 0 unless given, so two runs of one command are equal (fMRIPrep draws one).
 Atropos always uses its fixed seed (fMRIPrep's `--skull-strip-fixed-seed`). `--templates FOLDER` reads a folder laid out as TemplateFlow's, for
-machines without a network; else TemplateFlow's client fetches what a run needs before the first stage starts.
+machines without a network, its files as they are. Without it the templates come in the one version that larmorx's table names, that of the comparisons with
+fMRIPrep, from TemplateFlow's folder when that has it, else fetched by larmorx before the first stage starts ([the files from outside](../api/fetch.md)); a
+template that the table does not have comes through TemplateFlow's client, in its newest version.
 
 ## The output's names
 

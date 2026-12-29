@@ -117,6 +117,8 @@ class Derivatives:
     def uri(self, file: Path) -> str:
         """A file as BIDS names it, wherever the folders are: ``bids::sub-01/...`` in the derivatives,
         ``bids:raw:...`` in the raw dataset, ``bids:templateflow:...`` a template's."""
+        if (name := self.templates.name_of(file)) is not None:
+            return f"bids:templateflow:{name}"  # (in larmorx's data cache, perhaps)
         places = {"bids:templateflow:": self.templates.root, "bids::": Path(self.folder)}
         if self.dataset is not None:
             places["bids:raw:"] = Path(self.dataset)

@@ -833,4 +833,86 @@ mod tests {
         assert_eq!(f.way_raced(0), None);
         assert_eq!(f.way_back(0, 3), None);
     }
+
+    /// Two rooms beside a wall of taken faces, the left one the smaller: which joins the front, by whether each touches the border of the sheet
+    /// and how many pillars of taken faces stand in it (observed of FreeSurfer's program on two heads' defects, 88 seeds each cut to the end).
+    #[test]
+    fn the_race_that_ends_first_decides() {
+        const WIDE: usize = 20;
+        const HIGH: usize = 9;
+        const WALL: usize = 6;
+        let vertex = |x: usize, y: usize| (y * (WIDE + 1) + x) as u32;
+        let mut at = Vec::new();
+        for y in 0..=HIGH {
+            for x in 0..=WIDE {
+                at.push([x as f64 + 0.01 * y as f64, y as f64, 0.0]);
+            }
+        }
+        let mut faces = Vec::new();
+        for y in 0..HIGH {
+            for x in 0..WIDE {
+                let [a, b, c, d] =
+                    [(x, y), (x + 1, y), (x, y + 1), (x + 1, y + 1)].map(|(x, y)| vertex(x, y));
+                faces.extend([[a, b, c], [b, d, c]]);
+            }
+        }
+        let c = Cloth::new(at, faces);
+        let g = Ground::new(&c);
+        let clash = 2 * (HIGH / 2 * WIDE + WALL);
+        // (the left room closed, its pillars; the right one closed, its pillars)
+        for (rooms, want) in [
+            ([(true, 0), (false, 0)], "left"),
+            ([(true, 1), (false, 0)], "left"),
+            ([(true, 2), (false, 0)], "none"),
+            ([(true, 2), (true, 0)], "none"),
+            ([(false, 0), (true, 0)], "left"),
+            ([(false, 1), (true, 3)], "left"),
+            ([(false, 2), (true, 0)], "right"),
+            ([(false, 2), (true, 3)], "right"),
+            ([(false, 2), (false, 0)], "open"),
+        ] {
+            let mut f = Finder::new(&g, false);
+            f.turn = 1;
+            for y in 0..HIGH {
+                for x in 0..WIDE {
+                    let (room, from, to) = if x < WALL {
+                        (0, 0, WALL)
+                    } else {
+                        (1, WALL + 1, WIDE)
+                    };
+                    let (closed, pillars) = rooms[room];
+                    let edge = y == 0
+                        || y + 1 == HIGH
+                        || (room == 0 && x == from)
+                        || (room == 1 && x + 1 == to);
+                    let pillar = (0..pillars).any(|k| x == from + 2 && y == 2 + 2 * k);
+                    if x == WALL || (closed && edge) || pillar {
+                        for k in 0..2 {
+                            f.own[2 * (y * WIDE + x) + k].front.mark = 1 << BITS | TAKEN;
+                        }
+                    }
+                }
+            }
+            // (from the wall's face the right room begins at the other half of its square)
+            f.own[clash + 1].front.mark = 0;
+            let end = f.races(clash as u32);
+            let left = g.face[clash]
+                .beside
+                .iter()
+                .position(|&g| g == clash as u32 - 1);
+            let other = g.face[clash]
+                .beside
+                .iter()
+                .position(|&g| g == clash as u32 + 1);
+            let first = usize::from(left > other);
+            let got = match end {
+                End::Closed(Some(r)) if r == first => "left",
+                End::Closed(Some(_)) => "right",
+                End::Closed(None) => "none",
+                End::Open => "open",
+                End::Met(_) => "met",
+            };
+            assert_eq!(got, want, "{rooms:?}");
+        }
+    }
 }

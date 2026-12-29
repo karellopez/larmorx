@@ -232,8 +232,6 @@ ONE_LOOP = "-orig_name orig.nofix -out_name new -mgz -write -minimal -int -match
 LOOPS = (("ds000256-sub-CTS203-classic-t2pial", "lh", 1), ("ds000256-sub-CTS203-classic-t2pial", "rh", 7), ("ds005003-sub-RS001-classic", "lh", 8), ("ds004173-sub-603309-classic", "lh", 5), ("ds004173-sub-603309-classic", "rh", 6))  # fmt: skip
 #: Heads made uneven (:func:`shake`), with other options: those a check of 2026-12-28 found other loops on.
 SHAKEN = (("ds004173-sub-603309-classic", "lh", "-orig_name orig.nofix -out_name new -mgz -minimal -seed 35"), ("ds002422-sub-02-classic", "rh", "-orig_name orig.nofix -out_name new -mgz -pct .05 -nmin 5 -seed 33"))  # fmt: skip
-#: How far a corrected vertex may lie from FreeSurfer's, mm: two last digits of a single-precision number.
-APART = 1e-5
 CALL = "-orig_name orig.nofix -out_name new -mgz -seed 1234"
 
 
@@ -262,10 +260,6 @@ def shake(at: Path, side: str) -> None:
     p.write_bytes(gzip.compress(bytes(content), 1, mtime=0))
 
 
-#: The numbers of patches that cut themselves.
-CROSSED = re.compile(r"\((\d+) self-intersecting\)")
-
-
 def run_head(name: str, side: str, defect: str, checks: CheckList, call: str = CALL, uneven: bool = False) -> None:  # fmt: skip
     """recon-all's call with ``-use-new-fixer``, or another ``call``, on a hemisphere of a recorded head (one defect of it alone with
     ``defect``), as it is or made ``uneven``."""
@@ -287,34 +281,15 @@ def run_head(name: str, side: str, defect: str, checks: CheckList, call: str = C
             (ours, our_out, our_err), _ = larmorx(PROGRAM, words, at.where, {**env, "OMP_NUM_THREADS": threads}, mode)  # fmt: skip
             files, what = at.written(), f"{mode}, {threads} thread{'s' * (threads != '1')}"
             checks(f"{what}: exit status, standard output", (ours, our_out) == (code, out), detail=f"{ours} / {code}")  # fmt: skip
-            a, b = (mask(CROSSED.sub("(* self-intersecting)", e)) for e in (err, our_err))
-            lines = [x for x in difflib.unified_diff(a.split("\n"), b.split("\n"), n=0, lineterm="") if x[:3] not in ("---", "+++", "@@ ")]  # fmt: skip
-            checks(f"{what}: every line on standard error but the counts of patches that cut themselves", not lines, metric="lines", value=len(lines), threshold=0, detail="; ".join(lines[:6])[:600])  # fmt: skip
-            counts = [[int(n) for n in CROSSED.findall(e)] for e in (err, our_err)]
-            apart = sum(abs(x - y) for x, y in zip(*counts, strict=False))
-            checks(f"{what}: those counts", len(counts[0]) == len(counts[1]) and apart <= 0.002 * sum(counts[0]) + 1, metric="patches", value=apart, threshold="2 in 1,000 patches", detail=f"{sum(counts[0])} patches cut themselves")  # fmt: skip
+            a, b = mask(err).split("\n"), mask(our_err).split("\n")
+            lines = [x for x in difflib.unified_diff(a, b, n=0, lineterm="") if x[:3] not in ("---", "+++", "@@ ")]  # fmt: skip
+            checks(f"{what}: every line on standard error", not lines, metric="lines", value=len(lines), threshold=0, detail="; ".join(lines[:6])[:600])  # fmt: skip
             new = f"s/surf/{side}.new"
             others = [k for k in {*theirs, *files} - {new} if theirs.get(k) != files.get(k)]
-            checks(f"{what}: the other files", not others, detail=", ".join(others))
-            if new not in theirs or new not in files:
-                checks(f"{what}: the surface", False, detail="not written")
-                continue
-            same = undated(theirs[new]) == undated(files[new])
-            far = 0.0 if same else apart_of(theirs[new], files[new], at.where)
-            checks(f"{what}: the surface: its faces the same, its vertices within {APART} mm", far <= APART, metric="mm", value=far, threshold=APART, detail="the same file" if same else "")  # fmt: skip
-
-
-def apart_of(a: bytes, b: bytes, where: Path) -> float:
-    """How far the vertices of two surface files lie apart (endless where the surfaces differ otherwise)."""
-    both = []
-    for content in (a, b):
-        (where / "one").write_bytes(content)
-        both.append(read_surface(where / "one"))
-    (where / "one").unlink()
-    (at, faces), (at2, faces2) = both
-    if faces != faces2 or at.shape != at2.shape:
-        return float("inf")
-    return float(np.abs(at.astype(float) - at2).max())
+            checks(f"{what}: the other files", not others, detail=", ".join(others[:9]))
+            both = new in theirs and new in files
+            same = both and undated(theirs[new]) == undated(files[new])
+            checks(f"{what}: the corrected surface", same, detail=f"{len(theirs)} files" if same else "another surface" if both else "not written")  # fmt: skip
 
 
 def run_case(case: Case, checks: CheckList) -> None:
@@ -357,15 +332,13 @@ def suite() -> Suite:
         reference="FreeSurfer 8.2.0's mris_topo_fixer, run beside larmorx in a folder made for the case",
         thresholds=[
             ("made subjects: exit status, standard output, standard error, every file", "identical with `reproduce`; by default identical, or the specification's answer with the defect named"),
-            ("recorded heads: every line and file but the corrected surface, whose faces too", "identical"),
-            ("recorded heads: the corrected surface's vertices", f"within {APART} mm (two last digits)"),
-            ("recorded heads: how many of the patches that were tried cut themselves", "2 in 1,000 patches"),
+            ("recorded heads, as they are and made uneven: exit status, every line, every file, the corrected surface", "identical, on one thread with `reproduce` and on four by default"),
         ],
         cases=cases,
         run_case=run_case,
         notes="The clean room was written from `specs/mris_topo_fixer.md`, the library's texts and runs of FreeSurfer's program; what the specification left open was found from outside. "
         "The minutes in the line `topology fixing took` are hidden. `-V`, `-verbose` and `-verbose_low` are options of debugging, by which FreeSurfer's programs may print their licence file: they are compared with nothing.",
         highlights=lambda results: [
-            f"**Compared:** {sum(len(v) for _, v in LINES.values())} chosen lines and seeded ones of every option on small made subjects; the whole call on three hemispheres of recorded heads, on one and on four threads.",
+            f"**Compared:** {sum(len(v) for _, v in LINES.values())} chosen lines and seeded ones of every option on small made subjects; on recorded heads recon-all's call (three hemispheres), one loop from one seed at every hole of every defect (five hemispheres), and two hemispheres made uneven with other options, on one and on four threads.",
         ],
     )  # fmt: skip

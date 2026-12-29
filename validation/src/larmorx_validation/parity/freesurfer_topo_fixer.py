@@ -317,6 +317,9 @@ def cases(tier: str) -> list[Case]:
             f"one loop from one seed at every hole of every defect of a recorded head's {s} surface"
         )
         out.append(Case(f"loops-{n}-{s}", "recorded", what, ("head", n, s, "", ONE_LOOP.format(seed))))  # fmt: skip
+    n, s, _ = LOOPS[1]
+    what = "a hole where the loop from the seed cannot be cut: the defect stays"
+    out.append(Case(f"uncut-{n}-{s}-7", "recorded", what, ("head", n, s, "7", f"{ONE_LOOP.format(9)} -errors")))  # fmt: skip
     for n, s, call in SHAKEN:
         options = call.split("-mgz ")[1]
         what = f"a recorded head's {s} surface moved by 0.02 mm, its brain image uneven: {options}"

@@ -393,7 +393,7 @@ impl Run<'_> {
                     let Some(c) = c.filter(|c| c.euler() == cloth.euler() + 2) else {
                         said.extend(
                             format!(
-                                "\r      PBM: Euler Number incorrect for surface (defect {})",
+                                "\r      PBM: Euler Number incorrect for surface (defect {})\n",
                                 site.n
                             )
                             .bytes(),
@@ -406,13 +406,14 @@ impl Run<'_> {
                     Ok::<_, Stop>(Some(s))
                 };
                 let mut one = cut(p, true, &mut said)?;
-                here.all += usize::from(one.is_some());
+                // (one that failed counts too: observed)
+                here.all += 1;
                 let mut crosses = o.uncrossed && one.as_ref().is_some_and(crosses_itself);
                 if crosses {
                     here.crossed += 1;
                     said.extend(self.crossed());
                     one = cut(p, false, &mut said)?;
-                    here.all += usize::from(one.is_some());
+                    here.all += 1;
                     crosses = one.as_ref().is_some_and(crosses_itself);
                 }
                 if crosses {

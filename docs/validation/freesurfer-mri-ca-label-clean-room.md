@@ -5,7 +5,7 @@
 - **Validated:** larmorx freesurfer mri_ca_label (the clean room, crates/larmorx-fs-atlas)
 - **Reference:** FreeSurfer 8.2.0's mri_ca_label, on the same input (oracle cache)
 - **Test data:** larmorx-testdata `c9e326c56e38`, tier `standard`
-- **Generated:** 2026-12-25 on Linux x86_64, with `python -m larmorx_validation parity freesurfer-mri-ca-label-clean-room --tier standard`
+- **Generated:** 2026-12-29 on Linux x86_64, with `python -m larmorx_validation parity freesurfer-mri-ca-label-clean-room --tier standard`
 - **Original programs:** 281 runs: 273 from the oracle cache, 8 run; cache `<workspace>/oracles/cache`, mode `use`
 
 ## Thresholds
@@ -131,7 +131,7 @@
 
 | Component | Version |
 |---|---|
-| larmorx | 0.1.0rc1 (a4c453777ddf) |
+| larmorx | 0.1.0rc1 (cd0bd1c1e769) |
 | larmorx-testdata | c9e326c56e38 |
 | Python | 3.12.16 |
 | Platform | Linux x86_64 (Linux-6.8.0-138-generic-x86_64-with-glibc2.35) |

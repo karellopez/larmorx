@@ -319,9 +319,10 @@ def suite() -> Suite:
         ],
         cases=cases,
         run_case=run_case,
-        notes="The clean room was written from `specs/mri_watershed.md` and runs of FreeSurfer's program. Masked: the memory that the search for the largest piece tells, and the main basin's printed size with seed points, which FreeSurfer adds from memory of its own (FS-1656). On two of the recorded heads a defect that larmorx corrects changes the brain by default (FS-1661, FS-1663): there the recorded volume is `reproduce`'s.",
+        notes="The clean room was written from `specs/mri_watershed.md` and runs of FreeSurfer's program. Masked: the memory that the search for the largest piece tells, and the main basin's printed size with seed points, which FreeSurfer adds from memory of its own (FS-1656). On two of the recorded heads a defect that larmorx corrects changes the brain by default (FS-1661, FS-1663): there the recorded volume is `reproduce`'s. Known to differ: a scanner's own file (one that is conformed first) with an atlas: some voxels on the borders of the atlas's grid of priors fall into the neighbouring prior, so the brain can come out a little different in about half of such calls; recon-all gives its own conformed volume.",
         highlights=lambda results: [
             f"**Compared:** {sum(len(v) for _, v in LINES.values())} chosen lines (every option, on heads made for the test and on a real one with recon-all's atlas, and the failures), heads made with a seed and seeded options: exit status, both streams and every file written, the surfaces among them.",
+            f"**Real heads changed by chance** ({CHANGED[0]} here, 600 besides): recorded heads with a shading, noise, a lesion, no neck, moved, brighter or darker, stored in another kind, most with the atlas.",
             "Recon-all's call on the recorded heads, against what the recordings kept: every byte of the volume and the log's lines, in both modes, on one thread and on four.",
             *times_on_threads("mri_watershed", "watershed-time.json"),
         ],

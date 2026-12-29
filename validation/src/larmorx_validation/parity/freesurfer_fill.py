@@ -350,7 +350,7 @@ def suite() -> Suite:
         ],
         cases=cases,
         run_case=run_case,
-        notes="The clean room was written from `specs/mri_fill.md` and runs of FreeSurfer's program. `-atlas`'s ventricles are compared on a recorded head with an atlas and a morph made for the test (FreeSurfer ships none). Without a segmentation (no call of recon-all or fMRIPrep) one volume in about two thousand is cut elsewhere through the pons.",
+        notes="The clean room was written from `specs/mri_fill.md` and runs of FreeSurfer's program. `-atlas`'s ventricles are compared on a recorded head with an atlas and a morph made for the test (FreeSurfer ships none). Without a segmentation (no call of recon-all or fMRIPrep) 3,000 further seeded volumes agreed (2026-12-29).",
         highlights=lambda results: [
             f"**Compared:** {sum(len(v) for _, v in LINES.values())} chosen lines (every option, kind of volume, segmentation, transform and seed, and the failures), seeded volumes with seeded options: exit status, both streams and every file written.",
             "Recon-all's call on 12 recordings, against what the recordings kept: every byte of the volumes, in both modes, on one thread and on four, and the log.",

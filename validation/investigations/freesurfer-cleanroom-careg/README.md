@@ -287,4 +287,5 @@ What decides is rare, so most rules were found one event at a time: two labels w
 single-precision reciprocal); an unknown node whose image is 8e-11, not 0; a cell all but flat, which turns when an unfolding rounds the places; a trial place that is an exact tie of the
 rounding it is sampled with, broken by the last double bit that an earlier trial left; an RMS that lies 1e-11 of itself from the middle between two single-precision
 numbers; a cell with no room left where a search starts, which the smallest size turns over and larger ones do not (`heads.py whole` with larmorx's every energy whole,
-`LARMORX_CAREG_X=WHOLE`, against the ordinary run found that one: once in some twenty thousand steps). `crates/larmorx-fs-atlas/PROVENANCE.md` lists the rules' places in the source.
+`LARMORX_CAREG_X=WHOLE`, against the ordinary run found that one: once in some twenty thousand steps). The atlas the last registrations match is renormalised on the way: one tissue's scale a last
+place off makes two whole runs part while every step from every state, both programs given one atlas, is the same; FreeSurfer writes it (`-write_gca`). `crates/larmorx-fs-atlas/PROVENANCE.md` lists the rules' places in the source.

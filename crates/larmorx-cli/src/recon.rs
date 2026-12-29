@@ -46,10 +46,6 @@ pub(crate) fn run(
     if std::env::var_os(WORKER).is_some() {
         return i32::from(work().is_err());
     }
-    if run.dir.is_some() {
-        let _ = writeln!(err, "larmorx: recon-all runs in the current folder only");
-        return 1;
-    }
     let args: Vec<Vec<u8>> = run.args.iter().map(|a| a.as_bytes().to_vec()).collect();
     let mut env = run.env.clone();
     let command = match env
@@ -65,6 +61,10 @@ pub(crate) fn run(
             }
         },
     };
+    if let Some(folder) = &run.dir {
+        // (a process has one folder: a run elsewhere is a process of its own)
+        return elsewhere(&command, &args, &env, folder, out, err).unwrap_or(1);
+    }
     env.remove(PROGRAM.as_bytes());
     let workers = Workers {
         command,
@@ -72,6 +72,61 @@ pub(crate) fn run(
     };
     larmorx_fs_recon::run(&args, env, mode, &workers, out, err)
 }
+
+/// This program started again in another folder, its texts passed on.
+fn elsewhere(
+    command: &[OsString],
+    args: &[Vec<u8>],
+    env: &Environment,
+    folder: &std::path::Path,
+    mut out: Box<dyn Write + Send>,
+    mut err: Box<dyn Write + Send>,
+) -> io::Result<i32> {
+    let mut program = Command::new(&command[0]);
+    program.args(&command[1..]).args(WORDS);
+    program.args(args.iter().map(|a| path_of(a)));
+    program.env_clear();
+    program.envs(
+        SYSTEM
+            .iter()
+            .filter_map(|n| Some((n, std::env::var_os(n)?))),
+    );
+    program.envs(env.iter().map(|(k, v)| (path_of(k), path_of(v))));
+    program.current_dir(folder).stdin(Stdio::null());
+    program.stdout(Stdio::piped()).stderr(Stdio::piped());
+    let mut process = program.spawn()?;
+    let (mut said, mut told) = (process.stdout.take(), process.stderr.take());
+    std::thread::scope(|scope| {
+        scope.spawn(|| told.as_mut().map(|t| io::copy(t, &mut err)));
+        said.as_mut().map(|s| io::copy(s, &mut out))
+    });
+    let status = process.wait()?;
+    Ok(status.code().unwrap_or(1))
+}
+
+/// What a process needs of the system to start, and to name its user and its temporary folder.
+const SYSTEM: [&str; 12] = [
+    "PATH",
+    "SYSTEMROOT",
+    "SYSTEMDRIVE",
+    "WINDIR",
+    "LD_LIBRARY_PATH",
+    "DYLD_LIBRARY_PATH",
+    "USER",
+    "USERNAME",
+    "LOGNAME",
+    "TMPDIR",
+    "TMP",
+    "TEMP",
+];
+
+/// The words after this program's own that start recon-all.
+const WORDS: [&str; 4] = [
+    "--implementation",
+    "clean-room",
+    "freesurfer",
+    larmorx_fs_recon::NAME,
+];
 
 /// The workers of a run that wait for a program.
 struct Workers {
@@ -89,12 +144,7 @@ struct Worker {
 impl Workers {
     fn start(&self) -> io::Result<Worker> {
         let mut command = Command::new(&self.command[0]);
-        command.args(&self.command[1..]).args([
-            "--implementation",
-            "clean-room",
-            "freesurfer",
-            larmorx_fs_recon::NAME,
-        ]);
+        command.args(&self.command[1..]).args(WORDS);
         command
             .env(WORKER, "1")
             .stdin(Stdio::piped())

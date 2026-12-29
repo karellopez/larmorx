@@ -15308,6 +15308,57 @@ def _(ctx: Context) -> dict[str, Any]:
     return {"sphere": lx.freesurfer.read_surface(r.lh).vertices}
 
 
+@case("cli.freesurfer.recon-all", covers=("cli:freesurfer recon-all",))
+def _(ctx: Context) -> dict[str, Any]:
+    """``larmorx freesurfer recon-all``: the commands of the whole classic stream on a new subject and with ``reproduce`` on one that has
+    surfaces, of one hemisphere side by side with flags of steps, of a base and of its time point (none run); three steps on a surface of
+    a hundred vertices, in the workers that run its programs; messages."""
+    from larmorx.cli import own_program
+
+    _fs_subject(ctx.dir)
+    average = ctx.dir / "fsh/average"
+    average.mkdir()
+    atlases = ["RB_all_2020-01-02.gca", "RB_all_withskull_2020_01_02.gca"]
+    parcellations = ["DKaparc.atlas.acfb40.noaparc.i12.2016-08-02", "CDaparc.atlas.acfb40.noaparc.i12.2016-08-02", "DKTaparc.atlas.acfb40.noaparc.i12.2016-08-02"]  # fmt: skip
+    for name in [*atlases, *(f"{h}.{p}.gcs" for h in ("lh", "rh") for p in parcellations)]:
+        (average / name).write_bytes(b"")
+    (ctx.dir / "s/surf/lh.orig.nofix").write_bytes((ctx.dir / "s/surf/lh.smoothwm").read_bytes())
+    (ctx.dir / "b/base-tps").write_bytes(b"s\n")
+    (ctx.dir / "x2.txt").write_bytes(b"mri_normalize -min_dist 1\nmris_smooth -n 3\n")
+    for path in ctx.dir.rglob("*"):
+        if path.is_file():
+            os.utime(path, (10**9, 10**9))
+    # (the list of commands stands for the log, which names the system, the shell's limits and the environment)
+    dry = "-no-v8 -dontrun"
+    os.environ["LARMORX_PROGRAM"] = own_program()
+    try:
+        told = _fs_script(ctx, "recon-all", [
+            "", "-version", "-s s -all", "-s s -no-v8", "-s none -no-v8 -all", "-s s -no-v8 -samseg -all", "-s s -no-v8 -all -T9", "-s b -no-v8 -all", "-long none b -no-v8 -all", f"-s s -all {dry} -hemi lh -parallel",
+            f"-s new -i s/surf/lh.sphere -all {dry} -openmp 3", f"!-s s -all {dry} -expert x2.txt", f"-s s -autorecon2-wm -nofix -cw256 -T2pial {dry} -hemi rh", f"-base base -tp s -tp b -all {dry}", f"-long s b -all {dry}",
+            "-s s -no-v8 -smooth1 -inflate1 -qsphere -hemi lh -xopts-overwrite -expert x2.txt -openmp 2",
+        ], ["*/scripts/recon-all*.cmd", "s/surf/*.nofix", "*/scripts/IsRunning*", "*/touch/*.touch"])  # fmt: skip
+    finally:
+        del os.environ["LARMORX_PROGRAM"]
+    out: dict[str, Any] = {}
+    for name, value in told.items():
+        if name.endswith(".log"):
+            continue
+        if name.endswith(".cmd"):
+            text = value.tobytes().decode()
+            for d in {
+                os.fspath(p) for d in (ctx.dir, ctx.dir.resolve()) for p in (d, d.as_posix())
+            }:
+                text = text.replace(d, "<dir>")
+            text = re.sub(
+                r"(?m)^(#@# .*|# New invocation of recon-all) (?:Mon|Tue|Wed|Thu|Fri|Sat|Sun) .*$",
+                r"\1",
+                text,
+            )
+            value = np.frombuffer(text.encode(), np.uint8)
+        out[name] = value
+    return out
+
+
 def _fs_cortex_subject(where: Path) -> None:
     """A subject ``s`` of two octahedra with a segmentation around them (white matter, cortex, a hippocampus, an amygdala, the brainstem),
     ``d`` with its labels made, FreeSurfer's folder ``fsh`` with an option of version 8 and the volume it names, three labels."""

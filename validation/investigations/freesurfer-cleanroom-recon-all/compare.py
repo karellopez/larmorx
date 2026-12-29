@@ -52,9 +52,25 @@ def masked(name: str, text: str) -> str:
 def whole(call: list[str]) -> list[str]:
     """A call of a longitudinal script's step: larmorx's stay where recon-all is and give every name whole."""
     folder, *rest = call
-    if rest[1] not in ("mri_concatenate_lta", "mri_convert", "mri_diff", "mri_robust_template", "make_upright", "mri_map_cpdat", "longmc"):
+    if rest[1] not in (
+        "mri_concatenate_lta",
+        "mri_convert",
+        "mri_diff",
+        "mri_robust_template",
+        "make_upright",
+        "mri_map_cpdat",
+        "longmc",
+    ):
         return call
     return ["", *(f"{folder}/{w}" if re.fullmatch(r"[\w.]+\.(lta|mgz)", w) else w for w in rest)]
+
+
+def inverted(name: str, text: str) -> str:
+    """What the stand-in of ``mri_concatenate_lta`` wrote, whose names are whole in one program and not in the other."""
+    if not text.startswith("mri_concatenate_lta -invert1"):
+        return text
+    folder = "<SD>/" + name.rpartition("/")[0]
+    return " ".join(whole([folder, "1", *text.split()])[1:])
 
 
 def difference(theirs: dict, ours: dict, show: int) -> list[str]:
@@ -63,7 +79,10 @@ def difference(theirs: dict, ours: dict, show: int) -> list[str]:
         out.append(
             f"status {theirs['status']} / ours {ours['status']}; our error: {ours['err'][:200]!r}"
         )
-    a, b = ([" | ".join([*c[:3], " ".join(c[3:])]) for c in map(whole, x["calls"])] for x in (theirs, ours))
+    a, b = (
+        [" | ".join([*c[:3], " ".join(c[3:])]) for c in map(whole, x["calls"])]
+        for x in (theirs, ours)
+    )
     # (what runs side by side is listed in any order; recon-all asks `mri_info` twice for orig.mgz, larmorx reads its first answer)
     a, b = ([k for k in x if " | mri_info | <" not in k] for x in (a, b))
     if sorted(a) != sorted(b):
@@ -71,7 +90,11 @@ def difference(theirs: dict, ours: dict, show: int) -> list[str]:
     texts = [("out", theirs["out"], ours["out"]), ("err", theirs["err"], ours["err"])]
     # (a file that is kept has the minute in its name)
     f, g = (
-        {re.sub(r"\.\d{10}$", ".*", k): v for k, v in x["files"].items() if not LEFT_OUT.search(k)}
+        {
+            re.sub(r"\.\d{10}$", ".*", k): inverted(k, v)
+            for k, v in x["files"].items()
+            if not LEFT_OUT.search(k)
+        }
         for x in (theirs, ours)
     )
     if missing := sorted(set(f) - set(g)):

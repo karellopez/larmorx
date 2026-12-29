@@ -624,7 +624,7 @@ impl Stage<'_> {
         }
         if self.o.steps.has(Step::SurfReg) {
             let kept = path_of(&self.at("scripts/expert-options")).exists();
-            if self.mode().reproduce() && kept && !self.o.dry {
+            if self.mode().reproduce() && kept {
                 self.p
                     .note(&larmorx_core::defects::FS_1834, "FreeSurfer's end");
                 self.p.put_err(b"if: Expression Syntax.\n");

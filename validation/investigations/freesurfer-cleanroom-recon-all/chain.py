@@ -175,7 +175,7 @@ def compare(a: Path, b: Path) -> dict:
                 out["files"][name] = label(p, q)
             elif last.endswith(".stats") and folder == "stats":
                 out["files"][name] = table(p, q)
-        except Exception as e:  # noqa: BLE001 - (told as the file's comparison)
+        except Exception as e:
             out["files"][name] = {"kind": "error", "text": f"{type(e).__name__}: {e}"}
     return out
 

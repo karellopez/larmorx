@@ -393,11 +393,15 @@ impl Stage<'_> {
     /// The base's filled volume, in every call.
     pub fn filled_of_base(&mut self) -> Result<(), Stop> {
         let own = self.at("mri/filled.mgz");
-        if !self.long() || self.o.dry || path_of(&own).exists() {
+        if !self.long() || path_of(&own).exists() {
             return Ok(());
         }
         let from = text![self.base_folder(), b"/mri/filled.mgz"];
         let line = words!["cp", "-p", from, own];
+        self.last = line.join(&b' ');
+        if self.o.dry {
+            return Ok(());
+        }
         self.say(To::BOTH, line.join(&b' '));
         self.work(&line)
     }

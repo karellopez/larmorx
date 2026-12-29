@@ -437,8 +437,7 @@ impl Stage<'_> {
     fn conformed(&mut self) -> Result<(), Stop> {
         let (raw, orig) = (self.at("mri/rawavg.mgz"), self.at("mri/orig.mgz"));
         let lta = self.at("mri/rawavg2orig.lta");
-        if !path_of(&raw).exists() || self.o.dry || !self.needed(&lta, &[raw.clone(), orig.clone()])
-        {
+        if !path_of(&raw).exists() || !self.needed(&lta, &[raw.clone(), orig.clone()]) {
             return Ok(());
         }
         let line = words![

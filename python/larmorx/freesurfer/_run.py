@@ -188,6 +188,10 @@ def run_chosen(
         env = [*environment(upstream_defects, variables), *(settings or {}).items()]
         if n_threads > 0:
             env.append(("OMP_NUM_THREADS", str(n_threads)))
+        if tool == "recon-all":
+            from larmorx.cli import own_program
+
+            env.append(("LARMORX_PROGRAM", own_program()))
         if download:
             needed = _core.freesurfer_data(tool, args, env, cwd, atlas_dir)
             if needed is not None:

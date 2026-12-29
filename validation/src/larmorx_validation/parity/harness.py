@@ -14,7 +14,7 @@ from __future__ import annotations
 
 import time
 import traceback
-from collections.abc import Callable, Iterable
+from collections.abc import Callable, Iterable, Sequence
 from dataclasses import asdict, dataclass, field
 from typing import Any
 
@@ -27,6 +27,9 @@ PASS, BOTH_ERROR, EXPECTED, FAIL, SKIPPED = (
 )
 STATUSES = (PASS, BOTH_ERROR, EXPECTED, FAIL, SKIPPED)
 OK_STATUSES = (PASS, BOTH_ERROR, EXPECTED, SKIPPED)
+#: The exit status of ``python -m larmorx_validation parity`` when nothing was compared: neither 0
+#: (every case agrees) nor 1 (a case fails), nor argparse's 2.
+NOTHING_COMPARED = 4
 
 #: The tiers, each including the ones before it.
 TIERS = ("smoke", "standard", "full")
@@ -198,6 +201,8 @@ def run_one(suite: Suite, case: Case) -> CaseResult:
         tally = oracle_cache.end_case()
     if status == PASS and any(not c.passed for c in checks.checks):
         status = FAIL
+    elif status == PASS and not checks.checks:
+        status, reason = FAIL, "the case made no check: it compared nothing"
     return CaseResult(
         case.id,
         case.category,
@@ -208,6 +213,20 @@ def run_one(suite: Suite, case: Case) -> CaseResult:
         time.perf_counter() - start,
         tally.to_dict(),
     )
+
+
+def nothing_compared(results: Sequence[CaseResult]) -> str | None:
+    """Why a run compared nothing with the original, in one sentence: it has no case, or every
+    case was skipped. ``None`` when at least one case was compared. Such a run agrees with nothing
+    (2026-12-26: two suites whose recordings were not found said "All cases agree" of 0 cases)."""
+    if not results:
+        return "no case was found"
+    if all(r.status == SKIPPED for r in results):
+        why = next((r.reason.strip().splitlines()[0] for r in results if r.reason.strip()), "")
+        n = len(results)
+        text = "the one case was skipped" if n == 1 else f"every one of the {n} cases was skipped"
+        return text + (f" ({why})" if why else "")
+    return None
 
 
 def summarise(results: Iterable[CaseResult]) -> dict[str, int]:

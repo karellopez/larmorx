@@ -18,7 +18,7 @@ import numpy as np
 import pytest
 
 import larmorx as lx
-from larmorx import _replica
+from larmorx import _core, _replica
 from larmorx.freesurfer import _engine
 
 fs = lx.freesurfer
@@ -341,7 +341,9 @@ def test_every_function_has_its_program_s_arguments() -> None:
         assert set(inspect.signature(f).parameters) == names, f.__name__
         # (tkregister2_cmdl is CorTechs Labs': its replica has a package of its own)
         package = "larmorx-nc-tkregister2" if program.tool == "tkregister2_cmdl" else "larmorx-freesurfer"  # fmt: skip
-        assert _replica.registry()[("freesurfer", program.tool)].package == package
+        own = _replica.registry().get(("freesurfer", program.tool))
+        # (a program whose replica is not written yet says so)
+        assert own.package == package if own else _core.freesurfer_no_replica(program.tool)
         kinds = {w.removesuffix("*") for a in program.arguments for w in a.kind.split()}
         assert kinds <= {"flag", "int", "float", "str", "file", "folder", "volume", "surface", "values",
                          "transform", "stats", "text", "label", "annotation", "overlay"}, f.__name__  # fmt: skip

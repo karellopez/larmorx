@@ -1,0 +1,15 @@
+
+seg2cc
+  --s subject : output
+  --nocc noccsegvol : name of aseg-type volume with out CC (default is aseg.auto_noCCseg) 
+  --cc ccsegvol : output name of aseg-type volume with CC (default is aseg.auto) 
+  --normvol : name of norm volume (default is norm)
+  --lh-only, --rh-only
+  --ctab ctab  : ctab for the seg (will use embedded if there or FreeSurferColorLUT.txt if not spec)
+  --force-update : force regeneration of files whether needed or not (default is --no-force-update)
+
+seg2cc 8.2.0
+
+
+
+

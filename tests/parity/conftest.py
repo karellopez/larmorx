@@ -16,16 +16,24 @@ of :data:`SERIAL` alone, one test after the other; when both pass from a clean c
 same marker (:func:`write_smoke_marker`). A pytest-xdist worker never writes one (it sees only its
 own tests' results), nor does a direct ``pytest -n`` run of the directory: its controller holds no
 items, so the run is not :func:`_whole`.
+
+**A run that compares nothing fails** (2026-12-27): a suite whose list of cases is empty is a failed
+test (pytest alone would skip it), a case the suite skips is a skipped test (its reason kept), and a
+file whose cases were all skipped that way ends the run with status 1, and no marker. A file that
+skips itself (its original is not on this machine) is allowed as before.
 """
 
 from __future__ import annotations
 
 import datetime as dt
+import functools
 import hashlib
 import json
 import os
 import subprocess
 from pathlib import Path
+
+import pytest
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent.parent
@@ -33,7 +41,9 @@ ROOT = HERE.parent.parent
 #: (``scripts/orchestration/parity_smoke.py``): they measure each process's peak memory and the
 #: threads each call starts, which other work on the machine must not disturb.
 SERIAL = ("test_memory_peak.py", "test_thread_pools.py")
-_state: dict = {"deselected": 0, "findings": 0, "skipped_modules": set()}
+_state: dict = {"deselected": 0, "findings": 0, "skipped_modules": set(), "files": {}}
+#: What a skipped case's reason begins with (:func:`pytest_configure`).
+NOT_COMPARED = "not compared: "
 
 
 def _cache():
@@ -53,6 +63,49 @@ def _findings() -> list[str]:
         return path.read_text(encoding="utf-8").splitlines() if path else []
     except OSError:
         return []
+
+
+def pytest_configure(config) -> None:
+    """A case the suite could not compare (``SKIPPED``) is a skipped test, not a passed one."""
+    try:
+        from larmorx_validation import parity
+    except ImportError:
+        return
+    if hasattr(parity.run_one, "__wrapped__"):
+        return
+    run_one = parity.run_one
+
+    @functools.wraps(run_one)
+    def seen(suite, case):
+        result = run_one(suite, case)
+        if result.status == parity.SKIPPED:
+            pytest.skip(NOT_COMPARED + (result.reason.strip() or "the suite gives no reason"))
+        return result
+
+    parity.run_one = seen
+
+
+@pytest.hookimpl(tryfirst=True)
+def pytest_runtest_setup(item) -> None:
+    """A suite without a case: pytest makes one skipped test of an empty list; here it fails."""
+    if any("empty parameter set" in str(m.kwargs.get("reason")) for m in item.iter_markers("skip")):
+        pytest.fail("the suite has no case on this tier: nothing is compared", pytrace=False)
+
+
+def pytest_runtest_logreport(report) -> None:
+    """Per file: the cases compared, and those the suite skipped (pytest-xdist's controller sees every worker's reports)."""
+    if report.when != "call" and not (report.when == "setup" and report.skipped):
+        return
+    count = _state["files"].setdefault(report.nodeid.split("::")[0], [0, 0])
+    if not report.skipped:
+        count[0] += 1
+    elif NOT_COMPARED in str(report.longrepr):
+        count[1] += 1
+
+
+def nothing_compared() -> list[str]:
+    """The files whose cases were all skipped by their suites."""
+    return sorted(f for f, (did, not_compared) in _state["files"].items() if not_compared and not did)  # fmt: skip
 
 
 def pytest_sessionstart(session) -> None:
@@ -150,6 +203,9 @@ def pytest_sessionfinish(session, exitstatus) -> None:
     tier = os.environ.get("LARMORX_PARITY_TIER", "smoke")
     if hasattr(session.config, "workerinput"):
         return  # a pytest-xdist worker: its results are only its share of the run
+    if nothing_compared() and exitstatus == 0:
+        session.exitstatus = 1
+        return
     if _cache() is None or exitstatus != 0 or tier != "smoke" or not _whole(session):
         return
     reporter = session.config.pluginmanager.get_plugin("terminalreporter")
@@ -165,6 +221,8 @@ def pytest_sessionfinish(session, exitstatus) -> None:
 
 
 def pytest_terminal_summary(terminalreporter) -> None:
+    for name in nothing_compared():
+        terminalreporter.write_line(f"NOTHING COMPARED: every case of {name} was skipped", red=True)
     new = _findings()[_state["findings"] :]
     if not new:
         return

@@ -1,0 +1,7 @@
+USAGE: csvprint
+  --csv csvfile (can be a tsv file)
+  --f field1 <field2...>
+  --rid rid1 <rid2...> : match RID for ADNI
+  --s subjid1 <subjid2...> : create RID from FS subject name (leading 0s)
+  --v viscode <viscode> : match VISCODE for ADNI
+  --l Label : match Label for GSP

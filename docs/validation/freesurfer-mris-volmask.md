@@ -1,20 +1,20 @@
 # Validation: FreeSurfer's `mris_volmask` (replica)
 
-Status `experimental`. Generated 2026-12-22 on Linux x86_64 from commit `177ec04e4e8e` with `validation/probes/fs-blackbox-golden/record.py` (queue item 3.5-19 (mris_volmask, the whole program)).
+Status `experimental`. Generated 2026-12-27 on Linux x86_64 from commit `754498a462bc` with `validation/probes/fs-blackbox-golden/record.py` (queue item 3.5-19 (mris_volmask, the whole program)).
 
 - **Replica:** crates-freesurfer/larmorx-freesurfer-cortex (`src/mris_volmask/`) on larmorx-freesurfer-surf's `distfield`, `obbtree` and `ribbonseg`; the larmorx-freesurfer program (`larmorx-freesurfer [--upstream-defects reproduce|fix] freesurfer mris_volmask ...`).
-- **Reference:** FreeSurfer 8.2.0's official program ($FREESURFER_HOME/bin/mris_volmask), and the calls recorded on the six FreeSurfer reference heads (classic and v8 streams).
+- **Reference:** FreeSurfer 8.2.0's official program ($FREESURFER_HOME/bin/mris_volmask), and the calls recorded on the FreeSurfer reference heads (classic and v8 streams).
 
 ## The recorded steps
 
 The cortical ribbon (`ribbon.mgz`, `lh.ribbon.mgz`, `rh.ribbon.mgz`; one call a run, both hemispheres, `--parallel`), replayed (`larmorx_validation freesurfer-replay`); the files and the exit status compared:
 
-- `reproduce`: 18 of 18 the same (volumes by their contents: the times and command lines in them left out).
-- `fix` (the default): 18 of 18; the corrections concern failures and refused inputs only, so the masks are FreeSurfer's.
+- `reproduce`: 23 of 23 the same (volumes by their contents: the times and command lines in them left out).
+- `fix` (the default): 23 of 23; the corrections concern failures and refused inputs only, so the masks are FreeSurfer's.
 
 ## The whole program against the official one
 
-The open probe `validation/investigations/freesurfer-mris-volmask-probe/compare.py` (its README): every option, message and failure on a made subject of 642 vertices a surface (crossing surfaces, surfaces near, across and outside the volume's faces, other geometries), recon-all's call on a recorded head, and subjects drawn at random (`--verbose` alone is not compared: it sets a diagnostic flag, which the official programs are never given; it is written from the source); the exit status, both streams and every file: `reproduce` 140 the same, 0 different; `fix` 110 the same, 30 different with a notice, 0 without one (COMPARE-PASS).
+The open probe `validation/investigations/freesurfer-mris-volmask-probe/compare.py` (its README): every option, message and failure on a made subject of 642 vertices a surface (crossing surfaces, surfaces near, across and outside the volume's faces, other geometries), recon-all's call on a recorded head, and subjects drawn at random (`--verbose` alone is not compared: it sets a diagnostic flag, which the official programs are never given; it is written from the source); the exit status, both streams and every file: `reproduce` 120 the same, 0 different; `fix` 90 the same, 30 different with a notice, 0 without one (COMPARE-PASS).
 
 ## Golden cases
 
@@ -24,18 +24,14 @@ The open probe `validation/investigations/freesurfer-mris-volmask-probe/compare.
 
 `tests/parity/test_memory_peak.py` (`FREESURFER_CORTEX_CASES`, ds000005 sub-01, one thread; the rule: at most 10 % above FreeSurfer's peak plus 8 MiB):
 
-- `mris_volmask` (reproduce): larmorx 255.6 MiB, FreeSurfer 1500.7 MiB.
-- `mris_volmask` (fix): larmorx 255.7 MiB, FreeSurfer 1500.7 MiB.
+- `mris_volmask` (reproduce): larmorx 259.1 MiB, FreeSurfer 1500.7 MiB.
+- `mris_volmask` (fix): larmorx 258.6 MiB, FreeSurfer 1500.7 MiB.
 
 ## Speed
 
-Both programs alternating in one memory box at the same thread count, medians in seconds (FreeSurfer / larmorx, `reproduce`); a first estimate, one round (at one thread the faster of two), load average 45 to 64 from other work on the machine. FreeSurfer starts four threads with `--parallel`, whatever `OMP_NUM_THREADS` says, and one without it: its one-thread time is that of the same call without `--parallel`, and it has no more than four, so the 8-thread column compares its four with eight of larmorx's.
+`validation/probes/fs-speed/time_steps.py`: FreeSurfer, the replica and the clean room. First estimates (loads of 28 to 47): the replica (commit 754498a46) and the clean room (commit ddca90a5c) in turns, three rounds each, beside other work; FreeSurfer's seconds are those of its own recorded runs of recon-all, on one thread and on four. FreeSurfer starts four threads with --parallel whatever OMP_NUM_THREADS says.
 
-| call | 1 thread | 4 threads | 8 threads |
-|---|---|---|---|
-| ds000005-sub-01-classic 0087-mris_volmask | 651.4 / 12.66 | 193.93 / 6.06 | 225.22 / 6.81 |
-
-larmorx's time as a part of FreeSurfer's, all calls together: 1 thread 0.02; 4 threads 0.03; 8 threads 0.03.
+- recon-all's call, ds000005-sub-01: 1 thread: FreeSurfer 145.7 s, larmorx 5.81 s, the clean room 0.69 s (3 runs of each port, FreeSurfer's own recorded one); 4 threads: FreeSurfer 181.47 s, larmorx 2.99 s, the clean room 0.32 s (3 runs of each port, FreeSurfer's own recorded one).
 
 ## Defects
 

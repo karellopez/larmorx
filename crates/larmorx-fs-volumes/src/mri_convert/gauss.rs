@@ -204,42 +204,87 @@ fn in_slices(
     if along.is_none() && down.is_none() {
         return;
     }
-    bytes.par_chunks_mut(w * h * each).for_each(|slice| {
-        let mut out = vec![0f32; w];
+    let new = || {
+        let pad = along.as_ref().map_or(0, |k| w + 2 * k.reach);
+        let old = down.as_ref().map(|k| Moving::new(k, w, h));
+        (vec![0f32; w], vec![0f32; pad], old)
+    };
+    let slices = bytes.par_chunks_mut(w * h * each);
+    slices.for_each_init(new, |(out, pad, old), slice| {
         if let Some(k) = along {
-            let mut pad = vec![0f32; w + 2 * k.reach];
             for row in slice.chunks_mut(w * each) {
                 Values::from_bytes(kind, row).read(0, &mut pad[k.reach..k.reach + w]);
                 let rows: Vec<&[f32]> = (0..k.all.len()).map(|i| &pad[i..i + w]).collect();
                 wide::run(Sums {
                     rows: &rows,
                     weights: &k.all,
-                    out: &mut out,
+                    out,
                 });
-                encode_all(kind, &out, row);
+                encode_all(kind, out, row);
             }
         }
-        if let Some(k) = down {
-            let mut old = vec![0f32; w * h];
-            Values::from_bytes(kind, slice).read(0, &mut old);
-            for (y, row) in slice.chunks_mut(w * each).enumerate() {
-                across(k, &old, w, y, h, &mut out);
-                encode_all(kind, &out, row);
+        if let Some(old) = old {
+            old.start();
+            for y in 0..h {
+                let row = |i: usize| i * w * each..(i + 1) * w * each;
+                old.sums(
+                    y,
+                    |i, to| Values::from_bytes(kind, &slice[row(i)]).read(0, to),
+                    out,
+                );
+                encode_all(kind, out, &mut slice[row(y)]);
             }
         }
     });
 }
 
-/// The sums at place `at` of an axis of `n`, whose `n` lines of `w` voxels are `old`.
-fn across(k: &Weights, old: &[f32], w: usize, at: usize, n: usize, out: &mut [f32]) {
-    let from = at.saturating_sub(k.reach);
-    let to = (at + k.reach + 1).min(n);
-    let rows: Vec<&[f32]> = (from..to).map(|i| &old[i * w..][..w]).collect();
-    wide::run(Sums {
-        rows: &rows,
-        weights: &k.all[k.reach + from - at..],
-        out,
-    });
+/// The lines of an axis that the sums at one place take, as they were: lines are written over in their order, each once no later place needs
+/// it, so as many are kept as the weights reach.
+struct Moving<'a> {
+    k: &'a Weights,
+    /// The voxels of a line, and the lines of the axis.
+    side: usize,
+    count: usize,
+    kept: Vec<f32>,
+    /// The next line to read.
+    next: usize,
+}
+
+impl<'a> Moving<'a> {
+    fn new(k: &'a Weights, side: usize, count: usize) -> Self {
+        let lines = (2 * k.reach + 1).min(count);
+        Moving {
+            k,
+            side,
+            count,
+            kept: vec![0f32; lines * side],
+            next: 0,
+        }
+    }
+
+    /// Another axis begins.
+    fn start(&mut self) {
+        self.next = 0;
+    }
+
+    /// The sums at place `at`, the places in their order; `read` gives a line that has not been written over.
+    fn sums(&mut self, at: usize, read: impl Fn(usize, &mut [f32]), out: &mut [f32]) {
+        let (k, side) = (self.k, self.side);
+        let from = at.saturating_sub(k.reach);
+        let to = (at + k.reach + 1).min(self.count);
+        let lines = self.kept.len() / side;
+        let place = |i: usize| i % lines * side..(i % lines + 1) * side;
+        for i in self.next..to {
+            read(i, &mut self.kept[place(i)]);
+        }
+        self.next = to;
+        let rows: Vec<&[f32]> = (from..to).map(|i| &self.kept[place(i)]).collect();
+        wide::run(Sums {
+            rows: &rows,
+            weights: &k.all[k.reach + from - at..],
+            out,
+        });
+    }
 }
 
 /// Along the slices.
@@ -251,16 +296,55 @@ fn through_slices(bytes: &mut [u8], kind: i32, each: usize, [w, h, d]: [usize; 3
             tile.push(rows);
         }
     }
-    tiles.into_par_iter().for_each(|mut tile| {
-        let n = tile[0].len() / each;
-        let mut old = vec![0f32; n * d];
-        for (old, rows) in old.chunks_mut(n).zip(&tile) {
-            Values::from_bytes(kind, rows).read(0, old);
+    tiles.into_par_iter().for_each_init(
+        || (vec![0f32; ROWS * w], Moving::new(k, ROWS * w, d)),
+        |(out, old), mut tile| {
+            let n = tile[0].len() / each;
+            if n != old.side {
+                // (the last rows)
+                *old = Moving::new(k, n, d);
+            }
+            old.start();
+            for z in 0..d {
+                old.sums(
+                    z,
+                    |i, to| Values::from_bytes(kind, &*tile[i]).read(0, to),
+                    &mut out[..n],
+                );
+                encode_all(kind, &out[..n], &mut *tile[z]);
+            }
+        },
+    );
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use larmorx_core::defects::UpstreamDefects;
+    use larmorx_fs_core::Environment;
+
+    /// The library's voxels, where the weights reach past the volume too, and where the rows do not fill the last tile.
+    #[test]
+    fn as_the_library() {
+        let (out, err) = (Box::new(Vec::new()), Box::new(Vec::new()));
+        let mode = UpstreamDefects::Reproduce;
+        let p = &mut Process::new(Environment::default(), mode, out, err);
+        for (kind, [w, h, d]) in [(types::UCHAR, [13, 21, 30]), (types::SHORT, [70, 9, 5])] {
+            let mut m = p.mri_alloc_sequence(w, h, d, kind, 2).expect("a volume");
+            let mut z = 7u32;
+            for v in m.voxels.as_deref_mut().expect("voxels") {
+                z = z.wrapping_mul(1_103_515_245).wrapping_add(12_345);
+                *v = (z >> 16) as u8 % 120;
+            }
+            for deviations in [[0.9, 0.9, 0.9], [7.0, 0.0, 4.0], [0.0, 30.0, 1.2]] {
+                for threads in [1, 3] {
+                    let (mut ours, mut theirs) = (m.clone(), m.clone());
+                    smooth(p, &mut ours, deviations, threads).expect("smoothed");
+                    p.mri_gaussian_smooth_ni(&mut theirs, deviations, Dst::Src, 1)
+                        .expect("smoothed");
+                    assert!(ours.voxels == theirs.voxels, "{kind} {deviations:?}");
+                }
+            }
         }
-        let mut out = vec![0f32; n];
-        for (z, rows) in tile.iter_mut().enumerate() {
-            across(k, &old, n, z, d, &mut out);
-            encode_all(kind, &out, rows);
-        }
-    });
+    }
 }

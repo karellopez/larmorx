@@ -367,6 +367,8 @@ validation masks it (§8): its time, user and machine vary.
 
 ## 8. Exit statuses and defects
 
+**What a crash loses** (and in what order the streams stand in a script's log): standard output is written out after `Reading thickness`, after each matrix, after the line `delta ..., npervox`, after FS-1271's lines and after the line of an annotation's name that gets its `.annot`; else at 4,096 bytes, at an error of the library, at the end.
+
 Status 0 on success; 1 for the errors above; 255 for unknown options and missing arguments. The
 defects (`larmorx_core::defects`; corrected by default, `--upstream-defects reproduce` gives
 FreeSurfer's):

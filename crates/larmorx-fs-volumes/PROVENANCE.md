@@ -78,6 +78,12 @@ folders. The inputs were:
 | the configurations taken away (`removals.rs`), shared by `mri_pretess` and `mri_fill -topofix` | `specs/mri_pretess.md` §3, `specs/mri_fill.md` §6 | 7, 16 |
 | `mri_watershed` (`mri_watershed/`; its help), in work: not in the list of programs yet | `specs/mri_watershed.md`; the order and precision of the surfaces' passes from runs of FreeSurfer's program with its surfaces far outside the image (`-c`, `-r`) | 16 |
 | the parser's numbers and lists (`argparse.rs`) | `specs/freesurfer-argparse.md` §2, §3 | 7 |
+| the small programs of linear transforms: `mri_concatenate_lta`, `mri_map_cpdat` (`mri_concatenate_lta.rs`, `mri_map_cpdat.rs`; their usage texts as the programs print them) | `specs/freesurfer-longitudinal.md` §1, §2, with `specs/freesurfer-volume.md` §54, §62 to §64 and `specs/freesurfer-io.md` §79 | the eighth chain's 5 |
+| `mri_matrix_multiply`, `avi2talxfm`, `talairach_afd` (`mri_matrix_multiply.rs`, `avi2talxfm.rs`, `talairach_afd.rs`; the usage texts); the training set of `talairach_afd` is read in the user's FreeSurfer folder, never shipped | `specs/freesurfer-classic-small.md` §1, §2, §4; what a file's gaps keep after an inverse, how a MATLAB matrix of another size is taken, the bin of a probability: runs of FreeSurfer's programs | the eighth chain's 5 |
+| `mri_diff` (`mri_diff/`: the headers, the log, the values, the colour tables, morphs; its usage and help) | `specs/freesurfer-longitudinal.md` §5 | the eighth chain's 5 |
+| `mri_seg_diff`, `mri_compile_edits`, `mri_fuse_segmentations` (a file each; the usage texts) | `specs/freesurfer-small-scripts.md` §15; `specs/freesurfer-longitudinal.md` §3, §4 | the eighth chain's 5 |
+| `mri_add_new_tp` (`mri_add_new_tp.rs`, on `script.rs`; its usage) | `specs/freesurfer-small-scripts.md` §1, §5 | the eighth chain's 5 |
+| how a small program ends where the original crashes (`ends.rs`) | the spec's defects | the eighth chain's 5 |
 
 The commands (`crates/larmorx-cli/src/freesurfer.rs`), their binding (`crates/larmorx-py/src/freesurfer.rs`) and the
 Python functions (`python/larmorx/freesurfer/`) are larmorx's own code, by the same implementers.

@@ -6,10 +6,9 @@ use std::time::Instant;
 
 use larmorx_core::defects::{FS_1585, FS_1589, FS_2335, FS_2336};
 use larmorx_fs_core::files::path_of;
-use larmorx_fs_core::io::ftype;
 use larmorx_fs_core::process::codes;
 use larmorx_fs_core::{Process, Stop};
-use larmorx_fs_surf::map::Map;
+use larmorx_fs_surf::map::{Map, may_be_a_map};
 use larmorx_fs_surf::shape::{Four, Shape, columns, form, fours, set};
 use larmorx_fs_surf::surface::Values;
 use larmorx_fs_surf::threads::team;
@@ -75,6 +74,7 @@ pub(crate) fn program(p: &mut Process, argv: &[Vec<u8>]) -> Result<i32, Stop> {
         Some(n) => n.max(1) as usize,
         None => p.io_threads(),
     };
+    let shared = p.team_of(threads);
     p.flush();
     p.put_err(&[b"reading surface from ", &input[..], b"...\n"].concat());
     let Some(mut surface) = read::mris_read(p, input, true)? else {
@@ -112,7 +112,7 @@ pub(crate) fn program(p: &mut Process, argv: &[Vec<u8>]) -> Result<i32, Stop> {
         values::read_values(p, &surface, name, &mut v)?;
     }
     let read = if o.subject {
-        team(threads, || subject::map(p, template, &o, threads))?
+        team(shared, || subject::map(p, template, &o, shared))?
     } else {
         atlas(p, template)?
     };
@@ -123,9 +123,9 @@ pub(crate) fn program(p: &mut Process, argv: &[Vec<u8>]) -> Result<i32, Stop> {
     if !fields::fits(p, &o, &atlas)? {
         return Ok(1);
     }
-    let done = team(threads, || {
+    let done = team(shared, || {
         let left = Left { wall, out };
-        register(p, &mut surface, &atlas, &o, &left, output, threads)
+        register(p, &mut surface, &atlas, &o, &left, output, shared)
     })?;
     if let Some(status) = done {
         return Ok(status);
@@ -150,9 +150,7 @@ fn atlas(p: &mut Process, template: &[u8]) -> Result<Result<Map, i32>, Stop> {
         .concat(),
     );
     p.flush();
-    if matches!(p.mri_identify(template), ftype::CURV | -1)
-        && std::fs::exists(path_of(template)).unwrap_or(false)
-    {
+    if !may_be_a_map(p, template) && std::fs::exists(path_of(template)).unwrap_or(false) {
         if p.mode().reproduce() {
             p.note(&FS_2336, "FreeSurfer's crash");
             return Err(Stop::Exit(139));
@@ -278,7 +276,6 @@ fn register(
             return Ok(Some(1));
         }
     };
-    p.flush();
     // (the canonical places give the sphere's radius)
     let mesh = surface.mesh.clone();
     let of = |p: &mut Process, at: Vec<Four>| {
@@ -340,6 +337,8 @@ fn register(
             }
             radius = radius.map(|_| of(p, at));
             s.radius = radius.unwrap_or(s.radius);
+            // (the faces between the vertices that moved and those that did not are folded now)
+            s.measure(p)?;
         }
     }
     if let Some(name) = &o.start {
@@ -363,7 +362,6 @@ fn register(
         };
         s.place(fours(&start.position));
     }
-    p.flush();
     let mut r = Registration::new(s, o, surface, atlas.clone(), left.wall.as_ref());
     if let Some(every) = o.every {
         let base = base(output);

@@ -1,0 +1,68 @@
+# SPDX-License-Identifier: Apache-2.0
+# The Python function lx.freesurfer.mri_diff and its page, written by
+# `python -m larmorx_validation wrappers` (validation/wrappers/README.md says what each field is).
+program = "mri_diff"
+title = "whether two volumes, or two morphs, differ"
+does = "Compares two volumes, their headers and every voxel, or two morphs, and says in what they differ."
+about = """
+The checks are made in turn: the size, the voxels' sides, the scan's parameters, the place in the scanner, the type of the voxels, their values, the orientation. The first difference
+ends the comparison unless `no_exit_on_diff` is given. Two volumes that differ are an answer and no failure: `status` says it. recon-all's scripts use it to see
+whether a step changed anything."""
+spec = "specs/freesurfer-longitudinal.md"
+records = ["freesurfer-longitudinal"]
+returns = "What was found (`status`, and in words `log`), and the volumes and texts asked for."
+answers = [101, 102, 103, 104, 105, 106, 107, 201, 202]
+status = "0 where nothing differs, else the last difference met: 101 the size, 102 the voxels' sides, 103 the scan's parameters, 104 the place, 105 the type, 106 the values, 107 the orientation, 201 two morphs, 202 the colour tables."
+example = """
+r = lx.freesurfer.mri_diff("norm.mgz", "norm.new.mgz")
+r.status                                                                # 0: the same volume
+r = lx.freesurfer.mri_diff("a.mgz", "b.mgz", pix_only=True, ssd=True, diff=True)
+r.diff                                                                  # the difference, in memory
+"""
+
+[arguments]
+first = "volume: A volume, or a morph (`.m3z`)."
+second = "volume: The one it is compared with."
+
+[options]
+"--notallow-res" = "flag: The voxels' sides may differ."
+"--notallow-acq" = "flag: The scan's parameters may."
+"--notallow-geo" = "flag: The place in the scanner may."
+"--notallow-prec" = "flag: The type of the voxels may."
+"--notallow-pix" = "flag: The values may."
+"--notallow-ori" = "flag: The orientation may."
+"--qa" = "flag: Neither the values nor the place are compared."
+"--pix-only, --pixonly, --po" = "flag: Only the values are compared."
+"--count" = "flag: The values are compared (after `qa`)."
+"--no-exit-on-diff, --no-exit-on-error" = "flag: Every check is made, whatever the ones before found."
+"--thresh" = "float: Values nearer than this do not differ (0)."
+"--count-thresh" = "int: As many values may differ (0)."
+"--res-thresh" = "float: The voxels' sides may differ by this, in mm (0)."
+"--geo-thresh" = "float: Each number of the matrix to the scanner's coordinates may, or of a morph's affine matrix (0)."
+"--absdiff" = { is = "flag: The differences without their sign (they are).", off = "--no-absdiff" }
+"--diffabs" = "flag: The difference between the values without their signs."
+"--diffpct" = "flag: The difference in percent of the two values' mean."
+"--rss" = "flag: `diff` holds the root of the squares' sum over the frames."
+"--ssd" = "flag: Says the sum of the squared differences."
+"--rms" = "flag: Says the root of their mean, over the values that are 0 in neither."
+"--diff-imag" = "flag: Of complex volumes the imaginary parts."
+"--log, --diff-file" = { is = "text: What was compared, where and when, and the last difference; not written where nothing differs.", name = "log_file", out = true }
+"--diff" = { is = "volume: The difference at every voxel.", out = true }
+"--avg-diff" = { is = "text: Its mean, a number.", out = true }
+"--diff_label_suspicious" = { is = "volume: The first volume, with 999 where the two differ.", name = "suspicious", out = true }
+"--segdiff" = { is = "int volume: A label, and where each volume has it: 3 in both, 1 in the first, 2 in the second. The label -1: the first one's value where the two differ.", out = true }
+"--diff-ctab" = "flag: The colour tables the two carry are compared too."
+"--verbose" = "flag: Says every value that differs, or every node of a morph."
+
+[left_out]
+"--v1, --v2" = "the two arguments"
+"--merge-edits" = "a volume written from three others and no comparison: on the command line"
+"--notallow-type, --rgb-thresh" = "FreeSurfer's program does nothing with them"
+"--checkopts, --nocheckopts, --debug, --help, --version" = "for the command line"
+
+[clean_room]
+crate = "larmorx-fs-volumes"
+record = "freesurfer-small-volumes"
+about = """
+Its answers, its files and its status are FreeSurfer's; by default it differs only where a defect below is corrected (the largest difference is the largest without its sign).
+A sum of squares is added in FreeSurfer's order, whatever the threads."""

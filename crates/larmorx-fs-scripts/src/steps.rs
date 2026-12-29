@@ -2,11 +2,12 @@
 //! FreeSurfer's programs as steps of a script: functions of this process, each with streams of its own.
 //!
 //! A step's standard output is held back as the C library holds what goes into a pipe (in blocks of 4,096 bytes, or until the program
-//! flushes it) and its standard error is not, so the lines come in the order in which a script's log has them. A program that crashes
-//! loses what it held.
+//! flushes it: what comes after that is held again) and its standard error is not, so the lines come in the order in which a script's log
+//! has them. A program that crashes loses what it held. `validation/investigations/freesurfer-cleanroom-scripts/order.py` compares the
+//! order with FreeSurfer's, program by program.
 
 use std::io::Write;
-use std::sync::{Arc, Mutex, PoisonError, mpsc};
+use std::sync::{Arc, Mutex, OnceLock, PoisonError, mpsc};
 
 use larmorx_core::defects::{Notice, UpstreamDefects};
 use larmorx_fs_core::romp::thread_count;
@@ -17,8 +18,34 @@ use crate::{ABORTED, Body, CRASHED};
 /// What a pipe's stream holds before it is written.
 const BLOCK: usize = 4096;
 
+/// Programs in the place of the clean rooms, by name.
+pub type StandIns = fn(&[u8]) -> Option<Body>;
+
+static STAND_INS: OnceLock<StandIns> = OnceLock::new();
+
+/// From now on the scripts of this process run what `find` gives for a program's name, and the clean rooms for the others: how a test sees the
+/// commands of a script whose programs take minutes.
+#[doc(hidden)]
+pub fn stand_in(find: StandIns) {
+    let _ = STAND_INS.set(find);
+}
+
+/// The programs that write their output out at the end of every line (observed: a line of standard error stands behind all that was said before it).
+const LINE_BY_LINE: [&str; 3] = [
+    "mri_map_cpdat",
+    "mri_robust_register",
+    "mri_robust_template",
+];
+
+/// The program that writes its output out again and again in its loops, where its clean room does not do so yet: once it has, what follows is
+/// passed on as it comes (held instead, its last lines would stand far from where FreeSurfer's log has them).
+const OFTEN: &str = "mris_register";
+
 /// The clean rooms a script can run.
 fn body(name: &[u8]) -> Option<Body> {
+    if let Some(body) = STAND_INS.get().and_then(|find| find(name)) {
+        return Some(body);
+    }
     let crates = [
         crate::PROGRAMS,
         larmorx_fs_cortex::PROGRAMS,
@@ -55,18 +82,42 @@ pub(crate) enum Stream {
     Err,
 }
 
+/// A name that a step is given whole, and what it is called in its texts: FreeSurfer's script has gone to a folder and gives it from
+/// there, larmorx's stays where it is.
+pub(crate) type Name = (Vec<u8>, Vec<u8>);
+
+/// A text with the whole names called as the script calls them.
+pub(crate) fn called(text: &[u8], names: &[Name]) -> Vec<u8> {
+    let mut out = text.to_vec();
+    for (whole, short) in names {
+        let mut rest = std::mem::take(&mut out);
+        while let Some(at) = rest.windows(whole.len()).position(|w| w == &whole[..]) {
+            out.extend_from_slice(&rest[..at]);
+            out.extend_from_slice(short);
+            rest.drain(..at + whole.len());
+        }
+        out.append(&mut rest);
+    }
+    out
+}
+
 /// What a step's standard output holds back.
 #[derive(Clone)]
 struct Pipe {
     held: Arc<Mutex<Vec<u8>>>,
     to: mpsc::Sender<(Stream, Vec<u8>)>,
+    names: Arc<[Name]>,
 }
 
 impl Pipe {
     /// Adds to it, and lets go of what `free` says of its length then.
     fn pass(&self, b: &[u8], free: impl FnOnce(usize) -> usize) {
         let mut held = self.held.lock().unwrap_or_else(PoisonError::into_inner);
-        held.extend_from_slice(b);
+        if self.names.is_empty() {
+            held.extend_from_slice(b);
+        } else {
+            held.append(&mut called(b, &self.names));
+        }
         let free = free(held.len());
         if free > 0 {
             // (the receiver outlives the step)
@@ -78,8 +129,9 @@ impl Pipe {
 /// Standard output into a pipe.
 struct Held {
     pipe: Pipe,
-    /// The program has written its output out once: from then on FreeSurfer's programs do it line by line (observed in a script's log).
+    /// Nothing is held: the program is one of [`LINE_BY_LINE`], or [`OFTEN`] after the first time.
     free: bool,
+    often: bool,
 }
 
 impl Write for Held {
@@ -95,7 +147,7 @@ impl Write for Held {
 
     fn flush(&mut self) -> std::io::Result<()> {
         self.pipe.pass(b"", |n| n);
-        self.free = true;
+        self.free |= self.often;
         Ok(())
     }
 }
@@ -108,7 +160,7 @@ impl Write for Told {
         if b.starts_with(b"error: ") {
             self.0.pass(b"", |n| n);
         }
-        let _ = self.0.to.send((Stream::Err, b.to_vec()));
+        let _ = self.0.to.send((Stream::Err, called(b, &self.0.names)));
         Ok(b.len())
     }
 
@@ -123,6 +175,17 @@ pub(crate) fn launch(
     argv: &[Vec<u8>],
     env: &Environment,
     mode: UpstreamDefects,
+    text: impl FnMut(Stream, &[u8]),
+) -> Option<Ended> {
+    launch_called(argv, env, mode, &[], text)
+}
+
+/// [`launch`] with names that the texts give in another form.
+pub(crate) fn launch_called(
+    argv: &[Vec<u8>],
+    env: &Environment,
+    mode: UpstreamDefects,
+    names: &[Name],
     mut text: impl FnMut(Stream, &[u8]),
 ) -> Option<Ended> {
     let body = body(argv.first()?)?;
@@ -132,9 +195,12 @@ pub(crate) fn launch(
             let pipe = Pipe {
                 held: Arc::default(),
                 to,
+                names: names.into(),
             };
             let told = Told(pipe.clone());
-            let out = Held { pipe, free: false };
+            let free = LINE_BY_LINE.iter().any(|n| n.as_bytes() == argv[0]);
+            let often = OFTEN.as_bytes() == &argv[0][..];
+            let out = Held { pipe, free, often };
             let mut p = Process::new(env.clone(), mode, Box::new(out), Box::new(told));
             p.progname = argv[0].clone();
             p.set_io_threads(thread_count(p.env.get("OMP_NUM_THREADS")));
@@ -154,4 +220,19 @@ pub(crate) fn launch(
             Err(panic) => std::panic::resume_unwind(panic),
         })
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::called;
+
+    #[test]
+    fn names_as_the_script_gives_them() {
+        let names = [
+            (b"/a/b/c".to_vec(), b"c".to_vec()),
+            (b"/a/.".to_vec(), b".".to_vec()),
+        ];
+        let text = called(b"to /a/b/c and /a/b/c, from /a/./x of /a/b", &names);
+        assert_eq!(text, b"to c and c, from ./x of /a/b");
+    }
 }

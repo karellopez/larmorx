@@ -190,6 +190,12 @@ impl Reg<'_> {
             .with_min_len(1024)
             .filter(|(i, _)| self.placed(*i))
             .for_each_init(Values::default, |of, (i, g)| {
+                if let Some(to) = self.drawn_to.get(i).filter(|t| !t[0].is_nan()) {
+                    *g = std::array::from_fn(|a| f64::from(to[a]) - p[i][a]);
+                }
+                if let Some(v) = self.pulled.get(i) {
+                    *g = v.map(f64::from);
+                }
                 if self.several() && weights.l_ll != 0.0 {
                     self.several_direction(i, weights.l_ll, of, g);
                 }

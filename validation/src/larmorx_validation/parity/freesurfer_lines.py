@@ -95,11 +95,15 @@ def undated(b: bytes) -> bytes:
     file so; a file of a recording is compared with one of them through this function too."""
     b = re.sub(rb"(?m)^(# created by .* on ).*$", rb"\1*", content(b))
     b = re.sub(rb"\A(\xff\xff\xfecreated by .* on ).*", rb"\1*", b)
+    # (the last line of a file of control points)
+    b = re.sub(rb"(?m)^(written by .* on ).*$", rb"\1*", b)
+    # (a program's own log)
+    b = re.sub(rb"(?m)^(timestamp +)\d{4}/\S+-GMT$", rb"\1*", b)
     if b"<GIFTI" in b[:300]:
         b = plain_gifti(b)
+    b = re.sub(rb"(?m)^(# CreationTime ).*$", rb"\1*", b)
     # (a table's colours in a temporary file: its drawn name, and when it was made)
     b = re.sub(rb"(# ColorTable /tmp/tmp\.)\w{6}(\.ctab \n# ColorTableTimeStamp).*", rb"\1*\2 *", b)
-    b = re.sub(rb"(?m)^(# CreationTime ).*$", rb"\1*", b)
     return re.sub(rb"TimeStamp: [\d/:-]+-GMT", b"TimeStamp: *", b)
 
 
@@ -242,7 +246,7 @@ CRASHES = (4, 6, 7, 8, 11)
 PATIENCE = 900
 #: The defects by which a FreeSurfer program never ends, or may not: FS-1021 uses a volume that was freed, and of
 #: 400 runs of one line on one volume 199 crashed, 149 ended with status 0, 30 with 252 and 22 did not end.
-ENDLESS = ("FS-1162", "FS-1740", "FS-1021", "FS-1842")
+ENDLESS = ("FS-1162", "FS-1740", "FS-1021", "FS-1842", "FS-1955", "FS-1959", "FS-2004")
 
 
 @contextlib.contextmanager
@@ -286,13 +290,16 @@ def compare(
     program: str, line: str, at: Folder, *, mask: Callable[[str], str] = str,
     memory: tuple[str, ...] = (), crashes: tuple[str, ...] = (), kept: tuple[str, ...] = (), aborts: bool = False,
     near: Callable[[Files, Files], str] | None = None,
+    before: bool = False, wild: tuple[str, ...] = (),
 ) -> tuple[str, str]:  # fmt: skip
     """What is wrong with larmorx's answers to a line (empty: nothing), and how it was compared.
     ``memory`` names the defects by which FreeSurfer answers from memory that is not the file's, ``crashes``
     those by which it crashes and larmorx ends with an error in both modes,
     ``kept`` those that larmorx names and keeps by default. ``aborts``: what FreeSurfer says when it
     aborts is compared too. ``near``: how the default's files may differ from FreeSurfer's without a
-    defect named (the words for it, or an empty text when they differ by more)."""
+    defect named (the words for it, or an empty text when they differ by more).
+    ``before``: what FreeSurfer had said before it crashed is compared too, where larmorx reproduces the crash, but for the
+    defects of ``wild``: they overrun memory, and where that ends the program, and with which words, is the C library's."""
     words, env = words_of(line)
     if word := watching(program, words, env):
         # (FreeSurfer's program is not started: larmorx's answer has nothing to be compared with)
@@ -322,6 +329,9 @@ def compare(
             return f"reproduce: status {r.reproduce[0][0]} / {code}, {r.reproduce[0][2]!r}", ""
         if aborts and code == -6 and r.reproduce[0][2] != r.theirs[0][2]:
             return f"at the abort: {r.reproduce[0][2]!r} / {r.theirs[0][2]!r}", ""
+        if before and r.reproduce[0][1:] != r.theirs[0][1:] and not set(wild) & set(reproduced):
+            ours = (code, *r.reproduce[0][1:]), {}
+            return "before the crash: " + first_difference(ours, (r.theirs[0], {})), ""
         if not corrected:
             return f"default at FreeSurfer's crash: {r.default[0]} {r.named}", ""
         return "", f"FreeSurfer crashes ({corrected[0]})"
@@ -413,9 +423,9 @@ def recon_all_log(head: Path) -> str:
 
 def logged_calls(head: Path, program: str) -> list[list[str]]:
     """recon-all's own calls of a program on a recorded head, from its log: their arguments, the
-    files of the head's ``mri`` folder by their whole names; what an option writes by its bare one.
-    A recording made in one folder and kept in another names its own files where they were: they are
-    looked for where they are."""
+    files of the head's ``mri`` folder by their whole names; what an option writes by its bare one, so
+    that no call writes into a recording. A recording made in one folder and kept in another names its own
+    files where they were: they are looked for where they are."""
     log = recon_all_log(head)
     own = head.parents[1]
     moved = re.compile(rf"^/\S*/{re.escape(own.name)}/(?=subjects/)")

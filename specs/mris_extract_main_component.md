@@ -36,7 +36,7 @@ its formats by name or magic number, a quadrangle file split into triangles, sca
 moved to tkregister space, the 1-, 2- and 3-hop neighbours). A surface that cannot be read: the
 reader's own messages, then the error `<argv[0]>: could not load surface <input>` (`ErrorExit` with
 -1: status 255). A volume's name (`.mgz`, `.nii`, ...): the reader's error `MRISread(): input
-<input> does not appear to be a surface (ext=<extension>, MRIS_VOLUME_FILE)`, status 251.
+<input> does not appear to be a surface (ext=<extension>, MRIS_VOLUME_FILE)`, status 251. A surface without a face: `ASSERTION FAILED: .../utils/mrisurf_metricProperties.cpp:4260 mris->dist_nsize == 0`, status 139; a text file with a vertex taken out: `ASSERTION FAILED: .../utils/mrisurf_topology.cpp:1246 !v->ripflag`, 139; faces taken out are read (FS-03: by default the message, status 1; `mris_euler_number`, `mris_defects_pointset` and `mri_tessellate`'s kin read the same way).
 
 ## 3. The components
 
@@ -69,7 +69,7 @@ by their names; `FS_GII` as the writer takes it): its vertices in their order (c
 coordinates), the faces all of whose vertices are in it, in their order, renumbered. The new surface
 keeps the input's volume geometry and real-RAS flag; it carries **no** command-line records (the
 input's are not kept, none is added). Even with one component the surface is written again this
-way (a quadrangle input comes out as triangles).
+way (a quadrangle input comes out as triangles). Its faces have no normals: an STL file holds zeros there.
 
 Then `\ndone\n\n` on standard error and status 0. An output that cannot be written: the writer's
 messages (for the binary triangle file `MRISwriteTriangularSurface(<name>): can't create file`
@@ -95,7 +95,7 @@ behaviour:
 - **FS-1397**: the component numbers are kept in 16-bit signed vertex marks. From the 32,768th
   component on, the number stored no longer equals the component's: no vertex joins it, so every
   later vertex is a component of its own (`1 voxel in cpt #<k>: X=0 [v=0,e=0,f=0] located at
-  (-nan, -nan, -nan)`: nothing counted, the centre 0/0); from the 65,536th the stored numbers wrap
+  (-nan, -nan, -nan)`: nothing counted, the centre 0/0; each piece is counted when it is found, so a later vertex whose mark comes round to an earlier piece's number is not in that piece's counts, though it is in the file); from the 65,536th the stored numbers wrap
   (the 65,536th component's vertex keeps the mark 0; from the 65,537th they equal earlier
   components' numbers, and a vertex whose stored number equals the kept component's is kept with
   it). The kept component is then the largest of the first 32,767 (observed: 32,769 tetrahedra

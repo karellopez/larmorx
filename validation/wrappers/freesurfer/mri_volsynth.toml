@@ -66,3 +66,13 @@ r = lx.freesurfer.mri_volsynth(dim=(64, 64, 32, 1), res=(3, 3, 3, 2), pdf="spher
 "--cp, --sum2, --hsynth" = "programs of their own: use the command line"
 "--no-output" = "writes nothing"
 "--debug" = "what the program says while it runs"
+
+[clean_room]
+crate = "larmorx-fs-scripts"
+record = "freesurfer-volsynth-clean-room"
+about = """
+The same seed gives FreeSurfer's numbers, bit for bit, in every distribution and shape, smoothed and rescaled too. The smoothing through the Fourier
+transform (`fft`) is larmorx's own, in double precision: with FreeSurfer's behaviour asked for (`upstream_defects="reproduce"`) its values are FreeSurfer's
+to a few millionths of the largest; by default the kernel is normalised and its width is in mm (FS-2006).
+
+By default the ratios `tr` and `Fr` are ratios in every frame, where FreeSurfer divides the first alone (FS-2517)."""

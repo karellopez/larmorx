@@ -1,0 +1,32 @@
+# SPDX-License-Identifier: Apache-2.0
+# The Python function lx.freesurfer.mri_matrix_multiply and its page, written by
+# `python -m larmorx_validation wrappers` (validation/wrappers/README.md says what each field is).
+program = "mri_matrix_multiply"
+title = "matrices of files multiplied"
+does = "Multiplies the matrices of transform files, each as it is or inverted, and writes the product."
+about = """
+The product is taken in the order given, first `im`, then the inverses of `iim`; the command takes the two in any order. It reads tkregister's `.dat` and `.reg`, MINC's `.xfm`,
+FSL's matrices (`fsl`) and MATLAB's files. FreeSurfer's scripts of the Talairach transform run it."""
+spec = "specs/freesurfer-classic-small.md"
+records = ["freesurfer-classic-small"]
+returns = "The product (`output`)."
+example = """
+r = lx.freesurfer.mri_matrix_multiply("product.dat", im=["a.dat", "b.dat"], iim=["c.dat"])
+"""
+
+[options]
+"-im" = { is = "file: The matrices.", many = true }
+"-iim" = { is = "file: The matrices whose inverses follow them.", many = true }
+"-fsl" = "flag: Every file is one of FSL's."
+"-bin" = "flag: The product's directions as 1, 0 and -1."
+"-s" = { is = "str: The subject's name in a `.dat`.", name = "subject" }
+"-om" = { is = "file: The product, a `.dat` or a `.xfm` (any name with `fsl`).", name = "output", out = true, main = true }
+
+[left_out]
+"-v" = "says each file as it is read and written"
+
+[clean_room]
+crate = "larmorx-fs-volumes"
+record = "freesurfer-small-transforms"
+about = """
+Its files are FreeSurfer's, digit for digit; by default it differs only where a defect below is corrected (the translations before an `.xfm`)."""

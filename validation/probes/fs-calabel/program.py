@@ -229,6 +229,13 @@ CASES |= {
     "normpd": ("renorm2", ["-normpd", "renorm2a.mgh", "renorm2b.mgh", "renorm2.lta", "renorm2.gca", "out.mgz"], {}),
     "two-contrasts": ("renorm2", ["-prior", "0.5", "renorm2a.mgh", "renorm2b.mgh", "renorm2.lta", "renorm2.gca",
                                   "out.mgz"], {}),
+    # (relay 88) the deviation of a label with several inputs (FS-2198); -fcd with three (FS-2199)
+    "bigventricles-two": ("renorm2", ["-bigventricles", "-prior", "0.5", "vent2a.mgh", "renorm2b.mgh", "renorm2.lta",
+                                      "vent2.gca", "out.mgz"], {}),
+    "fcd-two": ("renorm2", ["-fcd", "-prior", "0.5", "vent2a.mgh", "renorm2b.mgh", "renorm2.lta", "vent2.gca",
+                            "out.mgz"], {}),
+    "fcd-three": ("renorm2", ["-fcd", "-prior", "0.5", "vent2a.mgh", "renorm2b.mgh", "renorm2a.mgh", "renorm2.lta",
+                              "vent3.gca", "out.mgz"], {}),
     "gradients": ("grad", ["-nogibbs", "renorm2a.mgh", "renorm2.lta", "gradx.gca", "out.mgz"], {}),
     "gradients-xy": ("grad", ["-nogibbs", "renorm2a.mgh", "renorm2.lta", "gradxy.gca", "out.mgz"], {}),
     "histogram-of-atlas": ("renorm", ["renorm_s.gca"], {"BUILD_GCA_HISTO": "1"}),
@@ -346,6 +353,48 @@ def label_volumes(own: Path, seg: Path, image: Path) -> dict[str, Path]:
     return files
 
 
+def several_inputs(own: Path, two: Path) -> dict[str, Path]:
+    """fs-careg's atlas of two inputs with other covariances (-15 between any two inputs, their variances about 20):
+    of the same two (``vent2.gca``) and of three (``vent3.gca``, the third as the first); and its first image with
+    each voxel the mean of its neighbourhood (``vent2a.mgh``), so that the ventricles have a rim."""
+    import nibabel as nib
+    import numpy as np
+
+    out = {n: own / n for n in ("vent2.gca", "vent3.gca", "vent2a.mgh")}
+    if all(p.is_file() for p in out.values()):
+        return out
+    b = (two / "renorm2.gca").read_bytes()
+    nodes = struct.unpack(">3i", b[24:36])
+    for name, n in (("vent2.gca", 2), ("vent3.gca", 3)):
+        new, at = bytearray(b[:36] + struct.pack(">i", n) + b[40:44]), 44
+        for _ in range(nodes[0] * nodes[1] * nodes[2]):
+            k, _ = struct.unpack(">2i", b[at : at + 8])
+            new += b[at : at + 8]
+            at += 8
+            for _ in range(k):
+                label, m1, m2, v1, _, v2 = struct.unpack(">i5f", b[at : at + 24])
+                at += 24
+                means, variances = [m1, m2, m1][:n], [v1, v2, v1 + 5.0][:n]
+                upper = [
+                    variances[r] if r == c else (-15.0 if n == 2 else -8.0)
+                    for r in range(n)
+                    for c in range(r, n)
+                ]
+                new += struct.pack(f">i{n + len(upper)}f", label, *means, *upper)
+        out[name].write_bytes(bytes(new) + b[at:])
+    im = nib.load(two / "renorm2a.mgh")
+    a = np.asarray(im.dataobj).astype(np.int64)
+    pad = np.pad(a, 1, mode="edge")
+    near = sum(
+        pad[i : i + 32, j : j + 32, k : k + 32]
+        for i in range(3)
+        for j in range(3)
+        for k in range(3)
+    )
+    nib.save(nib.MGHImage((near // 27).astype(np.uint8), im.affine), out["vent2a.mgh"])
+    return out
+
+
 def inputs(ws: Path, port: Path) -> dict[str, dict[str, Path]]:
     """The three sets of inputs (fs-careg's) and a segmentation for ``-r`` and ``-example``: the
     port's own labels of the 32^3 image, made a byte volume (kept once made)."""
@@ -375,6 +424,7 @@ def inputs(ws: Path, port: Path) -> dict[str, dict[str, Path]]:
                 raise SystemExit(f"no {p}: run fs-careg/program.py --cases small first")
     own = ws / "oracles" / "inputs" / "fs-calabel-program"
     own.mkdir(parents=True, exist_ok=True)
+    sets["renorm2"] |= several_inputs(own, two)
     for which in ("small", "renorm", "mapren"):
         for op, ext in (("statistics", "gca"), ("noise", "mgh")):
             name = f"{which}_s.{ext}"
@@ -580,7 +630,7 @@ def main(argv: list[str] | None = None) -> int:
         sub = SUBFOLDER.get(name)
         do = prepare(root, f"{name}/official", sets[which], sub)
         off = run_official(ws, do, args, extra)
-        row = {"case": name, "status": off["status"]}
+        row = {"case": name, "status": off["status"], "args": [str(x) for x in args]}
         counts["official_ok"] += off["status"] == 0
         for mode in a.modes.split(","):
             dp = prepare(root, f"{name}/{mode}", sets[which], sub)

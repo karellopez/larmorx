@@ -17,7 +17,11 @@ from pathlib import Path
 from larmorx_validation.parity.fmriprep_nodes import root, short
 from larmorx_validation.stages.oracle import Node, OracleRun, read_node
 
-__all__ = ["Recorded", "again", "all_runs"]
+__all__ = ["YARDSTICK", "Recorded", "again", "all_runs", "yardstick"]
+
+#: The anatomies recorded again with 8, 2 and 1 threads for one program (2026-12-25), and three
+#: participants with surfaces: a folder of its own, beside the runs every suite reads.
+YARDSTICK = "fmriprep-25.2.6-yardstick"
 
 #: The participants recorded twice, with other threads (the second for another field map): the
 #: same images and the same anatomical options, so their difference is fMRIPrep's own spread.
@@ -44,11 +48,25 @@ def again(name: str) -> str | None:
     return TWICE.get(name)
 
 
-class Recorded:
-    """One recorded run. ``name``: its folder's, or its start (``ds005003-sub-RS001``)."""
+def yardstick(participant: str) -> dict[int, Recorded]:
+    """The recordings of a participant's anatomy (``ds000228-sub-pixar008``) made to see how much
+    fMRIPrep's own result depends on its threads: by the threads of one program (8, 2, 1)."""
+    base = root()
+    folder = base.parent / YARDSTICK if base is not None else None
+    if folder is None or not folder.is_dir():
+        return {}
+    found = sorted(
+        folder.glob(f"{participant}-anat-omp*"), key=lambda p: -int(p.name.split("omp")[-1])
+    )
+    return {int(p.name.split("omp")[-1]): Recorded(p.name, folder) for p in found}
 
-    def __init__(self, name: str) -> None:
-        folder = root()
+
+class Recorded:
+    """One recorded run. ``name``: its folder's, or its start (``ds005003-sub-RS001``); ``folder``: where
+    the runs are, if not among the ones every suite reads."""
+
+    def __init__(self, name: str, folder: Path | None = None) -> None:
+        folder = folder or root()
         if folder is None:
             raise FileNotFoundError("no recorded fMRIPrep runs (oracles/fmriprep-25.2.6)")
         full = name if (folder / name).is_dir() else f"{name}-noreconall"
@@ -131,7 +149,9 @@ class Recorded:
         found = [
             p
             for p in (self.run.root / "out").rglob(pattern)
-            if p.parent.name == "anat" and ("space-" in pattern or "_space-" not in p.name)
+            if p.parent.name == "anat"
+            and ("space-" in pattern or "_space-" not in p.name)
+            and ("desc-" in pattern or "_desc-" not in p.name)
         ]
         if len(found) != 1:
             raise FileNotFoundError(f"{self.name}: {len(found)} derivatives fit {pattern}")

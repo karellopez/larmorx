@@ -1,0 +1,30 @@
+# SPDX-License-Identifier: Apache-2.0
+# The Python function lx.freesurfer.mri_map_cpdat and its page, written by
+# `python -m larmorx_validation wrappers` (validation/wrappers/README.md says what each field is).
+program = "mri_map_cpdat"
+title = "control points brought to another space"
+does = "Maps a file of control points to another volume's space by a linear transform."
+about = """
+`recon-all -long` brings the control points of a time point to its longitudinal run with it. With `tomni305` and `frommni305` the transform is a subject's own to the MNI305
+space (`talairach.xfm`); `slf` gathers the points of many subjects there."""
+spec = "specs/freesurfer-longitudinal.md"
+records = ["freesurfer-longitudinal"]
+returns = "The points (`output`)."
+subjects = true
+example = """
+r = lx.freesurfer.mri_map_cpdat("tmp/control.dat", "long/tmp/control.dat", lta="tp1_to_tp1.long.base.lta")
+"""
+
+[options]
+"-in, --in" = { is = "file: The points (`tmp/control.dat`).", name = "points", place = true }
+"-out, --out" = { is = "text: The points in the other space.", name = "output", out = true, main = true }
+"-lta, --lta" = "transform: The transform."
+"-tomni305, --tomni305" = "str: A subject, whose points go to the MNI305 space."
+"-frommni305, --frommni305" = "str: A subject, to whose space points of the MNI305 space go."
+"-slf, --slf" = "file: A list of subjects: every point of all of them in the MNI305 space."
+
+[clean_room]
+crate = "larmorx-fs-volumes"
+record = "freesurfer-small-transforms"
+about = """
+Its points are FreeSurfer's, digit for digit; by default it differs only where a defect below is corrected (points in scanner coordinates with `slf`)."""

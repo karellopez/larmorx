@@ -111,6 +111,37 @@ XOPTS = [
     C("folder", ["d"], {"d/x": "x"}),
 ]
 
+#: An expert file with most of what a line can be.
+EXPERT = (
+    "mri_fill -a 1\n  mri_segment  -wlo\t3 -whi 4\n# mri_fill -b\nmri_fill -c # said\n"
+    "mris_smooth\nmri_fill -d '2 3'\nMRI_FILL -e\nmri_fill2 -f\n01 -g\n"
+)
+GETXOPTS = [
+    C("none", []),
+    C("key-only", ["mri_fill"]),
+    C("missing", ["mri_fill", "x"]),
+    C("missing-second", ["mri_fill", "x", "y"], {"x": EXPERT}),
+    C("empty", ["mri_fill", "x"], {"x": ""}),
+    C("twice", ["mri_fill", "x"], {"x": EXPERT}),
+    C("blanks-and-tabs", ["mri_segment", "x"], {"x": EXPERT}),
+    C("no-options", ["mris_smooth", "x"], {"x": EXPERT}),
+    C("not-there", ["mri_nothing", "x"], {"x": EXPERT}),
+    C("part-of-a-name", ["mri_fil", "x"], {"x": EXPERT}),
+    C("number", ["1", "x"], {"x": EXPERT}),
+    C("number-with-a-point", ["1.0", "x"], {"x": EXPERT}),
+    C("two-files", ["mri_fill", "x", "y"], {"x": EXPERT, "y": "mri_fill -z\nother -y\n"}),
+    C("two-files-second-only", ["other", "x", "y"], {"x": EXPERT, "y": "mri_fill -z\nother -y"}),
+    C("no-new-line", ["a", "x"], {"x": "a -b"}),
+    C("carriage-returns", ["a", "x"], {"x": "a -b\r\na -c\r\n"}),
+    C("folder", ["a", "d", "x"], {"d/x": "a -b\n", "x": "a -c\n"}),
+    C("only-n", ["a", "x"], {"x": "a -n\n"}),
+    C("n-and-a-value", ["a", "x"], {"x": "a -n 3\n"}),
+    C("backslashes", ["a", "x"], {"x": "a -b \\t \\\\ c\\101\n"}),
+    C("pattern", ["a", "x"], {"x": "a -b *\n", "one.txt": "", "two.txt": ""}),
+    C("braces", ["a", "x"], {"x": "a -b p{1,2}q\n"}),
+    C("quotes", ["a", "x"], {"x": "a -b \"c d\" 'e  f'\n"}),
+]  # fmt: skip
+
 STEM = [
     C("none", []),
     C("two", ["a.mgz", "b.mgz"]),
@@ -781,6 +812,7 @@ ADD += [H("real", "b", "three")]
 CALLS: dict[str, list[Call]] = {
     "UpdateNeeded": UPDATE,
     "fsr-checkxopts": XOPTS,
+    "fsr-getxopts": GETXOPTS,
     "fname2stem": STEM,
     "csvprint": CSV,
     "rca-config": RCA,

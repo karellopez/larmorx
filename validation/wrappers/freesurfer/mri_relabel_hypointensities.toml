@@ -26,3 +26,14 @@ output = { is = "volume: The segmentation with these voxels as 77.", out = true,
 [left_out]
 "-debug_voxel" = "printed, and without an effect on anything"
 "--help, --version, -?, -U" = "FreeSurfer's texts"
+
+[clean_room]
+crate = "larmorx-fs-scripts"
+record = "freesurfer-relabel-hypointensities-clean-room"
+about = """
+The voxels of each hemisphere's cortex are tested on all threads. With FreeSurfer's behaviour asked for (`upstream_defects="reproduce"`) the segmentation is
+FreeSurfer's on every recorded head, voxel for voxel. By default it is the same but for a cortex voxel more than 8 mm from every vertex of the
+surface: FreeSurfer never changes one; larmorx asks whether it lies inside, and makes it dark white matter then (FS-1647: none or a few voxels on most
+of the recorded heads, 240 on the one with a glioma).
+
+**Speed**, a first estimate on a busy machine: a recorded head in 1.1 s on one thread and 0.6 s on four (FreeSurfer: 11 s)."""

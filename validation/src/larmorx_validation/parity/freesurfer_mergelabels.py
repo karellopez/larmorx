@@ -36,7 +36,8 @@ def fill(where: Path) -> None:
 
 
 TWO = "-i a.label -i b.label"
-#: What FreeSurfer's script says in every run, and larmorx only with `reproduce`, without a notice by default (FS-1972).
+#: What FreeSurfer's script says in every run without `fsfast/bin` on the PATH, as here, and larmorx only with `reproduce`, without a notice by
+#: default (FS-1972).
 SAID = "getpwdcmd: Command not found.\n"
 
 

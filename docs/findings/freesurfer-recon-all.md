@@ -70,8 +70,11 @@ settings before the arguments. 31 blocks have a function of their own.
 | FS-2081 | the order of a time point's runs in `longmc` | `find ... -iname "[0-9][0-9][0-9].mgz"` prints a folder's entries as the file system gives them (a commented `ls` above it was sorted) |
 | FS-2082 | a failed `make_upright` ends with status 0 | nothing looks at `$status`, and the last command is an `echo` |
 | FS-2083 | the base's missing `norm.mgz` | `mri_add_new_tp` tests `$newtpvol` twice |
-| FS-2084 | `Division by 0.`; `001.MGZ` | `if($dname == ".")` with `/`; `-iname` finds what `fname2stem` does not know |
+| FS-2084 | `Division by 0.`; `001.MGZ` | `if($dname == ".")` with `/`, and `if($fname != $tmp)` for the name `/` itself; `-iname` finds what `fname2stem` does not know |
 | FS-2085 | `mri/orig_nu.log` of `-long` holds only the times | line 2189: `if($RunIt) $fs_time $cmd >& orig_nu.log`: `time -o /dev/stdout` opens the file again and empties it, and its line lies over the program's; tcsh opens the file of a one-line `if` before it looks at the condition, so `-dontrun` empties it |
+| FS-2200 | `longmc -conf2hires -no-force-update` leaves `rawavg.mgz` in the old place | `UpdateNeeded $rawvol $raw2confreg $srcvol`: `$tpNtobase_regfile` is not among the sources, as it is for `orig.mgz` a few lines above |
+| FS-2201 | `mri_add_new_tp b/ three/`: names such as `three_to_b/.lta` | `$1` and `$2` as given; `longmc` and `rca-base-init` take `basename` ("remove trailing /") |
+| FS-2202 | after a failed `mri_concatenate_lta` the next try is refused | `echo $newtpid >> base-tps` stands before the command |
 
 FS-1274 (a subject whose name holds `-help` or `-version`: `sub-version2` makes recon-all print its build stamp and
 end with status 0, nothing done), FS-1277 and FS-1278 are every script's; here they reach the subject's name.

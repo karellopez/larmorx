@@ -15,7 +15,7 @@ use crate::forms::Text;
 use crate::names::{self, c_str, format, text};
 use crate::read;
 use crate::rings::{Found, Rings};
-use crate::shape::{Shape, form};
+use crate::shape::{Four, Shape, form};
 use crate::surface::Surface;
 
 /// The room of FreeSurfer's line.
@@ -177,7 +177,7 @@ fn from_text(p: &mut Process, s: &mut Shape, file: &[u8]) -> Result<i32, Stop> {
             }
         }
         let [x, y, z] = last.map(|c| sse::narrow(c.unwrap_or(0.0)));
-        s.at[v] = [x, y, z, 0.0];
+        s.put(v, [x, y, z, 0.0]);
     }
     Ok(0)
 }
@@ -209,7 +209,7 @@ fn from_binary(p: &mut Process, s: &mut Shape, file: &[u8]) -> Result<i32, Stop>
                 p.fread_float(&mut fp)
             };
         }
-        s.at[v] = at;
+        s.put(v, at);
     }
     Ok(0)
 }
@@ -294,6 +294,12 @@ fn from_gifti(p: &mut Process, s: &mut Shape, file: &[u8]) -> Result<i32, Stop> 
 }
 
 impl Shape {
+    /// A vertex at a place of a patch's file. The normal it had belongs to the surface the patch was cut from: where the patch gives it none
+    /// (as many of its faces up as down, all in one plane: FS-121) it has none, and nothing is bent there.
+    fn put(&mut self, v: usize, at: Four) {
+        (self.at[v], self.normal[v]) = (at, [0.0; 4]);
+    }
+
     /// Every vertex without a face or without a neighbour ripped.
     fn rip_alone(&mut self) {
         for v in 0..self.vertices() {

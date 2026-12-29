@@ -5,7 +5,8 @@
 # Windows name does to a program's text (batches 177 and 178 were red on GitHub for that).
 # The extension is cross-built first by `cross_build.sh <dir> . build --locked --release -p larmorx-py` (from the same HEAD).
 # uv's Python 3.12 and the project's test group; everything in one folder of %TEMP% that is removed at the end, no drive letter of
-# its own: the names are as long and as full of backslashes as GitHub's. Left out: test_smoke.py, which asks the
+# its own: the names are as long and as full of backslashes as GitHub's. What it cannot show: a golden case that falls back on /tmp, where
+# this machine has a C:\tmp (../no-tmp-folder/golden.sh shows it, on Linux). Left out: test_smoke.py, which asks the
 # installed wheel's metadata (nothing is installed here). Run from the repository's root; exit status 0 when all pass.
 set -eu
 [ $# -ge 2 ] || { echo "usage: ci_tests.sh <dir> <ssh host> [pytest arguments...]" >&2; exit 2; }

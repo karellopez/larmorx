@@ -636,6 +636,142 @@ origin = "MGH: Talairach failure detection (talairach_afd)"
 proposed_home = "larmorx-freesurfer, or fetched (rule 2: FreeSurfer's terms allow it)"
 
 [[file]]
+path = "lib/bem/ic0.tri"
+kind = "mesh (icosahedron)"
+bytes = 698
+sha256 = "80346ab56604c1fb4e4150436f50660d4c0aac5464c74fcfad226448f409fc2a"
+programs = []
+streams = []
+conditional_streams = []
+evidence = ["freesurfer-data-download/opened.sh (2026-12-27)"]
+tag_path = "distribution/lib/bem/ic0.tri"
+served = "FreeSurfer's git-annex remote (key SHA256-s698--80346ab56604c1fb4e4150436f50660d4c0aac5464c74fcfad226448f409fc2a)"
+url = "https://surfer.nmr.mgh.harvard.edu/pub/dist/freesurfer/repo/annex.git/annex/objects/29e/1a3/SHA256-s698--80346ab56604c1fb4e4150436f50660d4c0aac5464c74fcfad226448f409fc2a/SHA256-s698--80346ab56604c1fb4e4150436f50660d4c0aac5464c74fcfad226448f409fc2a"
+url_status = "200"
+licence = "FreeSurfer licence (Part B; docs/freesurfer/third-party.md section 2)"
+origin = "MGH (FreeSurfer)"
+proposed_home = "larmorx-freesurfer, or fetched (rule 2: FreeSurfer's terms allow it)"
+
+[[file]]
+path = "lib/bem/ic1.tri"
+kind = "mesh (icosahedron)"
+bytes = 2588
+sha256 = "bb648aa63c6a12f3208f95565c0cc21b8358c5c89ed8822b183a049b6bc8ea91"
+programs = []
+streams = []
+conditional_streams = []
+evidence = ["freesurfer-data-download/opened.sh (2026-12-27)"]
+tag_path = "distribution/lib/bem/ic1.tri"
+served = "FreeSurfer's git-annex remote (key SHA256-s2588--bb648aa63c6a12f3208f95565c0cc21b8358c5c89ed8822b183a049b6bc8ea91)"
+url = "https://surfer.nmr.mgh.harvard.edu/pub/dist/freesurfer/repo/annex.git/annex/objects/1f2/48a/SHA256-s2588--bb648aa63c6a12f3208f95565c0cc21b8358c5c89ed8822b183a049b6bc8ea91/SHA256-s2588--bb648aa63c6a12f3208f95565c0cc21b8358c5c89ed8822b183a049b6bc8ea91"
+url_status = "200"
+licence = "FreeSurfer licence (Part B; docs/freesurfer/third-party.md section 2)"
+origin = "MGH (FreeSurfer)"
+proposed_home = "larmorx-freesurfer, or fetched (rule 2: FreeSurfer's terms allow it)"
+
+[[file]]
+path = "lib/bem/ic2.tri"
+kind = "mesh (icosahedron)"
+bytes = 10148
+sha256 = "f97c8e73cf50edb3fa6d60bf0ae087615690e059a8111d7b8fdfd3dcf017bd79"
+programs = []
+streams = []
+conditional_streams = []
+evidence = ["freesurfer-data-download/opened.sh (2026-12-27)"]
+tag_path = "distribution/lib/bem/ic2.tri"
+served = "FreeSurfer's git-annex remote (key SHA256-s10148--f97c8e73cf50edb3fa6d60bf0ae087615690e059a8111d7b8fdfd3dcf017bd79)"
+url = "https://surfer.nmr.mgh.harvard.edu/pub/dist/freesurfer/repo/annex.git/annex/objects/a86/0ac/SHA256-s10148--f97c8e73cf50edb3fa6d60bf0ae087615690e059a8111d7b8fdfd3dcf017bd79/SHA256-s10148--f97c8e73cf50edb3fa6d60bf0ae087615690e059a8111d7b8fdfd3dcf017bd79"
+url_status = "200"
+licence = "FreeSurfer licence (Part B; docs/freesurfer/third-party.md section 2)"
+origin = "MGH (FreeSurfer)"
+proposed_home = "larmorx-freesurfer, or fetched (rule 2: FreeSurfer's terms allow it)"
+
+[[file]]
+path = "lib/bem/ic3.tri"
+kind = "mesh (icosahedron)"
+bytes = 40388
+sha256 = "d0cb6c9068defed02860ce5bb2f492a8ba65c8ce8fd0a4f6816c1d55e696aa47"
+programs = []
+streams = []
+conditional_streams = []
+evidence = ["freesurfer-data-download/opened.sh (2026-12-27)"]
+tag_path = "distribution/lib/bem/ic3.tri"
+served = "FreeSurfer's git-annex remote (key SHA256-s40388--d0cb6c9068defed02860ce5bb2f492a8ba65c8ce8fd0a4f6816c1d55e696aa47)"
+url = "https://surfer.nmr.mgh.harvard.edu/pub/dist/freesurfer/repo/annex.git/annex/objects/a27/3c4/SHA256-s40388--d0cb6c9068defed02860ce5bb2f492a8ba65c8ce8fd0a4f6816c1d55e696aa47/SHA256-s40388--d0cb6c9068defed02860ce5bb2f492a8ba65c8ce8fd0a4f6816c1d55e696aa47"
+url_status = "200"
+licence = "FreeSurfer licence (Part B; docs/freesurfer/third-party.md section 2)"
+origin = "MGH (FreeSurfer)"
+proposed_home = "larmorx-freesurfer, or fetched (rule 2: FreeSurfer's terms allow it)"
+
+[[file]]
+path = "lib/bem/ic4.tri"
+kind = "mesh (icosahedron)"
+bytes = 207432
+sha256 = "95cc8e50f48df9b2a7a8558c9837becfa486f7562f2d9ae6fee4cc7aad341d13"
+programs = ["mri_watershed", "mris_ca_label"]
+streams = ["classic", "v8"]
+conditional_streams = []
+evidence = ["freesurfer-data-download/opened.sh (2026-12-27)"]
+tag_path = "distribution/lib/bem/ic4.tri"
+served = "FreeSurfer's git-annex remote (key SHA256-s207432--95cc8e50f48df9b2a7a8558c9837becfa486f7562f2d9ae6fee4cc7aad341d13)"
+url = "https://surfer.nmr.mgh.harvard.edu/pub/dist/freesurfer/repo/annex.git/annex/objects/6f5/30a/SHA256-s207432--95cc8e50f48df9b2a7a8558c9837becfa486f7562f2d9ae6fee4cc7aad341d13/SHA256-s207432--95cc8e50f48df9b2a7a8558c9837becfa486f7562f2d9ae6fee4cc7aad341d13"
+url_status = "200"
+licence = "FreeSurfer licence (Part B; docs/freesurfer/third-party.md section 2)"
+origin = "MGH (FreeSurfer)"
+proposed_home = "larmorx-freesurfer, or fetched (rule 2: FreeSurfer's terms allow it)"
+
+[[file]]
+path = "lib/bem/ic5.tri"
+kind = "mesh (icosahedron)"
+bytes = 712830
+sha256 = "f675e0b9b289b43da3599e19ce3dfbc0e76ce5de0df72dca1f73443392e38f76"
+programs = ["mri_watershed"]
+streams = ["classic"]
+conditional_streams = []
+evidence = ["freesurfer-data-download/opened.sh (2026-12-27)"]
+tag_path = "distribution/lib/bem/ic5.tri"
+served = "FreeSurfer's git-annex remote (key SHA256-s712830--f675e0b9b289b43da3599e19ce3dfbc0e76ce5de0df72dca1f73443392e38f76)"
+url = "https://surfer.nmr.mgh.harvard.edu/pub/dist/freesurfer/repo/annex.git/annex/objects/d33/4ee/SHA256-s712830--f675e0b9b289b43da3599e19ce3dfbc0e76ce5de0df72dca1f73443392e38f76/SHA256-s712830--f675e0b9b289b43da3599e19ce3dfbc0e76ce5de0df72dca1f73443392e38f76"
+url_status = "200"
+licence = "FreeSurfer licence (Part B; docs/freesurfer/third-party.md section 2)"
+origin = "MGH (FreeSurfer)"
+proposed_home = "larmorx-freesurfer, or fetched (rule 2: FreeSurfer's terms allow it)"
+
+[[file]]
+path = "lib/bem/ic6.tri"
+kind = "mesh (icosahedron)"
+bytes = 3108990
+sha256 = "8075c5e33b7b8d54babecf836d7b64ef89898c70a0af8d902c92c7d4dc31ac87"
+programs = []
+streams = []
+conditional_streams = []
+evidence = ["freesurfer-data-download/opened.sh (2026-12-27)"]
+tag_path = "distribution/lib/bem/ic6.tri"
+served = "FreeSurfer's git-annex remote (key SHA256-s3108990--8075c5e33b7b8d54babecf836d7b64ef89898c70a0af8d902c92c7d4dc31ac87)"
+url = "https://surfer.nmr.mgh.harvard.edu/pub/dist/freesurfer/repo/annex.git/annex/objects/956/94d/SHA256-s3108990--8075c5e33b7b8d54babecf836d7b64ef89898c70a0af8d902c92c7d4dc31ac87/SHA256-s3108990--8075c5e33b7b8d54babecf836d7b64ef89898c70a0af8d902c92c7d4dc31ac87"
+url_status = "200"
+licence = "FreeSurfer licence (Part B; docs/freesurfer/third-party.md section 2)"
+origin = "MGH (FreeSurfer)"
+proposed_home = "fetched on first use (rule 3: large)"
+
+[[file]]
+path = "lib/bem/ic7.tri"
+kind = "mesh (icosahedron)"
+bytes = 13368214
+sha256 = "cdd2761f0921a05d4959eb5b200fc3c65c0344a575809b0b09458299d90a1e6d"
+programs = ["mris_ca_label"]
+streams = ["classic", "v8"]
+conditional_streams = []
+evidence = ["freesurfer-data-download/opened.sh (2026-12-27)"]
+tag_path = "distribution/lib/bem/ic7.tri"
+served = "FreeSurfer's git-annex remote (key SHA256-s13368214--cdd2761f0921a05d4959eb5b200fc3c65c0344a575809b0b09458299d90a1e6d)"
+url = "https://surfer.nmr.mgh.harvard.edu/pub/dist/freesurfer/repo/annex.git/annex/objects/7d2/f43/SHA256-s13368214--cdd2761f0921a05d4959eb5b200fc3c65c0344a575809b0b09458299d90a1e6d/SHA256-s13368214--cdd2761f0921a05d4959eb5b200fc3c65c0344a575809b0b09458299d90a1e6d"
+url_status = "200"
+licence = "FreeSurfer licence (Part B; docs/freesurfer/third-party.md section 2)"
+origin = "MGH (FreeSurfer)"
+proposed_home = "fetched on first use (rule 3: large)"
+
+[[file]]
 path = "mni/etc/mni_autoreg/mritotal.cfg"
 kind = "MINC configuration"
 bytes = 1616

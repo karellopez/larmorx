@@ -2,9 +2,13 @@
 //! The search for a defect's best patch as FreeSurfer makes it (`specs/mris_fix_topology.md` §4d): generations of ten orders, the best
 //! kept, crossed and mutated.
 //!
-//! The draws come from one stream, and what is drawn next hangs on one question only: is a child better than the best so far? It hardly
-//! ever is. So a generation's orders are drawn as if none were, and judged side by side; their results are taken in turn, and where one
-//! is better, what was drawn after it is drawn again from where the stream stood. The answer is the one of a single thread.
+//! The draws come from one stream, and what is drawn next hangs on one question only: is a child better than the best so far? It seldom
+//! is. So a generation's orders are drawn as if none were, one while those before it are judged side by side; their results are taken in
+//! turn, and where a child is better nothing more is begun, and what was drawn after it is drawn again from where the stream stood. The
+//! answer is the one of a single thread.
+
+use std::collections::HashMap;
+use std::sync::{Arc, Mutex, PoisonError};
 
 use larmorx_core::defects::{FS_1565, FS_1566};
 use larmorx_core::math;
@@ -12,7 +16,7 @@ use larmorx_fs_core::process::codes;
 use larmorx_fs_core::{Process, Stop};
 use larmorx_fs_surf::threads::each;
 
-use super::bench::Bench;
+use super::bench::{Bench, Crossing};
 use super::clusters::{clusters, first_order, mutate};
 use super::draws::Draws;
 use super::fitness::{Fitness, Judge, Room};
@@ -100,8 +104,80 @@ impl Best {
 /// An order and how likely its patch is.
 #[derive(Clone, Default)]
 struct Candidate {
-    order: Vec<u32>,
+    order: Arc<Vec<u32>>,
     fitness: f64,
+}
+
+/// What an order is made from: one that is there, or two whose edges it takes in turns.
+#[derive(Clone)]
+enum Base {
+    Of(Arc<Vec<u32>>),
+    Mix(Arc<Vec<u32>>, Arc<Vec<u32>>),
+}
+
+/// An order to be judged: what it is made from, and which of its places are exchanged then, in turn.
+struct Job {
+    base: Base,
+    swaps: Vec<[u32; 2]>,
+    /// Whether what is drawn after it is another if it is the best so far.
+    turns: bool,
+    /// By which other parent a child was made, and where the stream stands after its draws.
+    other: usize,
+    after: Draws,
+}
+
+impl Job {
+    /// One that is drawn already.
+    fn of(order: Arc<Vec<u32>>) -> Job {
+        Job {
+            base: Base::Of(order),
+            swaps: Vec::new(),
+            turns: false,
+            other: 0,
+            after: Draws::none(),
+        }
+    }
+
+    fn order(&self) -> Arc<Vec<u32>> {
+        let mut order = match &self.base {
+            Base::Of(a) if self.swaps.is_empty() => return a.clone(),
+            Base::Of(a) => a.to_vec(),
+            Base::Mix(a, b) => mix(a, b),
+        };
+        for &[i, j] in &self.swaps {
+            order.swap(i as usize, j as usize);
+        }
+        Arc::new(order)
+    }
+}
+
+/// A job done.
+struct Done {
+    job: Job,
+    order: Arc<Vec<u32>>,
+    judged: Judged,
+}
+
+impl Done {
+    fn candidate(self) -> Candidate {
+        Candidate {
+            fitness: self.judged.fitness.whole,
+            order: self.order,
+        }
+    }
+}
+
+/// What the threads that judge share.
+struct Desk<I> {
+    /// The jobs not begun yet, and how many are begun.
+    jobs: I,
+    begun: usize,
+    /// Those that are done, and how many have been looked at in turn.
+    done: Vec<Option<Result<Done, Stop>>>,
+    seen: usize,
+    best: f64,
+    /// Whether nothing more is to be begun.
+    over: bool,
 }
 
 /// What a judged patch leaves.
@@ -115,6 +191,35 @@ struct Judged {
     /// The vertices without a direction it met.
     flat: Vec<(u32, Flat)>,
     trouble: Trouble,
+}
+
+impl Judged {
+    fn new(room: &mut Room, fitness: Fitness) -> Judged {
+        let inside = &room.patch.inside;
+        Judged {
+            fitness,
+            moved: inside
+                .iter()
+                .map(|&v| (v, room.moved[v as usize]))
+                .collect(),
+            counts: [
+                inside.len(),
+                room.patch.taken.len(),
+                room.patch.faces.len(),
+                0,
+            ],
+            flat: std::mem::take(&mut room.lay.flat),
+            trouble: room.patch.trouble,
+        }
+    }
+
+    /// The same patch made again: what is left out of it, and what went wrong on the way, are this time's.
+    fn again(mut self, room: &Room, gone: &[bool]) -> Judged {
+        let left = gone.iter().filter(|g| !**g).count();
+        self.counts[3] = left - room.patch.inside.len();
+        self.trouble = room.patch.trouble;
+        self
+    }
 }
 
 /// How far each of the defect's vertices moved in the patches that used it, on average.
@@ -226,6 +331,8 @@ pub(crate) struct Search<'a> {
     saver: Option<&'a Saver<'a>>,
     places: Vec<u32>,
     rooms: Vec<Room>,
+    /// The patches judged so far, by their edges in the order they were taken: one in ten is made again.
+    known: Mutex<HashMap<Vec<u32>, Judged>>,
     gone: Vec<bool>,
     gone_by: Vec<u8>,
     uses: Vec<Use>,
@@ -243,6 +350,8 @@ pub(crate) struct Search<'a> {
     won: [usize; 2],
     /// The same of the bests alone, a mutated crossover in both.
     sum: [usize; 2],
+    /// Whether a replacement of this generation was the best so far.
+    replaced: bool,
 }
 
 impl<'a> Search<'a> {
@@ -279,6 +388,7 @@ impl<'a> Search<'a> {
             saver,
             places,
             rooms,
+            known: Mutex::default(),
             gone: vec![false; b.kept],
             gone_by: vec![0; b.kept],
             uses: vec![Use::default(); b.kept],
@@ -293,54 +403,89 @@ impl<'a> Search<'a> {
             tried: [0; 2],
             won: [0; 2],
             sum: [0; 2],
+            replaced: false,
         }
     }
 
-    /// The patches of some orders, judged side by side.
-    fn score(&mut self, orders: &[&[u32]]) -> Result<Vec<Judged>, Stop> {
+    /// Jobs done side by side, in their turn: each is drawn when a thread is free for it. After one that changes what is drawn after it
+    /// none is given back.
+    fn score(&mut self, jobs: impl Iterator<Item = Job> + Send) -> Result<Vec<Done>, Stop> {
         let (b, judge, gone) = (self.b, self.judge, &self.gone[..]);
-        let mut out: Vec<Result<Judged, Stop>> = Vec::new();
-        out.resize_with(orders.len(), || Ok(Judged::default()));
-        let many = self.rooms.len().min(orders.len()).max(1);
-        let next = std::sync::atomic::AtomicUsize::new(0);
-        let slots: Vec<std::sync::Mutex<&mut Result<Judged, Stop>>> =
-            out.iter_mut().map(std::sync::Mutex::new).collect();
-        each(
-            many,
-            self.rooms[..many].iter_mut().collect(),
-            |room: &mut Room| {
-                loop {
-                    let i = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-                    let Some(order) = orders.get(i) else {
-                        break;
+        let (known, remembers) = (&self.known, judge.pull.remembers());
+        let desk = Mutex::new(Desk {
+            jobs,
+            begun: 0,
+            done: Vec::new(),
+            seen: 0,
+            best: self.best_fitness,
+            over: false,
+        });
+        let open = || desk.lock().unwrap_or_else(PoisonError::into_inner);
+        let work = |room: &mut Room| {
+            loop {
+                let (k, job) = {
+                    let mut d = open();
+                    if d.over {
+                        return;
+                    }
+                    let Some(job) = d.jobs.next() else {
+                        d.over = true;
+                        return;
                     };
-                    let judged = judge.score(room, b, order, gone).map(|fitness| {
-                        let inside = &room.patch.inside;
-                        let left = gone.iter().filter(|g| !**g).count();
-                        Judged {
-                            fitness,
-                            moved: inside
-                                .iter()
-                                .map(|&v| (v, room.moved[v as usize]))
-                                .collect(),
-                            counts: [
-                                inside.len(),
-                                room.patch.taken.len(),
-                                room.patch.faces.len(),
-                                left - inside.len(),
-                            ],
-                            flat: std::mem::take(&mut room.lay.flat),
-                            trouble: room.patch.trouble,
+                    d.done.push(None);
+                    d.begun += 1;
+                    (d.begun - 1, job)
+                };
+                let order = job.order();
+                room.patch.make(b, &order, gone);
+                let known = || known.lock().unwrap_or_else(PoisonError::into_inner);
+                let before = if remembers {
+                    None
+                } else {
+                    known().get(&room.patch.taken).cloned()
+                };
+                let judged = match before {
+                    Some(j) => Ok(j),
+                    None => judge.score_made(room, b).map(|fitness| {
+                        let j = Judged::new(room, fitness);
+                        if !remembers {
+                            known().insert(room.patch.taken.clone(), j.clone());
                         }
-                    });
-                    if let Ok(mut to) = slots[i].lock() {
-                        **to = judged;
+                        j
+                    }),
+                };
+                let done = judged.map(|j| Done {
+                    judged: j.again(room, gone),
+                    job,
+                    order,
+                });
+                let mut d = open();
+                // (one begun after the last that counts has no place any more)
+                if let Some(to) = d.done.get_mut(k) {
+                    *to = Some(done);
+                }
+                while let Some(Some(next)) = d.done.get(d.seen) {
+                    let (better, turns, failed) = match next {
+                        Ok(n) => (n.judged.fitness.whole, n.job.turns, false),
+                        Err(_) => (f64::NAN, false, true),
+                    };
+                    d.seen += 1;
+                    let is_best = better > d.best;
+                    if is_best {
+                        d.best = better;
+                    }
+                    if failed || (is_best && turns) {
+                        d.over = true;
+                        let seen = d.seen;
+                        d.done.truncate(seen);
+                        break;
                     }
                 }
-            },
-        );
-        drop(slots);
-        out.into_iter().collect()
+            }
+        };
+        each(self.rooms.len(), self.rooms.iter_mut().collect(), work);
+        let desk = desk.into_inner().unwrap_or_else(PoisonError::into_inner);
+        desk.done.into_iter().flatten().collect()
     }
 
     /// A judged patch counted at the vertices it used.
@@ -445,12 +590,12 @@ impl<'a> Search<'a> {
         let n = self.b.edges.len();
         let g = self.run.draws();
         let crossing = self.b.crossing.as_deref();
-        let orders: Vec<Vec<u32>> = (0..count)
-            .map(|i| first_order(i, n, &groups, crossing, g))
+        let orders: Vec<Job> = (0..count)
+            .map(|i| Job::of(Arc::new(first_order(i, n, &groups, crossing, g))))
             .collect();
-        let refs: Vec<&[u32]> = orders.iter().map(Vec::as_slice).collect();
-        let judged = self.score(&refs)?;
-        for (i, (order, j)) in orders.iter().zip(&judged).enumerate() {
+        let done = self.score(orders.into_iter())?;
+        for (i, d) in done.iter().enumerate() {
+            let (order, j) = (&d.order[..], &d.judged);
             self.meet(j)?;
             let f = j.fitness.whole;
             if self.o.select {
@@ -485,14 +630,7 @@ impl<'a> Search<'a> {
                 break;
             }
         }
-        Ok(orders
-            .into_iter()
-            .zip(&judged)
-            .map(|(order, j)| Candidate {
-                order,
-                fitness: j.fitness.whole,
-            })
-            .collect())
+        Ok(done.into_iter().map(Done::candidate).collect())
     }
 
     /// The patches by their ranks.
@@ -589,6 +727,8 @@ impl<'a> Search<'a> {
         let replaced = tenth(m).min(m - elite.min(m));
         let children = m.saturating_sub(elite + replaced);
         let [mean, sd] = Search::spread(&all);
+        // (rounding may leave less than nothing under the root: 0 here, no number in the generations' lines)
+        let sd = if sd.is_nan() { 0.0 } else { sd };
         let place = (0..m).fold(0, |b, i| {
             if all[i].fitness > all[b].fitness {
                 i
@@ -609,37 +749,30 @@ impl<'a> Search<'a> {
         while idle < unchanged && g != self.o.generations {
             let rank = self.ranks(&all);
             let mut next: Vec<Candidate> = (0..elite).map(|r| all[rank[r]].clone()).collect();
-            for r in 0..replaced {
-                let mut order = all[rank[r]].order.clone();
-                mutate(&mut order, self.b.crossing.as_deref(), self.run.draws());
-                self.tried[0] += 1;
-                let j = self.score(&[&order])?;
-                let at = next.len();
-                let f = j[0].fitness.whole;
-                let t = format!(
-                    "replacement {r} MUTATION: new optimal fitness found at {at}: {}\n",
-                    text("%2.4e", f)
-                );
-                self.meet(&j[0])?;
-                if self.take(&order, &j[0], &t) {
-                    idle = 0;
-                    self.sum[0] += 1;
-                    self.won[0] += 1;
-                    // (named by its parent's place, a crossover by its parents' ranks: observed)
-                    let at = rank[r];
-                    self.save(&all[at].order, &format!("surf_{}_{at}", g - 1))?;
-                    self.save_best(&order, Some(format!("best_{g}_{at}m")))?;
-                    self.save_movie(&order)?;
-                    if self.is_enough() {
-                        return Ok(self.end());
+            // the replacements are drawn first, then the parents, then the children
+            let last_place = self.b.edges.len();
+            let crossing = self.b.crossing.as_deref();
+            let ahead: Vec<Job> = (0..replaced)
+                .map(|r| {
+                    let base = all[rank[r]].order.clone();
+                    let g = self.run.draws();
+                    let (base, swaps) = mutated(Base::Of(base), last_place, crossing, g);
+                    Job {
+                        base,
+                        swaps,
+                        turns: false,
+                        other: 0,
+                        after: g.clone(),
                     }
-                }
-                next.push(Candidate { order, fitness: f });
-            }
+                })
+                .collect();
             let parents = self.parents(&all, &rank, chosen, children);
-            self.cross(&all, &rank, &parents, &mut next, g)?;
+            self.cross(&all, &rank, (ahead, &parents), &mut next, g)?;
             if self.is_enough() {
                 return Ok(self.end());
+            }
+            if std::mem::take(&mut self.replaced) {
+                idle = 0;
             }
             all = next;
             g += 1;
@@ -751,8 +884,12 @@ impl<'a> Search<'a> {
                     order.clone()
                 })
                 .collect();
-            let refs: Vec<&[u32]> = orders.iter().map(Vec::as_slice).collect();
-            for (order, j) in orders.iter().zip(self.score(&refs)?) {
+            let jobs = orders.into_iter().map(|o| Job::of(Arc::new(o)));
+            for Done {
+                order, judged: j, ..
+            } in self.score(jobs)?
+            {
+                let order = &order[..];
                 if i % 100 == 0 {
                     self.p.put_err(format!("iteration {i}\n").as_bytes());
                 }
@@ -781,17 +918,22 @@ impl<'a> Search<'a> {
         Ok(best)
     }
 
-    /// The children of a generation, drawn ahead, judged side by side and taken in turn.
+    /// The replacements and the children of a generation, drawn ahead, judged side by side and taken in turn.
     fn cross(
         &mut self,
         all: &[Candidate],
         rank: &[usize],
-        parents: &[usize],
+        (replaced, parents): (Vec<Job>, &[usize]),
         next: &mut Vec<Candidate>,
         generation: i32,
     ) -> Result<(), Stop> {
         let children = parents.len();
         if children > 0 && parents.iter().all(|r| *r == parents[0]) {
+            // (the replacements come first all the same)
+            for (r, d) in self.score(replaced.into_iter())?.into_iter().enumerate() {
+                self.replace(all, (r, rank[r]), &d, next.len(), generation)?;
+                next.push(d.candidate());
+            }
             self.p.note(
                 &FS_1566,
                 "no second parent: an error (FreeSurfer looks for one for ever)",
@@ -802,19 +944,27 @@ impl<'a> Search<'a> {
             )?;
             return Err(Stop::Exit(1));
         }
-        /// A child, its mutation, and the stream between the two.
-        struct Drawn {
-            other: usize,
-            order: Vec<u32>,
-            mutated: Vec<u32>,
-            between: Draws,
-        }
-        let mut done = 0;
-        while done < children {
-            // every child from here on, drawn as if none were better
-            let mut ahead: Vec<Drawn> = Vec::new();
+        let (n, crossing) = (self.b.edges.len(), self.b.crossing.as_deref());
+        let first = replaced.len();
+        let mut replaced = replaced.into_iter();
+        let (mut met, mut done) = (0, 0);
+        loop {
             let mut g = self.run.draws().clone();
-            for &own in &parents[done..] {
+            // the replacements not judged yet, then every child from here on and its mutation, drawn as if none were better
+            let mut own = parents[done..].iter();
+            let mut child: Option<(Base, usize)> = None;
+            let drawn = std::iter::from_fn(|| {
+                if let Some((base, other)) = child.take() {
+                    let (base, swaps) = mutated(base, n, crossing, &mut g);
+                    return Some(Job {
+                        base,
+                        swaps,
+                        turns: false,
+                        other,
+                        after: g.clone(),
+                    });
+                }
+                let own = *own.next()?;
                 let other = loop {
                     let r = parents[g.next(0.0, children as f64 - 0.001) as usize];
                     if r != own {
@@ -822,93 +972,99 @@ impl<'a> Search<'a> {
                     }
                 };
                 let (a, b) = (&all[rank[own]].order, &all[rank[other]].order);
-                let order = if g.next(0.0, 1.0) < 0.5 {
-                    mix(a, b)
+                let base = if g.next(0.0, 1.0) < 0.5 {
+                    Base::Mix(a.clone(), b.clone())
                 } else {
-                    mix(b, a)
+                    Base::Mix(b.clone(), a.clone())
                 };
-                let between = g.clone();
-                let mut mutated = order.clone();
-                mutate(&mut mutated, self.b.crossing.as_deref(), &mut g);
-                ahead.push(Drawn {
+                child = Some((base.clone(), other));
+                Some(Job {
+                    base,
+                    swaps: Vec::new(),
+                    turns: true,
                     other,
-                    order,
-                    mutated,
-                    between,
-                });
-            }
-            let mut judged: Vec<Judged> = Vec::new();
+                    after: g.clone(),
+                })
+            });
+            let judged = self.score(replaced.by_ref().chain(drawn))?;
             let mut again = false;
-            for (i, d) in ahead.iter().enumerate() {
-                let own = parents[done];
-                let what = |s: &str, f: f64, at: usize| {
-                    format!(
-                        "CROSSOVER ({own} x {}){s}: new optimal fitness found at {at}: {}\n",
-                        d.other,
-                        text("%2.4e", f)
-                    )
-                };
-                let mut one = |s: &mut Self, k: usize| -> Result<Judged, Stop> {
-                    if judged.len() <= k {
-                        let from = judged.len();
-                        let to = (from + s.rooms.len()).min(2 * ahead.len());
-                        let orders: Vec<&[u32]> = (from..to)
-                            .map(|k| {
-                                let d = &ahead[k / 2];
-                                if k % 2 == 0 {
-                                    &d.order[..]
-                                } else {
-                                    &d.mutated[..]
-                                }
-                            })
-                            .collect();
-                        judged.extend(s.score(&orders)?);
-                    }
-                    Ok(judged[k].clone())
-                };
-                let j = one(self, 2 * i)?;
+            let mut mutated = false;
+            for d in judged {
+                let (j, order, other) = (&d.judged, &d.order[..], d.job.other);
                 let at = next.len();
-                let f = j.fitness.whole;
-                done += 1;
-                self.tried[1] += 1;
-                self.meet(&j)?;
-                if self.take(&d.order, &j, &what("", f, at)) {
-                    self.sum[1] += 1;
-                    self.won[1] += 1;
-                    self.save_child(all, rank, [own, d.other], (&d.order, at, "c"), generation)?;
-                    next.push(Candidate {
-                        order: d.order.clone(),
-                        fitness: f,
-                    });
-                    self.run.draws = Some(d.between.clone());
+                if met < first {
+                    let r = met;
+                    met += 1;
+                    self.replace(all, (r, rank[r]), &d, at, generation)?;
                     if self.is_enough() {
+                        self.run.draws = Some(d.job.after);
                         return Ok(());
                     }
-                    again = true;
-                    break;
+                    next.push(d.candidate());
+                    continue;
                 }
-                let j = one(self, 2 * i + 1)?;
-                let f = j.fitness.whole;
-                self.tried[0] += 1;
-                self.meet(&j)?;
-                if self.take(&d.mutated, &j, &what(" & MUTATION", f, at)) {
+                let own = parents[done];
+                let f = text("%2.4e", j.fitness.whole);
+                let how = if mutated { " & MUTATION" } else { "" };
+                let t = format!(
+                    "CROSSOVER ({own} x {other}){how}: new optimal fitness found at {at}: {f}\n"
+                );
+                self.tried[usize::from(!mutated)] += 1;
+                self.meet(j)?;
+                let better = self.take(order, j, &t);
+                if better {
                     self.sum[1] += 1;
-                    self.sum[0] += 1;
-                    self.won[0] += 1;
-                    let new = (&d.mutated[..], at, "cm");
-                    self.save_child(all, rank, [own, d.other], new, generation)?;
+                    self.sum[0] += usize::from(mutated);
+                    self.won[usize::from(!mutated)] += 1;
+                    let how = if mutated { "cm" } else { "c" };
+                    self.save_child(all, rank, [own, other], (order, at, how), generation)?;
                     if self.is_enough() {
+                        self.run.draws = Some(d.job.after);
                         return Ok(());
                     }
                 }
-                next.push(Candidate {
-                    order: d.mutated.clone(),
-                    fitness: f,
-                });
+                again = better && !mutated;
+                if again {
+                    self.run.draws = Some(d.job.after.clone());
+                }
+                if mutated || better {
+                    done += 1;
+                    next.push(d.candidate());
+                }
+                mutated = !mutated && !better;
             }
             if !again {
                 self.run.draws = Some(g);
+                return Ok(());
             }
+            if done == children {
+                return Ok(());
+            }
+        }
+    }
+
+    /// A replacement in its turn: a mutation of the patch of the rank `r`, which stood at the place `was`.
+    fn replace(
+        &mut self,
+        all: &[Candidate],
+        (r, was): (usize, usize),
+        d: &Done,
+        at: usize,
+        generation: i32,
+    ) -> Result<(), Stop> {
+        let (j, order) = (&d.judged, &d.order[..]);
+        self.tried[0] += 1;
+        let f = text("%2.4e", j.fitness.whole);
+        let t = format!("replacement {r} MUTATION: new optimal fitness found at {at}: {f}\n");
+        self.meet(j)?;
+        if self.take(order, j, &t) {
+            self.replaced = true;
+            self.sum[0] += 1;
+            self.won[0] += 1;
+            // (named by its parent's place, a crossover by its parents' ranks: observed)
+            self.save(&all[was].order, &format!("surf_{}_{was}", generation - 1))?;
+            self.save_best(order, Some(format!("best_{generation}_{was}m")))?;
+            self.save_movie(order)?;
         }
         Ok(())
     }
@@ -967,6 +1123,31 @@ impl<'a> Search<'a> {
         }
         count
     }
+}
+
+/// What becomes of an order by a mutation: which places are exchanged; the order itself where that hangs on what stands there.
+fn mutated(
+    base: Base,
+    n: usize,
+    crossing: Option<&[Crossing]>,
+    g: &mut Draws,
+) -> (Base, Vec<[u32; 2]>) {
+    if crossing.is_none() {
+        let last = n as f64 - 0.1;
+        let mut swaps = Vec::with_capacity(n / 8);
+        for i in 0..n as u32 {
+            if g.next(0.0, 1.0) < 0.1 {
+                swaps.push([i, g.next(0.0, last) as u32]);
+            }
+        }
+        return (base, swaps);
+    }
+    let mut order = match base {
+        Base::Of(a) => a.to_vec(),
+        Base::Mix(a, b) => mix(&a, &b),
+    };
+    mutate(&mut order, crossing, g);
+    (Base::Of(Arc::new(order)), Vec::new())
 }
 
 /// An order that takes the next edge not taken yet from two others: one of the first, then two of each in turn, the second's first

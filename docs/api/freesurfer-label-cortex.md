@@ -19,13 +19,14 @@ It has **a clean room** too (`crates/larmorx-fs-scripts`, Apache-2.0), in `pip i
 ([PROVENANCE](../../crates/larmorx-fs-scripts/PROVENANCE.md); [the record](../validation/freesurfer-label-cortex-clean-room.md)).
 `implementation="auto"` (the default) takes the replica where its package is installed, and the clean room everywhere else.
 
-The script is a function here: no shell and no other program is started. The label is FreeSurfer's, byte for byte, on the recorded heads, and so is every
-line of the log, by default too.
+The script is a function here: no shell and no other program is started. The label is FreeSurfer's, byte for byte, on the recorded heads of both streams, by
+default too, and so is every line of the log (in version 8's stream with `upstream_defects="reproduce"`: see below).
 
 **Speed**, a first estimate on a busy machine: a hemisphere of a recorded head in 0.3 s (FreeSurfer: 10 to 11 s).
 
-`fix_ga` (recon-all's call in version 8's stream) needs `mris_convert` and `mri_cor2label`, whose clean rooms are not written yet: the program says so before
-it writes anything. `--hip-amyg` with a folder of its own (`--o`) makes the second label where FreeSurfer's script forgets it (FS-2514).
+`fix_ga` is recon-all's call in version 8's stream: a chain of seven programs that adds the gyrus ambiens, 2 s for a hemisphere on one thread. In it
+`mri_vol2surf` leaves out the last point of its line (FS-2356): by default larmorx takes that point too, some counts in the log differ, and the label of the
+recorded heads is the same. `--hip-amyg` with a folder of its own (`--o`) makes the second label where FreeSurfer's script forgets it (FS-2514).
 
 ## Python
 

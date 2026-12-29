@@ -56,7 +56,10 @@ read at the start), and two more sources cover what a stopped job could have mis
 
 **What is not counted:** the package's code (`bin/`, `lib/`, any other `bin/`, the Python
 modules and scripts, MINC's Perl modules), the Python packages' own files (matplotlib's styles,
-certifi's certificates), the system's files and the subject's own files. Nothing wrote into the
+certifi's certificates), the system's files and the subject's own files. One exception, found
+2026-12-27 when recon-all's steps ran with the listed files alone: the icosahedral meshes of `lib/bem`
+are data and are listed; `mri_watershed` and `mris_ca_label` open them in every run (`ic4`, `ic5`,
+`ic7`), the others are read with options. Nothing wrote into the
 package. **Configuration** read at run time is listed (kind "configuration": `build-stamp.txt`,
 `sources.csh`, `etc/recon-config.yaml`, `etc/global-expert-options.v8.txt`) because the recon-all
 port reproduces what it decides; it is not data to ship. The **licence file** (`FS_LICENSE`) was
@@ -104,8 +107,8 @@ replaces them between their markers).
 | `mri_synthstrip` | 1, 30,851,709: `models/synthstrip.1.pt` |
 | `mri_vol2surf` | 9, 15,485,061: `subjects/fsaverage/mri/transforms/talairach.xfm`, `subjects/fsaverage/surf/lh.sphere.reg`, `subjects/fsaverage/surf/rh.sphere.reg`, `subjects/fsaverage5/mri/transforms/talairach.xfm`, `subjects/fsaverage5/surf/lh.sphere.reg`, `subjects/fsaverage5/surf/rh.sphere.reg`, `subjects/fsaverage6/mri/transforms/talairach.xfm`, `subjects/fsaverage6/surf/lh.sphere.reg` and 1 more |
 | `mri_vol2vol` | 3, 353,600: `average/mca-dura.prior.warp.mni152.1.0mm.lh.nii.gz`, `average/mca-dura.prior.warp.mni152.1.0mm.rh.nii.gz`, `average/vsinus.no-sp.prior.mni152.1.0mm.mgz` |
-| `mri_watershed` | 2, 79,777,888: `average/RB_all_withskull_2020_01_02.gca`, `average/rigidly_aligned_brain_template.tif` |
-| `mris_ca_label` | 6, 125,066,827: `average/lh.CDaparc.atlas.acfb40.noaparc.i12.2016-08-02.gcs`, `average/lh.DKTaparc.atlas.acfb40.noaparc.i12.2016-08-02.gcs`, `average/lh.DKaparc.atlas.acfb40.noaparc.i12.2016-08-02.gcs`, `average/rh.CDaparc.atlas.acfb40.noaparc.i12.2016-08-02.gcs`, `average/rh.DKTaparc.atlas.acfb40.noaparc.i12.2016-08-02.gcs`, `average/rh.DKaparc.atlas.acfb40.noaparc.i12.2016-08-02.gcs` |
+| `mri_watershed` | 4, 80,698,150: `average/RB_all_withskull_2020_01_02.gca`, `average/rigidly_aligned_brain_template.tif`, `lib/bem/ic4.tri`, `lib/bem/ic5.tri` |
+| `mris_ca_label` | 8, 138,642,473: `average/lh.CDaparc.atlas.acfb40.noaparc.i12.2016-08-02.gcs`, `average/lh.DKTaparc.atlas.acfb40.noaparc.i12.2016-08-02.gcs`, `average/lh.DKaparc.atlas.acfb40.noaparc.i12.2016-08-02.gcs`, `average/rh.CDaparc.atlas.acfb40.noaparc.i12.2016-08-02.gcs`, `average/rh.DKTaparc.atlas.acfb40.noaparc.i12.2016-08-02.gcs`, `average/rh.DKaparc.atlas.acfb40.noaparc.i12.2016-08-02.gcs`, `lib/bem/ic4.tri`, `lib/bem/ic7.tri` |
 | `mris_convert` | 1, 116,487: `FreeSurferColorLUT.txt` |
 | `mris_label2annot` | 3, 2,518: `average/colortable_BA.txt`, `average/colortable_BA_thresh.txt`, `average/colortable_vpnl.txt` |
 | `mris_register` | 2, 5,716,112: `average/lh.folding.atlas.acfb40.noaparc.i12.2016-08-02.tif`, `average/rh.folding.atlas.acfb40.noaparc.i12.2016-08-02.tif` |
@@ -121,7 +124,7 @@ classic Talairach retries). "Served on its own": §4. "Proposed home": §7. Then
 proposed home and by where FreeSurfer serves the files.
 
 <!-- data_files.py: files -->
-143 files, 4,195,460,712 bytes in all.
+151 files, 4,212,912,000 bytes in all.
 
 | File (under `FREESURFER_HOME`) | Kind | Size (bytes) | SHA-256 (first 12) | Programs | Streams | Served on its own | Proposed home |
 |---|---|---:|---|---|---|---|---|
@@ -178,6 +181,14 @@ proposed home and by where FreeSurfer serves the files.
 | `models/synthseg_segmentation_labels_2.0.npy` | label list (.npy) | 348 | `5ef25ec33fe9` | mri_synthseg | v8 | GitHub (git) | larmorx-freesurfer, or fetched (rule 2: FreeSurfer's terms allow it) |
 | `models/synthseg_segmentation_names_2.0.npy` | label list (.npy) | 7,168 | `234eb6d514e1` | mri_synthseg | v8 | GitHub (git) | larmorx-freesurfer, or fetched (rule 2: FreeSurfer's terms allow it) |
 | `models/synthseg_topological_classes_2.0.npy` | label list (.npy) | 348 | `650b4b968344` | mri_synthseg | v8 | GitHub (git) | larmorx-freesurfer, or fetched (rule 2: FreeSurfer's terms allow it) |
+| `lib/bem/ic0.tri` | mesh (icosahedron) | 698 | `80346ab56604` |  |  | annex 200 | larmorx-freesurfer, or fetched (rule 2: FreeSurfer's terms allow it) |
+| `lib/bem/ic1.tri` | mesh (icosahedron) | 2,588 | `bb648aa63c6a` |  |  | annex 200 | larmorx-freesurfer, or fetched (rule 2: FreeSurfer's terms allow it) |
+| `lib/bem/ic2.tri` | mesh (icosahedron) | 10,148 | `f97c8e73cf50` |  |  | annex 200 | larmorx-freesurfer, or fetched (rule 2: FreeSurfer's terms allow it) |
+| `lib/bem/ic3.tri` | mesh (icosahedron) | 40,388 | `d0cb6c9068de` |  |  | annex 200 | larmorx-freesurfer, or fetched (rule 2: FreeSurfer's terms allow it) |
+| `lib/bem/ic4.tri` | mesh (icosahedron) | 207,432 | `95cc8e50f48d` | mri_watershed, mris_ca_label | classic, v8 | annex 200 | larmorx-freesurfer, or fetched (rule 2: FreeSurfer's terms allow it) |
+| `lib/bem/ic5.tri` | mesh (icosahedron) | 712,830 | `f675e0b9b289` | mri_watershed | classic | annex 200 | larmorx-freesurfer, or fetched (rule 2: FreeSurfer's terms allow it) |
+| `lib/bem/ic6.tri` | mesh (icosahedron) | 3,108,990 | `8075c5e33b7b` |  |  | annex 200 | fetched on first use (rule 3: large) |
+| `lib/bem/ic7.tri` | mesh (icosahedron) | 13,368,214 | `cdd2761f0921` | mris_ca_label | classic, v8 | annex 200 | fetched on first use (rule 3: large) |
 | `models/entowm.fsm31.t1.nstd00-30.nstd21-108.h5` | network weights (Keras HDF5) | 3,296,904 | `9be557984983` | mri_sclimbic_seg | v8 | GitHub (git) | fetched on first use (rule 3: large) |
 | `models/mca-dura.both-lh.nstd21.fhs.h5` | network weights (Keras HDF5) | 3,294,856 | `da6a7b994e3e` | mri_sclimbic_seg | v8 | GitHub (git) | fetched on first use (rule 3: large) |
 | `models/synthmorph.affine.2.h5` | network weights (Keras HDF5) | 51,455,312 | `1ac5304b6830` | mri_synthmorph | v8 | annex 200 | fetched on first use (rule 3: large) |
@@ -200,9 +211,9 @@ proposed home and by where FreeSurfer serves the files.
 
 | Proposed home | Files | Bytes |
 |---|---:|---:|
-| fetched on first use (rule 3: large) | 25 | 3,976,651,889 |
+| fetched on first use (rule 3: large) | 27 | 3,993,129,093 |
 | fetched on first use (rule 2: terms unknown) | 6 | 201,328,254 |
-| larmorx-freesurfer, or fetched (rule 2: FreeSurfer's terms allow it) | 99 | 13,622,751 |
+| larmorx-freesurfer, or fetched (rule 2: FreeSurfer's terms allow it) | 105 | 14,596,835 |
 | the main package (rule 1: MNI's notice), or fetched from MNI's own release | 7 | 2,507,007 |
 | fetched, or the main package if MGH's conversion is judged free (rule 1) | 2 | 1,344,050 |
 | the recon-all port's own configuration (not shipped as data) | 4 | 6,761 |
@@ -210,7 +221,7 @@ proposed home and by where FreeSurfer serves the files.
 | Served on its own | Files | Bytes |
 |---|---:|---:|
 | GitHub, FreeSurfer's repository at v8.2.0 | 23 | 10,053,979 |
-| git-annex object, remote answered 200 | 32 | 4,148,046,098 |
+| git-annex object, remote answered 200 | 40 | 4,165,497,386 |
 | inside an annexed tarball (fsaverage.tar.gz) | 75 | 21,197,222 |
 | inside an annexed tarball (fsaverage5.tar.gz) | 1 | 115 |
 | inside an annexed tarball (fsaverage6.tar.gz) | 1 | 115 |

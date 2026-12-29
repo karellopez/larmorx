@@ -526,6 +526,8 @@ pub(super) fn shared(
         &number(f64::from(points)),
     ];
     say(p, &more);
+    // (FreeSurfer's program writes out here what it has said: a crash after it leaves these lines)
+    p.flush();
     if p.gdiag_no > 0 {
         say(p, &more);
         let seconds = number(begun.elapsed().as_secs_f64());

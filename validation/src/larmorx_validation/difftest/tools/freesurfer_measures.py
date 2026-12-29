@@ -40,7 +40,7 @@ MRIS_VOLMASK = probe_tool(
 
 def by_lines(program: str, module: str) -> Tool:
     """A clean room by the lines that its parity suite draws, one seed a case (its inputs and its words come from that seed): the
-    installed package against FreeSurfer's program, in both modes."""
+    installed package against FreeSurfer's program, in both modes. (A suite of several small programs has them in ``PROGRAMS``.)"""
 
     def suite() -> ModuleType:
         return importlib.import_module(f"larmorx_validation.parity.{module}")
@@ -54,7 +54,7 @@ def by_lines(program: str, module: str) -> Tool:
         from larmorx_validation.parity.freesurfer_lines import compare_lines, folder
         from larmorx_validation.parity.harness import EXPECTED, Outcome
 
-        of = suite().LINES_OF
+        of = getattr(suite(), "PROGRAMS", {}).get(program) or suite().LINES_OF
         if why := suite().available():
             raise Outcome("skipped", why)
         ways: Counter[str] = Counter()
@@ -89,7 +89,18 @@ def by_lines(program: str, module: str) -> Tool:
 MRI_LABEL2LABEL = by_lines("mri_label2label", "freesurfer_label2label")
 MRI_SURF2VOLSEG = by_lines("mri_surf2volseg", "freesurfer_surf2volseg")
 MRIS_LABEL2ANNOT = by_lines("mris_label2annot", "freesurfer_label2annot")
+MRIS_CONVERT = by_lines("mris_convert", "freesurfer_surface_convert")
 MRIS_JACOBIAN = by_lines("mris_jacobian", "freesurfer_jacobian")
 MRISP_PAINT = by_lines("mrisp_paint", "freesurfer_paint")
 MRIS_CURVATURE_STATS = by_lines("mris_curvature_stats", "freesurfer_curvature_stats")
 MRI_BRAINVOL_STATS = by_lines("mri_brainvol_stats", "freesurfer_brainvol_stats")
+MRI_DIFF = by_lines("mri_diff", "freesurfer_small_volumes")
+MRI_SEG_DIFF = by_lines("mri_seg_diff", "freesurfer_small_volumes")
+MRI_COMPILE_EDITS = by_lines("mri_compile_edits", "freesurfer_small_volumes")
+MRI_FUSE_SEGMENTATIONS = by_lines("mri_fuse_segmentations", "freesurfer_small_volumes")
+MRI_ADD_NEW_TP = by_lines("mri_add_new_tp", "freesurfer_small_volumes")
+MRI_CONCATENATE_LTA = by_lines("mri_concatenate_lta", "freesurfer_small_transforms")
+MRI_MAP_CPDAT = by_lines("mri_map_cpdat", "freesurfer_small_transforms")
+MRI_MATRIX_MULTIPLY = by_lines("mri_matrix_multiply", "freesurfer_small_transforms")
+AVI2TALXFM = by_lines("avi2talxfm", "freesurfer_small_transforms")
+TALAIRACH_AFD = by_lines("talairach_afd", "freesurfer_small_transforms")

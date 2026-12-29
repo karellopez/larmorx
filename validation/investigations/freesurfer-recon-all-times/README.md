@@ -44,8 +44,31 @@ FreeSurfer's own steps, run again, gave the recorded data on both heads.
 189 steps have FreeSurfer's data, `defect2seg` where it is deterministic, and two have other values: `talairach_avi` and
 `mri_ca_register`. The 192 steps take 225 s (adult) and 203 s (child) in this mode.
 
+## The whole command, from the T1w image to the last table, on two other computers (2026-12-29)
+
+`recon-all -all` in one call on its own files, ds000005 sub-01, larmorx's commit 2de88b96b (the clean room of `recon-all`, its steps side by side) and
+the replica of batch 181. **FreeSurfer 4 h 43 min on one thread, the clean room 7 min 53 s.**
+
+| A server (AMD EPYC 7702P, 64 cores, Linux, nothing else on it) | 1 thread | 4 threads | 8 threads | 16 threads | 64 threads |
+|---|---|---|---|---|---|
+| FreeSurfer 8.2.0 (`-openmp N -itkthreads N`) | 16,999 s | 10,074 s | 9,275 s (`-parallel`: 8,942 s) | 8,680 s | |
+| larmorx's replica | | 2,972 s | 2,337 s | | |
+| larmorx's clean room | 473 s | 185 s | 126 s | 103 s | 129 s |
+| FreeSurfer takes, against the clean room | 36 times as long | 54 times | 74 times | 84 times | |
+
+| A small Windows 11 laptop (Intel i5-1335U, 2 fast and 8 slow cores, 16 GB) | 1 thread | 4 threads | 8 threads | 12 threads |
+|---|---|---|---|---|
+| larmorx's clean room | 976 s | 706 s | 416 s | 426 s |
+| its processes together, at the most | 872 MiB | 966 MiB | 1,419 MiB | 1,277 MiB |
+| larmorx's replica | | | 3,567 s (6,699 MiB) | |
+
+- **The same brain everywhere.** Twelve result files (the segmentations, `norm.mgz`, the ribbon, both white surfaces, the thickness, a registered sphere,
+  labels and tables) hold the same numbers on the server at 1, 4, 8, 16 and 64 threads and on Windows. The outer surfaces were not among them.
+- FreeSurfer's five runs went side by side, each on cores of its own, as did the replica's two; the clean room's runs were alone. One run each.
+- FreeSurfer has no native Windows version. The replica took `-i C:\...` for a relative name there; it was given a relative one.
+
 **What these figures are not.**
-- Each step starts from FreeSurfer's recorded files. A chain that runs on its own files is not measured yet.
+- In every table but those of the two other computers each step starts from FreeSurfer's recorded files.
 - They are sums of the programs' times, one step at a time, without what recon-all's script does between them.
 - Two heads, FreeSurfer on the second one at one thread count only, one run of each step, each time rounded to 0.1 s: the quotients of the shortest steps say little.
 - The machine (AMD, 16 cores) ran nothing else on 2026-12-28. FreeSurfer's steps on one thread are of 2026-12-27, where

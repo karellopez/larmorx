@@ -104,6 +104,7 @@ Three fifths of it are the films: 5 to 7 MB a run of some 200 volumes at 3 to 4 
 
 - When a run is not written in its own space (`--output-spaces func`), its volumes are not in the derivatives: no film, no carpet, no steadiness, and of the components' regions no voxels of most variance. fMRIPrep's report has them, as it draws while it runs. The command should leave what the report needs in
   the output (`figures/`: a few MB a run), whatever spaces are asked for.
+- Sessions processed apart (`--subject-anatomical-reference sessionwise`): one page a participant takes the first session's anatomy; it should be a page a session.
 - A page for a whole dataset, with every participant's numbers side by side and links to their pages.
 - Notes and ratings of the reader, kept in a file beside the page.
 - Without FreeSurfer the carpet has grey matter, white matter and fluid, and not the cerebellum apart: fMRIPrep takes that from an atlas in the template's space.

@@ -5665,6 +5665,16 @@ defects! {
         "mris_convert never measures the surface of --splitgifti's file, nor two surfaces as one (--combinesurfs): the normals it writes (-n, an STL file) are zeros, and with the first a change that needs its measures (--to-scanner, --to-tkr, -s, --upsample) crashes; corrected: as for any surface";
     FS_2448 = "FS-2448", "FreeSurfer", true,
         "mris_convert writes the normals (-n, an STL file) of the place where the surface was before -t, --left-right-rev, --to-surf or, for a patch, -o: not those of the surface it writes; corrected: the surface's own";
+    FS_2449 = "FS-2449", "FreeSurfer", true,
+        "recon-all -dontrun in a subjects folder without fsaverage tells the link to FreeSurfer's fsaverage and does not make it, then misses the average subject's labels behind it and ends with an error ('ERROR: Label BA1_exvivo does not exist in SUBJECTS_DIR fsaverage!', status 1) before the last steps are listed; corrected: the list goes on to its end";
+    FS_2450 = "FS-2450", "FreeSurfer", true,
+        "recon-all takes '.' and '..' for subjects' names: it makes a subject's folders and files (mri, surf, scripts, ...) in SUBJECTS_DIR itself or in the folder above it, and works on what lies there; corrected: an error, status 1, before anything is written (rule B)";
+    FS_2451 = "FS-2451", "FreeSurfer", true,
+        "recon-all parts every argument at its blanks and loses an empty one (-s 'a b' ends with 'ERROR: Flag b unrecognized.', -s '' takes the next flag for the subject), and a subject's name that begins with a dash gives an empty one after basename's own message; corrected: each argument as it was given, and an error for a name that is missing";
+    FS_2452 = "FS-2452", "FreeSurfer", true,
+        "recon-all -twm <file> looks for a name given relative to the starting folder from the subject's folder, where it is not: 'cp: cannot stat', the error exit; corrected: from the starting folder, as its other files";
+    FS_2453 = "FS-2453", "FreeSurfer", true,
+        "recon-all with one hemisphere and then the other in a call (-hemi lh -autorecon-hemi rh): the surface steps run the last one, mri_ca_label, mri_em_register, seg2cc and mri_relabel_hypointensities get both flags (-lh -rh); corrected: the last one's alone";
     FS_2462 = "FS-2462", "FreeSurfer", true,
         "mris_convert --combinesurfs to a FreeSurfer surface file writes the old quadrangle format, which loses faces when it is read again (7,669 of 10,240 of two surfaces come back); corrected: the triangle file, as every other output of this program";
     FS_2490 = "FS-2490", "FreeSurfer", true,

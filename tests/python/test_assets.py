@@ -46,7 +46,7 @@ def test_the_list(cache: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) 
     # the files of one program's folder lie as in FreeSurfer's own
     freesurfer = [a for a in sets.values() if a.family == "freesurfer"]
     assert {a.folder for a in freesurfer} == {cache / "freesurfer-8.2.0"}
-    assert sum(a.files for a in freesurfer) == 109
+    assert sum(a.files for a in freesurfer) == 110
 
 
 def test_a_file_for_a_program(cache: Path, tmp_path: Path, monkeypatch) -> None:

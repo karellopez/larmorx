@@ -59,7 +59,7 @@ fn the_table_is_whole() {
         let sets = TABLE.iter().filter(|s| s.family == family);
         sets.map(|s| s.files.len()).sum()
     };
-    assert_eq!(files("freesurfer"), 109);
+    assert_eq!(files("freesurfer"), 110);
 }
 
 fn digits(sum: &str) {

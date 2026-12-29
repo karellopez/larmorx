@@ -256,6 +256,7 @@ dependencies = [
  "larmorx-fs-core",
  "larmorx-fs-cortex",
  "larmorx-fs-measures",
+ "larmorx-fs-recon",
  "larmorx-fs-scripts",
  "larmorx-fs-surfaces",
  "larmorx-fs-topology",
@@ -367,6 +368,16 @@ dependencies = [
  "larmorx-fs-core",
  "larmorx-fs-surf",
  "larmorx-fs-volumes",
+ "tempfile",
+]
+
+[[package]]
+name = "larmorx-fs-recon"
+version = "0.1.0-rc.1"
+dependencies = [
+ "larmorx-core",
+ "larmorx-fs-core",
+ "larmorx-fs-scripts",
  "tempfile",
 ]
 

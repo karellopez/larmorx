@@ -107,6 +107,12 @@ def undated(b: bytes) -> bytes:
     return re.sub(rb"TimeStamp: [\d/:-]+-GMT", b"TimeStamp: *", b)
 
 
+def unclocked(text: str) -> str:
+    """What a program prints without the clock of its ``--all-info`` line: FreeSurfer's run and larmorx's may stand on two
+    sides of a second (once in some 45 runs of a suite, 2026-12-28)."""
+    return re.sub(r"TimeStamp: [\d/:-]+-GMT", "TimeStamp: *", text)
+
+
 def plain_gifti(b: bytes) -> bytes:
     """A GIFTI file with its compressed data as numbers (zlib's bytes are free) and without its user's name and date."""
 
@@ -227,7 +233,7 @@ def run(
             else:
                 (code, *texts), said = larmorx(program, words, at.where, env, who)
                 notices.append(said)
-            out.append(((code, *map(mask, texts)), at.written()))
+            out.append(((code, *(mask(unclocked(t)) for t in texts)), at.written()))
     return Runs(*out, *notices)
 
 

@@ -11,6 +11,7 @@ import importlib
 import os
 import subprocess
 import sys
+import tempfile
 from collections import Counter
 from pathlib import Path
 
@@ -26,6 +27,18 @@ def refuse(program: str, line: str) -> None:
     words, env = fl.words_of(line)
     # (mri_diff's --verbose is its list of what differs, by its specification)
     fs.refuse(["", *(w for w in words if (program, w) != ("mri_diff", "--verbose"))], env)
+
+
+def keep(program: str, group: str, bad: list[str]) -> None:
+    """Every line that differs, whole, at the end of a file (``LARMORX_DIFFERENCES``; else in the temporary folder): a
+    difference that comes once in many runs is lost when only the last lines of a run are read."""
+    if bad:
+        name = os.environ.get("LARMORX_DIFFERENCES") or os.path.join(
+            tempfile.gettempdir(), "larmorx-differences.txt"
+        )
+        with open(name, "a", encoding="utf-8") as f:
+            f.writelines(f"{program} ({group}): {b}\n" for b in bad)
+        print(f"   kept in {name}", flush=True)
 
 
 def main() -> int:
@@ -78,6 +91,7 @@ def main() -> int:
             total, wrong = total + len(lines), wrong + len(bad)
             print(f"{name}: {len(lines) - len(bad)} of {len(lines)};", dict(how), flush=True)
             print("".join(f"   {b[:700]}\n" for b in bad[: args.show]), end="")
+            keep(of.program, name, bad)
         rng = np.random.default_rng(args.seed)
         for _ in range(args.seeded):
             line = of.draw(rng, at.where)
@@ -86,6 +100,7 @@ def main() -> int:
             bad = fl.compare_lines(of.program, [line], at, Counter(), **of.more)
             total, wrong = total + 1, wrong + len(bad)
             print("".join(f"   {b[:700]}\n" for b in bad), end="", flush=True)
+            keep(of.program, f"seed {args.seed}", bad)
     print(f"{of.program}: {total - wrong} of {total} lines", os.environ.get("OMP_NUM_THREADS", ""))
     print(
         f"   FreeSurfer did its work (status 0) in {ended[True]} runs and refused or crashed in {ended[False]}"

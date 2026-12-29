@@ -11,7 +11,7 @@ use larmorx_fs_core::mri::{Mri, VolGeom};
 use larmorx_fs_core::{Process, Stop};
 
 use super::balloon::{
-    Around, Balloon, Grid, Layers, Until, V3, along, displaced, held, pulled, reach, three,
+    Around, Balloon, Grid, Layers, Until, V3, displaced, held, pulled, reach, three,
 };
 use super::basins::{Watershed, brighter};
 use super::guide::Guide;
@@ -191,11 +191,15 @@ fn first(p: &mut Process, coarse: &mut Balloon, brain: &[u8]) -> Result<i32, Sto
         most: 150,
         more: 9,
     };
-    let inside = |b: &Balloon, at: V3| b.grid.value(brain, at) != 0;
+    // (each place worked out in double precision and rounded once, as the second fit's)
+    let inside = |b: &Balloon, x: V3, h: i32, n: V3| {
+        let at = [0, 1, 2].map(|a| (f64::from(h) * f64::from(n[a]) + f64::from(x[a])) as f32);
+        b.grid.value(brain, at) != 0
+    };
     let pull = |_: &(), b: &Balloon, v: usize, around: &Around| {
         let (x, n) = (three(&b.shape.at[v]), three(&b.shape.normal[v]));
-        let out = (1..=10).rev().any(|h| inside(b, along(x, h as f32, n)));
-        let within = (1..15).all(|h| inside(b, along(x, -(h as f32), n)));
+        let out = (1..=10).rev().any(|h| inside(b, x, h, n));
+        let within = (1..15).all(|h| inside(b, x, -h, n));
         let a = if out { 0.0 } else { -1.0 };
         let f = 0.2 * a + (f64::from(u8::from(within)) - 0.1);
         displaced(held(around.tangent), around.normal, 0.7, n, f)

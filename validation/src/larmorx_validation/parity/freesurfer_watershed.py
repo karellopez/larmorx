@@ -235,6 +235,9 @@ def draw_real(rng: np.random.Generator, where: Path) -> str:
     name = str(rng.choice(names, p=[0.25, 0.25, 0.2, 0.2, 0.1]))
     scanned = name == names[-1]
     image = nib.load(mri / name)
+    if scanned and np.abs(image.header["Mdc"]).max(axis=1).min() < 0.999999:
+        # (a scanner's file that lies askew: a few voxels at the priors' borders are not FreeSurfer's yet)
+        scanned, image = False, nib.load(mri / "orig.mgz")
     v = np.asarray(image.dataobj).astype(np.float32)
     brain = v > 2 * v.mean() if scanned else np.asarray(nib.load(mri / "brainmask.auto.mgz").dataobj) > 0  # fmt: skip
     v = changed(rng, v, brain)

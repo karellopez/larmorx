@@ -19,7 +19,7 @@ mod template;
 mod tissues;
 mod white;
 
-use larmorx_core::defects::{FS_1668, FS_1669, FS_1670};
+use larmorx_core::defects::{FS_1668, FS_1669, FS_1670, FS_1853};
 use larmorx_fs_atlas::gca::Atlas;
 use larmorx_fs_core::io::transform::Map;
 use larmorx_fs_core::maths::Returned;
@@ -127,7 +127,19 @@ pub(crate) fn program(p: &mut Process, argv: &[Vec<u8>]) -> Result<i32, Stop> {
         m = p.mri_conform(&m)?.ok_or(CRASHED)?;
         if let (Some(space), Some(to_input)) = (&mut space, to_input) {
             p.put_out(b"updating LTA to account for conformation\n");
-            space.matrix = product(p, &to_input, &space.matrix)?;
+            // (the way of a conformed voxel: to the input's, then to the atlas's)
+            let reproduce = p.mode().reproduce();
+            let what = if reproduce {
+                "the two the other way round"
+            } else {
+                "from the conformed volume to the input, then to the atlas"
+            };
+            p.note(&FS_1853, what);
+            space.matrix = if reproduce {
+                product(p, &to_input, &space.matrix)?
+            } else {
+                product(p, &space.matrix, &to_input)?
+            };
         }
         o.conformed = true;
         again = true;

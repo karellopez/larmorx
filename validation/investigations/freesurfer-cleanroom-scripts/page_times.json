@@ -1,0 +1,211 @@
+{
+ "calls": [
+  {
+   "program": "rca-surfreg",
+   "label": "both hemispheres",
+   "seconds": {
+    "1": {
+     "original": 685.6,
+     "clean-room": 9.0
+    },
+    "4": {
+     "original": 349.7,
+     "clean-room": 3.4
+    },
+    "8": {
+     "original": 298.7,
+     "clean-room": 2.2
+    }
+   }
+  },
+  {
+   "program": "label-cortex",
+   "label": "a hemisphere",
+   "seconds": {
+    "1": {
+     "original": 15.419,
+     "clean-room": 0.68
+    },
+    "4": {
+     "original": 14.785,
+     "clean-room": 0.516
+    },
+    "8": {
+     "original": 14.178,
+     "clean-room": 0.485
+    }
+   }
+  },
+  {
+   "program": "pctsurfcon",
+   "label": "a hemisphere",
+   "seconds": {
+    "1": {
+     "original": 3.614,
+     "clean-room": 0.474
+    },
+    "4": {
+     "original": 3.166,
+     "clean-room": 0.422
+    },
+    "8": {
+     "original": 3.065,
+     "clean-room": 0.383
+    }
+   }
+  },
+  {
+   "program": "vertexvol",
+   "label": "a hemisphere",
+   "seconds": {
+    "1": {
+     "original": 1.973,
+     "clean-room": 0.087
+    },
+    "4": {
+     "original": 1.891,
+     "clean-room": 0.122
+    },
+    "8": {
+     "original": 1.543,
+     "clean-room": 0.109
+    }
+   }
+  },
+  {
+   "program": "seg2cc",
+   "label": "a head",
+   "seconds": {
+    "1": {
+     "original": 24.118,
+     "clean-room": 1.019
+    },
+    "4": {
+     "original": 23.468,
+     "clean-room": 0.768
+    },
+    "8": {
+     "original": 27.938,
+     "clean-room": 1.174
+    }
+   }
+  },
+  {
+   "program": "defect2seg",
+   "label": "a head",
+   "seconds": {
+    "1": {
+     "original": 29.083,
+     "clean-room": 1.269
+    },
+    "4": {
+     "original": 30.042,
+     "clean-room": 1.499
+    },
+    "8": {
+     "original": 31.373,
+     "clean-room": 1.17
+    }
+   }
+  },
+  {
+   "program": "mergeseg",
+   "label": "a second volume as one label",
+   "seconds": {
+    "1": {
+     "original": 13.013,
+     "clean-room": 2.497
+    },
+    "4": {
+     "original": 12.763,
+     "clean-room": 7.134
+    },
+    "8": {
+     "original": 8.778,
+     "clean-room": 2.849
+    }
+   }
+  },
+  {
+   "program": "make_upright",
+   "label": "a head",
+   "seconds": {
+    "1": {
+     "original": 51.472,
+     "clean-room": 10.232
+    },
+    "4": {
+     "original": 45.305,
+     "clean-room": 5.58
+    },
+    "8": {
+     "original": 40.507,
+     "clean-room": 3.374
+    }
+   }
+  },
+  {
+   "program": "fslregister",
+   "label": "a BOLD image, 6 parameters",
+   "seconds": {
+    "1": {
+     "original": 12.236,
+     "clean-room": 8.332
+    },
+    "4": {
+     "original": 12.774,
+     "clean-room": 4.975
+    },
+    "8": {
+     "original": 13.08,
+     "clean-room": 2.828
+    }
+   }
+  },
+  {
+   "program": "fslregister",
+   "label": "a BOLD image, 12 parameters",
+   "seconds": {
+    "1": {
+     "original": 12.424,
+     "clean-room": 8.59
+    },
+    "4": {
+     "original": 11.697,
+     "clean-room": 4.944
+    },
+    "8": {
+     "original": 14.686,
+     "clean-room": 5.246
+    }
+   }
+  },
+  {
+   "program": "rca-long-tp-init",
+   "label": "a session begun from its template",
+   "seconds": {
+    "1": {
+     "original": 18.306,
+     "clean-room": 3.831
+    },
+    "4": {
+     "original": 19.492,
+     "clean-room": 1.696
+    },
+    "8": {
+     "original": 17.666,
+     "clean-room": 0.963
+    }
+   }
+  }
+ ],
+ "date": "2026-12-29",
+ "rounds": 2,
+ "quiet": false,
+ "load": "28 to 48",
+ "threads": [
+  1,
+  4,
+  8
+ ]
+}

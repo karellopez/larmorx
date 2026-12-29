@@ -107,7 +107,11 @@ impl Reg<'_> {
         let abc = (w.l_smoothness != 0.0 && !experiment("NOQUAD")).then(|| self.smoothness_line(g));
         crate::prof::add(4, pt);
         let pt = crate::prof::start();
-        let sm = |dt: f64| abc.map(|[a, b, c]| a + 2.0 * b * dt + c * dt * dt);
+        // (a move is made with its size in single precision)
+        let sm = |dt: f64| {
+            let dt = f64::from(dt as f32);
+            abc.map(|[a, b, c]| a + 2.0 * b * dt + c * dt * dt)
+        };
         // the energy where the search starts: its smoothness sum is A itself (the same sums in
         // the same order, relay 35)
         let e0 = {
@@ -257,7 +261,7 @@ impl Reg<'_> {
         let products = 2.0 * (2.0 * e0.smoothness / 26.0).sqrt() * rounding;
         let squares = 2.0 * n * rounding * rounding;
         let smoothness = w.l_smoothness * (off + products + squares) / e0.total.max(1e-30);
-        1e-10 + 3e-4 / n + 4.0 * smoothness
+        1e-10 + 3e-4 / n + 8.0 * smoothness
     }
 
     /// The sizes a round's scan tries, `size, 4 size, ...` up to `big`: past the best one

@@ -380,6 +380,43 @@ PAGES = [
         ],
     ),
     (
+        "/evidence/freesurfer-registration/",
+        "An image brought onto a head",
+        "freesurfer",
+        [
+            ("bbregister, clean room", "freesurfer-bbr", "experimental", None, None),
+            ("mri_segreg, clean room", "freesurfer-segreg", "experimental", None, None),
+            ("tkregister2_cmdl, clean room", "freesurfer-tkreg", "experimental", None, None),
+        ],
+    ),
+    (
+        "/evidence/freesurfer-image-surface/",
+        "Values between images and the cortex",
+        "freesurfer",
+        [
+            ("mri_vol2surf, clean room", "freesurfer-vol2surf", "experimental", None, None),
+            ("mri_surf2surf, clean room", "freesurfer-surf2surf", "experimental", None, None),
+            ("mri_label2vol, clean room", "freesurfer-label2vol", "experimental", None, None),
+        ],
+    ),
+    (
+        "/evidence/freesurfer-groups/",
+        "Many heads on one cortex",
+        "freesurfer",
+        [
+            ("mris_preproc, clean room", "freesurfer-preproc", "experimental", None, None),
+            ("mri_surfcluster, clean room", "freesurfer-surfcluster", "experimental", None, None),
+        ],
+    ),
+    (
+        "/evidence/freesurfer-smoothness/",
+        "How smooth an image is",
+        "freesurfer",
+        [
+            ("clean room", "freesurfer-fwhm", "experimental", None, None),
+        ],
+    ),
+    (
         "/evidence/freesurfer-mris-place-surface/",
         "mris_place_surface",
         "freesurfer",

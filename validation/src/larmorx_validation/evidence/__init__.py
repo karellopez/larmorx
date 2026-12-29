@@ -63,6 +63,10 @@ TOOLS: dict[str, str] = {
     "freesurfer-mris-place-surface": "freesurfer_mris_place_surface",
     "freesurfer-mris-volmask": "freesurfer_mris_volmask",
     "dcm2niix": "dcm2niix",
+    "freesurfer-registration": "freesurfer_registration",
+    "freesurfer-image-surface": "freesurfer_image_surface",
+    "freesurfer-groups": "freesurfer_groups",
+    "freesurfer-smoothness": "freesurfer_smoothness",
 }
 
 

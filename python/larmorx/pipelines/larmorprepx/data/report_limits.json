@@ -15,9 +15,9 @@
    "unit": "",
    "digits": 3,
    "better": "higher",
-   "limit": 0.965,
-   "good": "It fits the template's brain as closely as in every recorded head.",
-   "look": "It fits the template's brain less than in any recorded head: look whether the mask leaves out brain or takes in skull.",
+   "limit": 0.978,
+   "good": "It fits the template's brain as closely as in the recorded heads.",
+   "look": "It fits the template's brain less than in any recorded head. Look whether the mask leaves out brain or takes in skull.",
    "values": [
     [
      "ds004884-sub-M2079",
@@ -40,12 +40,36 @@
      0.9842
     ],
     [
+     "ds005752-sub-ON01016",
+     0.9843
+    ],
+    [
      "ds002603-sub-01",
      0.9844
     ],
     [
+     "ds005454-sub-16",
+     0.9845
+    ],
+    [
+     "ds005040-sub-002",
+     0.9847
+    ],
+    [
+     "ds006736-sub-004",
+     0.9849
+    ],
+    [
      "ds000256-sub-CTS203",
      0.985
+    ],
+    [
+     "ds004958-sub-fsm64ps",
+     0.985
+    ],
+    [
+     "ds005003-sub-RS001",
+     0.9851
     ],
     [
      "ds004173-sub-603309",
@@ -66,43 +90,49 @@
    ],
    "found": {
     "good": {
-     "count": 13,
+     "count": 26,
      "low": 0.9819,
      "high": 0.9866,
      "beyond": 0
     },
     "wrong": {
      "mask grown by 2 mm": {
-      "count": 13,
+      "count": 26,
       "low": 0.9514,
-      "high": 0.9646,
-      "beyond": 13
+      "high": 0.9702,
+      "beyond": 26
      },
      "mask shrunk by 2 mm": {
-      "count": 13,
-      "low": 0.959,
+      "count": 26,
+      "low": 0.9506,
       "high": 0.9724,
-      "beyond": 5
+      "beyond": 26
      },
      "mask grown by 4 mm": {
-      "count": 13,
+      "count": 26,
       "low": 0.8881,
-      "high": 0.9005,
-      "beyond": 13
+      "high": 0.9063,
+      "beyond": 26
      },
      "mask shrunk by 4 mm": {
-      "count": 13,
-      "low": 0.8861,
+      "count": 26,
+      "low": 0.8764,
       "high": 0.9013,
-      "beyond": 13
+      "beyond": 26
      },
      "mask without a ball of 30 mm at its side": {
-      "count": 13,
+      "count": 26,
       "low": 0.969,
       "high": 0.9741,
-      "beyond": 0
+      "beyond": 26
      }
     }
+   },
+   "again": {
+    "heads": 8,
+    "recordings": 26,
+    "most": 0.00122,
+    "median": 6e-05
    }
   },
   "contrast": {
@@ -125,12 +155,32 @@
      2.7603
     ],
     [
+     "ds006736-sub-004",
+     3.2564
+    ],
+    [
+     "ds005003-sub-RS001",
+     3.2816
+    ],
+    [
      "ds004173-sub-603309",
      3.2956
     ],
     [
+     "ds004958-sub-fsm64ps",
+     3.3399
+    ],
+    [
+     "ds005454-sub-16",
+     3.3868
+    ],
+    [
      "ds004884-sub-M2079",
      3.3914
+    ],
+    [
+     "ds005040-sub-002",
+     3.4438
     ],
     [
      "ds001600-sub-1",
@@ -145,6 +195,10 @@
      4.2053
     ],
     [
+     "ds005752-sub-ON01016",
+     4.2413
+    ],
+    [
      "ds000210-sub-02",
      4.4859
     ],
@@ -156,7 +210,13 @@
      "ds002603-sub-01",
      5.3605
     ]
-   ]
+   ],
+   "again": {
+    "heads": 8,
+    "recordings": 26,
+    "most": 0.02715,
+    "median": 0.01026
+   }
   },
   "template_shift": {
    "title": "Place on the template",
@@ -164,9 +224,9 @@
    "unit": "mm",
    "digits": 2,
    "better": "lower",
-   "limit": 1.5,
-   "good": "Half of the brain lies nearer than this to its best place on the template.",
-   "look": "Half of the brain would fit the template better elsewhere: look at the map of the misfit.",
+   "limit": 1.8,
+   "good": "Half of the brain or more lies nearer than this to its best place on the template.",
+   "look": "Half of the brain would fit the template better further away than in any recorded head. Look at the map of the misfit.",
    "values": [
     [
      "ds000258-sub-21262",
@@ -181,12 +241,24 @@
      0.431
     ],
     [
+     "ds004958-sub-fsm64ps",
+     0.4388
+    ],
+    [
      "ds001600-sub-1",
      0.4465
     ],
     [
+     "ds005752-sub-ON01016",
+     0.4493
+    ],
+    [
      "ds000005-sub-01",
      0.4534
+    ],
+    [
+     "ds005040-sub-002",
+     0.4606
     ],
     [
      "ds004173-sub-603309",
@@ -197,8 +269,20 @@
      0.5213
     ],
     [
+     "ds005003-sub-RS001",
+     0.5319
+    ],
+    [
      "ds003592-sub-280",
      0.572
+    ],
+    [
+     "ds005454-sub-16",
+     0.6026
+    ],
+    [
+     "ds006736-sub-004",
+     0.6053
     ],
     [
      "ds002422-sub-02",
@@ -215,37 +299,43 @@
    ],
    "found": {
     "good": {
-     "count": 13,
+     "count": 26,
      "low": 0.3529,
      "high": 1.3775,
      "beyond": 0
     },
     "wrong": {
      "moved 2 mm": {
-      "count": 39,
+      "count": 78,
       "low": 2.2546,
       "high": 2.8555,
-      "beyond": 39
+      "beyond": 78
      },
      "moved 4 mm": {
-      "count": 39,
+      "count": 78,
       "low": 4.6528,
       "high": 5.5592,
-      "beyond": 39
+      "beyond": 78
      },
      "moved 6 mm": {
-      "count": 39,
-      "low": 7.3826,
-      "high": 8.506,
-      "beyond": 39
+      "count": 78,
+      "low": 7.3533,
+      "high": 8.5181,
+      "beyond": 78
      },
      "the affine part alone": {
-      "count": 13,
+      "count": 26,
       "low": 3.461,
-      "high": 7.5047,
-      "beyond": 13
+      "high": 8.4856,
+      "beyond": 26
      }
     }
+   },
+   "again": {
+    "heads": 8,
+    "recordings": 26,
+    "most": 0.21509,
+    "median": 0.00761
    }
   },
   "template_worst": {
@@ -272,8 +362,20 @@
      1.8441
     ],
     [
+     "ds004958-sub-fsm64ps",
+     1.9836
+    ],
+    [
+     "ds005040-sub-002",
+     2.0544
+    ],
+    [
      "ds000228-sub-pixar008",
      2.4976
+    ],
+    [
+     "ds005003-sub-RS001",
+     2.5127
     ],
     [
      "ds000005-sub-01",
@@ -288,6 +390,18 @@
      3.0505
     ],
     [
+     "ds005752-sub-ON01016",
+     3.1942
+    ],
+    [
+     "ds006736-sub-004",
+     3.1956
+    ],
+    [
+     "ds005454-sub-16",
+     3.998
+    ],
+    [
      "ds002422-sub-02",
      4.0487
     ],
@@ -299,7 +413,13 @@
      "ds004884-sub-M2079",
      8.0198
     ]
-   ]
+   ],
+   "again": {
+    "heads": 8,
+    "recordings": 26,
+    "most": 0.65699,
+    "median": 0.05611
+   }
   },
   "thickness": {
    "title": "Thickness of the cortex",
@@ -349,12 +469,20 @@
    "unit": "mm",
    "digits": 2,
    "better": "lower",
-   "limit": 2.0,
+   "limit": 1.3,
    "good": "No clearly better place lies nearby.",
-   "look": "The border of grey and white matter is seen better at another place nearby: look at the run on the T1w.",
+   "look": "The border of grey and white matter is seen better at another place nearby. Look at the run on the T1w.",
    "values": [
     [
      "ds002603-sub-01 task-wm_acq-SeqMm3Tr2000",
+     0.0
+    ],
+    [
+     "ds004884-sub-M2079 ses-217_task-naming40_acq-epfid2_dir-AP_run-2",
+     0.0
+    ],
+    [
+     "ds005040-sub-002 task-clip_run-1",
      0.0
     ],
     [
@@ -370,8 +498,20 @@
      0.25
     ],
     [
+     "ds005454-sub-16 task-rest",
+     0.2792
+    ],
+    [
+     "ds005003-sub-RS001 ses-1_task-motor",
+     0.289
+    ],
+    [
      "ds003592-sub-280 ses-1_task-rest",
      0.2954
+    ],
+    [
+     "ds004884-sub-M2079 ses-217_task-rest_acq-epfidp2p2_dir-AP_run-9",
+     0.3227
     ],
     [
      "ds000005-sub-01 task-mixedgamblestask_run-03",
@@ -380,6 +520,10 @@
     [
      "ds000258-sub-21262 task-rest",
      0.3497
+    ],
+    [
+     "ds005003-sub-RS001 ses-1_task-rest",
+     0.3536
     ],
     [
      "ds002422-sub-02 task-rest",
@@ -406,6 +550,18 @@
      0.4722
     ],
     [
+     "ds005752-sub-ON01016 ses-01_task-rest_dir-reverse",
+     0.4778
+    ],
+    [
+     "ds005752-sub-ON01016 ses-01_task-rest_dir-forward",
+     0.4883
+    ],
+    [
+     "ds004958-sub-fsm64ps task-rest",
+     0.4931
+    ],
+    [
      "ds002422-sub-02 task-arithm_run-02",
      0.5126
     ],
@@ -416,45 +572,49 @@
     [
      "ds000228-sub-pixar008 task-pixar",
      0.644
+    ],
+    [
+     "ds006736-sub-004 task-freeRecall",
+     0.6537
     ]
    ],
    "found": {
     "good": {
-     "count": 19,
+     "count": 43,
      "low": 0.0,
-     "high": 0.644,
+     "high": 1.0669,
      "beyond": 0
     },
     "wrong": {
      "moved 2 mm": {
-      "count": 114,
-      "low": 1.592,
-      "high": 2.551,
-      "beyond": 69
+      "count": 258,
+      "low": 1.496,
+      "high": 2.92,
+      "beyond": 258
      },
      "moved 3 mm": {
-      "count": 114,
-      "low": 2.432,
-      "high": 3.397,
-      "beyond": 114
+      "count": 258,
+      "low": 2.295,
+      "high": 3.662,
+      "beyond": 258
      },
      "moved 4 mm": {
-      "count": 114,
-      "low": 3.653,
-      "high": 4.546,
-      "beyond": 114
+      "count": 258,
+      "low": 3.541,
+      "high": 4.862,
+      "beyond": 258
      },
      "moved 6 mm": {
-      "count": 114,
-      "low": 5.504,
+      "count": 258,
+      "low": 5.45,
       "high": 13.459,
-      "beyond": 114
+      "beyond": 258
      },
      "moved 10 mm": {
-      "count": 114,
-      "low": 2.733,
-      "high": 14.373,
-      "beyond": 114
+      "count": 258,
+      "low": 1.921,
+      "high": 19.809,
+      "beyond": 258
      }
     }
    }
@@ -492,12 +652,20 @@
      0.8895
     ],
     [
+     "ds004884-sub-M2079 ses-217_task-naming40_acq-epfid2_dir-AP_run-2",
+     0.8931
+    ],
+    [
      "ds002603-sub-01 task-wm_acq-SeqMm3Tr2000",
      0.8949
     ],
     [
      "ds000210-sub-02 task-cuedSGT_run-01",
      0.9021
+    ],
+    [
+     "ds004884-sub-M2079 ses-217_task-rest_acq-epfidp2p2_dir-AP_run-9",
+     0.9077
     ],
     [
      "ds000210-sub-02 task-rest_run-01",
@@ -508,8 +676,28 @@
      0.9134
     ],
     [
+     "ds005003-sub-RS001 ses-1_task-rest",
+     0.9255
+    ],
+    [
+     "ds005752-sub-ON01016 ses-01_task-rest_dir-reverse",
+     0.9269
+    ],
+    [
+     "ds005003-sub-RS001 ses-1_task-motor",
+     0.9271
+    ],
+    [
      "ds000256-sub-CTS203 task-restfixationfixed",
      0.9274
+    ],
+    [
+     "ds005752-sub-ON01016 ses-01_task-rest_dir-forward",
+     0.9275
+    ],
+    [
+     "ds005454-sub-16 task-rest",
+     0.9288
     ],
     [
      "ds003592-sub-280 ses-1_task-rest",
@@ -524,53 +712,97 @@
      0.9462
     ],
     [
+     "ds006736-sub-004 task-freeRecall",
+     0.9558
+    ],
+    [
      "ds000258-sub-21262 task-rest",
+     0.9663
+    ],
+    [
+     "ds005040-sub-002 task-clip_run-1",
      0.9663
     ],
     [
      "ds002422-sub-02 task-rest",
      0.9691
+    ],
+    [
+     "ds004958-sub-fsm64ps task-rest",
+     0.9839
     ]
    ]
   },
   "correction": {
-   "title": "Gain by the field map",
-   "what": "How much clearer the border of grey and white matter is after the correction of the distortion (the registration's cost before, less after)",
+   "title": "Gain by the correction",
+   "what": "How much more clearly the border of grey and white matter is seen after the correction of the distortion, where it moved the tissue by more than 2 mm (above 0: more clearly than before; below 0: less, so look at the images before and after)",
    "unit": "",
-   "digits": 3,
+   "digits": 2,
    "better": "higher",
    "values": [
     [
      "ds002603-sub-01 task-wm_acq-Mb4Mm3Tr550",
-     -0.0607
+     -0.1585
     ],
     [
      "ds002603-sub-01 task-wm_acq-SeqMm3Tr2000",
-     -0.052
+     -0.1553
+    ],
+    [
+     "ds004884-sub-M2079 ses-217_task-naming40_acq-epfid2_dir-AP_run-2",
+     -0.0718
+    ],
+    [
+     "ds005040-sub-002 task-clip_run-1",
+     -0.0615
     ],
     [
      "ds002603-sub-01 task-wm_acq-Mb4Mm3Tr550",
-     -0.042
+     -0.049
+    ],
+    [
+     "ds005003-sub-RS001 ses-1_task-motor",
+     0.0464
+    ],
+    [
+     "ds005752-sub-ON01016 ses-01_task-rest_dir-forward",
+     0.0654
+    ],
+    [
+     "ds005752-sub-ON01016 ses-01_task-rest_dir-reverse",
+     0.0673
+    ],
+    [
+     "ds005454-sub-16 task-rest",
+     0.0782
     ],
     [
      "ds002603-sub-01 task-wm_acq-SeqMm3Tr2000",
-     -0.0162
-    ],
-    [
-     "ds002422-sub-02 task-arithm_run-02",
-     -0.0062
-    ],
-    [
-     "ds002422-sub-02 task-arithm_run-01",
-     -0.0027
+     0.0787
     ],
     [
      "ds002422-sub-02 task-rest",
-     0.0049
+     0.0789
     ],
     [
      "ds000228-sub-pixar008 task-pixar",
-     0.0568
+     0.084
+    ],
+    [
+     "ds002422-sub-02 task-rest",
+     0.0842
+    ],
+    [
+     "ds006736-sub-004 task-freeRecall",
+     0.1128
+    ],
+    [
+     "ds005003-sub-RS001 ses-1_task-rest",
+     0.1363
+    ],
+    [
+     "ds004958-sub-fsm64ps task-rest",
+     0.2669
     ]
    ]
   },
@@ -594,6 +826,10 @@
      0.0728
     ],
     [
+     "ds005040-sub-002 task-clip_run-1",
+     0.0866
+    ],
+    [
      "ds000210-sub-02 task-cuedSGT_run-01",
      0.0923
     ],
@@ -602,16 +838,44 @@
      0.097
     ],
     [
+     "ds004884-sub-M2079 ses-217_task-rest_acq-epfidp2p2_dir-AP_run-9",
+     0.0976
+    ],
+    [
      "ds000005-sub-01 task-mixedgamblestask_run-03",
      0.0984
+    ],
+    [
+     "ds005003-sub-RS001 ses-1_task-rest",
+     0.1014
+    ],
+    [
+     "ds005752-sub-ON01016 ses-01_task-rest_dir-forward",
+     0.1016
     ],
     [
      "ds002603-sub-01 task-wm_acq-SeqMm3Tr2000",
      0.1141
     ],
     [
+     "ds005752-sub-ON01016 ses-01_task-rest_dir-reverse",
+     0.1486
+    ],
+    [
      "ds000256-sub-CTS203 task-restbaseline",
      0.1498
+    ],
+    [
+     "ds005454-sub-16 task-rest",
+     0.1595
+    ],
+    [
+     "ds005003-sub-RS001 ses-1_task-motor",
+     0.2024
+    ],
+    [
+     "ds004958-sub-fsm64ps task-rest",
+     0.209
     ],
     [
      "ds002422-sub-02 task-rest",
@@ -636,6 +900,14 @@
     [
      "ds000258-sub-21262 task-rest",
      0.3333
+    ],
+    [
+     "ds004884-sub-M2079 ses-217_task-naming40_acq-epfid2_dir-AP_run-2",
+     0.3698
+    ],
+    [
+     "ds006736-sub-004 task-freeRecall",
+     0.5951
     ],
     [
      "ds000256-sub-CTS203 task-restfixationfixed",
@@ -663,12 +935,28 @@
      21.6256
     ],
     [
+     "ds005454-sub-16 task-rest",
+     24.5671
+    ],
+    [
+     "ds004958-sub-fsm64ps task-rest",
+     26.4147
+    ],
+    [
      "ds002422-sub-02 task-arithm_run-02",
      33.2094
     ],
     [
+     "ds006736-sub-004 task-freeRecall",
+     33.4695
+    ],
+    [
      "ds002422-sub-02 task-arithm_run-01",
      36.0443
+    ],
+    [
+     "ds004884-sub-M2079 ses-217_task-naming40_acq-epfid2_dir-AP_run-2",
+     43.9723
     ],
     [
      "ds002422-sub-02 task-rest",
@@ -695,6 +983,10 @@
      74.361
     ],
     [
+     "ds004884-sub-M2079 ses-217_task-rest_acq-epfidp2p2_dir-AP_run-9",
+     74.4095
+    ],
+    [
      "ds000228-sub-pixar008 task-pixar",
      76.9149
     ],
@@ -711,12 +1003,32 @@
      90.3496
     ],
     [
+     "ds005003-sub-RS001 ses-1_task-motor",
+     91.6004
+    ],
+    [
      "ds000256-sub-CTS203 task-restbaseline",
      92.2453
     ],
     [
+     "ds005040-sub-002 task-clip_run-1",
+     94.8213
+    ],
+    [
+     "ds005003-sub-RS001 ses-1_task-rest",
+     110.5422
+    ],
+    [
+     "ds005752-sub-ON01016 ses-01_task-rest_dir-forward",
+     119.6006
+    ],
+    [
      "ds000210-sub-02 task-cuedSGT_run-01",
      161.7438
+    ],
+    [
+     "ds005752-sub-ON01016 ses-01_task-rest_dir-reverse",
+     211.05
     ]
    ]
   }

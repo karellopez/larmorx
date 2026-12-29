@@ -75,7 +75,7 @@
 LX.Cortex = class {
   constructor(runs) {
     const { el } = LX, half = LX.doc.surfaces.halves.L, self = this;
-    this.shape = 'pial'; this.map = half.maps.sulc ? 'sulc' : Object.keys(half.maps)[0]; this.halves = 'LR'; this.zoom = 1; this.pick = null; this.turn = [-1.75, 0.16]; this.runs = runs.filter((r) => r.steady);
+    this.shape = 'pial'; this.map = half.maps.thickness ? 'thickness' : Object.keys(half.maps)[0]; this.halves = 'LR'; this.zoom = 1; this.pick = null; this.turn = [-1.75, 0.16]; this.runs = runs.filter((r) => r.steady);
     const maps = [];
     if (half.maps.sulc) maps.push(['sulc', 'Folds', 'The depth of the folds (FreeSurfer: sulc)']);
     if (half.maps.curv) maps.push(['curv', 'Curvature']);

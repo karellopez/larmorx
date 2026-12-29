@@ -193,7 +193,7 @@ LX.cut = (im, way, from, right, down, w, h, smooth, out) => {
     both: ['#5cb0ff', '#2f7fd6', '#1e4f8c', '#2b2b2b', '#93352b', '#e0523f', '#ff9a86'],
     amount: ['#1f1206', '#6b3208', '#b8560f', '#f0892f', '#ffd0a0'],
     cool: ['#04161f', '#0b4a63', '#12819f', '#4fc0d3', '#c9f3f2'],
-    folds: ['#f4f0e8', '#d8d2c6', '#8d877b', '#3b3832', '#26241f'], paper: ['#1c5fb5', '#6aa5e6', '#efe9dd', '#ea8a77', '#b8321f'],
+    folds: ['#d9d3c7', '#c2bcaf', '#8d877b', '#4a463f', '#2c2a25'], paper: ['#1c5fb5', '#6aa5e6', '#efe9dd', '#ea8a77', '#b8321f'],
     heat: ['#5a2a08', '#a34a0e', '#e57a22', '#ffb46b', '#ffe9cf'],
   };
   LX.scale = Object.fromEntries(Object.entries(stops).map(([k, v]) => [k, mix(v)]));

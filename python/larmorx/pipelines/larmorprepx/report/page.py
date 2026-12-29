@@ -121,7 +121,7 @@ class Page:
         images = d["anatomy"]["images"]
         again = any(s.get("ReadFromBefore") for s in stages)  # (some were made by an earlier run)
         rows = [
-            ("T1-weighted images", None if images is None else _count(len(images), "image")),
+            ("T1-weighted images", None if images is None else str(len(images))),
             ("Images left out", ", ".join(d["anatomy"]["left_out"] or []) or (None if images is None else "none")),
             ("Functional runs", f"{len(runs)}: " + ", ".join(f"{k} ({v})" for k, v in tasks.items()) if runs else "none"),
             ("Field maps", str(len(d["fieldmaps"])) if d["fieldmaps"] else "none"),

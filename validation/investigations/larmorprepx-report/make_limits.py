@@ -22,8 +22,8 @@ PEOPLE = {
     "ds000228-sub-pixar008": "a child of 3.5 years", "ds000256-sub-CTS203": "a child", "ds004884-sub-M2079": "a stroke", "ds005003-sub-RS001": "a glioma",
     "ds004173-sub-603309": "strong motion in the T1w", "ds002422-sub-02": "1.5 tesla, large ventricles",
 }  # fmt: skip
-#: Second recordings of a participant, with a field map the first had not.
-SECOND = ("-syn", "-epi", "-direct", "-pepolar")
+#: Second recordings of a participant, with a field map the first had not, or with FreeSurfer: they count for the limits, and are not shown twice.
+SECOND = ("-syn", "-epi", "-direct", "-pepolar", "-surfaces")
 
 MEASURES: dict[str, dict[str, Any]] = {
     "mask_dice": {
@@ -95,6 +95,28 @@ def wrong(key: str, rows: list[dict[str, Any]]) -> dict[str, list[float]]:
     return out
 
 
+def apart(key: str, rows: list[dict[str, Any]], cortex: list[dict[str, Any]]) -> dict[str, Any] | None:  # fmt: skip
+    """How far the number moves between fMRIPrep's recordings of one head, whose images and options are the same and whose threads differ: the heads that
+    were recorded more than once, and the largest range and the median one of them."""
+    of: dict[str, list[float]] = {}
+    if key in ("thickness", "holes"):
+        for r in cortex:
+            of.setdefault(r["recording"].split("-anat-")[0], []).append(float(r[key]))
+    elif key in ("mask_dice", "contrast", "template_shift", "template_worst"):
+        for r in rows:
+            if (
+                r["of"] == "anatomy"
+                and not r["recording"].endswith("-surfaces")
+                and (v := VALUES[key](r)) is not None
+            ):
+                of.setdefault(r["recording"].split("-noreconall")[0].split("-anat-")[0], []).append(v)  # fmt: skip
+    ranges = [max(v) - min(v) for v in of.values() if len(v) > 1]
+    if not ranges:
+        return None
+    count = sum(len(v) for v in of.values() if len(v) > 1)
+    return {"heads": len(ranges), "recordings": count, "most": round(max(ranges), 5), "median": round(float(np.median(ranges)), 5)}  # fmt: skip
+
+
 def main() -> None:
     p = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     p.add_argument("measured", type=Path)
@@ -104,10 +126,22 @@ def main() -> None:
         type=Path,
         help="lines of the recordings with surfaces: {recording, thickness, holes}",
     )
+    p.add_argument(
+        "--again",
+        type=Path,
+        help="lines of further recordings of the same heads (fmriprep-25.2.6-yardstick's of the anatomy)",
+    )
+    p.add_argument(
+        "--again-surfaces",
+        type=Path,
+        help="lines of further reconstructions of the same heads, as --surfaces",
+    )
     p.add_argument("--table", action="store_true")
     a = p.parse_args()
     rows = [json.loads(line) for line in a.measured.read_text("utf-8").splitlines()]
     cortex = [json.loads(line) for line in a.surfaces.read_text("utf-8").splitlines()] if a.surfaces else []  # fmt: skip
+    more = [json.loads(line) for line in a.again.read_text("utf-8").splitlines()] if a.again else []
+    twice = [json.loads(line) for line in a.again_surfaces.read_text("utf-8").splitlines()] if a.again_surfaces else []  # fmt: skip
     measures = {}
     for key, about in MEASURES.items():
         if key in ("thickness", "holes"):
@@ -130,6 +164,11 @@ def main() -> None:
                 print(f"  good: {entry['found']['good']}")
                 for k, v in entry["found"]["wrong"].items():
                     print(f"  {k}: {v}  median {np.median(bad[k]):.3f}")
+        found = apart(key, rows + more, cortex + twice)
+        if found:
+            entry["again"] = found
+            if a.table:
+                print(f"{key}: two recordings of one head: {found}")
         measures[key] = entry
     made = {
         "about": "Each number of larmorprepx's report in fMRIPrep 25.2.6's recorded runs of public data, and the limits that were measured. Made by validation/investigations/larmorprepx-report/make_limits.py; how: docs/larmorprepx/report.md.",

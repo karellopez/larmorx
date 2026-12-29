@@ -1783,7 +1783,7 @@ mod tests {
             .collect();
         // recorded on Linux x64 (relay 50): 4 nodes in 1 round; 4 nodes in 8 rounds, the mask
         // dilated once; 40 nodes in 2 rounds
-        let want = "91822c60562ad0840d1aaabdb5e0ebba18d5d84cfaf8cb91bcdcfaeabc6b63ce";
+        let want = "1938cffbe0b06e01dc8a07a604a2c5c84cd7fa7a60c997393a2fb7dc79ca2c76";
         if want != "RECORD" {
             assert_eq!(got, want);
         } else {

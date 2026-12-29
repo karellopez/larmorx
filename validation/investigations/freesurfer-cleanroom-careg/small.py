@@ -219,14 +219,12 @@ CASES = {
     "inverse-no-folder": "-invert-and-save h.m3z none/o.m3z",
 }
 
-#: The cases that are not FreeSurfer's to the last bit yet: how far a node may lie from FreeSurfer's there, and how far a line's
-#: numbers, as a share. ``-align``'s own steps move nodes by a millionth of a voxel and multiply it; ``-LIKELIHOOD``'s window
-#: gives another last place in one node of three hundred; the ventricles' descents hang on such a place from their second level on.
+#: The cases that are not FreeSurfer's to the last bit yet: how far a node may lie from FreeSurfer's there, and how far a
+#: line's numbers, as a share. ``-align``'s new start with a loose tolerance goes round its two kinds of steps until one moves
+#: nodes by a millionth of a voxel; ``-LIKELIHOOD``'s window gives another last place in one node of three hundred; the
+#: ventricles' descents hang on such a place from their second level on.
 LAST = {
-    "aligned-start": (1e-5, 0.0),
-    "aligned-start-float": (1e-5, 0.0),
     "aligned-start-loose": (1e-5, 0.0),
-    "aligned-start-terms": (1e-5, 0.0),
     "likelihood": (1e-5, 0.0),
     "likelihood-alone": (1e-5, 0.0),
     "terms-together": (1e-5, 0.0),

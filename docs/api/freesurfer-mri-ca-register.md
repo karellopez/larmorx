@@ -184,7 +184,7 @@ every head.
 
 Every option gives FreeSurfer's files on the small heads of the validation (`--upstream-defects reproduce`),
 the morph too, byte for byte, with three exceptions. With `-LIKELIHOOD` one node in some 200 lies a last digit of
-single precision away (0.000008 voxel at most), and with `-align` one in some 400. With `-bigventricles` the
+single precision away (0.000008 voxel at most), and with `-align` and a loose `-tol` one in 400. With `-bigventricles` the
 first level is the same and the later ones part by a last digit. On whole heads two runs with it part as soon as
 one digit of the input changes, FreeSurfer's own as well as larmorx's, so the two programs are compared by how
 far their runs lie apart when the seventh digit of the linear transform changes (`-FIXED -levels 1 -bigventricles

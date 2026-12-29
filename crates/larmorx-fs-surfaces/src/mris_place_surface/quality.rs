@@ -7,6 +7,7 @@ use larmorx_core::x87::F80;
 use larmorx_fs_core::numbers::ListStats;
 use larmorx_fs_core::{Process, Stop, sse};
 use larmorx_fs_surf::shape::{Four, Shape};
+use larmorx_fs_surf::summary;
 use larmorx_fs_surf::threads::{each, pieces};
 
 use super::text;
@@ -151,6 +152,11 @@ fn told(list: &[f64]) -> Option<[f64; 5]> {
 }
 
 fn lines(p: &mut Process, s: &Shape, before: Option<&[Four]>, folded: &[Four]) {
+    // (worked out in doubles where that leaves no digit in doubt: nearly always)
+    if let Some(quick) = summary::lines(s, before, folded) {
+        p.put_out(quick.as_bytes());
+        return;
+    }
     let faces = s.mesh.faces();
     let areas: Vec<f64> = s.face.iter().map(|f| f64::from(f[3])).collect();
     // (the x87's numbers are slow: on threads, each piece's list by itself and then put together; and every side once, though two

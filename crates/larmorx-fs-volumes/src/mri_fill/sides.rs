@@ -76,10 +76,18 @@ pub(super) fn give_callosum(p: &mut Process, seg: &mut Mri, threads: usize) -> R
         let [right, left] = if threads > 1 {
             // (nothing is said on the way)
             let mode = p.mode();
-            let silent = |label| far(&mut Process::silent(Environment::new(), mode), label);
+            let silent = |label| {
+                let mut own = Process::silent(Environment::new(), mode);
+                (far(&mut own, label), own.errno)
+            };
             let both = with_threads(2, || rayon::join(|| silent(WHITE[0]), || silent(WHITE[1])));
             match both {
-                Ok((right, left)) => [right?, left?],
+                Ok(sides) => {
+                    // (what a root of a number below 0 leaves stands in a later error's message)
+                    let left_over = [sides.0.1, sides.1.1].into_iter().filter(|&e| e != 0);
+                    p.errno = left_over.last().unwrap_or(p.errno);
+                    [sides.0.0?, sides.1.0?]
+                }
                 Err(_) => [far(p, WHITE[0])?, far(p, WHITE[1])?],
             }
         } else {

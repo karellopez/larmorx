@@ -32,6 +32,7 @@ use larmorx_fs_core::version::VERSION;
 use larmorx_fs_core::volume::ltaread::FileSystem;
 use larmorx_fs_core::volume::{Dst, VolOut};
 use larmorx_fs_core::{Process, Stop};
+use larmorx_fs_surf::brain;
 use rayon::prelude::*;
 
 use crate::bits::Bits;
@@ -136,12 +137,6 @@ fn atlas_colours(p: &mut Process, name: &[u8]) -> Result<ColorTable, Stop> {
     }
     table.entries = entries;
     Ok(table)
-}
-
-/// What larmorx cannot do yet: one line, exit status 1.
-fn not_yet(p: &mut Process, what: &str) -> Stop {
-    p.put_err(format!("larmorx does not {what} yet\n").as_bytes());
-    Stop::Exit(1)
 }
 
 /// What the program says of its run.
@@ -338,7 +333,7 @@ fn run(p: &mut Process, o: &mut Options, about: &About) -> Result<i32, Stop> {
         colours = Some(table);
     }
     if o.brain() {
-        head.brain = brain_volumes(p, o)?;
+        head.brain = brain_volumes(p, o, threads)?;
     }
     if let Some(name) = o.atlas.clone() {
         colours = Some(atlas_colours(p, &name)?);
@@ -562,8 +557,13 @@ fn ones(p: &mut Process, o: &Options) -> Result<Mri, Stop> {
     Ok(seg)
 }
 
-/// §3.5: the brain's volumes of the subject's cache; none, and no measure asked for, without a ribbon.
-fn brain_volumes(p: &mut Process, o: &mut Options) -> Result<Option<Vec<f64>>, Stop> {
+/// §3.5: the brain's volumes of the subject's cache, else from its surfaces; none, and no measure asked for, without a
+/// ribbon.
+fn brain_volumes(
+    p: &mut Process,
+    o: &mut Options,
+    threads: usize,
+) -> Result<Option<Vec<f64>>, Stop> {
     let ribbon = subject_file(p, o.subject.as_deref(), "mri/ribbon.mgz");
     if CFile::open(&ribbon, b"r").is_err() {
         let head = b"Warning: cannot find ";
@@ -573,12 +573,11 @@ fn brain_volumes(p: &mut Process, o: &mut Options) -> Result<Option<Vec<f64>>, S
         (o.brain_volume, o.grey, o.total_grey) = (false, false, false);
         return Ok(None);
     }
-    let what = "compute the brain's volumes from its surfaces (mri_segstats without the subject's stats/brainvol.stats)";
-    if o.no_cache {
-        p.put_out(b"Computing Brain Volume Statistics\n");
-        return Err(not_yet(p, what));
-    }
-    p.put_out(b"Getting Brain Volume Statistics\n");
+    p.put_out(if o.no_cache {
+        b"Computing Brain Volume Statistics\n"
+    } else {
+        b"Getting Brain Volume Statistics\n"
+    });
     let folder = p.env.get("SUBJECTS_DIR").map(<[u8]>::to_vec);
     let (Some(subject), Some(folder)) = (&o.subject, folder) else {
         p.note(&FS_1113, "an error");
@@ -590,9 +589,13 @@ fn brain_volumes(p: &mut Process, o: &mut Options) -> Result<Option<Vec<f64>>, S
         p.put_err(b"mri_segstats: the brain's volumes need --subject and SUBJECTS_DIR\n");
         return Err(Stop::Exit(1));
     };
-    let mut compute = |p: &mut Process| Err(not_yet(p, what));
-    let read = p.read_cached_brain_volume_stats(subject, &folder, &mut compute);
-    read.map(Some)
+    let own = [&folder[..], b"/", subject].concat();
+    let mut compute = |p: &mut Process| brain::volumes(p, &own, threads);
+    if o.no_cache {
+        return compute(p).map(Some);
+    }
+    p.read_cached_brain_volume_stats(subject, &folder, &mut compute)
+        .map(Some)
 }
 
 /// The input and the partial volumes' intensities, one volume where they are.

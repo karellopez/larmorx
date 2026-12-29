@@ -89,6 +89,23 @@ def head(rng: np.random.Generator, n: int, voxel: float, normalized: bool = True
 BYTE = {"kind": mgh.UCHAR}
 
 
+def mirrored(rng: np.random.Generator, v: np.ndarray) -> np.ndarray:
+    """The white matter in the middle of a head as copies of one small block, each turned and mirrored by chance:
+    the volume is as flat in one as in the other, and only the order of a sum tells them apart."""
+    n = 64
+    out, block = 110 + rng.integers(-3, 4, (n,) * 3), 110 + rng.integers(-1, 2, (7,) * 3)
+    middle = block[2:5, 2:5, 2:5]
+    while (left := 110 * 27 - middle.sum()) != 0:
+        middle[tuple(rng.integers(0, 3, 3))] += np.sign(left)
+    for i, j, k in np.ndindex((n // 8,) * 3):
+        turned = np.transpose(block, rng.permutation(3))
+        turned = np.flip(turned, tuple(np.flatnonzero(rng.random(3) < 0.5)))
+        out[8 * i : 8 * i + 7, 8 * j : 8 * j + 7, 8 * k : 8 * k + 7] = turned
+    v = v.copy()
+    v[(slice(96, 160), slice(86, 150), slice(96, 160))] = out
+    return v
+
+
 def fill(where: Path) -> None:
     rng = np.random.default_rng(31)
     v = head(rng, 256, 1.0)
@@ -103,6 +120,11 @@ def fill(where: Path) -> None:
     after[100:110, 100:110, 100:110] = 1
     after[90:95, 120:125, 120:125] = 255
     files |= {"pre.mgz": mgh.mgh(before, **BYTE), "post.mgz": mgh.mgh(after, **BYTE)}
+    noisy = v * 0.7 + rng.normal(0, 0.8, v.shape)
+    files |= {
+        "dark.mgz": mgh.mgh(np.where(v > 0, np.rint(noisy), 0).clip(0), **BYTE),
+        "mirrors.mgz": mgh.mgh(mirrored(rng, v), **BYTE),
+    }  # fmt: skip
     for name, content in files.items():
         mgh.write(where / name, content)
     (where / "dir").mkdir()
@@ -133,6 +155,7 @@ LINES: dict[str, tuple[str, list[str]]] = {
         *(f"-wat {o} {IO}" for o in ("", "-T1", "-noT1", "-n", "-h 40", "-h 300", "-t 20", "-r 60", "-c 120 125 130", "-s 128 120 128 -s 100 120 128", "-s 1 1 1", "-xthresh 100.5", "-xmask x.mgz", "-xmask small.mgz", "-mask float.mgz m.mgz -mask scan.mgz n.mgz", "-mask missing.mgz m.mgz", "-keep pre.mgz post.mgz k.mgz")), "-wat T1.mgz no/o.mgz", "-wat scan.mgz o.mgz", "-wat float.mgz o.mgz", "-wat -noT1 centre.mgz o.nii"]),
     "made": ("heads made for the test through to the end", [
         f"{IO}", f"-surf ./s {IO}", f"-less -brainsurf ./s {IO}", f"-more -shk_br_surf 2 ./s {IO}", f"-LABEL -useSRAS {IO}", f"-first_temp -dark 0 {IO}", f"-wat+temp {IO}", f"-man 30 45 60 -dark 3 {IO}", f"-surf_debug -brainsurf ./s {IO}", "-surf ./s scanc.mgz o.mgz", "-LABEL centre.mgz o.mgz", "float.mgz o.mgz", f"-atlas {IO}", f"OMP_NUM_THREADS=4 -r 75 {IO}",
+        "dark.mgz o.mgz", "-wat dark.mgz o.mgz", "-wat -noT1 mirrors.mgz o.mgz",
         *(f"-wat+temp {o} {IO}" for o in ("-brainsurf ./s", "-surf ./s", "-shk_br_surf 2 ./s -surf_debug", "-LABEL"))]),
     "real": ("a real head with the atlas: every way that the atlas is used", [
         *(f"{o} {A} real.mgz o.mgz" for o in ("-T1", "-T1 -less -surf ./s", "-T1 -more -LABEL -surf ./s", "-T1 -atlas", "-T1 -b 0.5 -w 0.6", "-T1 -no_ta", "-T1 -no_seedpt", "-T1 -no_wta", "-T1 -wat -s 100 120 128", "OMP_NUM_THREADS=4 -T1 -first_temp", "-T1 -wat+temp")), f"{A} realnu.mgz o.mgz", f"{A} realscan.mgz o.mgz", "realscan.mgz o.mgz", *(f"{o} -brain_atlas {_HOME}/{GCA} ras.lta {v} o.mgz" for o, v in (("-T1", "real.mgz"), ("-wat", "realscan.mgz"), ("", "realscan.mgz")))]),
@@ -150,6 +173,8 @@ SMOKE = ("messages", "values", "files")
 RANDOM = {"smoke": (3, 1), "standard": (40, 2)}
 #: Further heads of the standard tier: the 38th's last fit ends on the first pass whose measure is not 0.999 but 1.0004.
 FURTHER = (46, 77)
+#: Recorded heads changed by chance (a shading, noise, a lesion, no neck ...), each with one line.
+CHANGED = (30, 1804)
 
 
 def draw(rng: np.random.Generator, where: Path) -> str:
@@ -264,6 +289,7 @@ def cases(tier: str) -> list[Case]:
     ]
     if tier == "standard":
         lines.append(Case("random-further", "random", "further heads made with a seed", ("random", FURTHER)))  # fmt: skip
+        lines.append(Case("random-changed", "changed", "recorded heads changed with a seed", ("changed", CHANGED)))  # fmt: skip
     return [
         *lines,
         *(

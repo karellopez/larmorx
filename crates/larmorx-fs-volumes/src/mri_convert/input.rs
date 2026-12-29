@@ -2,6 +2,7 @@
 //! The input volume and the steps on its voxels (`specs/mri_convert.md` §4.1, §4.3).
 
 use larmorx_core::defects::FS_1043;
+use larmorx_fs_core::files::path_of;
 use larmorx_fs_core::io::morphs::GcaMorph;
 use larmorx_fs_core::io::{ZnzFile, ftype};
 use larmorx_fs_core::maths::Returned;
@@ -10,6 +11,7 @@ use larmorx_fs_core::mri::Mri;
 use larmorx_fs_core::mri::ctab::ColorTable;
 use larmorx_fs_core::process::codes;
 use larmorx_fs_core::sse::{add64, div32, div64, mul32, mul64, narrow, widen};
+use larmorx_fs_core::temp::{TEMP_VARIABLES, directory_is_writable};
 use larmorx_fs_core::volume::{Dst, VolOut};
 use larmorx_fs_core::{Process, Stop};
 
@@ -302,7 +304,12 @@ fn halved(p: &mut Process, name: &[u8]) -> Result<GcaMorph, Stop> {
         std::process::id(),
         &raw const content
     );
-    let path = std::env::temp_dir().join(stem);
+    // (the run's own folder for such files, as its variables name it)
+    let own = TEMP_VARIABLES.iter().find_map(|v| {
+        let folder = p.env.non_empty(v)?;
+        directory_is_writable(folder).then(|| path_of(folder))
+    });
+    let path = own.unwrap_or_else(std::env::temp_dir).join(stem);
     std::fs::write(&path, cut).map_err(|_| refuse(p))?;
     let asked = path.as_os_str().as_encoded_bytes().to_vec();
     // (its messages were those of the whole morph)

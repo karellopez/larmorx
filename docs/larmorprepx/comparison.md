@@ -149,9 +149,21 @@ So with `--fs-reconall` the surfaces, and all that follows from them, are fMRIPr
 97.8 % of the vertices have the same Desikan parcel, the parcels' thickness differs by 1.1 % (median); the structures' Dice is 0.95 on average. The runs' time courses on fsLR's cortex correlate at 0.88 to 0.89 with fMRIPrep's (median), against 0.90 to 0.91 when larmorprepx starts from fMRIPrep's reconstruction; below the cortex 0.996 to 0.999, in the T1w's space and in MNI's
 as before.
 
-**How far two reconstructions of fMRIPrep's own lie apart** is the number these need beside them, and in the first head measured it is larger. ds002422-sub-02's anatomy was recorded with 8 threads and with one; FreeSurfer had the T1w reference and the brain of the first, and larmorx's replica, which gives FreeSurfer's result to the last bit on that one, had those of the second (2026-12-29). The two references differ by 0.19 of
-255 greys on average. The surfaces lie 0.30 mm (white) and 0.19 mm (outer) apart, 95 % within 0.9 and 0.6; the structures' Dice is 0.86, the thickness correlates at 0.84 on fsaverage, its mean is 2.21 mm in one and 2.08 in the other, the white matter 557 and 617 ml; 97.2 % of the vertices keep their parcel. The way parts in the balance of the intensities (`T1`: 1.5 greys) and the white
-matter's segmentation after it. It is a head with very large ventricles, and one alone; five more reconstructions (this head and the child ds000228-sub-pixar008, 1, 2 and 8 threads) are being made.
+**How far two reconstructions of fMRIPrep's own lie apart** is the number these need beside them. Two heads were recorded with 8 threads and with one, the same images and options: FreeSurfer had the T1w reference and the brain of the first, and larmorx's replica, which gives FreeSurfer's result to the last bit on that one, had those of the second (2026-12-29; `validation/investigations/larmorprepx-recon-all`,
+`reconstruct.py` with the run's name and `compare_heads.py`).
+
+| Between two of fMRIPrep's | ds000228-sub-pixar008 (3.5 years) | ds002422-sub-02 (very large ventricles) | larmorprepx's whole command from fMRIPrep's, ds000005-sub-01 |
+|---|---:|---:|---:|
+| White / outer surface, mm on average (95 %) | 0.10 / 0.13 (0.32 / 0.38) | 0.30 / 0.19 (0.91 / 0.63) | 0.09 / 0.10 (0.3) |
+| Structures (`aseg`), Dice | 0.92 | 0.86 | 0.95 |
+| Thickness / depth / curvature, r on fsaverage | 0.912 / 0.985 / 0.940 | 0.840 / 0.981 / 0.905 | 0.946 / 0.996 / 0.978 |
+| Mean thickness, mm | 2.96 and 2.96 | 2.21 and 2.08 | |
+| Parcels, vertices with the same | 97.6 % | 97.2 % | 97.8 % |
+
+So larmorprepx's reconstruction lies no further from fMRIPrep's than fMRIPrep's own two of one head do, in the heads measured (not the same head on both sides: ds000005 was recorded once). In ds002422 the two T1w references differ by 0.19 of 255 greys on average; the way parts in the balance of the intensities (`T1`: 1.5 greys) and the white matter's segmentation after it (557 and 617 ml). Four more
+reconstructions, with 2 and 8 threads, are being made.
+
+**The same command twice** (ds000005-sub-01 with its own reconstruction, 2026-12-28 and 29, another load on the computer): every image, surface, transform and table of the derivatives has the same bytes, and FreeSurfer's volumes and surfaces the same values (their tags hold the time).
 
 **Without any other package**: the same command on fMRIPrep's finished reconstruction, with no replica to be found, ends with exit 0 (27 min on 2 threads), and its 220 files have the same bytes as an earlier run's, whose CIFTI files and surfaces on fsLR were those made with the exact replica of `mris_convert`.
 

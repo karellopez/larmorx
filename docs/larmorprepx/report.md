@@ -87,8 +87,7 @@ The last two ask whether *a better place lies nearby*, so they need no opinion a
 0.25 at last, until it is clearest. It finds a run that was moved by 2 to 10 mm to within 0.14 mm (median; 95 %: 0.6). For the T1w on the template: a box of 20 mm around each voxel is compared with the template while it is moved by up to 6 mm along each axis.
 
 The other eight numbers have no limit, and the page says so: contrast, thickness, mended holes, the misfit's worst parts, how much of the brain a run covers, the gain by the correction, motion and steadiness depend on the images and on what they are for. They are shown among the recorded runs. Beside each number of the anatomy stands how far it moves by itself: between fMRIPrep's recordings of one head, whose threads alone differ (8 heads, 26 recordings), the mask's overlap by up to 0.001, the place on the template by up to 0.2 mm, the contrast by up to 0.03.
-The cortex moves more: of ds002422-sub-02, whose T1w and brain fMRIPrep made twice, larmorx's replica of `recon-all` (FreeSurfer's to the last bit on the first of them) makes a mean thickness of 2.21 mm and of 2.08 mm. The two T1w differ by 0.2 of 255 greys on average; what grows it is the balance of the intensities and the white
-matter's segmentation after it. (One head so far, with very large ventricles; five more reconstructions are being made.)
+The cortex can move more: of ds002422-sub-02, whose T1w and brain fMRIPrep made twice, `recon-all` makes a mean thickness of 2.21 mm and of 2.08 mm; of the child ds000228-sub-pixar008 2.96 mm both times ([comparison.md](comparison.md), "The reconstruction itself").
 A verdict says *Good* or *Look here*, and where; never that data cannot be used.
 
 ## What it costs

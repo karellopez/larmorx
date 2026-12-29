@@ -31,3 +31,5 @@ documents and tools written from those sources, nor other agents' scratch folder
 | `longitudinal.rs`: a base and a longitudinal subject | spec §9a, steps spec §6; runs with stand-ins | 7 |
 | `usage.txt`, `help.txt` | what `recon-all` and `recon-all -help` print | 7 |
 | `programs.rs`: what runs the programs is given to the script (larmorx's own design) | | 7 |
+| `files.rs`: what each program reads, writes and takes (larmorx's own table) | larmorx's own programs under strace (`validation/investigations/freesurfer-cleanroom-recon-all/traces.py`), their times and memory | 8 |
+| `engine.rs`: what runs side by side, the texts in the script's order (larmorx's own design) | | 8 |

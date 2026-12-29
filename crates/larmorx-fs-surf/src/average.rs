@@ -4,10 +4,10 @@
 //!
 //! **How it is made fast.** The vertices are numbered along a curve in space, in blocks of [`BLOCK`], and inside a block by the
 //! number of their neighbours ([`Arrangement`]): neighbours lie together in memory, and every inner loop has a length the
-//! compiler knows, so the processor never guesses the end of a list wrongly. On several threads each block is a tile for a few passes: it
-//! takes a copy of its vertices and of the rings around them, does the passes by itself, each over one ring less, and gives back its own
-//! vertices; many passes go ring by ring ([`levels`]), where nothing is computed twice. The sums run over each vertex's neighbours in
-//! FreeSurfer's order, so the numbers are FreeSurfer's, for every numbering and every count of threads.
+//! compiler knows, so the processor never guesses the end of a list wrongly. On several threads a few passes go one after the other, each
+//! block a job; many go ring by ring ([`levels`]). Nothing is computed twice. Where some vertices do not take part, the others have an
+//! arrangement of their own. The sums run over each vertex's neighbours in FreeSurfer's order, so the numbers are FreeSurfer's, for every
+//! numbering and every count of threads.
 
 use std::sync::{Arc, Mutex, PoisonError};
 

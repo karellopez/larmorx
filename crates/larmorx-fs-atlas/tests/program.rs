@@ -252,18 +252,46 @@ fn run_once(dir: &std::path::Path, threads: usize) -> (String, String, String, i
     (sha(&morph), sha(&intens), sha(kept.as_bytes()), status)
 }
 
+/// A test's folder, gone with it whether it passes or not.
+struct Folder(std::path::PathBuf);
+
+impl Folder {
+    fn new(name: &str) -> Folder {
+        let own = format!("larmorx-fs-atlas-{name}-{}", std::process::id());
+        let d = std::env::temp_dir().join(own);
+        std::fs::create_dir_all(&d).unwrap();
+        Folder(d)
+    }
+}
+
+impl std::ops::Deref for Folder {
+    type Target = std::path::Path;
+    fn deref(&self) -> &std::path::Path {
+        &self.0
+    }
+}
+
+impl Drop for Folder {
+    fn drop(&mut self) {
+        // (Windows does not remove the folder one works in; another test's is left alone)
+        if std::env::current_dir().is_ok_and(|d| d.starts_with(&self.0)) {
+            let _ = std::env::set_current_dir(std::env::temp_dir());
+        }
+        let _ = std::fs::remove_dir_all(&self.0);
+    }
+}
+
 /// The tests change the working directory (the program's names are relative): one at a time.
 static CWD: Mutex<()> = Mutex::new(());
 
 #[test]
 fn whole_program_golden_and_threads() {
     let _cwd = CWD.lock().unwrap_or_else(|e| e.into_inner());
-    let dir = std::env::temp_dir().join(format!("larmorx-fs-atlas-test-{}", std::process::id()));
-    std::fs::create_dir_all(&dir).unwrap();
+    let dir = Folder::new("test");
     std::fs::write(dir.join("atlas.gca"), atlas_bytes()).unwrap();
     std::fs::write(dir.join("norm.mgh"), volume_bytes(false)).unwrap();
     std::fs::write(dir.join("brainmask.mgh"), volume_bytes(true)).unwrap();
-    std::env::set_current_dir(&dir).unwrap();
+    std::env::set_current_dir(&*dir).unwrap();
     let first = run_once(&dir, 1);
     assert_eq!(first.3, 0, "the run failed");
     for threads in [2, 3, 8] {
@@ -304,7 +332,6 @@ fn whole_program_golden_and_threads() {
     assert_eq!(status, 0, "invert-and-save failed");
     let inv = sha(&std::fs::read(dir.join("inv.m3d")).unwrap_or_default());
     let got = format!("{} {} {} {inv}", first.0, first.1, first.2);
-    let _ = std::fs::remove_dir_all(&dir);
     // recorded on Linux x64 (relay 47: a slope beside a face of the image, and the affine of a morph without `-T`)
     let want = "78281515938332fd75fef39c1d9adc3cf740a46816a228212753412ce40dc2b0 7000e22a82b6c4e316b32f7e69caa61e5a9a951382de903695ce40139bb6fa4d 6a4cd7b2af34bc82719e6e8326feccd9c208af95ea3d3ecc2114bcf2c40dbd6b bdb8d25c2d76b0a6613e3811ee01706e26fd94e21b86f3044e3240e9c435bd5e";
     if want != "RECORD" {
@@ -390,8 +417,7 @@ fn run_options(dir: &std::path::Path, threads: usize, mode: UpstreamDefects) -> 
 #[test]
 fn stated_options_golden_and_threads() {
     let _cwd = CWD.lock().unwrap_or_else(|e| e.into_inner());
-    let dir = std::env::temp_dir().join(format!("larmorx-fs-atlas-opt-{}", std::process::id()));
-    std::fs::create_dir_all(&dir).unwrap();
+    let dir = Folder::new("opt");
     std::fs::write(dir.join("atlas.gca"), atlas_bytes()).unwrap();
     std::fs::write(dir.join("norm.mgh"), volume_bytes(false)).unwrap();
     std::fs::write(dir.join("brainmask.mgh"), volume_bytes(true)).unwrap();
@@ -400,7 +426,7 @@ fn stated_options_golden_and_threads() {
         "2 Left-Cerebral-White-Matter 1.04 0.5 110\n17 Left-Hippocampus 0.97 1.0 76\n",
     )
     .unwrap();
-    std::env::set_current_dir(&dir).unwrap();
+    std::env::set_current_dir(&*dir).unwrap();
     let first = run_options(&dir, 1, UpstreamDefects::Fix);
     assert_eq!(first.1, 0, "the run failed");
     assert_eq!(
@@ -408,7 +434,6 @@ fn stated_options_golden_and_threads() {
         first,
         "3 threads differ from 1"
     );
-    let _ = std::fs::remove_dir_all(&dir);
     let want = "11f1aaa34107b771dfc3994817b414b60af41fd35196fa844a0158d2df0fa43e fea71a06640beb1e9479a25f3bdae79cecdfcee49743d98c273e062b94c805f9 b6d4a7ad40f87bd1d4f002dd262dbe276b53617443aaf5ba190534988dd4b79a 2ddeb0e30a9fd3dab6b9a098d50da4c018b27c1da62363a2bbde3d08c3af0160 2bbeb5798a6b401bda53fd17ba28757d974f56332f2e0c20f3b5a0c46c2b0e42";
     if want != "RECORD" {
         assert_eq!(first.0, want);
@@ -479,13 +504,12 @@ fn run_args(
 #[test]
 fn schedule_variants_golden_and_threads() {
     let _cwd = CWD.lock().unwrap_or_else(|e| e.into_inner());
-    let dir = std::env::temp_dir().join(format!("larmorx-fs-atlas-sch-{}", std::process::id()));
-    std::fs::create_dir_all(&dir).unwrap();
+    let dir = Folder::new("sch");
     std::fs::write(dir.join("atlas.gca"), atlas_bytes()).unwrap();
     std::fs::write(dir.join("norm.mgh"), volume_bytes(false)).unwrap();
     std::fs::write(dir.join("norm16.mgh"), volume_bytes_of(false, true)).unwrap();
     std::fs::write(dir.join("brainmask.mgh"), volume_bytes(true)).unwrap();
-    std::env::set_current_dir(&dir).unwrap();
+    std::env::set_current_dir(&*dir).unwrap();
     let count = |t: &str, pat: &str| t.lines().filter(|l| l.contains(pat)).count();
     let fix = UpstreamDefects::Fix;
     let mut hashes = Vec::new();
@@ -565,7 +589,6 @@ fn schedule_variants_golden_and_threads() {
     assert_eq!(r.3, 0);
     assert_eq!(count(&r.2, "MRIconvolve1d"), 0);
     hashes.push(r.0.clone());
-    let _ = std::fs::remove_dir_all(&dir);
     let got = hashes.join(" ");
     let want = "f23d6c1e7d38ae0157076e31b6a2dee481f8802bb3c990fcefca46eb04d1f6f5 7efa321d18d0d0fea92c45792c273438e732a76337f9341a1747cfa90dc18f3c bf471537a687c3ff672b4f16e6ba5f7efbde32f8559ad84829d676d512b2ee5f a7ba4a1cd476f6523cc89d54ff66da70400f4d6fc0174c1bb43f52ae1fd970ff 5458844309fd825a9fdf8d2530b3031c4fe58cce0290ac21d1a5f3ac677924d9";
     if want != "RECORD" {
@@ -581,12 +604,11 @@ fn schedule_variants_golden_and_threads() {
 #[test]
 fn rare_options_golden_and_threads() {
     let _cwd = CWD.lock().unwrap_or_else(|e| e.into_inner());
-    let dir = std::env::temp_dir().join(format!("larmorx-fs-atlas-rare-{}", std::process::id()));
-    std::fs::create_dir_all(&dir).unwrap();
+    let dir = Folder::new("rare");
     std::fs::write(dir.join("atlas.gca"), atlas_bytes()).unwrap();
     std::fs::write(dir.join("norm.mgh"), volume_bytes(false)).unwrap();
     std::fs::write(dir.join("brainmask.mgh"), volume_bytes(true)).unwrap();
-    std::env::set_current_dir(&dir).unwrap();
+    std::env::set_current_dir(&*dir).unwrap();
     let fix = UpstreamDefects::Fix;
     let mut hashes = Vec::new();
     for (k, options) in [
@@ -610,7 +632,6 @@ fn rare_options_golden_and_threads() {
         assert_eq!(three.0, one.0, "{options}: 3 threads differ from 1");
         assert_eq!(three.1, one.1, "{options}: 3 threads tell other lines");
     }
-    let _ = std::fs::remove_dir_all(&dir);
     // recorded on Linux x64 (relay 49)
     let want = "6523dccb60b47fe3aff6c11b53d4de4e91defb4233497d7e6c20feaef025b7d9 6d0423c6a1ea7043955d05d6ef598d83d26dd08739e44fd9474a1e147e133db5 cd4b13c8f332c8793b122f95dc49f32e6a381338afe50741d09be9d2471e29a6 3af59a7d5bc8df0b6f5d931ca46793f49c2c8a86b100a2ae645bde2a9b6eb5bb";
     assert_eq!(hashes.join(" "), want);
@@ -621,8 +642,7 @@ fn rare_options_golden_and_threads() {
 #[test]
 fn searched_starts_golden_and_threads() {
     let _cwd = CWD.lock().unwrap_or_else(|e| e.into_inner());
-    let dir = std::env::temp_dir().join(format!("larmorx-fs-atlas-start-{}", std::process::id()));
-    std::fs::create_dir_all(&dir).unwrap();
+    let dir = Folder::new("start");
     let classes = [
         (0, 2.0),
         (2, 105.0),
@@ -643,7 +663,7 @@ fn searched_starts_golden_and_threads() {
         };
     }
     std::fs::write(dir.join("brainmask.mgh"), volume_bytes(true)).unwrap();
-    std::env::set_current_dir(&dir).unwrap();
+    std::env::set_current_dir(&*dir).unwrap();
     let mut hashes = Vec::new();
     let usual = (atlas_bytes(), volume_bytes(false));
     let with_plexus: Vec<(i32, f32)> = (classes.iter().copied())
@@ -690,7 +710,6 @@ fn searched_starts_golden_and_threads() {
             );
         }
     }
-    let _ = std::fs::remove_dir_all(&dir);
     // recorded on Linux x64 (relay 48)
     let want = [
         "a34b632b0bc003ea34b51e33520198c86c757ee205d3a865a2f242cc500cde77 756097a9ea3e2cf3adb80f2e9611c22172fcb5c157708121a3292c15b3f14921",
@@ -710,7 +729,7 @@ fn searched_starts_golden_and_threads() {
 /// folders and lie where the program runs, the morph where its name says.
 #[test]
 fn whole_names() {
-    let dir = std::env::temp_dir().join(format!("larmorx-fs-atlas-whole-{}", std::process::id()));
+    let dir = Folder::new("whole");
     let (inputs, runs) = (dir.join("the inputs"), dir.join("where it runs"));
     std::fs::create_dir_all(&inputs).unwrap();
     std::fs::create_dir_all(&runs).unwrap();
@@ -742,5 +761,4 @@ fn whole_names() {
     assert!(text.contains("\nlogging results to out.v1.log\n"), "{text}");
     assert!(inputs.join("out.v1.m3z").is_file());
     assert!(runs.join("out.v1.label_intensities.txt").is_file());
-    let _ = std::fs::remove_dir_all(&dir);
 }

@@ -13,6 +13,7 @@ use larmorx_fs_core::process::codes;
 use larmorx_fs_core::{Environment, Process};
 
 use crate::ca::map;
+use crate::ca::several;
 use crate::careg;
 use crate::careg::align::Next;
 use crate::careg::forms::Forms;
@@ -469,7 +470,12 @@ pub(crate) fn settings(run: &Run, atlas: &Atlas) -> RegSettings {
         // the fold descent's later base step: 0 in registrations 1 and 2 (FS-1407)
         fold_dt: 0.0,
         scale_smoothness: s.scale_smoothness,
-        input_kind: run.volume.kind,
+        // (with an atlas of derivatives the values are real numbers from the start: FS-2328)
+        input_kind: if several::images(atlas) == atlas.ninputs {
+            run.volume.kind
+        } else {
+            crate::mgh::kind::FLOAT
+        },
         uncompress: s.uncompress.then_some(s.least_ratio),
         voxel: f64::from(
             atlas

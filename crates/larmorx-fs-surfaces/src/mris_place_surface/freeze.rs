@@ -103,7 +103,7 @@ impl<'a> Freeze<'a> {
         }
         if let Some(name) = &o.overlay {
             say(p, &[b"Ripping vertices > 0.5 in overlay ", name]);
-            let values = needed(p.mri_read_whole(name)?)?;
+            let values = needed(crate::volumes::read_whole(p, name)?)?;
             // (a value a vertex, in whatever shape the file holds them)
             let size = [&values.geom.width, &values.geom.height, &values.geom.depth]
                 .map(|e| (*e).max(0) as usize);

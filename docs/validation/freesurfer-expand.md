@@ -5,10 +5,10 @@
 - **Validated:** larmorx freesurfer mris_expand (the clean room, crates/larmorx-fs-surfaces)
 - **Reference:** FreeSurfer 8.2.0's mris_expand, run beside larmorx in a folder made for the case
 - **Test data:** larmorx-testdata `c9e326c56e38`, tier `standard`
-- **Generated:** 2026-12-28 on Linux x86_64, with `python -m larmorx_validation parity freesurfer-expand --tier standard`
-- **Original programs:** 236 runs: 3 from the oracle cache, 233 run (233 never cached: the original varies); cache `<workspace>/oracles/cache`, mode `use`
+- **Generated:** 2026-12-29 on Linux x86_64, with `python -m larmorx_validation parity freesurfer-expand --tier standard`
+- **Original programs:** 262 runs: 3 from the oracle cache, 259 run (259 never cached: the original varies); cache `<workspace>/oracles/cache`, mode `use`
 
-**Compared:** 149 chosen lines on made surfaces of 258 and 1,026 vertices, seeded surfaces with seeded options, and sMRIPrep's call on recorded heads: exit status, both streams and every file written.
+**Compared:** 153 chosen lines on made surfaces of 258 and 1,026 vertices, seeded surfaces with seeded options, and sMRIPrep's call on recorded heads: exit status, both streams and every file written.
 
 ## Thresholds
 
@@ -30,7 +30,7 @@
 
 | Component | Version |
 |---|---|
-| larmorx | 0.1.0rc1 (a43679a1934b) |
+| larmorx | 0.1.0rc1 (d67e341bb41f) |
 | larmorx-testdata | c9e326c56e38 |
 | Python | 3.12.16 |
 | Platform | Linux x86_64 (Linux-6.8.0-138-generic-x86_64-with-glibc2.35) |
@@ -39,7 +39,7 @@
 
 ## Notes
 
-The clean room was written from `specs/mris_expand.md` and runs of FreeSurfer's program. Not compared: `-w` (snapshots) and `-v`, with which FreeSurfer's licence check may print the licence file (`-v` prints its own line here and nothing about the vertex; `-w`'s log, targets and snapshots are from the specification alone); the calls FreeSurfer never ends (`-t 0`, `-navgs 0 0` with a share, `-n` with `-a` and a distance, a label of a few vertices with a share); `-tmap random` with a deviation above 0, whose seed is the clock's.
+The clean room was written from `specs/mris_expand.md` and runs of FreeSurfer's program. Not compared: `-w` (snapshots) and `-v`, with which FreeSurfer's licence check may print the licence file (`-v`'s lines about the vertex, and `-w`'s log, targets and snapshots, are from the specification alone); the calls FreeSurfer never ends (`-t 0`, `-navgs 0 0` with a share, `-n` with `-a` and a distance, a label of a few vertices with a share); `-tmap random` with a deviation above 0, whose seed is the clock's.
 
 ## All cases
 

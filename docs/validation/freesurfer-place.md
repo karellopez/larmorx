@@ -1,14 +1,14 @@
 # Parity: FreeSurfer mris_place_surface: the clean room
 
-**All cases agree.** 43 cases on the `standard` tier: 43 pass, 0 rejected by both, 0 expected divergences, 0 failures.
+**All cases agree.** 46 cases on the `standard` tier: 46 pass, 0 rejected by both, 0 expected divergences, 0 failures.
 
 - **Validated:** larmorx freesurfer mris_place_surface (the clean room, crates/larmorx-fs-surfaces)
 - **Reference:** FreeSurfer 8.2.0's mris_place_surface, run beside larmorx in a folder made for the case; recon-all's own files and log
 - **Test data:** larmorx-testdata `c9e326c56e38`, tier `standard`
-- **Generated:** 2026-12-28 on Linux x86_64, with `python -m larmorx_validation parity freesurfer-place --tier standard`
-- **Original programs:** 581 runs: 0 from the oracle cache, 581 run (581 never cached: the original varies); cache `<workspace>/oracles/cache`, mode `use`
+- **Generated:** 2026-12-29 on Linux x86_64, with `python -m larmorx_validation parity freesurfer-place --tier standard`
+- **Original programs:** 971 runs: 0 from the oracle cache, 971 run (971 never cached: the original varies); cache `<workspace>/oracles/cache`, mode `use`
 
-**Compared:** 419 chosen lines on 25 made heads (voxels of 0.7 to 2 mm, oblique volumes, volumes of whole and of real numbers, surfaces that cross themselves), seeded heads with seeded options, and recon-all's calls on the recorded heads: exit status, both streams and every file written.
+**Compared:** 490 chosen lines on 25 made heads (voxels of 0.7 to 2 mm, oblique volumes, volumes of whole and of real numbers, surfaces that cross themselves), seeded heads with seeded options, and recon-all's calls on the recorded heads: exit status, both streams and every file written.
 
 ## Thresholds
 
@@ -22,7 +22,7 @@
 
 | Category | Cases | Pass | Both reject | Expected divergence | Fail |
 |---|---|---|---|---|---|
-| lines | 24 | 24 | 0 | 0 | 0 |
+| lines | 27 | 27 | 0 | 0 | 0 |
 | random | 2 | 2 | 0 | 0 | 0 |
 | recorded | 17 | 17 | 0 | 0 | 0 |
 
@@ -30,7 +30,7 @@
 
 | Component | Version |
 |---|---|
-| larmorx | 0.1.0rc1 (a43679a1934b) |
+| larmorx | 0.1.0rc1 (b14ccfe395eb) |
 | larmorx-testdata | c9e326c56e38 |
 | Python | 3.12.16 |
 | Platform | Linux x86_64 (Linux-6.8.0-138-generic-x86_64-with-glibc2.35) |
@@ -49,14 +49,17 @@ The clean room was written from `specs/freesurfer-mris-place-surface.md`, `specs
 | `first` | pass | 2/2 | the first placement on every kind of head |
 | `second` | pass | 2/2 | the second placement, with labels, the basal ganglia and a surface to look from |
 | `pial` | pass | 2/2 | the pial placement |
+| `host` | pass | 2/2 | the computer's name as the variable HOST gives it, five letters of it |
 | `weights` | pass | 2/2 | other weights, averages, distances and smoothing |
 | `statistics` | pass | 2/2 | the intensities' statistics: files that are not whole, the limits given one by one |
 | `volume` | pass | 2/2 | the volume made ready otherwise |
 | `start` | pass | 2/2 | the surface to begin with |
 | `times` | pass | 2/2 | more than one positioning a scale |
 | `named` | pass | 2/2 | which vertices stay, by regions |
+| `annotation` | pass | 2/2 | the regions in a volume or a GIFTI file, found by a short name, not there, of another surface, none at all |
 | `still` | pass | 2/2 | which vertices stay |
 | `outputs` | pass | 2/2 | the volume, the flags, the local maxima, the targets |
+| `formats` | pass | 2/2 | volumes in other formats, read and written, and one that cannot be written |
 | `folder` | pass | 2/2 | the subjects' folder, which some steps ask for |
 | `targets` | pass | 2/2 | the targets looked for otherwise |
 | `forces` | pass | 2/2 | springs of other kinds, and hinges between faces |

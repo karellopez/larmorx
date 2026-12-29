@@ -134,10 +134,11 @@ strongly myelinated cortex.
 **The same bits**: every coordinate, value and line of recon-all's calls on the recorded heads, the classic stream's and version 8's, for any
 number of threads. FreeSurfer's own surfaces move by 0.14 mm when one last digit of the image changes, so nothing less would show a mistake.
 
-**Speed**, first estimates on a busy machine, whole program, two threads on both sides, a head each: `white.preaparc` 16 s (FreeSurfer: 265),
-`white` 60 s (397) and `pial.T1` 224 s (1,976) on a head changed to have a lesion, a placement with a T2 image 64 s (1,435). Which triangles could
-meet in a step is known from their boxes before anything moves; the image along a vertex's normal is read once, and a comparison that a bound
-decides is not made; sixteen vertices go side by side.
+**Speed**, a quiet machine, the whole program for one hemisphere of ds000005's head, FreeSurfer on the same number of threads: `white.preaparc` 5.8 s on one
+thread and 1.2 s on eight (FreeSurfer: 146 and 95), `white` 3.9 and 0.8 s (115 and 66), `pial.T1` 6.3 and 1.2 s (131 and 76). Which triangles could
+meet in a step is known from their boxes before anything moves; what becomes of a vertex is worked out from who comes before it, on any thread; the image
+along a vertex's normal is read once, and a comparison that a bound decides is not made.
 
-Not in the clean room yet, each refused by its name: `--mm-refine` and `--mm-min-p-grey`, `--cover-seg`, `--location-mov-len`, `--shrink`, `--tps` and its
-files, `--s`, `--segvolname`, `--involname`, `--cbv-zero` and `--debug-vertex`."""
+It has every option. Three things are other than FreeSurfer's, each only in what is printed: `--debug-vertex` is taken and nothing is told about the vertex;
+with `reproduce`, a segmentation of 64-bit numbers (a MINC file of whole numbers) does not bring FreeSurfer's error message for every place looked at, and
+a NRRD volume to place the surface in ends the program with FreeSurfer's error and status, but earlier."""

@@ -12,6 +12,7 @@ use std::sync::atomic::{AtomicU32, Ordering::Relaxed};
 use crate::face_table::{FaceTable, Place, Point, dot, is_beside};
 use crate::mesh::{Corner, Lists, Mesh};
 use crate::shape::Four;
+use crate::threads::{each, filled, pieces};
 
 /// No face.
 const NONE: u32 = u32::MAX;
@@ -149,34 +150,35 @@ pub struct Follow<'a> {
 }
 
 impl<'a> Follow<'a> {
-    /// For points on a ball of this radius, mm; `there`: the faces of the mesh at `at` that the table holds.
+    /// For points on a ball of this radius, mm; `there`: the faces of the mesh at `at` that the table holds. Made ready on `threads` threads.
     pub fn new(
         table: &'a FaceTable,
         mesh: &'a Mesh,
         at: &'a [Four],
-        there: impl Fn(usize) -> bool,
+        there: impl Fn(usize) -> bool + Sync,
         radius: f64,
+        threads: usize,
     ) -> Follow<'a> {
         let faces = mesh.faces();
-        let held: Vec<bool> = (0..faces.len()).map(there).collect();
+        let held: Vec<bool> = filled(threads, faces.len(), there);
         let list: Vec<u32> = (0..faces.len() as u32)
             .filter(|&f| held[f as usize])
             .collect();
         let mut beyond = vec![[NONE; 3]; faces.len()];
-        for &f in &list {
-            let own = &faces[f as usize];
-            for k in 0..3 {
-                let (a, b) = (own[(k + 1) % 3], own[(k + 2) % 3]);
-                let others = mesh.corners().of(a as usize).iter().map(|c| c.face());
-                let mut others =
-                    others.filter(|&g| g != f as usize && held[g] && faces[g].contains(&b));
-                beyond[f as usize][k] = others.next().map_or(NONE, |g| g as u32);
+        each(threads, pieces(&mut beyond, 4096), |(first, to)| {
+            for (f, to) in (first..).zip(to).filter(|(f, _)| held[*f]) {
+                let own = &faces[f];
+                for k in 0..3 {
+                    let (a, b) = (own[(k + 1) % 3], own[(k + 2) % 3]);
+                    let others = mesh.corners().of(a as usize).iter().map(|c| c.face());
+                    let mut others = others.filter(|&g| g != f && held[g] && faces[g].contains(&b));
+                    to[k] = others.next().map_or(NONE, |g| g as u32);
+                }
             }
-        }
-        let mut odd = vec![false; faces.len()];
-        for &f in &list {
-            odd[f as usize] = !table.lists_centroid(f);
-        }
+        });
+        let odd = filled(threads, faces.len(), |f| {
+            held[f] && !table.lists_centroid(f as u32)
+        });
         let nobody = f32::NAN.to_bits();
         Follow {
             table,
@@ -190,6 +192,15 @@ impl<'a> Follow<'a> {
             tree: Tree::new(&table.centroids, list),
             radius,
         }
+    }
+
+    /// Whether a face that [`Follow::place`] found for a point with a longer reach is what it finds with this one.
+    pub fn is_within(&self, face: u32, p: [f32; 3], reach: i32) -> bool {
+        self.square(face, &p.map(f64::from)).sqrt() <= self.limit(reach)
+    }
+
+    fn limit(&self, reach: i32) -> f64 {
+        f64::from(reach).min(f64::from(reach) * self.table.wide())
     }
 
     /// The square of the distance from a point to a face's centroid.
@@ -300,7 +311,7 @@ impl<'a> Follow<'a> {
     /// with the nearest centroid of all, a third of each corner where the point lies beside it. `last`: the face to begin with.
     pub fn place(&self, last: u32, p: [f32; 3], reach: i32) -> Option<(Place, bool)> {
         let q = p.map(f64::from);
-        let limit = f64::from(reach).min(f64::from(reach) * self.table.wide());
+        let limit = self.limit(reach);
         let (mut lost, mut inside) = (true, true);
         let mut f = last;
         for _ in 0..EDGES {
@@ -457,7 +468,7 @@ mod tests {
             }
             let there: Vec<bool> = mesh.faces().iter().map(|_| draw() >= hole).collect();
             let table = FaceTable::new(&mesh, &at, wide, |f| there[f], 1);
-            let follow = Follow::new(&table, &mesh, &at, |f| there[f], 20.0);
+            let follow = Follow::new(&table, &mesh, &at, |f| there[f], 20.0, 2);
             let (mut quick, mut asked) = (0, 0);
             for p in &at {
                 let mut q = [p[0], p[1], p[2]];

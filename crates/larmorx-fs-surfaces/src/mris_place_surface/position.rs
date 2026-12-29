@@ -166,7 +166,7 @@ pub(crate) fn position<T: Voxel>(
     mut points: Option<&mut Points>,
 ) -> Result<Vec<Four>, Stop> {
     let started = Instant::now();
-    let host = larmorx_fs_core::system::host_name().unwrap_or_default();
+    let host = crate::host::word(&p.env);
     let weight = |name: &str, w: f32| {
         if w == 0.0 {
             String::new()
@@ -178,10 +178,16 @@ pub(crate) fn position<T: Voxel>(
     p.put_out(format!("Entering MRISpositionSurface()\n  max_mm = 0.3\n  MAX_REDUCTIONS = 2, REDUCTION_PCT = 0.5\n  parms->check_tol = {shorten}, niterations = {steps}\n").as_bytes());
     p.put_out(
         format!(
-            "tol={}, sigma={}, host={}, nav={}, nbrs={}{}{}{}{}{}{}{}{}{}\nmom=0.00, dt=0.50\n",
+            "tol={}, sigma={}, host=",
             text("%2.1e", TOLERANCE),
-            text("%2.1f", scale.sigma),
-            String::from_utf8_lossy(&host[..host.len().min(5)]),
+            text("%2.1f", scale.sigma)
+        )
+        .as_bytes(),
+    );
+    p.put_out(&host);
+    p.put_out(
+        format!(
+            ", nav={}, nbrs={}{}{}{}{}{}{}{}{}{}\nmom=0.00, dt=0.50\n",
             scale.averages,
             s.hops,
             weight("repulse", terms.repulsion),

@@ -13,6 +13,7 @@ use larmorx_fs_surf::shape::{Four, Shape};
 use larmorx_fs_surf::threads::{each, filled};
 
 use super::options::{CRASH, refused};
+use super::watch;
 use crate::mris_curvature::text;
 use crate::mris_inflate::line::lowest_of;
 
@@ -76,6 +77,8 @@ struct Aim<'a> {
     aparts: Vec<f32>,
     /// The vertices whose neighbours, and theirs, all have a line.
     whole: Vec<bool>,
+    /// The vertices whose face lies near enough to be found again with half the reach.
+    near_face: Vec<bool>,
     /// Two directions a vertex's slope is taken along.
     axes: Vec<[[f32; 3]; 2]>,
     radius: f64,
@@ -123,10 +126,10 @@ fn onto(p: [f32; 3], radius: f64) -> [f32; 3] {
 
 impl Aim<'_> {
     /// The point of the outer surface at a place in the voxels around it, else in the nearest face; `last`: a face near it.
-    fn point(&self, last: u32, q: [f32; 3], reach: i32) -> Option<(u32, [f32; 3])> {
-        let (Place { face, weights }, _) = self.follow.place(last, q, reach)?;
+    fn point(&self, last: u32, q: [f32; 3], reach: i32) -> Option<(u32, [f32; 3], bool)> {
+        let (Place { face, weights }, within) = self.follow.place(last, q, reach)?;
         let to = weighted(&self.pial, &self.faces[face as usize], &weights);
-        Some((face, to))
+        Some((face, to, within))
     }
 
     /// A vertex's own share of the energy: the mean of what its line is off its neighbours'; `own`: its line.
@@ -226,11 +229,17 @@ impl Aim<'_> {
         }));
         let lines = filled(threads, n, |v| {
             let q = &self.at[v];
-            let (face, to) = self.point(self.last[v], [q[0], q[1], q[2]], 8)?;
-            Some((face, line(&self.white[v], to)))
+            let q = [q[0], q[1], q[2]];
+            let (face, to, within) = self.point(self.last[v], q, 8)?;
+            let near = within && self.follow.is_within(face, q, 4);
+            Some((face, line(&self.white[v], to), near))
         });
-        let found: Option<(Vec<_>, Vec<_>)> = lines.into_iter().collect();
-        (self.last, self.lines) = found.ok_or(0)?;
+        if lines.contains(&None) {
+            return Err(0);
+        }
+        for (v, found) in lines.into_iter().flatten().enumerate() {
+            (self.last[v], self.lines[v], self.near_face[v]) = found;
+        }
         self.compare_lines();
         Ok(())
     }
@@ -257,14 +266,32 @@ impl Aim<'_> {
             ));
         }
         let n = self.g.vertices();
+        // (put on the sphere once more, more than half of the vertices are where they are to the last digit: every line is known then)
+        let own = filled(self.g.threads, n, |v| {
+            let aparts = &self.aparts[self.near.places(v)];
+            let sum = aparts.iter().fold(0.0, |s, a| s + f64::from(*a));
+            f64::from((sum / aparts.len() as f64) as f32)
+        });
         let off = filled(self.g.threads, n, |v| {
-            let q = &self.at[v];
-            self.around_at(v, [q[0], q[1], q[2]])
+            let [x, y, z, _] = self.at[v];
+            let q = [x, y, z];
+            let near = self.near.of(v);
+            if self.near_face[v] && self.whole[v] && near.len() <= MANY && onto(q, self.radius) == q
+            {
+                let all = near.iter().fold(own[v], |s, &w| s + own[w as usize]);
+                return (all / (near.len() + 1) as f64) as f32;
+            }
+            self.around_at(v, q)
         });
         // (in the file's order)
         let new_of = self.order.new_of().iter();
         let sum = new_of.fold(0.0, |s, &v| s + f64::from(off[v as usize]));
         let parallel = 0.5 * sum;
+        if let Some(v) = watch::watched(p, n) {
+            let e = off[self.order.new_of()[v] as usize];
+            let t = format!("E_parallel: vno = {v}, E = {}\n", text("%f", e.into()));
+            p.put_out(t.as_bytes());
+        }
         p.put_out(format!("min=0.000, parallel={}, normal=0.0000, spring=0.0000, ashburner=0.000, tsmooth=0.000\n", text("%2.4f", parallel / n as f64)).as_bytes());
         Ok(parallel + area)
     }
@@ -283,6 +310,9 @@ impl Aim<'_> {
         let _ = self.settle();
         let step = 0.1 * self.g.totals.distance;
         let pulls = filled(self.g.threads, d.len(), |v| self.pull_of(v, step));
+        if let Some(v) = watch::watched(p, d.len()) {
+            self.tell(p, v, step);
+        }
         for (d, &v) in d.iter_mut().zip(self.order.new_of()) {
             for (d, p) in d.iter_mut().zip(pulls[v as usize]) {
                 *d += p;
@@ -316,6 +346,44 @@ impl Aim<'_> {
         } else {
             [0.0; 3]
         }
+    }
+}
+
+impl Aim<'_> {
+    /// `-v`: where the watched vertex lies on the sphere, inside and outside, and its slopes.
+    fn tell(&self, p: &mut Process, watched: usize, step: f64) {
+        let v = self.order.new_of()[watched] as usize;
+        let (at, white, line) = (&self.at[v], &self.white[v], &self.lines[v]);
+        let place = self.point(self.last[v], [at[0], at[1], at[2]], 8);
+        let pial = place.unwrap_or_default().1;
+        let (one, three) = (
+            |q: &[f32]| watch::triple("%2.1f", q),
+            |q: &[f32]| watch::triple("%2.3f", q),
+        );
+        let there = |e: &[f32; 3], by: f64| {
+            let c = |k: usize| (f64::from(at[k]) + f64::from(e[k]) * by) as f32;
+            self.around_at(v, [c(0), c(1), c(2)])
+        };
+        let [e1, e2] = &self.axes[v];
+        let slope = |e: &[f32; 3]| f64::from(there(e, step) - there(e, -step)) / (2.0 * step);
+        let pull = self.pull_of(v, step);
+        p.put_out(
+            format!(
+                "v {watched}: C={} W={} P={} DX={}\nl_thick_parallel: v {watched}: E0={}, E1={}, dE = ({}, {}), e1 = {}, e2 = {}, DX = {}\n",
+                one(at),
+                one(white),
+                one(&pial),
+                one(line),
+                text("%f", there(&pull, 0.0).into()),
+                text("%f", there(&pull, AHEAD).into()),
+                text("%2.3f", slope(e1)),
+                text("%2.3f", slope(e2)),
+                one(e1),
+                one(e2),
+                three(&pull)
+            )
+            .as_bytes(),
+        );
     }
 }
 
@@ -497,13 +565,14 @@ pub(super) fn aim(
         g,
         order,
         faces: mesh.faces(),
-        follow: Follow::new(&table, &mesh, &at, there, radius),
+        follow: Follow::new(&table, &mesh, &at, there, radius, s.threads),
         // (a vertex begins at the corner of a face of its own)
         last: (0..at.len()).map(first).collect(),
         at: Vec::new(),
         white: order.arranged(&s.at),
         pial: order.arranged(pial),
-        lines: Vec::new(),
+        lines: vec![[0.0; 4]; at.len()],
+        near_face: vec![false; at.len()],
         aparts: vec![0.0; near.items.len()],
         near,
         whole: Vec::new(),

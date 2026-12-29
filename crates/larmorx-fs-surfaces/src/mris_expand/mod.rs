@@ -14,6 +14,7 @@ mod options;
 mod push;
 mod shares;
 mod steps;
+mod watch;
 
 use std::io::Write;
 use std::time::Instant;
@@ -142,9 +143,10 @@ fn expand(p: &mut Process, c: &Call, threads: usize, started: Instant) -> Result
         surface.geometry.valid = 1;
     }
     if o.snapshots.is_some() {
-        write_log(o, &surface, c.output);
+        let host = crate::host::word(&p.env);
+        write_log(o, &surface, &host, c.output);
         if o.share {
-            write_search_log(&surface, o.hops);
+            write_search_log(&surface, &host, o.hops);
         }
     }
     // T:x-read
@@ -178,6 +180,8 @@ struct Share {
     shares: Option<Vec<f32>>,
     /// The vertices outside the label.
     outside: Option<Vec<bool>>,
+    /// The watched vertex' thickness, mm.
+    thickness: Option<f32>,
 }
 
 fn share(
@@ -239,6 +243,8 @@ fn share(
         wide = 1.0;
     }
     let shares = shares::shares(p, o, s, distance)?;
+    let there = watch::watched(p, s.vertices());
+    let thickness = there.and_then(|v| thickness.curvature.get(v).copied());
     Ok(Share {
         pial,
         sphere,
@@ -246,6 +252,7 @@ fn share(
         wide,
         shares,
         outside,
+        thickness,
     })
 }
 
@@ -353,12 +360,9 @@ fn begin_log(p: &mut Process, output: &[u8]) -> Result<(), Stop> {
 }
 
 /// What the log holds: the settings and nothing else.
-fn write_log(o: &Options, surface: &Surface, output: &[u8]) {
+fn write_log(o: &Options, surface: &Surface, host: &[u8], output: &[u8]) {
     let w = &o.weights;
-    let mut t = format!(
-        "tol=0.0e+00, sigma=0.0, host=unkno, nav={}, nbrs={}",
-        o.averages[0], o.hops
-    );
+    let mut t = format!(", nav={}, nbrs={}", o.averages[0], o.hops);
     for (name, w) in [
         // (always there, and never asked for)
         ("repulse", 0.025),
@@ -396,21 +400,23 @@ fn write_log(o: &Options, surface: &Surface, output: &[u8]) {
         o.hops
     );
     // (it was there when it was begun)
+    let t = [b"tol=0.0e+00, sigma=0.0, host=", host, t.as_bytes()].concat();
     let _ = std::fs::write(path_of(&log_name(output)), t);
 }
 
 /// `-w` with a share: the settings of the search on the sphere, told twice, in a file that is added to. (Its own name is empty.)
-fn write_search_log(surface: &Surface, hops: i32) {
-    let t = format!(
-        "tol=1.0e-01, sigma=0.0, host=unkno, nav=0, nbrs={hops}, l_nlarea=1.000, l_thick_parallel=1.000\nusing quadratic fit line minimization\n"
+fn write_search_log(surface: &Surface, host: &[u8], hops: i32) {
+    let rest = format!(
+        ", nav=0, nbrs={hops}, l_nlarea=1.000, l_thick_parallel=1.000\nusing quadratic fit line minimization\n"
     );
+    let t = [b"tol=1.0e-01, sigma=0.0, host=", host, rest.as_bytes()].concat();
     let file = [surface.hemisphere.prefix(), b".out"].concat();
     let log = std::fs::OpenOptions::new()
         .create(true)
         .append(true)
         .open(path_of(&file));
     // (nothing hangs on it)
-    let _ = log.and_then(|mut f| f.write_all(t.repeat(2).as_bytes()));
+    let _ = log.and_then(|mut f| f.write_all(&t.repeat(2)));
 }
 
 /// `-w`: the places the vertices are on their way to, and how far they are, before the way to surface `k` (from 0) begins.
@@ -434,7 +440,12 @@ fn write_targets(
     m.voxels = Some(far);
     let name = [base(output), format!(".target_dist.{k}.mgz").as_bytes()].concat();
     p.put_out(&[b"writing target surface distances to ", &name[..], b"\n"].concat());
-    p.mri_write(&mut m, &[surface.hemisphere.prefix(), &name].concat(), -1)?;
+    crate::volumes::write(
+        p,
+        &mut m,
+        &[surface.hemisphere.prefix(), &name].concat(),
+        -1,
+    )?;
     let mut there = surface.clone();
     there.position = columns(target);
     let name = [base(output), format!(".targets.{k}").as_bytes()].concat();

@@ -61,6 +61,7 @@ TOOLS: dict[str, str] = {
     "freesurfer-mris-curvature": "freesurfer_mris_curvature",
     "freesurfer-mris-sphere": "freesurfer_mris_sphere",
     "freesurfer-mris-place-surface": "freesurfer_mris_place_surface",
+    "freesurfer-mris-expand": "freesurfer_mris_expand",
     "freesurfer-mris-volmask": "freesurfer_mris_volmask",
     "freesurfer-ribbon": "freesurfer_ribbon",
     "freesurfer-surface-labels": "freesurfer_surface_labels",

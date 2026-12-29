@@ -466,7 +466,7 @@ pub(crate) fn parse(p: &mut Process, args: &[Vec<u8>]) -> Result<Options, Stop> 
             }
             "--stopmask" => {
                 let v = value(p)?;
-                o.stop = Some(p.mri_read_whole(&v)?.ok_or(Stop::Exit(1))?);
+                o.stop = Some(crate::volumes::read_whole(p, &v)?.ok_or(Stop::Exit(1))?);
             }
             "--alt-border-low" => {
                 let v = several(p, 2, &mut rest)?;
@@ -639,7 +639,7 @@ pub(crate) fn parse(p: &mut Process, args: &[Vec<u8>]) -> Result<Options, Stop> 
                     };
                     let shown = ["T1", "T2", "FLAIR"][kind];
                     p.put_out(&[format!("{kind} {shown} ").as_bytes(), &v[1], b"\n"].concat());
-                    let read = p.mri_read_whole(&v[1])?;
+                    let read = crate::volumes::read_whole(p, &v[1])?;
                     if read.is_none() && !p.mode().reproduce() {
                         p.note(&FS_1877, "refused");
                         return Err(Stop::Exit(1));

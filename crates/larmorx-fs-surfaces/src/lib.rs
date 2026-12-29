@@ -20,6 +20,7 @@
 //! | `mris_place_surface` | `specs/freesurfer-mris-place-surface.md`, `specs/mris_place_surface.md` | [`mris_place_surface`] |
 #![forbid(unsafe_code)]
 
+mod host;
 pub mod mris_anatomical_stats;
 pub mod mris_autodet_gwstats;
 pub mod mris_curvature;
@@ -30,6 +31,7 @@ pub mod mris_register;
 pub mod mris_remesh;
 pub mod mris_smooth;
 pub mod mris_sphere;
+mod volumes;
 
 use std::io::Write;
 

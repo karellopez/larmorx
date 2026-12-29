@@ -122,4 +122,4 @@ def export(ctx: core.Context) -> dict:
         page.clean_cases(ctx, clean, CLEAN_RECORD, {}, "FreeSurfer's two files of {head}, every byte, and every line of the log, in both modes"),
     )  # fmt: skip
     heads = page.heads_table(rep, clean, PROGRAM, "numbers", "Two calls a run, one for each hemisphere, in both streams. A call counts when the file it writes is FreeSurfer's, byte for byte, and the exit status is the same.")  # fmt: skip
-    return page.document(ctx, TOOL, PROGRAM, replica=REPLICA_RECORD, clean=CLEAN_RECORD, cases=cases, examples=[], entries=entries, tables=[table(made), heads], notes={"lines": {"brightness": chart}})  # fmt: skip
+    return page.document(ctx, TOOL, PROGRAM, replica=REPLICA_RECORD, clean=CLEAN_RECORD, cases=cases, examples=[], entries=entries, tables=[table(made), heads], both=True, notes={"lines": {"brightness": chart}})  # fmt: skip

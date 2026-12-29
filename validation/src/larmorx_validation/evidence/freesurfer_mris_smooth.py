@@ -105,4 +105,4 @@ def export(ctx: core.Context) -> dict:
     )  # fmt: skip
     heads = page.heads_table({"steps": rep["recorded_steps"], **rep}, clean, PROGRAM, "surface", "Four calls a run: the first and the second one of each hemisphere. A call counts when the surface it writes "
                              "holds FreeSurfer's coordinates and faces, every byte but the command line it keeps, and the exit status is the same.")  # fmt: skip
-    return page.document(ctx, TOOL, PROGRAM, replica=REPLICA_RECORD, clean=CLEAN_RECORD, cases=cases, examples=exs, entries=entries, tables=[heads])  # fmt: skip
+    return page.document(ctx, TOOL, PROGRAM, replica=REPLICA_RECORD, clean=CLEAN_RECORD, cases=cases, examples=exs, entries=entries, tables=[heads], both=True)  # fmt: skip

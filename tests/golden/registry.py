@@ -15368,7 +15368,8 @@ def _(ctx: Context) -> dict[str, Any]:
     here = {os.fspath(p) for d in (ctx.dir, ctx.dir.resolve()) for p in (d, d.as_posix())}
     day = r"\b(?:Mon|Tue|Wed|Thu|Fri|Sat|Sun) \w{3} [ \d]\d [\d:]{8} UTC \d{4}"
     for name, value in told.items():
-        if name.endswith(".log"):
+        # (the last call runs programs, whose texts are their own cases')
+        if name.endswith(".log") or name == "15:stdout":
             continue
         if name.endswith(".cmd"):
             value = value.tobytes().decode()
@@ -15376,6 +15377,9 @@ def _(ctx: Context) -> dict[str, Any]:
                 value = value.replace(folder + os.sep, "<dir>/").replace(folder, "<dir>")
         if isinstance(value, str):
             value = re.sub(r"(run-time-hours) [\d.]+", r"\1 *", re.sub(day, "<day>", value))
+            value = re.sub(r"\S*larmorx\.answer\.[\d.]+", "<answer>", value)
+            # (Linux's /etc/os-release)
+            value = re.sub(r"(?m)^[A-Z_]+=.*\n", "", value)
         out[name] = value
     return out
 

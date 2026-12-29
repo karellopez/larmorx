@@ -112,14 +112,8 @@ impl Stage<'_> {
         self.title(LONG, &format!("Tessellate {h}"));
         self.go("scripts");
         let filled = format!("../mri/filled-pretess{value}.mgz");
-        self.step(&words![
-            "mri_pretess",
-            self.x("mri_pretess"),
-            "../mri/filled.mgz",
-            value,
-            "../mri/norm.mgz",
-            &*filled
-        ])?;
+        let brain = if self.o.normed { "../mri/norm.mgz" } else { "../mri/brain.mgz" };
+        self.step(&words!["mri_pretess", self.x("mri_pretess"), "../mri/filled.mgz", value, brain, &*filled])?;
         let fine = format!("../surf/{h}.orig.nofix");
         let made = if self.o.given.decimate {
             format!("{fine}.predec")
@@ -293,7 +287,7 @@ impl Stage<'_> {
         if !self.o.dry && !self.needed(target, sources)
             || self.o.dry && !self.needed(target, sources)
         {
-            self.say(To::BOTH, "   Update not needed");
+            self.say(To::ALL, "   Update not needed");
             return Ok(());
         }
         self.told_folder("mri");
@@ -375,6 +369,9 @@ impl Stage<'_> {
                 let line = words![line, self.x("mris_place_surface")];
                 let mut from = words![limits, "wm.mgz", "brain.finalsurfs.mgz", orig];
                 from.extend(aseg.into_iter().flatten().skip(1));
+                if self.o.given.stop_mask {
+                    from.push(self.at("mri/stopmask.scm.mgz"));
+                }
                 self.made(&made, &from, &line, &format!("{h}.white.preaparc"))?;
             }
         }
@@ -404,10 +401,11 @@ impl Stage<'_> {
             let line = words![
                 "mri_stopmask", "--o", &made, "--aseg", aseg, "--filled", filled.to_vec(), "--wm", wm, "--bfs", brain, "--lv", ["--wmsa", "1"], self.x("mri_stopmask")
             ];
-            self.enter("mri");
+            self.enter("");
             self.work(&line)?;
+            let _ = std::fs::write(path_of(&self.at("touch/stopmask.scm.txt")), text![line.join(&b' '), b"\n"]);
         }
-        self.say(To::BOTH, "  StopMaskSCM update not needed");
+        self.say(To::ALL, "  StopMaskSCM update not needed");
         Ok(())
     }
 
@@ -418,11 +416,7 @@ impl Stage<'_> {
             self.say(To::ALL, "   Update not needed");
         } else {
             let line = words![
-                "label-cortex",
-                "--s",
-                &self.subject,
-                format!("--{h}"),
-                self.o.given.fix_ga.then_some("--fix-ga")
+                "label-cortex", "--s", &self.subject, format!("--{h}"), self.o.given.fix_ga.then_some("--fix-ga"), self.o.force.then_some("--force-update")
             ];
             self.work(&line)?;
             self.touch(&format!("{h}.cortex"), &line);
@@ -589,8 +583,7 @@ impl Stage<'_> {
                     "--tif-path",
                     average,
                     ["--tif-name", FOLDS],
-                    self.o.one_side().map(|h| format!("--{h}")),
-                    expert
+                    self.o.one_side().map(|h| format!("--{h}")), expert, self.o.force.then_some("--force")
                 ];
                 self.say(To::BOTH, line.join(&b' '));
                 self.work(&line)?;
@@ -678,12 +671,7 @@ impl Stage<'_> {
                 self.other_gcs(h, atlas)
             };
             let line = words![
-                "mris_ca_label",
-                "-l",
-                format!("../label/{h}.cortex.label"),
-                self.o
-                    .use_aseg
-                    .then_some(vec![b"-aseg".to_vec(), b"../mri/aseg.presurf.mgz".to_vec()]),
+                "mris_ca_label", self.o.use_aseg.then(|| words!["-l", format!("../label/{h}.cortex.label"), "-aseg", "../mri/aseg.presurf.mgz"]),
                 self.seed(),
                 self.x("mris_ca_label"),
                 &self.subject,
@@ -743,10 +731,7 @@ impl Stage<'_> {
             g.rip_wmsa.then_some("--rip-wmsa"),
             g.rip_lesion.then_some("--rip-lesion")
         ];
-        let aseg = self
-            .o
-            .use_aseg
-            .then(|| words!["--seg", self.segmentation()]);
+        let aseg = Some(words!["--seg", self.segmentation()]);
         let labels = |h: &str| {
             (
                 format!("../label/{h}.cortex.label"),
@@ -880,46 +865,28 @@ impl Stage<'_> {
         }
         let kind = if self.o.t2pial { "T2" } else { "FLAIR" };
         self.title(LONG, "Refine Pial Surfs w/ T2/FLAIR");
-        self.enter("mri");
+        self.enter("scripts");
         let at = |s: &Stage, name: String| s.at(&name);
-        let made = at(self, format!("mri/{kind}.mgz"));
+        let (made, norm) = (at(self, format!("mri/{kind}.mgz")), at(self, format!("mri/{kind}.norm.mgz")));
         if self.o.dry || !path_of(&made).exists() {
             let raw = at(self, format!("mri/orig/{kind}raw.mgz"));
             let auto = at(self, format!("mri/transforms/{kind}raw.auto.lta"));
             let lta = at(self, format!("mri/transforms/{kind}raw.lta"));
             let line = words![
-                "bbregister",
-                "--s",
-                &self.subject,
-                "--mov",
-                &raw,
-                "--lta",
-                &auto,
-                "--init-coreg",
-                "--T2",
-                ["--gm-proj-abs", "2"],
-                ["--wm-proj-abs", "1"],
+                "bbregister", "--s", &self.subject, "--mov", &raw, "--lta", &auto, "--init-coreg", "--T2", ["--gm-proj-abs", "2"], ["--wm-proj-abs", "1"],
+                self.o.one_side().map(|h| format!("--{h}-only")),
                 "--no-coreg-ref-mask",
                 self.x("bbregister")
             ];
             self.step(&line)?;
             if !path_of(&lta).exists() || self.o.dry {
-                self.step(&words!["cp", &auto, &lta])?;
+                let line = words!["cp", &auto, &lta];
+                self.show(&line);
+                self.clocked(&line)?;
             }
             let orig = self.at("mri/orig.mgz");
             let pre = at(self, format!("mri/{kind}.prenorm.mgz"));
-            let norm = at(self, format!("mri/{kind}.norm.mgz"));
-            let line = words![
-                "mri_convert",
-                ["-odt", "float"],
-                "-at",
-                &lta,
-                ["-rt", "cubic"],
-                "-rl",
-                orig,
-                &raw,
-                &pre
-            ];
+            let line = words!["mri_convert", ["-odt", "float"], "-at", &lta, "-rl", orig, &raw, &pre];
             self.work(&line)?;
             let white = |s: &Stage, h: &str| {
                 words![
@@ -936,23 +903,12 @@ impl Stage<'_> {
                 ["-min_dist", "1"],
                 "-aseg",
                 self.at("mri/aseg.presurf.mgz"),
-                white(self, "lh"),
-                white(self, "rh"),
-                self.x("mri_normalize"),
-                &pre,
-                &norm
+                self.sides().into_iter().flat_map(|h| white(self, h)).collect::<Line>(), self.x("mri_normalize"), &pre, &norm
             ];
             self.step(&line)?;
-            let brain = self.at("mri/brain.finalsurfs.mgz");
-            self.step(&words![
-                "mri_mask",
-                ["-transfer", "255"],
-                "-keep_mask_deletion_edits",
-                norm,
-                brain,
-                made
-            ])?;
         }
+        let brain = self.at("mri/brain.finalsurfs.mgz");
+        self.step(&words!["mri_mask", ["-transfer", "255"], "-keep_mask_deletion_edits", norm, brain, made])?;
         for h in self.sides() {
             self.quiet_title(&format!("MMPialSurf {h}"));
             let surf = |n: &str| format!("../surf/{h}.{n}");
@@ -1011,11 +967,10 @@ impl Stage<'_> {
                 white,
                 image
             ];
-            self.made(&out, &sources, &line, &format!("{h}.pial"))?;
+            self.made(&out, &sources, &line, "")?;
             if !self.o.dry {
                 self.enter("surf");
-                let _ = self.link(
-                    format!("{h}.pial.{kind}").as_bytes(),
+                let _ = self.link(format!("{h}.pial.{kind}").as_bytes(),
                     format!("{h}.pial").as_bytes(),
                     true,
                 );
@@ -1030,7 +985,7 @@ impl Stage<'_> {
         if self.needed(made, sources) {
             return self.work(line);
         }
-        self.say(To::BOTH, "   Update not needed");
+        self.say(To::ALL, "   Update not needed");
         Ok(())
     }
 
@@ -1087,7 +1042,7 @@ impl Stage<'_> {
                 let line = words!["vertexvol", "--s", &self.subject, format!("--{h}"), "--th3"];
                 self.work(&line)?;
             } else {
-                self.say(To::BOTH, "   Update not needed");
+                self.say(To::ALL, "   Update not needed");
             }
         }
         Ok(())

@@ -21,8 +21,8 @@ sys.path.insert(0, str(Path(__file__).parent))
 import ask
 import recon
 
-#: Never compared: FreeSurfer's script copies itself.
-LEFT_OUT = re.compile(r"/scripts/recon-all\.local-copy$|/scripts/log$|^e\.txt$")
+#: Never compared: FreeSurfer's script copies itself, and leaves the lists of commands of its jobs behind.
+LEFT_OUT = re.compile(r"/scripts/recon-all\.local-copy$|/scripts/log$|^e\.txt$|/(?!recon-all)[\w.-]+\.cmd$")
 
 
 def masked(name: str, text: str) -> str:

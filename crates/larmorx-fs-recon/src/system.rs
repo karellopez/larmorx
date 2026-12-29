@@ -159,6 +159,39 @@ pub(crate) fn memory() -> Vec<u8> {
     out.into_bytes()
 }
 
+/// A file's line of `ls -l`; `None` for a file that is not there, and where files have no owners.
+#[cfg(unix)]
+pub(crate) fn listed(p: &mut Process, name: &[u8]) -> Option<Vec<u8>> {
+    use std::os::unix::fs::MetadataExt;
+    /// Half of a year's seconds: an older date is given with its year.
+    const RECENT: i64 = 31_556_952 / 2;
+    let m = std::fs::symlink_metadata(path_of(name)).ok()?;
+    let letter = |k: u32| if m.mode() >> k & 1 == 1 { ['x', 'w', 'r'][k as usize % 3] } else { '-' };
+    let mode: String = (0..9).rev().map(letter).collect();
+    let named = |table: &str, id: u32| {
+        let text = String::from_utf8_lossy(&file(table)).into_owned();
+        let found = text.lines().find_map(|l| {
+            let mut parts = l.split(':');
+            let name = parts.next()?.to_owned();
+            (parts.nth(1)?.parse() == Ok(id)).then_some(name)
+        });
+        found.unwrap_or_else(|| id.to_string())
+    };
+    let (at, now) = (m.mtime(), p.now());
+    let day = p.local_c_string(at)?;
+    let time = p.localtime(at)?;
+    let recent = at <= now && at > now - RECENT;
+    let clock = if recent { format!("{:02}:{:02}", time.hour, time.min) } else { format!(" {}", i64::from(time.year) + 1900) };
+    let kind = if m.is_dir() { 'd' } else { '-' };
+    let (owner, group) = (named("/etc/passwd", m.uid()), named("/etc/group", m.gid()));
+    Some(text![format!("{kind}{mode} {} {owner} {group} {} ", m.nlink(), m.size()), day.get(4..10)?, format!(" {clock} "), name])
+}
+
+#[cfg(not(unix))]
+pub(crate) fn listed(_: &mut Process, _: &[u8]) -> Option<Vec<u8>> {
+    None
+}
+
 /// Whether a name says its whole way from the top.
 pub(crate) fn whole(name: &[u8]) -> bool {
     name.first() == Some(&b'/') || path_of(name).is_absolute()

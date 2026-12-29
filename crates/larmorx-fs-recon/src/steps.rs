@@ -73,7 +73,7 @@ use Step::{
     CurvStats, Deface, ExvivoEcAvg, Fill, Fix, GcaReg, HypoRelabel, Inflate1, Inflate2,
     JacobianDist0, JacobianWhite, LabelV1, Lgi, MaskBfs, MotionCor, Normalization, Normalization2,
     NuCorrect, ParcStats, ParcStats2, ParcStats3, PctSurfCon, Pial, QSphere, Qcache, RmNeck,
-    SegStats, Segmentation, SkullLta, SkullStrip, Smooth1, Smooth2, Sphere, StopMask, Subfields,
+    SegStats, Segmentation, SkullLta, SkullStrip, Smooth1, Smooth2, Sphere, Subfields,
     SurfReg, TalCheck, Talairach, Tessellate, VnoCheck, White, WhitePreaparc, WmParc,
 };
 
@@ -185,7 +185,7 @@ pub(crate) const ON: &[(&str, &[Step])] = &[
     ("qcache", &[Qcache]),
     ("vno-check", &[VnoCheck]),
     ("subfields", &[Subfields]),
-    ("stopmask-scm", &[StopMask]),
+    
 ];
 
 /// The segmentation that comes from the atlas (the callosum and the merge follow the labelling).

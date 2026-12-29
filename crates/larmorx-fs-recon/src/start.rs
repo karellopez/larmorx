@@ -142,9 +142,7 @@ pub(crate) fn start<'a>(
     let _ = std::fs::create_dir_all(path_of(&s.own));
     s.version()?;
     s.call()?;
-    if s.o.super_clean {
-        s.super_clean();
-    }
+    
     s.folders();
     s.first_lines(args)?;
     Ok(s)
@@ -180,13 +178,7 @@ fn files(p: &mut Process, o: &mut Options) -> Result<(), Stop> {
     let subject = o.subject.clone();
     let mut named: Vec<(&mut Vec<u8>, bool)> = o.inputs.iter_mut().map(|n| (n, true)).collect();
     named.extend(
-        [
-            &mut o.t2,
-            &mut o.flair,
-            &mut o.xmask,
-            &mut o.emreg_mask,
-            &mut o.expert,
-        ]
+        [&mut o.t2, &mut o.flair, &mut o.xmask, &mut o.emreg_mask, &mut o.expert, &mut o.twm]
         .into_iter()
         .flatten()
         .map(|n| (n, false)),
@@ -201,6 +193,9 @@ fn files(p: &mut Process, o: &mut Options) -> Result<(), Stop> {
             p.put_out(texts::FOLDER.as_bytes());
             return Err(early_exit(p, subject.as_deref()));
         }
+        *name = physical(name);
+    }
+    if let Some(name) = &mut o.notify {
         *name = physical(name);
     }
     if o.hires {
@@ -460,7 +455,7 @@ impl Stage<'_> {
         );
         let _ = std::fs::write(path_of(&self.at("scripts/patchdir.txt")), b"\n");
         self.parameters_kept();
-        let log_before = path_of(&self.at("scripts/recon-all.log")).exists();
+        let before = crate::system::listed(self.p, &self.at("scripts/recon-all.log"));
         self.p.put_out(&text![
             b"INFO: SUBJECTS_DIR is ",
             self.subjects,
@@ -468,25 +463,30 @@ impl Stage<'_> {
             self.home,
             b"\n"
         ]);
-        let _ = log_before;
+        if let Some(line) = before {
+            self.p.put_out(&text![line, b"\n"]);
+        }
+        if self.o.super_clean {
+            self.super_clean();
+            self.folders();
+            self.parameters_kept();
+        }
         self.p
             .put_out(&text![uname(), b"\n", file("/etc/os-release")]);
         self.open();
         self.begin(args);
-        self.running()?;
         let now = self.now();
-        self.put(
-            To::COMMANDS,
-            &text![
-                b"\n\n#---------------------------------\n# New invocation of recon-all ",
-                now,
-                b" \n"
-            ],
-        );
+        self.put(To::COMMANDS, &text![b"\n\n#---------------------------------\n# New invocation of recon-all ", now, b" \n"]);
+        self.running()?;
+        self.open_status();
+        for name in ["scripts/recon-all.error", "scripts/recon-all.done"] {
+            let _ = std::fs::remove_file(path_of(&self.at(name)));
+        }
         self.experts()?;
         if self.o.dry {
             self.say(To::BOTH, texts::DRY.trim_end());
         }
+        self.wait()?;
         self.points();
         Ok(())
     }
@@ -523,6 +523,28 @@ impl Stage<'_> {
             if path_of(&name).exists() {
                 self.experts.push(name);
             }
+        }
+        Ok(())
+    }
+
+    /// `-waitfor`: another run's file, looked for once a minute.
+    fn wait(&mut self) -> Result<(), Stop> {
+        let every = To::BOTH.and(To::STATUS);
+        for name in self.o.wait_for.clone() {
+            let name = physical(&name);
+            self.say(every, text![b"Waiting for ", name]);
+            self.say(every, "  WaitSleep 1m");
+            self.say(every, "  nWaitsMax 1000");
+            let mut waits = 0;
+            while !path_of(&name).exists() {
+                waits += 1;
+                if waits > 1000 {
+                    return Err(self.refuse("ERROR: timed out waiting for file"));
+                }
+                std::thread::sleep(std::time::Duration::from_secs(60));
+            }
+            let now = self.now();
+            self.say(every, text![b"Finished Waiting ", now]);
         }
         Ok(())
     }

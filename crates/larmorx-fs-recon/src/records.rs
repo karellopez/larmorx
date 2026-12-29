@@ -157,15 +157,29 @@ impl Stage<'_> {
         let again = parted(&log, append);
         self.texts.log = appended(&log).ok();
         if again {
-            self.put(To::LOG, b"\n\n#New# invocation of recon-all \n\n\n\n");
+            self.put(To::LOG, b"\n\n\n#New# invocation of recon-all \n\n\n\n");
         }
+        self.texts.commands = appended(&self.texts.commands_name.clone()).ok();
+    }
+
+    /// The status, once no other run is found.
+    pub fn open_status(&mut self) {
+        let append = self.o.append;
         let status = self.here(&self.texts.status_name.clone());
         let again = parted(&status, append);
         self.texts.status = appended(&status).ok();
-        if again {
-            self.put(To::STATUS, b"\n\n#New# invocation of recon-all \n\n\n\n");
+        if self.mode().reproduce() {
+            // (such a text is opened again for every line)
+            for (name, file) in [(&self.texts.log_name, &mut self.texts.log), (&self.texts.status_name, &mut self.texts.status)] {
+                if !crate::system::whole(name) {
+                    self.p.note(&larmorx_core::defects::FS_1818, "a relative name from every folder");
+                    *file = None;
+                }
+            }
         }
-        self.texts.commands = appended(&self.texts.commands_name.clone()).ok();
+        if again {
+            self.put(To::STATUS, b"\n\n\n#New# invocation of recon-all \n\n\n\n");
+        }
         let now = self.now();
         self.put(
             To::STATUS,
@@ -324,6 +338,11 @@ impl Stage<'_> {
             ],
         );
         self.say(To::OUT, "done");
+        if self.p.env.is_set("SET_FS_CMD_TIMING") {
+            for (name, from) in [("proc.status", "/proc/self/status"), ("cpuinfo", "/proc/cpuinfo")] {
+                let _ = std::fs::write(path_of(&self.at(&format!("scripts/{name}"))), file(from));
+            }
+        }
         self.not_running();
     }
 

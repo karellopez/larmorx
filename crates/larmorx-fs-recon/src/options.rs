@@ -44,6 +44,7 @@ pub(crate) struct Options {
     pub umask: Option<Vec<u8>>,
     pub group: Option<Vec<u8>>,
     pub term: Line,
+    pub wait_for: Line,
     // the expert options
     pub expert: Option<Vec<u8>>,
     pub experts: Kept,
@@ -97,6 +98,8 @@ pub(crate) struct Options {
     pub hypos: bool,
     // the segmentation
     pub use_aseg: bool,
+    /// The volume that the atlas normalizes is there for the steps after it.
+    pub normed: bool,
     pub inorm2_aseg: bool,
     pub wm_from_aseg: bool,
     pub wlo: Option<Vec<u8>>,
@@ -251,6 +254,7 @@ impl Options {
             umask: None,
             group: None,
             term: Vec::new(),
+            wait_for: Vec::new(),
             expert: None,
             experts: Kept::default(),
             given: Parameters::default(),
@@ -295,6 +299,7 @@ impl Options {
             iterations: None,
             hypos: true,
             use_aseg: true,
+            normed: true,
             inorm2_aseg: true,
             wm_from_aseg: false,
             wlo: None,
@@ -385,6 +390,11 @@ pub(crate) fn parse(p: &mut Process, args: &[Vec<u8>]) -> Result<Options, Unread
     let mut o = Options::new();
     let mut v = Values { rest: args.iter() };
     while let Some(flag) = v.rest.next() {
+        match &flag[..] {
+            b"-nosubcortseg" => o.normed = false,
+            
+            _ => {}
+        }
         if steps(&mut o.steps, flag)
             || switch(&mut o, flag)
             || parameter(p, &mut o.given, flag, &mut v)?
@@ -451,6 +461,7 @@ fn switch(o: &mut Options, flag: &[u8]) -> bool {
             o.steps.without(Steps::of(NO_ASEG));
             o.use_aseg = false;
             o.inorm2_aseg = false;
+            o.normed = false;
         }
         b"-no-use-aseg" => o.use_aseg = false,
         b"-use-aseg" => o.use_aseg = true,
@@ -743,7 +754,8 @@ fn valued(p: &mut Process, o: &mut Options, flag: &[u8], v: &mut Values) -> Resu
         }
         b"-restart" => o.restart = Some(v.one(p, flag)?),
         b"-waitfor" => {
-            v.one(p, flag)?;
+            let name = v.one(p, flag)?;
+            o.wait_for.push(name);
         }
         b"-license" => {
             v.one(p, flag)?;

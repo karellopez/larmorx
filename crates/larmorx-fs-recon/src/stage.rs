@@ -124,6 +124,16 @@ impl Stage<'_> {
         if to.has(To::OUT) {
             self.p.put_out(text);
         }
+        if self.mode().reproduce() {
+            // (a name that is relative is read again from every folder, FS-1818)
+            for (place, name) in [(To::LOG, self.texts.log_name.clone()), (To::STATUS, self.texts.status_name.clone())] {
+                if to.has(place) && !name.is_empty() && !system::whole(&name) {
+                    if let Ok(mut file) = appended(&self.here(&name)) {
+                        let _ = file.write_all(text);
+                    }
+                }
+            }
+        }
         for (place, file) in [
             (To::LOG, &mut self.texts.log),
             (To::COMMANDS, &mut self.texts.commands),
@@ -339,6 +349,20 @@ impl Stage<'_> {
         }
     }
 
+    /// A command of the system's that runs under the clock too.
+    pub fn clocked(&mut self, line: &Line) -> Result<(), Stop> {
+        if self.o.dry {
+            return Ok(());
+        }
+        let clock = Clocked::start(self.p, line);
+        let status = self.system(line)?;
+        if let Some(clock) = clock {
+            let text = clock.stop(self.p, &Ended { status, ..Ended::default() });
+            self.put(To::BOTH, &text);
+        }
+        if status == 0 { Ok(()) } else { Err(self.failed()) }
+    }
+
     /// Shows a command and runs it.
     pub fn step(&mut self, line: &Line) -> Result<(), Stop> {
         self.show(line);
@@ -369,7 +393,7 @@ impl Stage<'_> {
 
     /// [`Stage::beside`] with the command told once more before it runs.
     pub fn beside_told(&mut self, together: &mut Together, line: &Line) -> Result<(), Stop> {
-        if self.o.parallel && !self.o.dry {
+        if self.o.parallel {
             return self.beside(together, line);
         }
         self.show(line);
@@ -466,7 +490,8 @@ impl Stage<'_> {
     /// The command of a step that is done, in `touch`.
     pub fn touch(&mut self, name: &str, line: &Line) {
         let name = self.at(&format!("touch/{name}.touch"));
-        let _ = std::fs::write(path_of(&name), text![line.join(&b' '), b"\n"]);
+        let text = if line.is_empty() { Vec::new() } else { text![line.join(&b' '), b"\n"] };
+        let _ = std::fs::write(path_of(&name), text);
     }
 
     /// `cp`, `rm -f`, `mv -f` and `ln`: the status, their words for what cannot be done told as the system's programs do.

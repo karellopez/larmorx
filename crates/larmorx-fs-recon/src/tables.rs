@@ -313,9 +313,7 @@ impl Stage<'_> {
             "--subject",
             &self.subject,
             "--surf-wm-vol",
-            "--ctab",
-            table,
-            etiv
+            "--ctab", table, etiv, self.o.one_side().map(|_| "--no-global-stats")
         ];
         let line = long_seed(line);
         self.step(&line)?;
@@ -365,8 +363,8 @@ impl Stage<'_> {
                 let mut last = Vec::new();
                 for (table, surface) in tables {
                     last = words![
-                        "mris_anatomical_stats", self.th3(), "-mgz", self.o.one_side().map(|_| "-noglobal"), "-cortex",
-                        format!("../label/{h}.cortex.label"),
+                        "mris_anatomical_stats", self.th3(), "-mgz", self.o.one_side().map(|_| "-noglobal"),
+                        self.o.use_aseg.then(|| words!["-cortex", format!("../label/{h}.cortex.label")]),
                         "-f",
                         format!("../stats/{h}.{table}"),
                         "-b",
@@ -433,11 +431,7 @@ impl Stage<'_> {
                 (surfaces && outer)
                     .then_some(vec![b"--surf-ctx-vol".to_vec(), b"--totalgray".to_vec()]),
                 holes.then_some("--euler"),
-                self.x("mri_segstats"),
-                "--ctab",
-                table,
-                "--subject",
-                &self.subject
+                self.x("mri_segstats"), "--ctab", table, "--subject", &self.subject, self.o.one_side().map(|_| "--no-global-stats")
             ];
             let line = long_seed(line);
             self.step(&line)?;

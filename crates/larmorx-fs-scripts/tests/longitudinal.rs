@@ -95,9 +95,17 @@ fn run(
     let streams = (Box::new(out.clone()), Box::new(err));
     let env = Environment::from_pairs(all);
     let status = larmorx_fs_scripts::run(script, &args, env, mode, streams.0, streams.1);
+    // (macOS' temporary folder is a link: a script says its real name where it asks for one)
+    let real = fs::canonicalize(at).unwrap();
+    let real = real.to_str().unwrap();
+    let real = real
+        .strip_prefix(r"\\?\")
+        .unwrap_or(real)
+        .replace('\\', "/");
     let plain = |text: &[u8]| {
         String::from_utf8_lossy(text)
             .replace('\\', "/")
+            .replace(&real, "@")
             .replace(&folder, "@")
     };
     let calls = fs::read(at.join("calls")).unwrap_or_default();

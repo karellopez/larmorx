@@ -14,8 +14,9 @@ The functional files' (:class:`RunDerivatives`) are fMRIPrep 25.2.6's ``workflow
 ``init_ds_bold_native_wf``, ``init_ds_volumes_wf``, ``prepare_timing_parameters``) and
 ``interfaces/bids.py`` (``BIDSURI``; Apache-2.0, the NiPreps developers).
 
-Every JSON file has one field more than fMRIPrep's: ``GeneratedBy``, with larmorprepx's version
-and the port and version of each tool that made the file.
+Every JSON file has one field more than fMRIPrep's: ``GeneratedBy``, with larmorprepx's version,
+the port and version of each tool that made the file, and the stage (its name in ``log/<run>/larmorprepx.json``, which says
+how long it took and how much memory it held).
 
 Corrected by default (``upstream_defects="reproduce"`` gives fMRIPrep's result):
 
@@ -54,6 +55,7 @@ from larmorx.pipelines.larmorprepx.settings import Settings
 from larmorx.pipelines.larmorprepx.surfaces import FsLRSurfaces, Pair, Surfaces
 from larmorx.pipelines.larmorprepx.templates import Space, TemplateHead, Templates
 from larmorx.pipelines.larmorprepx.tools import Tool, port
+from larmorx.pipelines.larmorprepx.work import stage_of
 
 __all__ = ["Derivatives", "RunDerivatives", "Written", "timing"]
 
@@ -106,7 +108,7 @@ class Derivatives:
             compress=compress,
             dismiss_entities=dismiss,
             entities=names,
-            metadata={**(metadata or {}), "GeneratedBy": [_made_by(tools)]},
+            metadata={**(metadata or {}), "GeneratedBy": [_made_by(tools, file)]},
             template_metadata=described,
             templateflow_version=self.templates.version,
             upstream_defects=self.settings.upstream_defects,
@@ -141,7 +143,7 @@ class Derivatives:
                 continue
             about = json.loads(file.read_text(encoding="utf-8"))
             about["RawSources"] = self._raw([Path(p) for p in about["RawSources"]])
-            about["GeneratedBy"] = [_made_by(made.tools)]
+            about["GeneratedBy"] = [_made_by(made.tools, file)]
             path.write_text(
                 json.dumps(about, sort_keys=True, indent=2), encoding="utf-8", newline="\n"
             )
@@ -381,10 +383,13 @@ class Derivatives:
         return Written(files)
 
 
-def _made_by(tools: Sequence[Tool]) -> dict[str, Any]:
+def _made_by(tools: Sequence[Tool], file: Path) -> dict[str, Any]:
+    """Who made ``file``, a file of a stage's folder or of an earlier derivative's."""
+    stage = stage_of(file)
     return {
         "Name": "larmorprepx",
         "Version": __version__,
+        **({} if stage is None else {"Stage": stage}),
         "Tools": [
             {"Name": t.name, "Port": t.port, "Package": t.package, "Version": t.version}
             for t in dict.fromkeys(tools)

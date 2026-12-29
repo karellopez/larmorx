@@ -589,8 +589,18 @@ def test_the_command_with_functional_images(tmp_path, templates, capsys):
     ):
         for folder in made:
             shutil.rmtree(folder)
-    assert cli.main([*words, "--participant-label", "01"]) == 0
-    assert "at a time" not in capsys.readouterr().err
+    assert cli.main([*words, "--participant-label", "01", "--report-pilot"]) == 0
+    said = capsys.readouterr().err
+    assert "at a time" not in said and "report: " in said
+    # the report (test_larmorprepx_report.py): what no file says of a run stands in the run's record
+    (log,) = (again / "sub-01" / "log").iterdir()
+    record = json.loads((log / "larmorprepx.json").read_text())
+    assert record["Runs"]["task-rest"]["Volumes"] == 8 and record["Runs"]["task-rest"]["Orientation"] == "RAS"  # fmt: skip
+    assert record["Anatomy"]["Images"] == ["sub-01_T1w.nii.gz"]
+    assert {s["Of"] for s in record["Stages"]} == {"sub-01", "task-more", "task-rest"}
+    page = (again / "sub-01_report.html").read_text("utf-8")
+    assert "not corrected: no field map" in page and str(tmp_path) not in page
+    assert not (out / "sub-01_report.html").exists()
     for path in (out / "sub-01" / "func").iterdir():
         other = again / path.relative_to(out)
         if path.name.endswith(".nii.gz"):

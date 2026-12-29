@@ -282,7 +282,7 @@ def test_words_about_the_surfaces(tmp_path, caplog):
     [
         (["--slice-time-ref", "2"], "a number from 0 to 1"),
         (["--fallback-total-readout-time", "no"], "a time in seconds"),
-        (["--reports-only", "--anat-only"], "does not have --reports-only"),
+        (["--config-file", "x", "--anat-only"], "does not have --config-file"),
         (["--anat-only", "--mem", "much"], "no amount of memory"),
         (["--anat-only", "--n-threads", "0"], "not 1 or more"),
     ],

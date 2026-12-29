@@ -6,7 +6,7 @@ sMRIPrep or sdcflows at run time. A step is a Python function; a workflow is a f
 
 The reference is fMRIPrep 25.2.6 (sMRIPrep 0.19.2, niworkflows 1.15.2), whose runs are on record
 ([oracle-runs](../validation/oracle-runs.md)). This page covers the volume part (anatomy, functional images, field maps, confounds) and the surface
-part, `recon-all` included; the report and larmorprepx's own ways come after it.
+part, `recon-all` included; the report has a page of its own ([report.md](report.md), a pilot), and larmorprepx's own ways come after it.
 
 ## The rules
 
@@ -171,7 +171,7 @@ larmorprepx BIDS_DIR OUTPUT_DIR participant [--participant-label 01 02] [--sessi
             [--subject-anatomical-reference first-lex|unbiased|sessionwise]
             [--fs-reconall] [--fs-subjects-dir FOLDER] [--fs-no-reconall] [--no-submm-recon] [--cifti-output 91k|170k] [--project-goodvoxels] [--no-msm] [--fslr-distortion gentle|moderate] [--medial-surface-nan]
             [--skull-strip-t1w force|skip|auto] [--skull-strip-template OASIS30ANTs] [--random-seed N] [--sloppy]
-            [--n-threads N] [--mem 16G] [--templates FOLDER] [--stop-on-first-crash] [-v]
+            [--n-threads N] [--mem 16G] [--templates FOLDER] [--stop-on-first-crash] [-v] [--report-pilot] [--reports-only]
             [--implementation clean-room|replica] [--upstream-defects fix|reproduce] [--releases newest|fmriprep-25.2.6]
 ```
 
@@ -179,7 +179,7 @@ Without `--fs-reconall` and `--fs-subjects-dir` every run is what fMRIPrep's is 
 FreeSurfer folder for its atlases.) `--cifti-output` needs the surfaces, and those among
 `--output-spaces` (`fsnative`, `fsaverage`, `fsaverage6`, `fsaverage5`, `fsaverage4`, `onavg:den-10k`, `fsLR:den-32k`) are left out without it, with a message. `--nprocs`, `--nthreads` and `--n-cpus` are `--n-threads`; `--omp-nthreads` is the most one tool may take.
 Options of fMRIPrep's that make no sense here (`--notrack`, `--fs-license-file`, `--use-plugin`) are accepted and named in one line, so an
-existing command line runs. What does not exist yet (`--derivatives`, `--reports-only`, `--config-file`) is refused.
+existing command line runs. What does not exist yet (`--derivatives`, `--config-file`) is refused.
 
 The functional images are written in the templates of `--output-spaces`, with `T1w` in the T1w's space and with `func` in their own, as in fMRIPrep. fsaverage's spheres come from TemplateFlow, where they are FreeSurfer's own to the
 last bit, so no FreeSurfer has to be there ([the findings](../findings/fmriprep-surfaces.md)).
@@ -190,8 +190,8 @@ programs, the templates (fetched now if they are not there). A run of two echoes
 the stages that are complete. The exit status is 0, 1 when a participant failed, 2 when the command cannot run as it is, 127 when a program is missing.
 
 **What it writes beside the derivatives**: `dataset_description.json`, `.bidsignore`, and for each participant `log/<run>/` with
-`larmorprepx.log` (the messages, every corrected defect among them), `larmorprepx.json` (the command, the settings, the images, every template file with its SHA-256, each
-stage's folder and seconds) and, after a failure, `crash.txt`. These files are published with the derivatives, so the computer's folders are
+`larmorprepx.log` (the messages, every corrected defect among them), `larmorprepx.json` (the command, the settings, the images, how each run was acquired and what was chosen for it, every template file with its SHA-256, each
+stage's folder, seconds and peak memory) and, after a failure, `crash.txt`. These files are published with the derivatives, so the computer's folders are
 replaced by words (`<dataset>/sub-01/...`).
 
 Four things differ from fMRIPrep on purpose. A field map without a name of its own is numbered within its participant (`auto_00000`), so its files' names do not depend on
@@ -205,7 +205,7 @@ template that the table does not have comes through TemplateFlow's client, in it
 
 fMRIPrep's, letter for letter, by the same rules (`niworkflows.derivatives_data_sink`, the `nipreps.json` patterns): `sub-01_desc-preproc_T1w.nii.gz`,
 `sub-01_from-T1w_to-MNI152NLin2009cAsym_mode-image_xfm.h5`, ... The JSON beside each file has fMRIPrep's fields and one more, `GeneratedBy`: larmorprepx's
-version and, for each tool that made the file, which port ran, its package and version. A functional file's `Sources` are BIDS addresses (`bids::sub-01/...`,
+version, the stage that made the file (as `larmorprepx.json` names it) and, for each tool, which port ran, its package and version. A functional file's `Sources` are BIDS addresses (`bids::sub-01/...`,
 `bids:raw:sub-01/...`); `DatasetLinks.raw` says where the raw dataset is when it lies beside the output or around it, and is left out, with a message, when it would tell this computer's
 folders. So files that have no JSON in fMRIPrep have one here. `dataset_description.json` names larmorprepx, so nobody takes the output for
 fMRIPrep's.

@@ -52,7 +52,7 @@ from larmorx.pipelines.larmorprepx._lta import _grid
 from larmorx.pipelines.larmorprepx.settings import Settings
 from larmorx.pipelines.larmorprepx.surfaces import HEMISPHERES, Reconstruction
 from larmorx.pipelines.larmorprepx.tools import MissingToolError, Tool, port
-from larmorx.pipelines.larmorprepx.work import Busy, Done, Steps, Work, stage
+from larmorx.pipelines.larmorprepx.work import RESULT, Busy, Done, Steps, Work, stage
 
 __all__ = [
     "SECOND",
@@ -400,6 +400,22 @@ def _record(place: Path) -> tuple[str | None, tuple[Tool, ...]]:
         return None, ()
 
 
+def _spent(record: Path) -> tuple[float, float | None] | None:
+    """How long a reconstruction took and how much memory it held (GB), from the record beside it or the stage's own result; of one that was stopped and
+    went on, all of its steps."""
+    try:
+        said = {k.lower(): v for k, v in json.loads(record.read_text(encoding="utf-8")).items()}
+        seconds, memory = float(said["seconds"]), said.get("memory")
+    except (OSError, ValueError, KeyError, TypeError, AttributeError):
+        return None
+    try:
+        steps = json.loads((record.parent / "steps.json").read_text(encoding="utf-8"))["steps"]
+        seconds = max(seconds, round(sum(float(s["seconds"]) for s in steps), 1))
+    except (OSError, ValueError, KeyError, TypeError):
+        pass
+    return seconds, None if memory is None else float(memory)
+
+
 def obtain(
     what: ToMake,
     t1w: Path,
@@ -419,7 +435,10 @@ def obtain(
     before, tools = _record(what.place)
     if before == key and work.reuse:
         _LOGGER.info("reconall: there already (%s)", what.place)
-        work.history.append(Done(reconstruct.stage_name, what.place, True, 0.0))  # type: ignore[attr-defined]
+        name = reconstruct.stage_name  # type: ignore[attr-defined]
+        seconds, memory = _spent(what.place / RECORD) or _spent(work.folder / f"{name}-{key[:12]}" / RESULT) or (0.0, None)  # fmt: skip
+        options = {"subject": what.place.name, "submillimetre": what.submillimetre}
+        work.history.append(Done(name, what.place, True, seconds, memory, options))
         return replace(surfaces.reconstruction(what.place), tools=tools)
     made = work.run(reconstruct, t1w, brain, **words, settings=settings)
     what.place.parent.mkdir(parents=True, exist_ok=True)
@@ -427,6 +446,8 @@ def obtain(
     try:
         shutil.copytree(made.folder, partial, symlinks=True)
         record = {"Name": "larmorprepx", "MadeOf": key, "Tools": [asdict(t) for t in made.tools]}
+        if (spent := _spent(work.history[-1].folder / RESULT)) is not None:
+            record |= {"Seconds": spent[0], "Memory": spent[1]}
         text = json.dumps(record, indent=2) + "\n"
         (partial / RECORD).write_text(text, encoding="utf-8", newline="\n")
         if what.place.exists():

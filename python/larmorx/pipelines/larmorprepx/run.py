@@ -568,7 +568,8 @@ class _Case:
     def _end(self) -> None:
         r, plan, seconds = self.r, self.plan, time.perf_counter() - self.start
         error, name = None, self.group.name
-        done = [self.done[n] for n in self.order if n in self.done]  # in the runs' order
+        parts = [n for n in self.order if n in self.done]  # in the runs' order
+        done = [self.done[n] for n in parts]
         files = tuple(f for d in done for f in d.files)
         defects = sorted({e for d in done for e in d.defects})
         if self.failed:
@@ -612,14 +613,19 @@ class _Case:
                 "Mode": r.settings.upstream_defects,
                 "Entries": defects,
             },
+            "Anatomy": self.done[self.group.name].facts if self.group.name in self.done else {},
+            "Runs": {n: d.facts for n, d in self.done.items() if n != self.group.name},
             "Stages": [
                 {
                     "Name": d.name,
+                    "Of": name,
                     "Folder": d.folder.name,
                     "ReadFromBefore": d.read,
                     "Seconds": d.seconds,
+                    "Memory": d.memory,
+                    "Options": dict(d.options),
                 }
-                for part in done
+                for name, part in zip(parts, done, strict=True)
                 for d in part.stages
             ],
             "Seconds": round(seconds, 1),
@@ -658,11 +664,12 @@ def _runs_read(r: Request, plan: Plan) -> dict[str, Any]:
 
 @dataclass(frozen=True)
 class _Left:
-    """What a task leaves: its files, its stages and the entries of the defects it met."""
+    """What a task leaves: its files, its stages, the entries of the defects it met, and what else its record says."""
 
     files: tuple[Path, ...]
     stages: tuple[Done, ...]
     defects: tuple[str, ...]
+    facts: Mapping[str, Any]
 
 
 @dataclass(frozen=True)
@@ -690,12 +697,13 @@ def _one_run(
     assert r.functional is not None
     settings, work = replace(r.settings, n_threads=n_threads), Work(folder)
     out = Derivatives(r.output, r.templates, settings, r.dataset)
+    facts: dict[str, Any] = {}
     with _warnings_as_messages() as defects:
         written = functional.process_run(
             run, made, fieldmap, template, out, work, r.functional, settings,
-            native=r.native, in_t1w=r.in_t1w, targets=targets, cifti=cifti, surfaces=surfaces, level=r.level,
+            native=r.native, in_t1w=r.in_t1w, targets=targets, cifti=cifti, surfaces=surfaces, level=r.level, facts=facts,
         )  # fmt: skip
-    return _Left(tuple(written.values()), tuple(work.history), tuple(defects))
+    return _Left(tuple(written.values()), tuple(work.history), tuple(defects), facts)
 
 
 def _anatomy_first(
@@ -719,7 +727,16 @@ def _anatomy_first(
             out = Derivatives(r.output, r.templates, r.settings, r.dataset)
             maps, more = functional.field_maps(plan, made, out, work, r.functional, r.settings)
             files += more
-    return _First(files, tuple(work.history), tuple(defects), made, maps)
+    head = made.reference
+    facts = {
+        "Images": [p.name for p in head.sources],
+        "LeftOut": [p.name for p in head.dropped],
+        "Size": list(head.shape),
+        "VoxelSize": [round(float(z), 4) for z in head.zooms],
+        "HeaderNote": head.header_note,
+        "FieldMaps": {} if plan is None else {k: e.kind for k, e in plan.estimators.items()},
+    }
+    return _First(files, tuple(work.history), tuple(defects), facts, made, maps)
 
 
 def _anatomy(

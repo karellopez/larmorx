@@ -15308,6 +15308,16 @@ def _(ctx: Context) -> dict[str, Any]:
     return {"sphere": lx.freesurfer.read_surface(r.lh).vertices}
 
 
+def _fs_atlases(where: Path) -> None:
+    """The names of the atlases that recon-all looks for, in FreeSurfer's folder ``fsh``."""
+    average = where / "fsh/average"
+    average.mkdir()
+    atlases = ["RB_all_2020-01-02.gca", "RB_all_withskull_2020_01_02.gca"]
+    parcellations = ["DKaparc.atlas.acfb40.noaparc.i12.2016-08-02", "CDaparc.atlas.acfb40.noaparc.i12.2016-08-02", "DKTaparc.atlas.acfb40.noaparc.i12.2016-08-02"]  # fmt: skip
+    for name in [*atlases, *(f"{h}.{p}.gcs" for h in ("lh", "rh") for p in parcellations)]:
+        (average / name).write_bytes(b"")
+
+
 @case("cli.freesurfer.recon-all", covers=("cli:freesurfer recon-all",))
 def _(ctx: Context) -> dict[str, Any]:
     """``larmorx freesurfer recon-all``: the commands of the whole classic stream on a new subject and with ``reproduce`` on one that has
@@ -15316,12 +15326,7 @@ def _(ctx: Context) -> dict[str, Any]:
     from larmorx.cli import own_program
 
     _fs_subject(ctx.dir)
-    average = ctx.dir / "fsh/average"
-    average.mkdir()
-    atlases = ["RB_all_2020-01-02.gca", "RB_all_withskull_2020_01_02.gca"]
-    parcellations = ["DKaparc.atlas.acfb40.noaparc.i12.2016-08-02", "CDaparc.atlas.acfb40.noaparc.i12.2016-08-02", "DKTaparc.atlas.acfb40.noaparc.i12.2016-08-02"]  # fmt: skip
-    for name in [*atlases, *(f"{h}.{p}.gcs" for h in ("lh", "rh") for p in parcellations)]:
-        (average / name).write_bytes(b"")
+    _fs_atlases(ctx.dir)
     labels = ctx.dir / "fsaverage/label"
     labels.mkdir(parents=True)
     areas = [
@@ -15382,6 +15387,26 @@ def _(ctx: Context) -> dict[str, Any]:
             value = re.sub(r"(?m)^[A-Z_]+=.*\n", "", value)
         out[name] = value
     return out
+
+
+@case("py.freesurfer.recon_all", covers=("lx.freesurfer.recon_all",))
+def _(ctx: Context) -> dict[str, Any]:
+    """``lx.freesurfer.recon_all``: two steps on one hemisphere, in another folder than the current one."""
+    _fs_subject(ctx.dir)
+    _fs_atlases(ctx.dir)
+    surfaces = ctx.dir / "s/surf"
+    (surfaces / "lh.orig.nofix").write_bytes((surfaces / "lh.smoothwm").read_bytes())
+    saved = os.environ.get("FREESURFER_HOME")
+    os.environ["FREESURFER_HOME"] = os.fspath(ctx.dir / "fsh")
+    try:
+        r = lx.freesurfer.recon_all("s", flags=["-smooth1", "-inflate1", "-hemi", "lh"], v8=False, openmp=2, subjects_dir=ctx.dir, implementation="clean-room")  # fmt: skip
+    finally:
+        if saved is None:
+            del os.environ["FREESURFER_HOME"]
+        else:
+            os.environ["FREESURFER_HOME"] = saved
+    read = lambda name: lx.freesurfer.read_surface(r.folder / "surf" / name).vertices  # noqa: E731
+    return {"smoothed": read("lh.smoothwm.nofix"), "inflated": read("lh.inflated.nofix")}
 
 
 def _fs_cortex_subject(where: Path) -> None:

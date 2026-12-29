@@ -332,14 +332,7 @@ impl<'f, 'p> Pen<'f, 'p> {
 
     /// `pwd`: the line of the folder that the script is in.
     fn say_folder(&mut self, to: &[To]) {
-        let mut folder = real(&self.here(b"."));
-        if cfg!(windows) {
-            // (folders are parted here as in the script's other names)
-            folder
-                .iter_mut()
-                .filter(|c| **c == b'\\')
-                .for_each(|c| *c = b'/');
-        }
+        let folder = real(&self.here(b"."));
         self.write(to, &[&folder[..], b"\n"].concat());
     }
 

@@ -316,7 +316,17 @@ pub(crate) fn real(folder: &[u8]) -> Vec<u8> {
     // (Windows gives a name that begins with `\\?\`)
     let drive = |r: &&[u8]| r.get(1) == Some(&b':');
     let short = real.strip_prefix(br"\\?\").filter(drive);
-    short.map_or_else(|| real.clone(), <[u8]>::to_vec)
+    slashes(short.map_or_else(|| real.clone(), <[u8]>::to_vec))
+}
+
+/// A name that the system gave, its folders parted as in a script's other names (Windows parts them by `\`).
+pub(crate) fn slashes(mut name: Vec<u8>) -> Vec<u8> {
+    if cfg!(windows) {
+        for c in name.iter_mut().filter(|c| **c == b'\\') {
+            *c = b'/';
+        }
+    }
+    name
 }
 
 /// `getfullpath` of a name: the real name of its folder (every link followed), then its own last part.

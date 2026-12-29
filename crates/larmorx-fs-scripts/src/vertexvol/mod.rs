@@ -83,13 +83,7 @@ pub(crate) fn program(p: &mut Process, argv: &[Vec<u8>]) -> Result<i32, Stop> {
             return Err(Stop::Exit(1));
         }
     };
-    let mut place = real(&folder);
-    if cfg!(windows) {
-        for c in place.iter_mut().filter(|c| **c == b'\\') {
-            *c = b'/';
-        }
-    }
-    line(p, &[&place]);
+    line(p, &[&real(&folder)]);
     let mut env = programs(p);
     if !env.is_set("FS_GII") {
         env.set(b"FS_GII", b"");

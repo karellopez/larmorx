@@ -6,16 +6,19 @@
 //! has them. A program that crashes loses what it held. `validation/investigations/freesurfer-cleanroom-scripts/order.py` compares the
 //! order with FreeSurfer's, program by program.
 
+use std::borrow::Cow;
 use std::io::Write;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex, OnceLock, PoisonError, mpsc};
 
 use larmorx_core::defects::{Notice, UpstreamDefects};
+use larmorx_fs_core::env::os_bytes;
 use larmorx_fs_core::files::{Here, path_of};
 use larmorx_fs_core::romp::thread_count;
 use larmorx_fs_core::strings::file_name_only;
 use larmorx_fs_core::{Environment, Process, Stop};
 
+use crate::shell::slashes;
 use crate::{ABORTED, Body, CRASHED};
 
 /// What a pipe's stream holds before it is written.
@@ -86,6 +89,24 @@ pub(crate) enum Stream {
     Err,
 }
 
+/// A program's text with the names in the folder it runs in written as the script writes them: Windows parts the folders of a name that it has made whole
+/// by `\`.
+fn spelled(text: &[u8]) -> Cow<'_, [u8]> {
+    let here = Here::now();
+    let Some(folder) = here.folder().filter(|_| cfg!(windows)) else {
+        return text.into();
+    };
+    let own = [&os_bytes(folder.as_os_str())[..], b"\\"].concat();
+    let mut out = text.to_vec();
+    let mut from = 0;
+    while let Some(at) = out[from..].windows(own.len()).position(|w| w == own) {
+        let at = from + at;
+        from = at + own.len();
+        out.splice(at..from, slashes(own.clone()));
+    }
+    out.into()
+}
+
 /// What a step's standard output holds back.
 #[derive(Clone)]
 struct Pipe {
@@ -97,7 +118,7 @@ impl Pipe {
     /// Adds to it, and lets go of what `free` says of its length then.
     fn pass(&self, b: &[u8], free: impl FnOnce(usize) -> usize) {
         let mut held = self.held.lock().unwrap_or_else(PoisonError::into_inner);
-        held.extend_from_slice(b);
+        held.extend_from_slice(&spelled(b));
         let free = free(held.len());
         if free > 0 {
             // (the receiver outlives the step)
@@ -151,7 +172,7 @@ impl Write for Told {
         let text = if b.ends_with(UNSEEDED) {
             [&self.program[..], UNSEEDED].concat()
         } else {
-            b.to_vec()
+            spelled(b).into_owned()
         };
         let _ = self.pipe.to.send((Stream::Err, text));
         Ok(b.len())

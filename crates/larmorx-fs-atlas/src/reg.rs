@@ -474,11 +474,21 @@ impl<'a> Reg<'a> {
     /// the edges rounded to it, as [`crate::barrier`] makes a row of them.
     #[inline]
     pub(crate) fn node_volumes(&self, p: &[P3], x: usize, y: usize, z: usize) -> (f32, f32) {
+        self.volumes_of(|i| p[i], x, y, z)
+    }
+
+    /// [`Reg::node_volumes`] of the places `at(node)`.
+    #[inline]
+    fn volumes_of(&self, at: impl Fn(usize) -> P3, x: usize, y: usize, z: usize) -> (f32, f32) {
         let [nx, ny, nz] = self.dims;
         let i = self.idx(x, y, z);
         // (an edge from the node or to it: the same numbers, FreeSurfer's signs cancel in a product of two)
         let edge = |q: usize| -> D3 {
-            let (a, b) = if q > i { (p[i], p[q]) } else { (p[q], p[i]) };
+            let (a, b) = if q > i {
+                (at(i), at(q))
+            } else {
+                (at(q), at(i))
+            };
             std::array::from_fn(|k| (b[k] - a[k]) as f32)
         };
         let volume = |x: usize, y: usize, z: usize| -> f32 {
@@ -857,6 +867,60 @@ impl<'a> Reg<'a> {
             self.ring_pool.put(ring);
         });
         found.into_inner()
+    }
+
+    /// Whether one of the sizes `sizes`, ascending, has a negative node at `p + dt g`. (FREE: only the nodes are looked at
+    /// whose volumes have not room enough for the largest one.)
+    pub fn one_folds(&self, p: &[P3], g: &[D3], sizes: &[f64]) -> bool {
+        let Some(&largest) = sizes.last() else {
+            return false;
+        };
+        let [nx, ny, nz] = self.dims;
+        let plane = ny * nz;
+        let chunk = slab_chunk(nx);
+        let filled = |line: Option<f64>| {
+            move |x: usize, before: Option<&Plane>, out: &mut Plane| {
+                let r = x * plane..(x + 1) * plane;
+                out.fill(before, nz, &p[r.clone()], line.map(|dt| (&g[r], dt)));
+            }
+        };
+        let (here, there) = (filled(None), filled(Some(largest)));
+        let folds = |x: usize, y: usize, z: usize| {
+            let i = self.idx(x, y, z);
+            sizes.iter().any(|&dt| {
+                let at = |q: usize| -> P3 {
+                    std::array::from_fn(|a| p[q][a] + f64::from(dt as f32 * g[q][a]))
+                };
+                let (a1, a2) = self.volumes_of(at, x, y, z);
+                is_negative(a1, a2, self.a1o[i], self.a2o[i])
+            })
+        };
+        let found = AtomicUsize::new(0);
+        (0..nx.div_ceil(chunk)).into_par_iter().for_each(|c| {
+            let (x0, x1) = (c * chunk, ((c + 1) * chunk).min(nx));
+            let mut b = self.slab_pool.take(SlabBufs::default);
+            let mut from = self.ring_pool.take(Ring::default);
+            let mut to = self.ring_pool.take(Ring::default);
+            for x in x0..x1 {
+                if found.load(Ordering::Relaxed) > 0 {
+                    break;
+                }
+                from.at(x, x == x0, nx, &here);
+                to.at(x, x == x0, nx, &there);
+                for y in 0..ny {
+                    let (from, to) = (from.around(x, nx), to.around(x, nx));
+                    b.barrier.may_fold(from, to, self.row(x, y), |z| {
+                        if folds(x, y, z) {
+                            found.fetch_add(1, Ordering::Relaxed);
+                        }
+                    });
+                }
+            }
+            self.slab_pool.put(b);
+            self.ring_pool.put(from);
+            self.ring_pool.put(to);
+        });
+        found.into_inner() > 0
     }
 
     /// The nodes that have a volume at 0 or below, ascending.

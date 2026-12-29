@@ -171,6 +171,18 @@ impl Reg<'_> {
                 .chain([e0])
                 .any(|e| alike(self.rms(&e), r));
             whole |= near_rest(r_start, r);
+            // A size that folds ends the scan (§4.7) where a larger one does not fold too: a cell with no room left at
+            // the places the search starts from, which the smallest sizes turn over and larger ones do not (once in
+            // some twenty thousand steps). Then the rounds are made as written.
+            if rule == 1 && !whole {
+                let below = &tried[..k];
+                let not_tried: Vec<f64> = (0..k)
+                    .filter(|&j| below[j].is_none())
+                    .map(|j| b * 4f64.powi(j as i32))
+                    .collect();
+                whole = below.iter().flatten().any(|e| e.negative > 0)
+                    || self.one_folds(&self.pos, g, &not_tried);
+            }
             self.search_from = k;
             dt_best = b * 4f64.powi(k as i32);
         }
@@ -1712,6 +1724,69 @@ mod tests {
         let e_after = at(&mut reg, &squeezed);
         assert_eq!(e_after.to_bits(), e_before.to_bits());
         assert!(e_after > 100.0 * e_affine);
+    }
+
+    /// The look at the sizes a search has not tried tells what a look at each of them tells, on drawn grids, and on one
+    /// whose cells have no room left: the smallest size turns them over, the largest does not.
+    #[test]
+    fn smaller_sizes_that_fold() {
+        let image = Image::new([16, 16, 16], [1.0; 3], vec![0.0; 4096]);
+        let n = 9usize;
+        let sizes: Vec<f64> = (0..6).map(|k| 0.00048828125 * 4f64.powi(k)).collect();
+        let reg_of = |pos: Vec<P3>| {
+            let gauss = Gaussians {
+                mean: Vec::new(),
+                var: Vec::new(),
+                logdet: Vec::new(),
+            };
+            let nodes = n * n * n;
+            let lattice = (0..nodes).map(|i| [i / (n * n), (i / n) % n, i % n].map(|v| v as f64));
+            let (label, class) = (vec![0; nodes], vec![NO_CLASS; nodes]);
+            let mut reg = Reg::new([n; 3], lattice.collect(), label, class, gauss, &image);
+            reg.pos = pos;
+            reg
+        };
+        let mut state = 11u64;
+        let mut draw = || {
+            state = state
+                .wrapping_mul(6364136223846793005)
+                .wrapping_add(1442695040888963407);
+            (state >> 40) as f64 / (1u64 << 24) as f64 - 0.5
+        };
+        let mut told = [0; 2];
+        for run in 0..120 {
+            // (cells squeezed along x, less room in every run, and moves of up to a voxel at the largest size)
+            let squeezed = 0.7f64.powi(run % 24);
+            let size = [1.0, 2.0, 4.0, 40.0, 400.0][run as usize % 5];
+            let pos: Vec<P3> = (0..n * n * n)
+                .map(|i| {
+                    let at = [i / (n * n), (i / n) % n, i % n].map(|v| v as f64);
+                    [at[0] * squeezed, at[1] + 0.2 * draw(), at[2] + 0.2 * draw()]
+                })
+                .collect();
+            let g: Vec<D3> = (0..n * n * n)
+                .map(|_| std::array::from_fn(|_| (size * squeezed * draw()) as f32))
+                .collect();
+            let reg = reg_of(pos);
+            let each = |sizes: &[f64]| sizes.iter().any(|&t| reg.folds(&reg.pos, Some((&g, t))));
+            for of in [&sizes[..], &sizes[..3], &sizes[..1], &[]] {
+                assert_eq!(reg.one_folds(&reg.pos, &g, of), each(of), "run {run}");
+            }
+            told[usize::from(each(&sizes))] += 1;
+        }
+        assert!(told.iter().all(|&v| v > 20), "{told:?}");
+        // every cell's volume is 1e-6 - t + 10 t^2 at the size t
+        let along = |i: usize| [i / (n * n), (i / n) % n, i % n].map(|v| v as f64);
+        let pos = (0..n * n * n).map(along).map(|[x, y, z]| [1e-6 * x, y, z]);
+        let g: Vec<D3> = (0..n * n * n)
+            .map(along)
+            .map(|[x, y, _]| [(-x - 5.0 * y) as f32, (2.0 * x) as f32, 0.0])
+            .collect();
+        let reg = reg_of(pos.collect());
+        let folds = |t: f64| reg.folds(&reg.pos, Some((&g, t)));
+        assert!(folds(sizes[0]) && !folds(sizes[5]) && !folds(0.0));
+        assert!(reg.one_folds(&reg.pos, &g, &sizes));
+        assert!(!reg.one_folds(&reg.pos, &g, &sizes[5..]));
     }
 
     /// The unfolding (§4.7, relay 30's rounds) on a 6^3 node grid of spacing 2 with one node

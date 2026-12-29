@@ -401,6 +401,21 @@ impl BarrierRows {
         }
     }
 
+    /// Calls `f` with the row's nodes one of whose volumes may be 0 or below somewhere on the way from the places of
+    /// `from` to those of `to`, every node on a straight line: all that are, and a few others.
+    pub fn may_fold(&mut self, from: Slabs, to: Slabs, row: Row, mut f: impl FnMut(usize)) {
+        for v in &mut self.0 {
+            v.resize(row.nz, 0.0);
+        }
+        let b = &mut *self;
+        wide::run(Room { from, to, row, b });
+        let [a1, a2] = &self.0;
+        let low = |z: usize| (a1[z] <= 0.0) | (a2[z] <= 0.0);
+        if (0..row.nz).fold(false, |any, z| any | low(z)) {
+            (0..row.nz).filter(|&z| low(z)).for_each(&mut f);
+        }
+    }
+
     fn run(&mut self, slabs: Slabs, row: Row, k: Option<f64>) -> (usize, f64) {
         for v in &mut self.0 {
             v.resize(row.nz, 0.0);
@@ -446,6 +461,63 @@ impl Kernel for Barrier<'_> {
             terms(a1, row.first, k, 0.0) + terms(a2, row.second, k, 200.0)
         });
         (negative(a1, a2, row), sum)
+    }
+}
+
+/// What a row's volumes have left of their size when all of it is taken that a way from `from` to `to` can take.
+struct Room<'a> {
+    from: Slabs<'a>,
+    to: Slabs<'a>,
+    row: Row<'a>,
+    b: &'a mut BarrierRows,
+}
+
+impl Kernel for Room<'_> {
+    type Out = ();
+
+    #[inline(always)]
+    fn run<const BYTES: usize>(self) {
+        let Room { from, to, row, b } = self;
+        let nz = row.nz;
+        let [a1, a2] = &mut b.0;
+        let (a1, a2) = (&mut a1[..nz], &mut a2[..nz]);
+        match (Edges::first(from, row), Edges::first(to, row)) {
+            (Some(from), Some(to)) => {
+                by_width!(BYTES, nz, room[](&from, &to, a1));
+                a1[nz - 1] = f32::NAN;
+            }
+            _ => a1.fill(f32::NAN),
+        }
+        match (Edges::second(from, row), Edges::second(to, row)) {
+            (Some(from), Some(to)) => {
+                by_width!(BYTES, nz, room[](&from, &to, a2));
+                a2[0] = f32::NAN;
+            }
+            _ => a2.fill(f32::NAN),
+        }
+    }
+}
+
+/// A volume with edges no longer than `l` loses at most `3 l^2 d + 3 l d^2 + d^3` where none of its edges changes by
+/// more than `d`; a little more is taken for the roundings.
+#[inline(always)]
+fn room<const N: usize>(from: &Edges, to: &Edges, out: &mut [f32]) {
+    let longest = |[x, y, z]: [V3<N>; 3]| {
+        let max = |a: V<N>, b: V<N>| a.with(b, |a, b| if a > b { a } else { b });
+        max(max(dot3(x, x), dot3(y, y)), dot3(z, z))
+    };
+    let mut at = Some(0);
+    while let Some(z) = at {
+        let (e, to) = (from.at::<N>(z), to.at::<N>(z));
+        let [vx, vy, vz] = e;
+        let change = std::array::from_fn(|i| std::array::from_fn(|a| to[i][a] - e[i][a]));
+        let (l2, d2) = (longest(e), longest(change));
+        let lost = l2.with(d2, |l2, d2| {
+            let (l, d) = (l2.sqrt(), d2.sqrt());
+            1.001 * d * (3.0 * l2 + 3.0 * l * d + d2) + 1e-5 * l2 * l
+        });
+        (dot3(cross3(vy, vz), vx) - lost).put(out, z);
+        at = next_block::<N>(z, out.len());
     }
 }
 

@@ -2,7 +2,7 @@
  "environment": {
   "cpu": "AMD Ryzen 9 7945HX with Radeon Graphics",
   "larmorx": "0.1.0rc1",
-  "larmorx_commit": "e41712cad085",
+  "larmorx_commit": "afa7db04d083",
   "larmorx_testdata_commit": "c9e326c56e38",
   "logical_cpus": 32,
   "os": "Linux-6.8.0-138-generic-x86_64-with-glibc2.35",
@@ -38,7 +38,7 @@
    "reported": {
     "how they compare": 22
    },
-   "seconds": 1.013,
+   "seconds": 1.435,
    "status": "pass"
   },
   {
@@ -54,7 +54,7 @@
    "reported": {
     "how they compare": 36
    },
-   "seconds": 4.519,
+   "seconds": 6.358,
    "status": "pass"
   },
   {
@@ -70,7 +70,7 @@
    "reported": {
     "how they compare": 20
    },
-   "seconds": 3.423,
+   "seconds": 4.728,
    "status": "pass"
   },
   {
@@ -86,7 +86,7 @@
    "reported": {
     "how they compare": 13
    },
-   "seconds": 1.284,
+   "seconds": 1.731,
    "status": "pass"
   },
   {
@@ -102,7 +102,7 @@
    "reported": {
     "how they compare": 19
    },
-   "seconds": 0.472,
+   "seconds": 0.73,
    "status": "pass"
   },
   {
@@ -118,7 +118,7 @@
    "reported": {
     "how they compare": 20
    },
-   "seconds": 6.93,
+   "seconds": 9.149,
    "status": "pass"
   },
   {
@@ -134,7 +134,7 @@
    "reported": {
     "how they compare": 289
    },
-   "seconds": 35.916,
+   "seconds": 54.066,
    "status": "pass"
   },
   {
@@ -147,7 +147,7 @@
     "the recorded steps": 2
    },
    "reason": "",
-   "seconds": 1.722,
+   "seconds": 3.261,
    "status": "pass"
   },
   {
@@ -160,7 +160,7 @@
     "the recorded steps": 2
    },
    "reason": "",
-   "seconds": 2.177,
+   "seconds": 3.921,
    "status": "pass"
   },
   {
@@ -173,7 +173,7 @@
     "the recorded steps": 2
    },
    "reason": "",
-   "seconds": 3.126,
+   "seconds": 5.271,
    "status": "pass"
   },
   {
@@ -186,7 +186,7 @@
     "the recorded steps": 2
    },
    "reason": "",
-   "seconds": 2.265,
+   "seconds": 3.753,
    "status": "pass"
   },
   {
@@ -199,7 +199,7 @@
     "the recorded steps": 2
    },
    "reason": "",
-   "seconds": 2.262,
+   "seconds": 3.622,
    "status": "pass"
   },
   {
@@ -212,7 +212,7 @@
     "the recorded steps": 2
    },
    "reason": "",
-   "seconds": 2.057,
+   "seconds": 3.944,
    "status": "pass"
   },
   {
@@ -225,7 +225,7 @@
     "the recorded steps": 2
    },
    "reason": "",
-   "seconds": 2.167,
+   "seconds": 4.053,
    "status": "pass"
   },
   {
@@ -238,7 +238,7 @@
     "the recorded steps": 2
    },
    "reason": "",
-   "seconds": 2.113,
+   "seconds": 3.647,
    "status": "pass"
   },
   {
@@ -251,7 +251,7 @@
     "the recorded steps": 2
    },
    "reason": "",
-   "seconds": 3.165,
+   "seconds": 4.67,
    "status": "pass"
   },
   {
@@ -264,7 +264,7 @@
     "the recorded steps": 2
    },
    "reason": "",
-   "seconds": 2.536,
+   "seconds": 3.79,
    "status": "pass"
   },
   {
@@ -277,7 +277,7 @@
     "the recorded steps": 2
    },
    "reason": "",
-   "seconds": 3.061,
+   "seconds": 8.5,
    "status": "pass"
   },
   {
@@ -290,7 +290,7 @@
     "the recorded steps": 2
    },
    "reason": "",
-   "seconds": 3.041,
+   "seconds": 7.849,
    "status": "pass"
   },
   {
@@ -303,7 +303,7 @@
     "the recorded steps": 2
    },
    "reason": "",
-   "seconds": 2.792,
+   "seconds": 6.624,
    "status": "pass"
   },
   {
@@ -316,7 +316,7 @@
     "the recorded steps": 2
    },
    "reason": "",
-   "seconds": 2.26,
+   "seconds": 4.596,
    "status": "pass"
   },
   {
@@ -329,7 +329,7 @@
     "the recorded steps": 2
    },
    "reason": "",
-   "seconds": 2.456,
+   "seconds": 4.679,
    "status": "pass"
   },
   {
@@ -342,7 +342,7 @@
     "the recorded steps": 2
    },
    "reason": "",
-   "seconds": 3.026,
+   "seconds": 5.07,
    "status": "pass"
   },
   {
@@ -355,7 +355,7 @@
     "the recorded steps": 2
    },
    "reason": "",
-   "seconds": 2.239,
+   "seconds": 4.799,
    "status": "pass"
   },
   {
@@ -368,7 +368,7 @@
     "the recorded steps": 2
    },
    "reason": "",
-   "seconds": 2.491,
+   "seconds": 4.862,
    "status": "pass"
   },
   {
@@ -381,7 +381,7 @@
     "the recorded steps": 2
    },
    "reason": "",
-   "seconds": 3.47,
+   "seconds": 8.661,
    "status": "pass"
   },
   {
@@ -394,7 +394,7 @@
     "the recorded steps": 2
    },
    "reason": "",
-   "seconds": 2.078,
+   "seconds": 2.838,
    "status": "pass"
   },
   {
@@ -407,7 +407,7 @@
     "the recorded steps": 2
    },
    "reason": "",
-   "seconds": 1.987,
+   "seconds": 3.893,
    "status": "pass"
   },
   {
@@ -420,7 +420,7 @@
     "the recorded steps": 2
    },
    "reason": "",
-   "seconds": 2.689,
+   "seconds": 5.007,
    "status": "pass"
   }
  ],

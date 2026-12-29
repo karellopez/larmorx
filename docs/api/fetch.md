@@ -13,7 +13,7 @@ without. Without a word it lists what there is, how large, whose, and what is th
 larmorx fetch
 ```
 
-Everything (about 1,080 MB travel, 580 MB stay; some minutes), or one software family, or one set:
+Everything (about 1,080 MB travel, 600 MB stay; some minutes), or one software family, or one set:
 
 ```bash
 larmorx fetch all
@@ -45,7 +45,7 @@ lx.fetch(check=True)
 |---|---|---|---|---|---|
 | `freesurfer-atlases` | `freesurfer` | 303 MB | 303 MB | FreeSurfer 8.2.0's atlases, colour tables and meshes for recon-all | The General Hospital Corporation, FreeSurfer Software License; `mni305.cor.mgz` the MNI's notice |
 | `freesurfer-talairach` | `freesurfer` | 134 MB | 134 MB | the atlas of the Talairach step and its mask | Washington University in St. Louis, given out by FreeSurfer; no licence is stated with the files |
-| `freesurfer-fsaverage` | `freesurfer` | 9.4 MB | 320 MB | the labels of the standard subject `fsaverage` | as `freesurfer-atlases` |
+| `freesurfer-fsaverage` | `freesurfer` | 33 MB | 320 MB | the labels of the standard subject `fsaverage`, and the surfaces they lie on (`?h.white`, `?h.sphere.reg`) | as `freesurfer-atlases` |
 | `fsl-standard` | `fsl` | 1.4 MB | 196 MB | the three standard images that `bet` and `standard_space_roi` read | the University of Oxford, FSL Licence (non-commercial use only); the MNI152 template also MNI's notice |
 | `sdcflows-syn` | `sdcflows` | 5.8 MB | 5.8 MB | sdcflows' prior of susceptibility distortions, for its method without a field map | the NiPreps developers, Apache-2.0 |
 | `fslr-164k` | `surface` | 8.8 MB | 8.8 MB | the fsLR sphere and its sulcal depth, for `larmorx surface register --reference fsLR` and larmorprepx's CIFTI files | the Human Connectome Project, its pipelines' licence (of the BSD kind) |

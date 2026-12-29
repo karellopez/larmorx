@@ -59,7 +59,7 @@ fn the_table_is_whole() {
         let sets = TABLE.iter().filter(|s| s.family == family);
         sets.map(|s| s.files.len()).sum()
     };
-    assert_eq!(files("freesurfer"), 109);
+    assert_eq!(files("freesurfer"), 113);
     // TemplateFlow's: each address names one version, which stays when a newer file comes
     let sets: Vec<&Set> = TABLE
         .iter()

@@ -209,12 +209,16 @@ pub(crate) fn script(
 
 /// A name for a file that is taken away again.
 pub(crate) fn temporary(p: &Process, what: &str) -> Vec<u8> {
+    let usual = larmorx_fs_core::env::os_bytes(std::env::temp_dir().as_os_str());
+    // (a system without its temporary folder: beside the subjects)
     let folder = ["FS_TMPDIR", "TMPDIR", "TMP", "TEMP"]
         .iter()
-        .find_map(|n| p.env.non_empty(n))
-        .map(<[u8]>::to_vec);
-    let folder =
-        folder.unwrap_or_else(|| larmorx_fs_core::env::os_bytes(std::env::temp_dir().as_os_str()));
+        .filter_map(|n| p.env.non_empty(n))
+        .chain([&usual[..]])
+        .chain(p.env.non_empty("SUBJECTS_DIR"))
+        .find(|f| larmorx_fs_core::files::path_of(f).is_dir())
+        .unwrap_or(b".")
+        .to_vec();
     // (two runs may go on at once in one process)
     static COUNT: AtomicUsize = AtomicUsize::new(0);
     let count = COUNT.fetch_add(1, Ordering::Relaxed);

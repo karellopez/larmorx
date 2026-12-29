@@ -181,6 +181,8 @@ pub struct Around<'a> {
     slabs: [&'a Fields; 3],
     rows: [usize; 3],
     nz: usize,
+    /// Whether there is a slab, and a row, before and after.
+    beside: [[bool; 2]; 2],
 }
 
 impl<'a> Around<'a> {
@@ -191,6 +193,7 @@ impl<'a> Around<'a> {
             slabs: [before.unwrap_or(at), at, after.unwrap_or(at)],
             rows: [y.saturating_sub(1), y, (y + 1).min(ny - 1)],
             nz,
+            beside: [[before.is_some(), after.is_some()], [y > 0, y + 1 < ny]],
         }
     }
 
@@ -204,14 +207,12 @@ impl<'a> Around<'a> {
     /// as FreeSurfer adds them. (A box sum is another double's last places off, which turns a direction's last place
     /// in single precision at some nodes of every step.)
     #[inline(always)]
-    fn differences(self, f: usize, out: &mut [f64]) {
-        const L: usize = 8;
+    fn differences<const BYTES: usize>(self, f: usize, out: &mut [f64]) {
         let n = self.nz;
         let rows: [&[f64]; 9] = std::array::from_fn(|k| {
             let a = self.rows[k % 3] * n;
             &self.slabs[k / 3].v[f][a..a + n]
         });
-        let own = rows[4];
         let one = |z: usize| {
             let mut s = 0.0;
             for (k, row) in rows.iter().enumerate() {
@@ -220,99 +221,94 @@ impl<'a> Around<'a> {
                     .enumerate()
                 {
                     if (k, c) != (4, 1) {
-                        s += row[q] - own[z];
+                        s += row[q] - rows[4][z];
                     }
                 }
             }
             s
         };
         out[0] = one(0);
+        // (four vectors of sums at a time: an addition waits for the one before it)
         let mut z = 1;
-        while z + L < n {
-            let o: &[f64; L] = own[z..].first_chunk().expect("a block");
-            let mut s = [0.0f64; L];
-            for (k, row) in rows.iter().enumerate() {
-                let near: &[f64] = &row[z - 1..z + L + 1];
-                for c in 0..3 {
-                    if (k, c) == (4, 1) {
-                        continue;
-                    }
-                    let q: &[f64; L] = near[c..].first_chunk().expect("a block");
-                    for l in 0..L {
-                        s[l] += q[l] - o[l];
-                    }
-                }
-            }
-            out[z..z + L].copy_from_slice(&s);
-            z += L;
-        }
+        z = match BYTES {
+            64 => differences_of::<32>(&rows, z, out),
+            32 => differences_of::<16>(&rows, z, out),
+            _ => z,
+        };
+        z = differences_of::<8>(&rows, z, out);
         for z in z..n {
             out[z] = one(z);
         }
     }
 
-    /// The row's sum of `sum_q |d_q - d_i|^2`, neighbour by neighbour: the differences of the displacements in single
-    /// precision, as FreeSurfer has them, their squares and sums in double. (An RMS that decides a step's size is read in
-    /// single precision; a sum without these roundings is 1e-11 to 1e-9 of itself off, enough to turn it once in a while.)
+    /// The row's share of the grid's `sum_i sum_q |d_q - d_i|^2`: the differences of the displacements in single precision, as
+    /// FreeSurfer has them, their squares and sums in double. (An RMS that decides a step's size is read in single
+    /// precision; a sum without these roundings is 1e-11 to 1e-9 of itself off, enough to turn it once in a while.)
+    ///
+    /// FREE: two nodes that are each other's neighbours give the same square twice, so half of the directions are
+    /// looked at and counted twice; the other half where the neighbour lies outside the grid, whose place a node of the
+    /// face takes. So the shares of all rows add up to the sum, one alone is not its own row's.
     #[inline(always)]
     fn squares(self) -> f64 {
-        const L: usize = 8;
         let n = self.nz;
-        let rows: [[&[f32]; 3]; 9] = std::array::from_fn(|k| {
-            let a = self.rows[k % 3] * n;
-            let v = &self.slabs[k / 3].s;
+        let row = |k: [i64; 2]| -> [&'a [f32]; 3] {
+            let [s, r] = k.map(|v| (v + 1) as usize);
+            let a = self.rows[r] * n;
+            let v = &self.slabs[s].s;
             [&v[0][a..a + n], &v[1][a..a + n], &v[2][a..a + n]]
-        });
-        let own = rows[4];
-        let one = |z: usize| {
-            let mut s = 0.0;
-            for (k, row) in rows.iter().enumerate() {
-                for (c, q) in [z.saturating_sub(1), z, (z + 1).min(n - 1)]
-                    .into_iter()
-                    .enumerate()
-                {
-                    if (k, c) != (4, 1) {
-                        let d = [0, 1, 2].map(|a| f64::from(row[a][q] - own[a][z]));
-                        s += dot(d, d);
-                    }
-                }
-            }
-            s
         };
-        let mut sum = [0.0f64; L];
-        let mut rest = one(0);
-        let mut z = 1;
-        while z + L < n {
-            let at =
-                |v: &'a [f32], z: usize| -> &'a [f32; L] { v[z..].first_chunk().expect("a block") };
-            let (x, y, w) = (at(own[0], z), at(own[1], z), at(own[2], z));
-            for (k, row) in rows.iter().enumerate() {
-                for c in 0..3 {
-                    if (k, c) == (4, 1) {
+        let own = row([0, 0]);
+        let at = |v: [&[f32]; 3], z: usize| v.map(|v| v[z]);
+        let square = |q: [&[f32]; 3], z: usize, by: i64| {
+            let (o, q) = (
+                at(own, z),
+                at(q, (z as i64 + by).clamp(0, n as i64 - 1) as usize),
+            );
+            let d: P3 = std::array::from_fn(|a| f64::from(q[a] - o[a]));
+            dot(d, d)
+        };
+        let (mut twice, mut once) = (0.0, 0.0);
+        for (dx, dy) in [(0, 0), (0, 1), (1, -1), (1, 0), (1, 1)] {
+            for dz in -1i64..=1 {
+                if (dx, dy) == (0, 0) && dz < 1 {
+                    continue;
+                }
+                for (step, forth) in [([dx, dy, dz], true), ([-dx, -dy, -dz], false)] {
+                    let q = row([step[0], step[1]]);
+                    let by = step[2];
+                    if !self.inside([step[0], step[1]]) {
+                        once += squares_of(own, q, 1..n.max(1) - 1, by);
+                        once += square(q, 0, by);
+                        if n > 1 {
+                            once += square(q, n - 1, by);
+                        }
                         continue;
                     }
-                    let q = z + c - 1;
-                    let (qx, qy, qw) = (at(row[0], q), at(row[1], q), at(row[2], q));
-                    let mut e = [[0.0f32; L]; 3];
-                    for l in 0..L {
-                        e[0][l] = qx[l] - x[l];
-                        e[1][l] = qy[l] - y[l];
-                        e[2][l] = qw[l] - w[l];
+                    // the nodes whose neighbour lies on the grid, and the one at the row's end that has none
+                    if forth {
+                        let (from, to) = ((-by).max(0) as usize, n - (by.max(0) as usize).min(n));
+                        twice += squares_of(own, q, from..to.max(from), by);
                     }
-                    for l in 0..L {
-                        let d = [f64::from(e[0][l]), f64::from(e[1][l]), f64::from(e[2][l])];
-                        sum[l] += dot(d, d);
+                    match by {
+                        1 => once += square(q, n - 1, by),
+                        -1 => once += square(q, 0, by),
+                        _ => {}
                     }
                 }
             }
-            z += L;
         }
-        for z in z..n {
-            if z > 0 {
-                rest += one(z);
-            }
-        }
-        rest + sum_lanes(&sum)
+        2.0 * twice + once
+    }
+
+    /// Whether the row `by` slabs and rows away lies on the grid.
+    #[inline(always)]
+    fn inside(self, by: [i64; 2]) -> bool {
+        let of = |by: i64, ends: [bool; 2]| match by {
+            -1 => ends[0],
+            1 => ends[1],
+            _ => true,
+        };
+        of(by[0], self.beside[0]) && of(by[1], self.beside[1])
     }
 
     /// The box sums of field `f` for the row's nodes, into `out`.
@@ -394,7 +390,7 @@ impl Sums {
         [&self.s[0], &self.s[1], &self.s[2]]
     }
 
-    /// The row's sum of `sum_q |d_q - d_i|^2`.
+    /// The row's share of the grid's `sum_i sum_q |d_q - d_i|^2` ([`Around::squares`]).
     pub fn squares(&self, at: Around) -> f64 {
         wide::run(Squares { at })
     }
@@ -405,6 +401,67 @@ impl Sums {
         self.sized(at.nz);
         wide::run(Line { at, b: self })
     }
+}
+
+/// The nodes from `z` on whose neighbours both lie in the row, `L` at a time (the last ones once more where they do not
+/// fill a block), into `out`; the first left: the row's last, or `z` in a row too short.
+#[inline(always)]
+fn differences_of<const L: usize>(rows: &[&[f64]; 9], mut z: usize, out: &mut [f64]) -> usize {
+    let n = out.len();
+    if n < L + 2 {
+        return z;
+    }
+    while z + 1 < n {
+        z = z.min(n - 1 - L);
+        let own: &[f64; L] = rows[4][z..].first_chunk().expect("a block");
+        let mut s = [0.0f64; L];
+        for (k, row) in rows.iter().enumerate() {
+            for c in 0..3 {
+                if (k, c) == (4, 1) {
+                    continue;
+                }
+                let q: &[f64; L] = row[z + c - 1..].first_chunk().expect("a block");
+                for l in 0..L {
+                    s[l] += q[l] - own[l];
+                }
+            }
+        }
+        out[z..z + L].copy_from_slice(&s);
+        z += L;
+    }
+    z
+}
+
+/// `sum |q_(z + by) - o_z|^2` over the nodes `at`, all of whose neighbours lie in the row.
+#[inline(always)]
+fn squares_of(o: [&[f32]; 3], q: [&[f32]; 3], at: std::ops::Range<usize>, by: i64) -> f64 {
+    const L: usize = 16;
+    if at.is_empty() {
+        return 0.0;
+    }
+    let from = (at.start as i64 + by) as usize;
+    let n = at.len();
+    let [o0, o1, o2] = o.map(|v| &v[at.start..at.start + n]);
+    let [q0, q1, q2] = q.map(|v| &v[from..from + n]);
+    let mut sum = [0.0f64; L];
+    let blocks = n / L;
+    for b in 0..blocks {
+        let of = |v: &[f32]| -> [f32; L] { *v[b * L..].first_chunk().expect("a block") };
+        let (a0, a1, a2) = (of(o0), of(o1), of(o2));
+        let (b0, b1, b2) = (of(q0), of(q1), of(q2));
+        for l in 0..L {
+            let x = f64::from(b0[l] - a0[l]);
+            let y = f64::from(b1[l] - a1[l]);
+            let z = f64::from(b2[l] - a2[l]);
+            sum[l] += x * x + y * y + z * z;
+        }
+    }
+    let mut rest = 0.0;
+    for i in blocks * L..n {
+        let d = [q0[i] - o0[i], q1[i] - o1[i], q2[i] - o2[i]].map(f64::from);
+        rest += dot(d, d);
+    }
+    rest + sum_lanes(&sum)
 }
 
 struct Differences<'a> {
@@ -419,7 +476,7 @@ impl Kernel for Differences<'_> {
     fn run<const BYTES: usize>(self) {
         let Differences { at, b } = self;
         for (a, out) in b.s[..3].iter_mut().enumerate() {
-            at.differences(D + a, out);
+            at.differences::<BYTES>(D + a, out);
         }
     }
 }
@@ -596,6 +653,7 @@ mod tests {
                     })
                     .collect();
                 let (mut b, mut bits) = (Sums::default(), Vec::new());
+                let mut whole = [0.0; 2];
                 for x in 0..nx {
                     let slabs = [
                         x.checked_sub(1).map(|x| &fields[x]),
@@ -617,10 +675,9 @@ mod tests {
                         let (square, line) = (b.squares(at), b.line(at));
                         let size = 27.0 * 27.0 * nz as f64;
                         let single: f64 = (0..nz).map(|z| plain_squares(&d, dims, [x, y, z])).sum();
-                        for (got, want) in [square, line[0], line[1], line[2]]
-                            .into_iter()
-                            .zip([single, want[0], want[1], want[2]])
-                        {
+                        whole = [whole[0] + square, whole[1] + single];
+                        bits.push(square.to_bits());
+                        for (got, want) in line.into_iter().zip(want) {
                             assert!(
                                 (got - want).abs() < 1e-12 * size,
                                 "{w:?} {dims:?}: {got} {want}"
@@ -630,10 +687,70 @@ mod tests {
                     }
                 }
                 assert!(
+                    (whole[0] - whole[1]).abs() <= 1e-13 * whole[1],
+                    "{w:?} {dims:?}: {whole:?}"
+                );
+                assert!(
                     first.get_or_insert_with(|| bits.clone()) == &bits,
                     "{w:?} {dims:?}"
                 );
             }
+        }
+    }
+
+    /// The sums' speed (run by hand: `cargo test --release -p larmorx-fs-atlas sums_speed -- --ignored --nocapture`):
+    /// nanoseconds a node, one thread, in each copy.
+    #[test]
+    #[ignore = "a timing"]
+    fn sums_speed() {
+        let (nx, ny, nz) = (24usize, 128usize, 128usize);
+        let n = nx * ny * nz;
+        let mut s = 0x9e37_79b9_7f4a_7c15u64;
+        let mut value = |size: f64| {
+            s ^= s << 13;
+            s ^= s >> 7;
+            s ^= s << 17;
+            ((s >> 12) as f64 / (1u64 << 51) as f64 - 1.0) * size
+        };
+        let orig: Vec<P3> = (0..n)
+            .map(|_| [value(99.0), value(99.0), value(99.0)])
+            .collect();
+        let p: Vec<P3> = orig.iter().map(|o| o.map(|v| v + value(3.0))).collect();
+        for w in wide::widths() {
+            wide::limit(w);
+            let fields: Vec<Fields> = (0..nx)
+                .map(|x| {
+                    let r = x * ny * nz..(x + 1) * ny * nz;
+                    let mut f = Fields::default();
+                    f.displacements(&p[r.clone()], &orig[r.clone()]);
+                    f.single(&p[r.clone()], &orig[r]);
+                    f
+                })
+                .collect();
+            let mut b = Sums::default();
+            let mut time = |what: &str, f: &mut dyn FnMut(Around, &mut Sums)| {
+                let since = std::time::Instant::now();
+                for _ in 0..5 {
+                    for x in 0..nx {
+                        let slabs = [
+                            x.checked_sub(1).map(|x| &fields[x]),
+                            Some(&fields[x]),
+                            fields.get(x + 1),
+                        ];
+                        for y in 0..ny {
+                            f(Around::new(slabs, y, ny, nz), &mut b);
+                        }
+                    }
+                }
+                let ns = since.elapsed().as_secs_f64() * 1e9 / (5 * n) as f64;
+                eprintln!("{w:?} {what}: {ns:.1} ns a node");
+            };
+            time("the direction's differences", &mut |at, b| {
+                std::hint::black_box(b.differences(at));
+            });
+            time("the energy's squares", &mut |at, b| {
+                std::hint::black_box(b.squares(at));
+            });
         }
     }
 }

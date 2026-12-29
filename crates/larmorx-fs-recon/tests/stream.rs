@@ -50,6 +50,10 @@ impl Drop for Folder {
 struct Made {
     calls: Mutex<Vec<String>>,
     fails: Option<&'static str>,
+    /// Each call takes a time of its own, so that they end in another order than they begin.
+    slow: bool,
+    /// The threads given out now and at the most, and the programs that ran at once.
+    out: Mutex<[usize; 4]>,
 }
 
 /// The names in a call that a program writes: the last word, and what follows a flag for a result.
@@ -77,6 +81,36 @@ impl Programs for Made {
             .collect();
         let line = argv.join(" ");
         self.calls.lock().unwrap().push(line.clone());
+        let given = call.threads.unwrap_or(4);
+        {
+            let mut out = self.out.lock().unwrap();
+            out[0] += given;
+            out[1] += 1;
+            out[2] = out[2].max(out[0]);
+            out[3] = out[3].max(out[1]);
+        }
+        if self.slow {
+            let sum = line
+                .bytes()
+                .fold(7_u64, |h, b| (h ^ u64::from(b)).wrapping_mul(1099511628211));
+            std::thread::sleep(std::time::Duration::from_millis(sum % 12));
+        }
+        let ended = self.ended(call, &argv, &line, text);
+        let mut out = self.out.lock().unwrap();
+        out[0] -= given;
+        out[1] -= 1;
+        ended
+    }
+}
+
+impl Made {
+    fn ended(
+        &self,
+        call: &Call,
+        argv: &[String],
+        line: &str,
+        text: &mut dyn FnMut(Stream, &[u8]),
+    ) -> io::Result<Ended> {
         let answer: &[u8] = match (argv[0].as_str(), argv.get(1).map(String::as_str)) {
             ("mri_info", Some("--nframes")) => b"1\n",
             ("mri_info", _) => b"100\n",
@@ -90,7 +124,7 @@ impl Programs for Made {
                 ..Ended::default()
             });
         }
-        for name in results(&argv) {
+        for name in results(argv) {
             let place = path_of(call.folder).join(&name);
             if !name.starts_with('-') && place.parent().is_some_and(Path::is_dir) && !place.is_dir()
             {
@@ -122,12 +156,27 @@ fn run(
     mode: UpstreamDefects,
     fails: Option<&'static str>,
 ) -> (i32, String, Vec<String>) {
+    let (status, said, programs) = run_with(folder, words, mode, fails, None);
+    (status, said, programs.calls.into_inner().unwrap())
+}
+
+/// [`run`] with so many threads shared by what runs side by side, every program with a time of its own.
+fn run_with(
+    folder: &Folder,
+    words: &str,
+    mode: UpstreamDefects,
+    fails: Option<&'static str>,
+    at_once: Option<&str>,
+) -> (i32, String, Made) {
     let mut env = Environment::default();
     let name = |n: &str| folder.0.join(n).to_str().unwrap().as_bytes().to_vec();
     env.set(b"FREESURFER_HOME", &name("home"));
     env.set(b"SUBJECTS_DIR", &name("subjects"));
     env.set(b"FS_TIME_ALLOW", b"0");
     env.set(b"TZ", b"UTC");
+    if let Some(n) = at_once {
+        env.set(larmorx_fs_recon::AT_ONCE.as_bytes(), n.as_bytes());
+    }
     let args: Vec<Vec<u8>> = words
         .split_whitespace()
         .map(|w| w.as_bytes().to_vec())
@@ -135,6 +184,7 @@ fn run(
     let (programs, text) = (
         Made {
             fails,
+            slow: at_once.is_some(),
             ..Made::default()
         },
         Text::default(),
@@ -148,7 +198,7 @@ fn run(
         Box::new(text.clone()),
     );
     let said = String::from_utf8_lossy(&text.0.lock().unwrap()).into_owned();
-    (status, said, programs.calls.into_inner().unwrap())
+    (status, said, programs)
 }
 
 /// The calls that are no question about an image.
@@ -269,6 +319,128 @@ fn both_sides_beside_each_other_with_their_texts_in_order() {
         .unwrap()
     };
     assert!(place("lh") < place("rh"));
+}
+
+/// What a run said without its times and process numbers.
+fn timeless(said: &str) -> String {
+    let own = |l: &&str| {
+        !["UTC", "PID", "run-time-hours", "larmorx.answer"]
+            .iter()
+            .any(|w| l.contains(w))
+    };
+    let lines: Vec<&str> = said.lines().filter(own).collect();
+    lines.join("\n")
+}
+
+/// A subject with the files that the surfaces' steps ask for.
+fn with_surfaces(name: &str) -> Folder {
+    let folder = Folder::new(name);
+    for place in ["surf", "label", "stats", "mri/transforms"] {
+        std::fs::create_dir_all(folder.at(place)).unwrap();
+    }
+    std::fs::create_dir_all(folder.0.join("subjects/fsaverage/label")).unwrap();
+    std::fs::write(folder.at("mri/filled.mgz"), b"volume\n").unwrap();
+    for h in ["lh", "rh"] {
+        for n in ["white.H", "inflated.H"] {
+            std::fs::write(folder.at(&format!("surf/{h}.{n}")), b"values\n").unwrap();
+        }
+    }
+    folder
+}
+
+const SURFACES: &str = "-s s -no-v8 -tessellate -smooth1 -inflate1 -qsphere -autodetgwstats -white-preaparc -smooth2 -inflate2 -sphere -white -pial -cortparc -pctsurfcon -parcstats";
+
+#[test]
+fn side_by_side_everything_is_said_in_its_order() {
+    for mode in [UpstreamDefects::Fix, UpstreamDefects::Reproduce] {
+        let one = with_surfaces("order-1");
+        let (status, said, alone) = run_with(&one, SURFACES, mode, None, Some("1"));
+        assert_eq!(status, 0, "{said}");
+        assert_eq!(alone.out.lock().unwrap()[3], 1);
+        let four = with_surfaces("order-1");
+        let (status, side, beside) = run_with(&four, SURFACES, mode, None, Some("4"));
+        assert_eq!(status, 0, "{side}");
+        assert_eq!(timeless(&said), timeless(&side));
+        let out = *beside.out.lock().unwrap();
+        assert!(out[3] > 1 && out[2] <= 4, "{out:?}");
+        let sorted = |m: Made| {
+            let mut calls = m.calls.into_inner().unwrap();
+            calls.sort();
+            calls
+        };
+        assert_eq!(sorted(alone), sorted(beside));
+    }
+}
+
+#[test]
+fn a_program_waits_for_what_it_reads() {
+    let folder = with_surfaces("waits");
+    let (_, _, made) = run_with(&folder, SURFACES, UpstreamDefects::Fix, None, Some("4"));
+    let calls = made.calls.into_inner().unwrap();
+    let place = |words: &str| calls.iter().position(|c| c.contains(words)).unwrap();
+    for h in ["lh", "rh"] {
+        // (the first surface's steps, and those of the white surface, which this call has from an earlier one: neither waits for the other)
+        let filled = if h == "lh" {
+            "255.mgz 255"
+        } else {
+            "127.mgz 127"
+        };
+        let chains = [
+            vec![
+                format!("mri_tessellate ../mri/filled-pretess{filled}"),
+                format!("mris_smooth -nw -seed 1234 ../surf/{h}.orig.nofix"),
+                format!("mris_inflate -no-save-sulc ../surf/{h}.smoothwm.nofix"),
+            ],
+            vec![
+                format!("mris_autodet_gwstats --o ../surf/autodet.gw.stats.{h}.dat"),
+                format!("{h}.white.preaparc --white"),
+                format!("mris_smooth -n 3 -nw -seed 1234 ../surf/{h}.white.preaparc"),
+                format!("{h}.inflated ../surf/{h}.sphere"),
+            ],
+            vec![
+                format!("{h}.white.preaparc --white"),
+                format!("{h}.pial.T1 --pial"),
+                format!("mris_place_surface --thickness ../surf/{h}.white"),
+                format!("pctsurfcon --s s --{h}-only"),
+            ],
+        ];
+        for chain in chains {
+            let places: Vec<usize> = chain.iter().map(|w| place(w)).collect();
+            assert!(places.is_sorted(), "{places:?} {chain:#?}");
+        }
+    }
+}
+
+#[test]
+fn side_by_side_a_failure_ends_the_run_at_its_place() {
+    let words = "mris_inflate -no-save-sulc ../surf/lh.smoothwm.nofix";
+    let (one, four) = (with_surfaces("ends"), "ends");
+    let (status, said, _) = run_with(&one, SURFACES, UpstreamDefects::Fix, Some(words), Some("1"));
+    assert_eq!(status, 1);
+    let record = std::fs::read_to_string(one.at("scripts/recon-all.error")).unwrap();
+    drop(one);
+    let four = with_surfaces(four);
+    let (status, side, made) = run_with(
+        &four,
+        SURFACES,
+        UpstreamDefects::Fix,
+        Some(words),
+        Some("4"),
+    );
+    assert_eq!(status, 1);
+    assert_eq!(timeless(&said), timeless(&side));
+    let again = std::fs::read_to_string(four.at("scripts/recon-all.error")).unwrap();
+    let kept = |r: &str| {
+        r.lines()
+            .filter(|l| l.starts_with("CMD") || l.starts_with("PWD"))
+            .map(str::to_owned)
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(kept(&record), kept(&again));
+    // (nothing that stands after it is begun once it has failed)
+    let calls = made.calls.into_inner().unwrap();
+    assert!(!calls.iter().any(|c| c.contains("pctsurfcon")), "{calls:?}");
+    assert!(!four.at("touch/lh.sphmorph.touch").exists());
 }
 
 #[test]

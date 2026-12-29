@@ -8,7 +8,7 @@ use larmorx_core::defects::UpstreamDefects;
 use larmorx_fs_core::files::path_of;
 use larmorx_fs_core::{Environment, Process, Stop};
 
-use crate::engine::{Engine, How};
+use crate::engine::{Engine, How, Said};
 use crate::options::Options;
 use crate::programs::{Call, Ended, Programs, Stream};
 use crate::system::{self, Clocked, date, real, why};
@@ -366,11 +366,7 @@ impl Stage<'_> {
     }
 
     /// A command that the script waits for: how it ended and what it said where that is not told.
-    fn asked_for(
-        &mut self,
-        line: &Line,
-        how: How,
-    ) -> Result<(Ended, Vec<(Stream, Vec<u8>)>), Stop> {
+    fn asked_for(&mut self, line: &Line, how: How) -> Result<(Ended, Said), Stop> {
         let id = self.hand_over(line, how, Vec::new(), None);
         let (ended, said) = self.await_end(id)?;
         // (its notices and the words for a program that cannot be started are told in its place)
@@ -385,7 +381,7 @@ impl Stage<'_> {
     }
 
     /// What a command says on its two streams apart, untold.
-    pub fn answered(&mut self, line: &Line) -> Result<(Vec<(Stream, Vec<u8>)>, Ended), Stop> {
+    pub fn answered(&mut self, line: &Line) -> Result<(Said, Ended), Stop> {
         if self.engine.open() {
             let how = How {
                 told: None,

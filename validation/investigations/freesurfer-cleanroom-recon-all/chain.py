@@ -55,6 +55,52 @@ def volume(a: Path, b: Path) -> dict:
     return out
 
 
+def on_triangles(p: np.ndarray, tri: np.ndarray) -> np.ndarray:
+    """The distance from each point to the nearest place of its triangle (both lists of the same length)."""
+    a, b, c = tri[:, 0], tri[:, 1], tri[:, 2]
+    ab, ac, ap = b - a, c - a, p - a
+
+    def dot(u: np.ndarray, v: np.ndarray) -> np.ndarray:
+        return np.einsum("ij,ij->i", u, v)
+
+    def on_edge(q: np.ndarray, d: np.ndarray) -> np.ndarray:
+        at = np.clip(dot(p - q, d) / np.maximum(dot(d, d), 1e-30), 0, 1)
+        return np.linalg.norm(p - q - at[:, None] * d, axis=1)
+
+    normal = np.cross(ab, ac)
+    size = dot(normal, normal)
+    flat = size < 1e-24
+    size = np.where(flat, 1, size)
+    v, w = dot(np.cross(ap, ac), normal) / size, dot(np.cross(ab, ap), normal) / size
+    inside = ~flat & (v >= 0) & (w >= 0) & (v + w <= 1)
+    edges = np.minimum(np.minimum(on_edge(a, ab), on_edge(a, ac)), on_edge(b, c - b))
+    return np.where(inside, np.abs(dot(ap, normal)) / np.sqrt(size), edges)
+
+
+def to_surface(p: np.ndarray, q: np.ndarray, g: np.ndarray) -> np.ndarray:
+    """How far each point of ``p`` lies from the nearest place on the surface of the vertices ``q`` and the faces ``g``. A face that is not among
+    the nearest by its middle is farther than that middle less the largest face's reach, so the search widens until no such face can be nearer;
+    the faces go in classes by their reach, as a surface has few large ones."""
+    tri = q[g].astype(np.float64)
+    middle = tri.mean(axis=1)
+    reach = np.linalg.norm(tri - middle[:, None], axis=2).max(axis=1)
+    out = np.full(len(p), np.inf)
+    for one in np.array_split(np.argsort(reach), [int(len(g) * s) for s in (0.7, 0.97, 0.999)]):
+        if not len(one):
+            continue
+        tree, open_, k = cKDTree(middle[one]), np.arange(len(p)), 8
+        while len(open_):
+            k = min(k, len(one))
+            far, face = tree.query(p[open_], k=[*range(1, k + 1)], workers=2)
+            # (only faces that can still be nearer than what is found)
+            row, col = np.nonzero(far - reach[one][face] < out[open_][:, None])
+            d = on_triangles(p[open_][row].astype(np.float64), tri[one[face[row, col]]])
+            np.minimum.at(out, open_[row], d)
+            open_ = open_[out[open_] > far[:, -1] - reach[one[-1]]] if k < len(one) else open_[:0]
+            k *= 3
+    return out
+
+
 def surface(a: Path, b: Path) -> dict:
     (p, f), (q, g) = nib.freesurfer.read_geometry(a), nib.freesurfer.read_geometry(b)
     out = {"kind": "surface", "vertices": [len(p), len(q)]}
@@ -67,7 +113,8 @@ def surface(a: Path, b: Path) -> dict:
             "largest_mm": float(d.max()),
         }
         return out
-    d = np.concatenate([cKDTree(q).query(p)[0], cKDTree(p).query(q)[0]])
+    # (a point of one mesh lies between those of the other: the nearest place ON the other surface counts, not its nearest point)
+    d = np.concatenate([to_surface(p, q, g), to_surface(q, p, f)])
     return out | {
         "mesh": "another",
         "mean_mm": float(d.mean()),
@@ -148,6 +195,18 @@ def table(a: Path, b: Path) -> dict:
         }
     if volumes:
         out["volumes_median_percent"] = 100 * float(np.median(volumes))
+    thick = [k for k in keys if k.endswith(" ThickAvg")]
+    if thick:
+        far = {k.split()[0]: x[k] - y[k] for k in thick}
+        worst = max(far, key=lambda k: abs(far[k]))
+        out["thickness"] = {
+            "regions": len(far),
+            "mean_mm": float(np.mean(np.abs(list(far.values())))),
+            "bias_mm": float(np.mean(list(far.values()))),
+            "largest_mm": far[worst],
+            "where": worst,
+            "correlation": float(np.corrcoef([x[k] for k in thick], [y[k] for k in thick])[0, 1]),
+        }
     return out
 
 
@@ -230,6 +289,13 @@ def short(c: dict | None) -> str:
         return (
             f"{c['differ']} of {c['values']} values, median {c.get('median_percent', 0):.2f} %, 95 % {c.get('p95_percent', 0):.1f} %"
             + (f", {c['only_one']} in one only" if c["only_one"] else "")
+            + (
+                "; thickness by region: mean difference {mean_mm:.4f} mm, largest {largest_mm:.3f} ({where}), r {correlation:.4f}".format(
+                    **c["thickness"]
+                )
+                if "thickness" in c
+                else ""
+            )
         )
     return c.get("text", "")
 

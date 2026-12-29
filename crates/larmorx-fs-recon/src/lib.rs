@@ -120,6 +120,17 @@ fn whole(
         p.put_out(USAGE.as_bytes());
         return Ok(1);
     }
+    let texts_only = ["-help", "-version", "-dontrun", "-onlyversions"];
+    let texts_only = args
+        .iter()
+        .any(|a| texts_only.iter().any(|t| a.ends_with(t.as_bytes())));
+    let home = match start::home(p, home, !texts_only) {
+        Ok(home) => home,
+        Err(missing) => {
+            p.put_err(&text![b"larmorx: ", missing, b"\n"]);
+            return Ok(1);
+        }
+    };
     if asked(p, args, "-help") {
         p.put_out(&text![USAGE, records::version(&home), b"\n", HELP]);
         return Ok(1);

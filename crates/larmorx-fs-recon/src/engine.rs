@@ -32,6 +32,9 @@ pub const AT_ONCE: &str = "LARMORX_RECON_ALL_AT_ONCE";
 /// The number of a command.
 pub(crate) type Id = usize;
 
+/// What a command said on its two streams, in the order in which it came.
+pub(crate) type Said = Vec<(Stream, Vec<u8>)>;
+
 /// Something the script does when all before it is done and told.
 type Later = Box<dyn FnOnce(&mut Stage)>;
 
@@ -81,7 +84,7 @@ struct Command {
     access: Access,
     state: State,
     threads: usize,
-    said: Vec<(Stream, Vec<u8>)>,
+    said: Said,
     clock: Option<Clocked>,
     ended: Option<std::io::Result<Ended>>,
     times: Vec<u8>,
@@ -501,11 +504,7 @@ impl<'a> Stage<'a> {
     }
 
     /// Waits for a command: how it ended and, where they are kept, its texts.
-    #[allow(clippy::type_complexity)]
-    pub fn await_end(
-        &mut self,
-        id: Id,
-    ) -> Result<(std::io::Result<Ended>, Vec<(Stream, Vec<u8>)>), Stop> {
+    pub fn await_end(&mut self, id: Id) -> Result<(std::io::Result<Ended>, Said), Stop> {
         loop {
             self.tell_all();
             self.goes_on()?;

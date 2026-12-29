@@ -207,7 +207,13 @@ pub(crate) fn of(s: &Stage, line: &Line) -> Access {
             && (TELLS.contains(&row.name)
                 || row.name == "mris_sphere" && after(words, "-threads").is_none()),
         most: row.most,
-        memory: row.memory,
+        // (a second image's voxels around every vertex)
+        memory: row.memory
+            + if words.iter().any(|w| w == b"--mmvol") {
+                650
+            } else {
+                0
+            },
         ..Access::default()
     }
 }

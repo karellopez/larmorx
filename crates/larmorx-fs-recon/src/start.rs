@@ -316,6 +316,28 @@ pub(crate) fn done_already(p: &Process, args: &[Vec<u8>]) -> Option<Vec<u8>> {
     (there("done") && !there("error")).then_some(folder)
 }
 
+/// FreeSurfer's folder: `FREESURFER_HOME`; where that is not set, the files that a run reads from larmorx's data cache, laid out as FreeSurfer's own
+/// and, with `fetch`, brought there first. With `reproduce` nothing is looked for: FreeSurfer's script then has no folder either.
+pub(crate) fn home(p: &mut Process, home: Vec<u8>, fetch: bool) -> Result<Vec<u8>, String> {
+    use larmorx_core::assets;
+    if !home.is_empty() || p.mode().reproduce() {
+        return Ok(home);
+    }
+    let own = p.env.clone();
+    let env = |n: &str| own.non_empty(n).map(|v| path_of(v).into_os_string());
+    let mut say = |line: &str| p.put_err(&text![b"larmorx: ", line, b"\n"]);
+    let found = if fetch {
+        assets::freesurfer_home(&[], &env, &mut say).map_err(|missing| missing.to_string())?
+    } else {
+        let set = assets::table::FREESURFER_TALAIRACH;
+        let folder = assets::Service::new(&env, &mut say).folder_of(&set);
+        folder.map_err(|e| e.to_string())?
+    };
+    let found = larmorx_fs_core::env::os_bytes(found.as_os_str());
+    p.env.set(b"FREESURFER_HOME", &found);
+    Ok(found)
+}
+
 /// `rca-config`: the texts of the parameters and of the arguments that are none, or the end where it refuses the call.
 pub(crate) fn parameters(
     p: &mut Process,

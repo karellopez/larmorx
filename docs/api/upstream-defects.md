@@ -713,6 +713,7 @@ nothing. Where one touched the result, the notice says so and promises no other 
 | FS-1850 | FreeSurfer `mri_fill` | `lx.freesurfer.mri_fill` | `-topofix` with intensities of another extent than the fill's: other voxels' values, or a crash | an error, exit status 1 (in both modes) |
 | FS-1851 | FreeSurfer `mri_watershed` | `lx.freesurfer.mri_watershed` | the surfaces' files of an input that has to be conformed first lie off by the volume's centre | the surfaces in the volume's own scanner space |
 | FS-1852 | FreeSurfer `mri_segstats` | `lx.freesurfer.mri_segstats` | `--annot` leaves a colour table in the temporary folder at every call | the file is removed at the end |
+| FS-1853 | FreeSurfer `mri_watershed` | `lx.freesurfer.mri_watershed` | `-brain_atlas` with an input that has to be conformed first: the atlas lies elsewhere than the transform says (two matrices multiplied the wrong way round) | the atlas where the transform puts it |
 | FS-2194 | FreeSurfer `mri_vol2vol` | `larmorx freesurfer mri_vol2vol` | `--soap` with `--inv` smooths a volume of which it has read the header alone, and crashes | an error, exit status 1 |
 | GIFTI-01 | gifticlib, in FreeSurfer, AFNI and others | everything that reads GIFTI files | a file with its numbers as text: a number may be lost where a piece of the file ends behind a minus sign, and every later one stands one place too early | every number in its own place |
 | FS-2024 | FreeSurfer `mri_segreg` | `lx.freesurfer.mri_segreg` | `--out-reg` with an `.lta` names the two volumes the wrong way round: the image is mirrored by whatever reads it | the right way round |
@@ -1128,6 +1129,8 @@ records' fix passes show each correction where it applies.
 | FS-1508 | `defect2seg --s` takes no notice of `--log` and `--nolog` | both count, noted; `reproduce`: the log in the subject's folder |
 | FS-1976 | `vertexvol` with a `SUBJECTS_DIR` that is not a whole path: from the subject's `surf` folder, where the script has gone, it leads nowhere: the volume's step fails | taken from the folder the script starts in, noted; `reproduce`: FreeSurfer's end |
 | FS-1977 | `vertexvol --no-th3` with `FS_GII=.gii`: the volume is `?h.volume.gii.gii` | `?h.volume.gii`, noted; `reproduce`: FreeSurfer's name |
+| FS-2464 | `vertexvol --th3 --o` with a whole path: `<the subject's surf folder>/<that path>` is asked for, which cannot be written: status 1 | the volume is written where the name says, noted; `reproduce`: FreeSurfer's end |
+| FS-1276 | `seg2cc --ctab` has no effect: a segmentation that is not conformed gets FreeSurfer's own colours | the named table goes into it, noted; `reproduce`: FreeSurfer's own |
 | FS-2234 | `fslregister` looks for a left-right reversal in the subject's name, not in the registration: `sub-01` always gives the warning, `Bert` an error of the calculator's | by the registration and the way the volume is stored, noted; `reproduce`: by the name |
 | FS-2235 | `fslregister --bbr-no-mask` has no effect, and a `--bbr` whose refinement fails goes unnoticed | the option counts, a failure is an error, noted; `reproduce`: FreeSurfer's |
 | FS-2236 | `fslregister --betmov` without the user's own FSL goes on with the whole head, and `--betref` ends | larmorx's own BET, noted; `reproduce`: FreeSurfer's |
@@ -1159,3 +1162,10 @@ records' fix passes show each correction where it applies.
 <!-- the eighth clean-room chain, relay 5: place these rows in FreeSurfer's table by their numbers -->
 | FS-2201 | `mri_add_new_tp` keeps the last `/` of a name (a folder's name completed by the shell) in the files' names: the first registration's transform cannot be written, a time point that is in the base already is not found there | the names without their last `/`; `reproduce`: kept |
 | FS-2202 | `mri_add_new_tp` adds the time point's name to the base's list before its last step: when `mri_concatenate_lta` fails, the next try is refused | the name last; `reproduce`: before |
+
+<!-- the eighth clean-room chain, relay 7: place these rows in FreeSurfer's table by their numbers -->
+| FS-2449 | `recon-all -dontrun` in a subjects folder without `fsaverage` tells the link to FreeSurfer's `fsaverage` and does not make it, then misses the average subject's labels behind it: an error (status 1) before the last steps are listed | the list goes on to its end; `reproduce`: the error |
+| FS-2450 | `recon-all` takes `.` and `..` for subjects' names: it makes a subject's folders and files (`mri`, `surf`, `scripts`, ...) in `SUBJECTS_DIR` itself or in the folder above it | an error, status 1, before anything is written; `reproduce`: as FreeSurfer |
+| FS-2451 | `recon-all` parts every argument at its blanks and loses an empty one: a subject `a b`, or an image in a folder with a blank, ends it (`ERROR: Flag b unrecognized.`); a flag in the place of a subject's name gives an empty name | each argument as it was given, an error for a missing name; `reproduce`: as FreeSurfer |
+| FS-2452 | `recon-all -twm <file>`: a relative name is looked for from the subject's folder, where it is not (`cp: cannot stat`, the error exit) | from the starting folder, as its other files; `reproduce`: as FreeSurfer |
+| FS-2453 | `recon-all` with one hemisphere and then the other in a call (`-hemi lh -autorecon-hemi rh`): the surface steps run the last one, the programs of the volume steps get both flags | the last one's alone; `reproduce`: both |

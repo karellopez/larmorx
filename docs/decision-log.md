@@ -3050,3 +3050,8 @@ stop at the same 87 and ask about the same 108 entries.
 ## 2026-12-27: how many relays a day (the orchestrator, by the user's rule that the week must last)
 29 relays and everything around them took 26 % of the week in 17 hours; so about 13 relays a day, not 20, from 2026-12-28 until the week ends (2027-01-02 23:00). The live figure is read before each launch.
 
+
+## 2026-12-29: larmorprepx's templates have one fixed version (the orchestrator, by the project's rule for every upstream)
+- TemplateFlow changes files under the same names: in December 2026 it replaced most of those that larmorprepx reads, one of them by another image (docs/findings/templateflow-versions.md). larmorx's table names one version of each for good, those that
+  the comparisons with fMRIPrep were made with, by addresses that stay. A newer version is a planned step, measured first. `--templates <folder>` takes a folder's files as they are; a template outside the table comes through TemplateFlow's client.
+- The download program stays curl, wget or Python: a client of our own in pure Rust would need cryptography whose authors call it a pre-release without an audit (measured 2026-12-28: 2.0 MB more a program, 107 crates more).

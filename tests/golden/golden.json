@@ -1,6 +1,6 @@
 {
  "about": "SHA-256 of larmorx's outputs on Linux x86_64 for the golden cases in registry.py; every platform must reproduce them (docs/validation/golden.md). Written by scripts/record_golden.py; do not edit by hand.",
- "recorded": {"commit": "b6383dd7febc63c9e82694e18c0391cccc14bfcb", "date": "2026-12-29", "numpy": "2.3.5", "parity": "skipped", "platform": "Linux x86_64", "python": "3.12.16"},
+ "recorded": {"commit": "333c6f8c4c3d38d45c1fcc2b99c1b226bd35f25d", "date": "2026-12-29", "numpy": "2.3.5", "parity": "skipped", "platform": "Linux x86_64", "python": "3.12.16"},
  "cases": {
   "cli.afni.3dAutomask": {
    "depth:data": {"dtype": "<i2", "sample": "00000000020000000000020000000000", "sha256": "5eb371e03027e458585e506ca5feeb8a4a1673ee77a63e6a8442b5b23c1c3c85", "shape": [24, 20, 16], "sum": "2792.0"},
@@ -10010,6 +10010,10 @@
   },
   "py.freesurfer.rca_surfreg": {
    "sphere": {"dtype": "<f4", "sample": "e84c7cc199dcd0c170e795c2f13626424ebc9742ec1f164219960b419c0c53c2", "sha256": "aeec738cecb6691c410c161b830e4a54fc516d55fbfc46abe33792c115bcc9c6", "shape": [102, 3], "sum": "76.32931697368622"}
+  },
+  "py.freesurfer.recon_all": {
+   "inflated": {"dtype": "<f4", "sample": "6f61c6bedd0a9340f352f9c0187c9941c5113a411b8ff940309493c093e3e4c0", "sha256": "c814e8ae519572a98b6917fa4281f4204afb314e08145f0c43d0e55ffdfe5fb2", "shape": [102, 3], "sum": "0.554000313510187"},
+   "smoothed": {"dtype": "<f4", "sample": "73726ebeb87190406bd7f4c03d829d41e6f131419fd4e740fb1767c06fffd0c0", "sha256": "9b9f4aadbaeb2b3e2f381cb22272c2193880b647e200e702f2358ed71f5bbb42", "shape": [102, 3], "sum": "72.88646280393004"}
   },
   "py.freesurfer.small_programs": {
    "both": {"dtype": "<f8", "sample": "feffffff165cf33f00000040b91ae3bf0200000007b8cc3f000000c028cbe1bf00000000c5dccc3f000000a0d1f0ed3f00000000d5cc16c0000000000000f03f", "sha256": "b88edf2afe9d6b098050a3edb1c5da64d2f1772d0ab44149ddb8cd2c0f7a1773", "shape": [4, 4], "sum": "9.848297953605652"},

@@ -19,7 +19,7 @@ struct Row {
     /// What it reads: `mri/orig.mgz` a file of the subject's, `{h}` each of the call's hemispheres.
     reads: &'static str,
     /// What it writes: `@2` its second word, `$1` its last, `-o` the word after this option, `-o:2` the second one after it, `./x.log` in the folder
-    /// of the call, else as above.
+    /// of the call, else as above; `?` before one that it may leave as it was.
     writes: &'static str,
     /// Seconds on one thread, the threads that it makes use of, and MiB: on a head of 1 mm.
     seconds: f32,
@@ -43,7 +43,7 @@ const ROWS: &[Row] = &[
     row("talairach_afd", "", "", 0.05, 1, 20),
     row("mri_normalize", "", "$1 -W -W:2 -w -w:2", 1.8, ANY, 240),
     row("mri_em_register", "", "$1 ./talairach.log ./talairach_with_skull.log ./talairach_with_skull_2.log", 2.3, ANY, 200),
-    row("mri_watershed", "", "$1 -keep -keep:2 -keep:3", 1.6, 2, 210),
+    row("mri_watershed", "", "$1 -keep -keep:2 ?-keep:3", 1.6, 2, 210),
     row("mri_ca_normalize", "", "$1 -c", 2.2, ANY, 480),
     row("mri_ca_register", "", "$1 mri/talairach.label_intensities.txt", 109.9, ANY, 1040),
     row("mri_ca_label", "", "$1 mri/aseg.auto_noCCseg.label_intensities.txt", 8.4, ANY, 1060),
@@ -115,6 +115,8 @@ pub(crate) fn names() -> impl Iterator<Item = &'static str> {
 pub(crate) struct Access {
     pub reads: Vec<Vec<u8>>,
     pub writes: Vec<Vec<u8>>,
+    /// Those of them that it may leave as they were.
+    pub maybe: Vec<Vec<u8>>,
     /// Nothing runs beside it.
     pub alone: bool,
     /// It gets all threads of the call: it tells their number, which is FreeSurfer's with `reproduce`.
@@ -161,12 +163,10 @@ pub(crate) fn of(s: &Stage, line: &Line) -> Access {
             None => plain(&s.at(f)),
         };
         if form.contains("{h}") {
-            let each = |h: &&str| {
-                let name = form.replace("{h}", h);
-                // (`-gii` puts an end to the surfaces' names)
-                vec![place(&name), place(&format!("{name}.gii"))]
-            };
-            sides.iter().flat_map(each).collect()
+            sides
+                .iter()
+                .map(|h| place(&form.replace("{h}", h)))
+                .collect()
         } else {
             vec![place(&form)]
         }
@@ -175,8 +175,10 @@ pub(crate) fn of(s: &Stage, line: &Line) -> Access {
     // (every volume names the Talairach transform, and its readers look for it)
     reads.extend(named("mri/transforms/talairach.xfm"));
     reads.extend(row.reads.split_whitespace().flat_map(named));
-    let mut writes = Vec::new();
+    let (mut writes, mut maybe) = (Vec::new(), Vec::new());
     for form in row.writes.split_whitespace() {
+        let (form, sure) = form.strip_prefix('?').map_or((form, true), |f| (f, false));
+        let before = writes.len();
         let (place, end) = form.split_at(
             form.find('.')
                 .filter(|_| form.starts_with('$'))
@@ -197,11 +199,15 @@ pub(crate) fn of(s: &Stage, line: &Line) -> Access {
         } else {
             writes.extend(named(form));
         }
+        if !sure {
+            maybe.extend_from_slice(&writes[before..]);
+        }
     }
     let share = weight(row, words);
     Access {
         reads,
         writes,
+        maybe,
         seconds: row.seconds * share,
         whole: s.mode().reproduce()
             && (TELLS.contains(&row.name)
@@ -299,7 +305,8 @@ fn of_system(line: &Line, whole: &dyn Fn(&[u8]) -> Vec<u8>) -> Access {
     access
 }
 
-/// A whole name without its steps back (`scripts/../surf/lh.white`), so that every way to a file is one name.
+/// A whole name without its steps back (`scripts/../surf/lh.white`), so that every way to a file is one name; and without the end that `-gii` gives
+/// the surfaces' names, as some programs put it there themselves.
 pub(crate) fn plain(name: &[u8]) -> Vec<u8> {
     let separator = |c: &u8| *c == b'/' || cfg!(windows) && *c == b'\\';
     let mut parts: Vec<&[u8]> = Vec::new();
@@ -317,7 +324,9 @@ pub(crate) fn plain(name: &[u8]) -> Vec<u8> {
     } else {
         b""
     };
-    text![first, parts.join(&b'/')]
+    let name = text![first, parts.join(&b'/')];
+    name.strip_suffix(b".gii")
+        .map_or(name.clone(), <[u8]>::to_vec)
 }
 
 #[cfg(test)]
@@ -330,6 +339,7 @@ mod tests {
         assert_eq!(plain(b"/s/scripts/../surf/./lh.white"), b"/s/surf/lh.white");
         assert_eq!(plain(b"/s//mri/../../t/x"), b"/t/x");
         assert_eq!(plain(b"C:/s/a/../b"), b"C:/s/b");
+        assert_eq!(plain(b"/s/surf/lh.white.gii"), plain(b"/s/surf/lh.white"));
     }
 
     #[test]

@@ -134,6 +134,12 @@ impl Stage<'_> {
         }
         let plain: Vec<Vec<u8>> = sources.iter().map(|s| crate::files::plain(s)).collect();
         let made = crate::files::plain(&target);
+        for name in plain.iter().chain([&made]) {
+            if let Some(id) = self.engine.undecided(name) {
+                // (an end by a failure is told at the next command)
+                let _ = self.await_end(id);
+            }
+        }
         let old = !self.there(&target)
             || sources.iter().zip(&plain).any(|(s, name)| {
                 let older = self.engine.older(&made, name);

@@ -13,6 +13,7 @@ use std::cmp::Reverse;
 use std::collections::{HashMap, VecDeque};
 use std::sync::mpsc::{Receiver, Sender, channel};
 use std::sync::{Arc, Mutex, PoisonError};
+use std::time::{Duration, SystemTime};
 
 use larmorx_core::defects::UpstreamDefects;
 use larmorx_fs_core::{Environment, Stop};
@@ -90,6 +91,8 @@ struct Command {
     times: Vec<u8>,
     begun: f64,
     over: f64,
+    /// The clock of the files at its start, less a tick of it.
+    began: Option<SystemTime>,
 }
 
 /// What a command does with a file.
@@ -161,6 +164,13 @@ impl Engine {
     /// Whether there is a file of this name when all before is done, where a command decides it.
     pub fn there(&self, name: &[u8]) -> Option<bool> {
         self.pending(name).map(|(known, _)| !known.gone)
+    }
+
+    /// The command that may write a file, or leave it as it was, and has not ended.
+    pub fn undecided(&self, name: &[u8]) -> Option<Id> {
+        let (_, id) = self.pending(name)?;
+        let maybe = &self.commands[id].access.maybe;
+        maybe.iter().any(|m| m == name).then_some(id)
     }
 
     /// Which of the run's commands wrote a file last.
@@ -401,6 +411,7 @@ impl<'a> Stage<'a> {
             times: Vec::new(),
             begun: 0.0,
             over: 0.0,
+            began: None,
         });
         self.engine.pieces.push_back(Piece::Command(id));
         id
@@ -597,6 +608,7 @@ impl<'a> Stage<'a> {
         let all = threads >= self.engine.threads;
         let c = &mut self.engine.commands[id];
         (c.state, c.threads, c.clock, c.begun) = (State::Runs, threads, clock, now);
+        c.began = SystemTime::now().checked_sub(Duration::from_millis(20));
         let job = Job {
             id,
             line,
@@ -637,6 +649,7 @@ impl<'a> Stage<'a> {
         let c = &mut self.engine.commands[id];
         (c.state, c.over, c.times) = (State::Done, now, times);
         c.ended = Some(ended);
+        let began = c.began;
         let (after, group, asked) = (std::mem::take(&mut c.after), c.group, c.how.asked);
         if failed && !asked {
             // (nothing that stands after it is begun; those of its group are)
@@ -652,6 +665,19 @@ impl<'a> Stage<'a> {
                 }
             };
             self.engine.until = Some(self.engine.until.map_or(until, |u| u.min(until)));
+        }
+        if let Some(began) = began {
+            // (what it was expected to write and did not is as old as it was)
+            let made = |name: &[u8]| crate::system::age(name).is_some_and(|age| age >= began);
+            for name in &self.engine.commands[id].access.writes {
+                if let Some(known) = self.engine.files.get_mut(name)
+                    && known.writer == Some(id)
+                    && !known.gone
+                    && !made(name)
+                {
+                    known.writer = None;
+                }
+            }
         }
         let mut free = vec![(id, after)];
         while let Some((id, after)) = free.pop() {

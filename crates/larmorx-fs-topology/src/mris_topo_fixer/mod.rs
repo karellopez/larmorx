@@ -379,8 +379,13 @@ fn turned(mesh: &Mesh) -> (String, usize) {
 }
 
 /// What a look at a surface's edges and corners found (`specs/freesurfer-surfio.md` §144.4).
+#[derive(Clone, Debug, Default)]
 struct Check {
-    counts: String,
+    /// The surface's vertices, those of them without a face, its faces, and all vertices' numbers of neighbours.
+    vertices: usize,
+    alone: usize,
+    faces: usize,
+    ends: usize,
     border: usize,
     single: usize,
     multiple: usize,
@@ -390,47 +395,53 @@ struct Check {
 impl Check {
     fn of(mesh: &Mesh) -> Check {
         let (near, own, faces) = (mesh.neighbours(), mesh.corners(), mesh.faces());
-        let (mut border, mut single, mut multiple, mut corners) = (0, 0, 0, 0);
-        let mut ends = 0;
-        let mut reached: Vec<u32> = Vec::new();
+        let mut c = Check {
+            vertices: mesh.vertices(),
+            faces: faces.len(),
+            ..Check::default()
+        };
+        let (mut around, mut reached) = (Vec::new(), Vec::new());
         for v in 0..mesh.vertices() {
-            let (list, own) = (near.of(v), own.of(v));
-            ends += list.len();
-            border += usize::from(list.len() != own.len());
-            for w in list {
-                match own.iter().filter(|c| faces[c.face()].contains(w)).count() {
-                    0 | 1 => single += 1,
-                    2 => {}
-                    _ => multiple += 1,
+            around.clear();
+            around.extend(own.of(v).iter().map(|c| faces[c.face()]));
+            c.look(v as u32, near.of(v), &around, &mut reached);
+        }
+        c
+    }
+
+    /// One vertex more: its neighbours and its faces.
+    fn look(&mut self, v: u32, near: &[u32], own: &[[u32; 3]], reached: &mut Vec<u32>) {
+        self.ends += near.len();
+        self.alone += usize::from(own.is_empty());
+        self.border += usize::from(near.len() != own.len());
+        for w in near {
+            match own.iter().filter(|t| t.contains(w)).count() {
+                0 | 1 => self.single += 1,
+                2 => {}
+                _ => self.multiple += 1,
+            }
+        }
+        // the vertices around it, reached from the first over the faces
+        reached.clear();
+        reached.extend(near.first());
+        loop {
+            let before = reached.len();
+            for t in own {
+                if t.iter().any(|w| *w != v && reached.contains(w)) {
+                    let more = t.iter().find(|w| **w != v && !reached.contains(w));
+                    reached.extend(more);
                 }
             }
-            // the vertices around it, reached from the first over the faces
-            reached.clear();
-            reached.extend(list.first());
-            loop {
-                let before = reached.len();
-                for c in own {
-                    let t = faces[c.face()];
-                    if t.iter().any(|w| *w as usize != v && reached.contains(w)) {
-                        let more = t.iter().find(|w| **w as usize != v && !reached.contains(w));
-                        reached.extend(more);
-                    }
-                }
-                if reached.len() == before {
-                    break;
-                }
+            if reached.len() == before {
+                break;
             }
-            corners += usize::from(list.iter().any(|w| !reached.contains(w)));
         }
-        let (n, f, e) = (mesh.vertices(), faces.len(), ends / 2);
-        let x = n as i64 - e as i64 + f as i64;
-        Check {
-            counts: format!("eno={x} (nv={n}, nf={f}, ne={e})"),
-            border,
-            single,
-            multiple,
-            corners,
-        }
+        self.corners += usize::from(near.iter().any(|w| !reached.contains(w)));
+    }
+
+    /// The Euler number of the faces and their vertices.
+    fn euler(&self) -> i64 {
+        (self.vertices - self.alone) as i64 - (self.ends / 2) as i64 + self.faces as i64
     }
 
     fn is_whole(&self) -> bool {
@@ -438,9 +449,11 @@ impl Check {
     }
 
     fn told(&self) -> String {
+        let (n, f, e) = (self.vertices, self.faces, self.ends / 2);
+        let x = n as i64 - e as i64 + f as i64;
         format!(
-            "Surface Diagnostics:       \n   {}\n   # of border vertices [ #v ~ #f ]     {} \n   # of edges with single face          {} \n   # of edges with more than 2 faces    {} \n   # of corner configurations           {}\n",
-            self.counts, self.border, self.single, self.multiple, self.corners
+            "Surface Diagnostics:       \n   eno={x} (nv={n}, nf={f}, ne={e})\n   # of border vertices [ #v ~ #f ]     {} \n   # of edges with single face          {} \n   # of edges with more than 2 faces    {} \n   # of corner configurations           {}\n",
+            self.border, self.single, self.multiple, self.corners
         )
     }
 }

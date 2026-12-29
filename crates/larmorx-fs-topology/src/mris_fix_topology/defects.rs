@@ -6,11 +6,12 @@ use larmorx_fs_core::process::codes;
 use larmorx_fs_core::{Process, Stop};
 use larmorx_fs_surf::Mesh;
 use larmorx_fs_surf::closeby::{Bounds, Closeby};
-use larmorx_fs_surf::crossing::{Voxel, corners, voxels_of};
+use larmorx_fs_surf::crossing::{Voxel, corners};
 use larmorx_fs_surf::shape::Four;
 use larmorx_fs_surf::threads::{each, pieces};
 
 use super::arcs::Arc;
+use super::walk;
 
 /// A region of the surface that is taken out and spanned anew.
 #[derive(Clone, Debug, Default)]
@@ -101,7 +102,6 @@ pub(crate) fn folded(
     let found = close.pairs(&apart, threads, |pairs, to: &mut Vec<[u32; 2]>| {
         let mut arcs = [Arc::default(); 3];
         let mut last = u32::MAX;
-        let mut list = Vec::new();
         for &[f, g] in pairs {
             let (a, b) = (faces[f as usize], faces[g as usize]);
             let edge = |t: &[u32; 3], k: usize| [t[k], t[(k + 1) % 3]];
@@ -128,11 +128,9 @@ pub(crate) fn folded(
                 continue;
             }
             let (t, u) = (corners(at, &a), corners(at, &b));
-            let mut seen = |walker: &[[f64; 3]; 3], listed: &[[f64; 3]; 3]| {
+            let seen = |walker: &[[f64; 3]; 3], listed: &[[f64; 3]; 3]| {
                 let [low, high] = walked(walker);
-                voxels_of(listed, &mut list);
-                list.iter()
-                    .any(|v| (0..3).all(|k| low[k] <= v[k] && v[k] <= high[k]))
+                walk::meets(listed, &low, &high)
             };
             if there && seen(&t, &u) {
                 to.push([f, g]);

@@ -41,6 +41,7 @@ mod save;
 mod search;
 pub(crate) mod statistics;
 mod table;
+mod walk;
 
 use corrected::Corrected;
 use defects::Defect;

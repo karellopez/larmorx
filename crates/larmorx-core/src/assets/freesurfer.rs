@@ -164,6 +164,13 @@ pub(super) const ATLASES: &[File] = &[
         None,
     ),
     file(
+        "etc/global-expert-options.v8.txt",
+        454,
+        "e93998087b2122cb20c0b2265659e62d04e99e1409ca0013de3b66ddd62def58",
+        Source::FreeSurferSource("distribution/etc/global-expert-options.v8.txt"),
+        None,
+    ),
+    file(
         "etc/recon-config.yaml",
         6_117,
         "029ffc80d3d614d3236eab302e736e2f708cd7c537a170321455b75ef96818c5",

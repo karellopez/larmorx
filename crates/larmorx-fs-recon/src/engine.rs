@@ -559,8 +559,8 @@ impl<'a> Stage<'a> {
         let ways = e.ways();
         let mut ready = ready;
         ready.sort_by_key(|&k| (Reverse((ways[k] * 1000.0) as u64), k));
-        // (each gets threads in the measure of what waits for it, one at least)
-        let mut work: f32 = ready.iter().map(|&k| ways[k]).sum();
+        // (each gets threads in the measure of its work, one at least)
+        let mut work: f32 = ready.iter().map(|&k| e.commands[k].access.seconds).sum();
         for id in ready {
             let e = &self.engine;
             let access = &e.commands[id].access;
@@ -569,8 +569,9 @@ impl<'a> Stage<'a> {
                 break;
             }
             let fits = held == 0 || held + access.memory <= MEMORY;
-            let share = (free as f32 * ways[id] / work.max(1e-6)).round() as usize;
-            work -= ways[id];
+            let seconds = access.seconds;
+            let share = (free as f32 * seconds / work.max(1e-6)).round() as usize;
+            work -= seconds;
             if !fits {
                 continue;
             }

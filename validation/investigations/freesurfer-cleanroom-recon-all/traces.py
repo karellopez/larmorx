@@ -87,6 +87,9 @@ def main() -> int:
                 r, w = read - reads - writes, wrote - writes
                 # (what is there for the program alone: made and gone again, or in a folder of its own)
                 w = {x for x in w if Path(x).exists() or any(x in q[3] for q in rows if q[2] is not args)}
+                # (a log with the moment or the process in its name is nobody else's)
+                own = re.compile(r"\.Y\d{4}\.M\d\d\.|/scripts/log$|/tmp[\w.]*[./]\w+")
+                r, w = ({x for x in s if not own.search(x[len(top) - 1 :])} for s in (r, w))
                 if r or w:
                     wrong += 1
                     print(line[:160], "\n   read:", *sorted(x[len(top) :] for x in r), "\n   wrote:", *sorted(x[len(top) :] for x in w))

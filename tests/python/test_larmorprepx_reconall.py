@@ -451,6 +451,9 @@ def test_the_folder_of_freesurfer(tmp_path, program, caplog):
     assert program.calls == [] and again["surf/lh.white"].read_text() == "by hand"
     assert again.tools == made.tools
     assert work.history[0].read and not (tmp_path / "another").exists()
+    # what it took stands beside it, for the record and the report of a run that finds it there
+    assert record["Seconds"] == work.history[0].seconds and "Memory" in record
+    assert work.history[0].options == {"subject": "sub-01", "submillimetre": True}
     # of other images: made anew, and the first one is kept
     other = _brain(tmp_path / "in/other.nii.gz", (1.0, 1.4, 1.2))
     made = reconall.obtain(what, t1w, other, work, FIX)

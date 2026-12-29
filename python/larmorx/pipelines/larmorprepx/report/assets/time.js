@@ -126,13 +126,15 @@ LX.Time = class {
     await this.film.ready();
     const r = this.film.at(p), t = this.rows.find((x) => x.here); this.found = r; t.lines[0][1] = r < 0 ? null : this.film.course(r); this.ask();
   }
+  /* The middle of what the run holds, in the T1w's space. */
+  middle() { const c = [0, 0, 0], n = this.film.n; for (let r = 0; r < n; r++) { const p = this.film.centre(r); for (let k = 0; k < 3; k++) c[k] += p[k] / n; } return LX.apply(this.run.place, c); }
   paint() {
     const W = this.over.clientWidth, svg = LX.svg, colours = [1, 2, 3].map((k) => `var(--s${k})`);
     if (!W) return;
     const X = (i) => (i + 0.5) / this.T * W;
     for (const t of this.rows) {
       const lines = t.lines.filter((l) => l[1]), H = t.lines.length > 1 ? 74 : 52; t.plot.replaceChildren();
-      if (!lines.length) { t.plot.append(LX.el('p', { class: 'nothing' }, t.here ? 'The run has no voxel under the cross.' : 'Nothing to show.')); continue; }
+      if (!lines.length) { t.plot.append(LX.el('p', { class: 'nothing' }, t.here ? 'The run has no voxel under the cross. ' : 'Nothing to show.', t.here ? LX.el('button', { type: 'button', class: 'link', onclick: () => LX.set('place', this.middle(), this) }, 'Go to its middle') : null)); continue; }
       let lo = Infinity, hi = -Infinity; const calm = this.run.unsteady || 0;   // (the first volumes, before the signal is steady, would press all others flat)
       for (const [, v] of lines) for (let i = calm; i < v.length; i++) if (Number.isFinite(v[i])) { lo = Math.min(lo, v[i]); hi = Math.max(hi, v[i]); }
       if (t.zero) lo = 0; if (t.limit) hi = Math.max(hi, t.limit * 1.1); if (hi === lo) hi = lo + 1; t.digits = Math.max(0, Math.min(5, 2 - Math.floor(Math.log10(hi - lo) + 1e-9)));

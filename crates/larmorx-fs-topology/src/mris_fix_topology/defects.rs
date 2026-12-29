@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The defects: where the surface, spread over the sphere, folds over itself (`specs/mris_fix_topology.md` §3, steps 3 to 7).
 
-use larmorx_core::defects::FS_1524;
+use std::collections::HashMap;
+
+use larmorx_core::defects::{FS_911, FS_1524};
 use larmorx_fs_core::process::codes;
 use larmorx_fs_core::{Process, Stop};
 use larmorx_fs_surf::Mesh;
@@ -12,6 +14,7 @@ use larmorx_fs_surf::threads::{each, pieces};
 
 use super::arcs::Arc;
 use super::walk;
+use crate::listed::{any_too_large, cut_short};
 
 /// A region of the surface that is taken out and spanned anew.
 #[derive(Clone, Debug, Default)]
@@ -80,6 +83,15 @@ pub(crate) fn folded(
     threads: usize,
 ) -> Result<Folded, Stop> {
     let faces = mesh.faces();
+    // (a face in more than 10,000 voxels is not in all of them there)
+    let mut short = HashMap::new();
+    if any_too_large(faces, at) {
+        p.note(&FS_911, "a face in more than 10,000 voxels of the sphere");
+        if p.mode().reproduce() {
+            short = cut_short(p, mesh, at);
+        }
+    }
+    p.put_err(b"marking ambiguous vertices...\n");
     let mut marked = vec![false; mesh.vertices()];
     mark_odd_edges(mesh, &mut marked);
     // arcs that cross do so on the sphere, a little above both faces' boxes
@@ -128,14 +140,18 @@ pub(crate) fn folded(
                 continue;
             }
             let (t, u) = (corners(at, &a), corners(at, &b));
-            let seen = |walker: &[[f64; 3]; 3], listed: &[[f64; 3]; 3]| {
+            let seen = |walker: &[[f64; 3]; 3], (g, listed): (u32, &[[f64; 3]; 3])| {
                 let [low, high] = walked(walker);
-                walk::meets(listed, &low, &high)
+                let within = |v: &Voxel| (0..3).all(|k| low[k] <= v[k] && v[k] <= high[k]);
+                match short.get(&g) {
+                    Some(list) => list.iter().any(within),
+                    None => walk::meets(listed, &low, &high),
+                }
             };
-            if there && seen(&t, &u) {
+            if there && seen(&t, (g, &u)) {
                 to.push([f, g]);
             }
-            if back && seen(&u, &t) {
+            if back && seen(&u, (f, &t)) {
                 to.push([g, f]);
             }
         }

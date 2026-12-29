@@ -279,7 +279,6 @@ impl Job<'_> {
 
     /// The defects, each simply connected, none inside another.
     fn defects(&self, p: &mut Process, s: &Shape) -> Result<Vec<(usize, Defect)>, Stop> {
-        say(p, "marking ambiguous vertices...\n");
         let folded = defects::folded(p, &s.mesh, &s.at, self.threads)?;
         say(
             p,

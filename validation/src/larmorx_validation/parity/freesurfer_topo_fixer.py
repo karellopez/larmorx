@@ -66,15 +66,19 @@ def handled(side: int, tubes: int, folds: int, rng: np.random.Generator, wide: f
     return sphere, faces
 
 
-def made(folder: Path, side: int = 10, tubes: int = 1, folds: int = 0, radius: float = 10.0, dent: float = 0.1, seed: int = 1, wide: float = 40.0, deep: float = -0.3) -> None:  # fmt: skip
-    """A subject's folder: a ball with handles (:func:`handled`) that rise ``deep`` mm out of it (below 0: into it), its surface dented, the brain bright inside it."""
+def made(folder: Path, side: int = 10, tubes: int = 1, folds: int = 0, radius: float = 10.0, dent: float = 0.1, seed: int = 1, wide: float = 40.0, deep: float = -0.3, cap: float | None = None) -> None:  # fmt: skip
+    """A subject's folder: a ball with handles (:func:`handled`) that rise ``deep`` mm out of it (below 0: into it), its surface dented, the brain bright inside it.
+    The sphere beyond ``cap`` (of 100) folded back over the rest: one defect with every handle there, smaller ones in its holes."""
     rng = np.random.default_rng(seed)
     sphere, faces = handled(side, tubes, folds, rng, wide)
     size = 1 + dent / radius * (rng.integers(-5, 6, len(sphere)) / 5)
     size[sorted({v for t in faces[len(faces) - 6 * tubes :] for v in t})] += deep / radius
     for d in ("surf", "mri"):
         (folder / d).mkdir(parents=True)
-    write_surface(folder / "surf/lh.qsphere", sphere, faces)
+    round_ = sphere.copy()
+    if cap is not None:
+        round_[:, 0] = np.where(round_[:, 0] > cap, 2 * cap - round_[:, 0], round_[:, 0])
+    write_surface(folder / "surf/lh.qsphere", round_, faces)
     write_surface(folder / "surf/lh.orig.nofix", sphere * (radius / 100) * size[:, None], faces)
     z, y, x = np.meshgrid(*[np.arange(32.0)] * 3, indexing="ij")
     r = np.sqrt((16 - x) ** 2 + (z - 16) ** 2 + (16 - y) ** 2)
@@ -94,7 +98,12 @@ SUBJECTS: dict[str, dict] = {
     "flat": {"side": 12, "tubes": 1, "dent": 0, "deep": 0, "seed": 4},
     "fold": {"side": 12, "tubes": 1, "folds": 3, "seed": 6},
     "whole": {"side": 8, "tubes": 0, "seed": 8},
-}
+    "knots": {"side": 14, "tubes": 9, "folds": 12, "seed": 903871, "wide": 20, "deep": 0, "dent": 0, "cap": 60},
+    "holed": {"side": 18, "tubes": 8, "folds": 28, "seed": 604482, "wide": 60, "dent": 0.3, "cap": 60},
+    "caps": {"side": 25, "tubes": 11, "folds": 19, "seed": 63626, "wide": 40, "deep": 0, "dent": 0, "cap": 60},
+    "spread": {"side": 16, "tubes": 6, "folds": 4, "seed": 105256, "wide": 30, "dent": 0, "cap": 60},
+    "vast": {"side": 12, "tubes": 11, "folds": 5, "seed": 474457, "wide": 60, "deep": 0.4, "dent": 0.3, "cap": 40},
+}  # fmt: skip
 
 
 def fill(where: Path) -> None:
@@ -168,6 +177,9 @@ LINES: dict[str, tuple[str, list[str]]] = {
             "-mri 1 -qcurv 1 -errors", "-usual_contrast -errors", "-inverted_contrast -errors", "-detect_contrast", "-fast -errors")]),
     "one": ("one defect alone, by its number, or none", [
         on("fine", SEED) + f" {n}" for n in ("1", "2", "3", "4", "0", "-1", "x", "2x")]),
+    "knots": ("one defect with many handles and holes, others in it; a face of the sphere in more than 10,000 voxels", [
+        *(on(s, f"-minimal -int -match 0 -pct .0001 -loop_pct 0 -nmin 1 -write -seed {n}") for s in ("knots", "holed", "caps", "spread") for n in (1, 2, 3)), *(on(s, f"-minimal -int -errors {SEED}") for s in ("knots", "holed", "caps", "spread", "vast")),
+        *(on(s, f"-pct .03 -nmin 2 -loop_pct .1 -int -errors {SEED}") for s in ("knots", "spread")), on("holed", f"-minimal -errors {SEED}")]),
     "written": ("what is written, under which name", [
         on("nine", f"-asc {SEED}"), on("nine", f"-write -errors {SEED}"), on("two", f"-write -minimal {SEED}"), on("nine", f"-out_name new.asc {SEED}"), on("nine", f"-out_name new.gii {SEED}"), on("nine", f"-out_name none/new {SEED}"), f"SUBJECTS_DIR=. -orig_name orig.nofix {SEED} nine lh",
         on("dark", f"-errors {SEED}"), on("dark", f"-usual_contrast -errors {SEED}"), on("dark", f"-inverted_contrast -errors {SEED}"), on("even", f"-errors {SEED}"), *(on("fine", f"-errors {SEED}", f"OMP_NUM_THREADS={n}") for n in (1, 3))]),
@@ -213,6 +225,13 @@ OF_LINES = Lines(
 #: The hemispheres of recorded heads the whole call is made on, and the one defect of the first that the smoke tier looks at.
 HEADS = (("ds005454-sub-16-classic", "lh"), ("ds005454-sub-16-classic", "rh"), ("ds000005-sub-01-classic", "lh"))  # fmt: skip
 QUICK = "6"
+#: Of every defect of a hemisphere one loop a hole, each from one seed: which loop is found, and nothing of how patches are judged. A head
+#: takes FreeSurfer's program one or two minutes, where the search as recon-all asks for it takes hours (ds000256: a child who moved, with one
+#: defect of 53 holes that others lie in).
+ONE_LOOP = "-orig_name orig.nofix -out_name new -mgz -write -minimal -int -match 0 -pct .0001 -loop_pct 0 -nmin 1 -unmri 0 -curv 0 -seed {}"
+LOOPS = (("ds000256-sub-CTS203-classic-t2pial", "lh", 1), ("ds000256-sub-CTS203-classic-t2pial", "rh", 7), ("ds005003-sub-RS001-classic", "lh", 8), ("ds004173-sub-603309-classic", "lh", 5), ("ds004173-sub-603309-classic", "rh", 6))  # fmt: skip
+#: Heads made uneven (:func:`shake`), with other options: those a check of 2026-12-28 found other loops on.
+SHAKEN = (("ds004173-sub-603309-classic", "lh", "-orig_name orig.nofix -out_name new -mgz -minimal -seed 35"), ("ds002422-sub-02-classic", "rh", "-orig_name orig.nofix -out_name new -mgz -pct .05 -nmin 5 -seed 33"))  # fmt: skip
 #: How far a corrected vertex may lie from FreeSurfer's, mm: two last digits of a single-precision number.
 APART = 1e-5
 CALL = "-orig_name orig.nofix -out_name new -mgz -seed 1234"
@@ -227,18 +246,41 @@ def copy_head(head: Path, side: str, to: Path) -> None:
         shutil.copyfile(head / "mri" / name, to / "mri" / name)
 
 
+def shake(at: Path, side: str) -> None:
+    """The first surface moved by 0.02 mm (one standard deviation) in every direction, the brain darker from one side to the other by a tenth,
+    with noise."""
+    rng = np.random.default_rng(20261229)
+    p = at / f"surf/{side}.orig.nofix"
+    where, faces = read_surface(p)
+    write_surface(p, where + rng.normal(0, 0.02, where.shape), faces)
+    p = at / "mri/brain.mgz"
+    content = bytearray(gzip.decompress(p.read_bytes()))
+    wide, high, deep = np.frombuffer(content, ">i4", 3, 4)
+    voxels = np.frombuffer(content, "u1", wide * high * deep, 284).reshape(deep, high, wide).astype(float)  # fmt: skip
+    voxels = voxels * np.linspace(0.95, 1.05, wide) + rng.normal(0, 1.5, voxels.shape) * (voxels > 0)  # fmt: skip
+    content[284 : 284 + voxels.size] = np.clip(np.rint(voxels), 0, 255).astype("u1").tobytes()
+    p.write_bytes(gzip.compress(bytes(content), 1, mtime=0))
+
+
 #: The numbers of patches that cut themselves.
 CROSSED = re.compile(r"\((\d+) self-intersecting\)")
 
 
-def run_head(name: str, side: str, defect: str, checks: CheckList) -> None:
-    """recon-all's call with ``-use-new-fixer`` on a hemisphere of a recorded head (one defect of it alone with ``defect``)."""
+def run_head(name: str, side: str, defect: str, checks: CheckList, call: str = CALL, uneven: bool = False) -> None:  # fmt: skip
+    """recon-all's call with ``-use-new-fixer``, or another ``call``, on a hemisphere of a recorded head (one defect of it alone with
+    ``defect``), as it is or made ``uneven``."""
     head = next((h for h in recorded() if h.parent.parent.name == name), None)
     if head is None:
         raise Outcome(SKIPPED, f"the recorded head {name} was not found")
-    words = [*CALL.split(), "s", side, *([defect] if defect else [])]
+    words = [*call.split(), "s", side, *([defect] if defect else [])]
+
+    def fill(where: Path) -> None:
+        copy_head(head, side, where / "s")
+        if uneven:
+            shake(where / "s", side)
+
     env = {"SUBJECTS_DIR": "."}
-    with folder(lambda where: copy_head(head, side, where / "s")) as at:
+    with folder(fill) as at:
         code, out, err = official(PROGRAM, words, at.where, env, 3000)
         theirs = at.written()
         for threads, mode in (("1", "reproduce"), ("4", "fix")):
@@ -279,7 +321,8 @@ def run_case(case: Case, checks: CheckList) -> None:
     if why := available():
         raise Outcome(SKIPPED, why)
     if case.payload[0] == "head":
-        run_head(*case.payload[1:], checks)
+        name, side, defect, *more = case.payload[1:]
+        run_head(name, side, defect, checks, *more)
     else:
         OF_LINES.run(case.payload[1], checks)
 
@@ -293,7 +336,17 @@ def cases(tier: str) -> list[Case]:
         what = f"defect {QUICK} of a recorded head's {side} surface"
         return [*out, Case(f"defect-{name}-{side}-{QUICK}", "recorded", what, ("head", name, side, QUICK))]  # fmt: skip
     what = "recon-all's call with -use-new-fixer on a recorded head's {} surface"
-    return out + [Case(f"head-{n}-{s}", "recorded", what.format(s), ("head", n, s, "")) for n, s in HEADS]  # fmt: skip
+    out += [Case(f"head-{n}-{s}", "recorded", what.format(s), ("head", n, s, "")) for n, s in HEADS]  # fmt: skip
+    for n, s, seed in LOOPS:
+        what = (
+            f"one loop from one seed at every hole of every defect of a recorded head's {s} surface"
+        )
+        out.append(Case(f"loops-{n}-{s}", "recorded", what, ("head", n, s, "", ONE_LOOP.format(seed))))  # fmt: skip
+    for n, s, call in SHAKEN:
+        options = call.split("-mgz ")[1]
+        what = f"a recorded head's {s} surface moved by 0.02 mm, its brain image uneven: {options}"
+        out.append(Case(f"uneven-{n}-{s}", "recorded", what, ("head", n, s, "", call, True)))
+    return out
 
 
 def suite() -> Suite:

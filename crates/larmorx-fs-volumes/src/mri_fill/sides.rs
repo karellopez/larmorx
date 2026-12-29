@@ -84,8 +84,8 @@ pub(super) fn give_callosum(p: &mut Process, seg: &mut Mri, threads: usize) -> R
             match both {
                 Ok(sides) => {
                     // (what a root of a number below 0 leaves stands in a later error's message)
-                    let left_over = [sides.0.1, sides.1.1].into_iter().filter(|&e| e != 0);
-                    p.errno = left_over.last().unwrap_or(p.errno);
+                    let last = [sides.1.1, sides.0.1].into_iter().find(|&e| e != 0);
+                    p.errno = last.unwrap_or(p.errno);
                     [sides.0.0?, sides.1.0?]
                 }
                 Err(_) => [far(p, WHITE[0])?, far(p, WHITE[1])?],

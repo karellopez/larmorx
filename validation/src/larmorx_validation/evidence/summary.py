@@ -513,6 +513,92 @@ PAGES = [
             ("mri_add_new_tp, clean room", "freesurfer-small-volumes", "experimental", None, None),
         ],
     ),
+    (
+        "/evidence/freesurfer-surface-registration/",
+        "The surfaces registered to the average folds",
+        "freesurfer",
+        [
+            (
+                "rca-surfreg, clean room",
+                "freesurfer-rca-surfreg-clean-room",
+                "experimental",
+                None,
+                None,
+            ),
+            (
+                "label-cortex, clean room",
+                "freesurfer-label-cortex-clean-room",
+                "experimental",
+                None,
+                None,
+            ),
+        ],
+    ),
+    (
+        "/evidence/freesurfer-contrast-volume/",
+        "Contrast and volume at every vertex",
+        "freesurfer",
+        [
+            (
+                "pctsurfcon, clean room",
+                "freesurfer-pctsurfcon-clean-room",
+                "experimental",
+                None,
+                None,
+            ),
+            (
+                "vertexvol, clean room",
+                "freesurfer-vertexvol-clean-room",
+                "experimental",
+                None,
+                None,
+            ),
+        ],
+    ),
+    (
+        "/evidence/freesurfer-segmentation-scripts/",
+        "The segmentation completed",
+        "freesurfer",
+        [
+            ("seg2cc, clean room", "freesurfer-seg2cc-clean-room", "experimental", None, None),
+            (
+                "defect2seg, clean room",
+                "freesurfer-defect2seg-clean-room",
+                "experimental",
+                None,
+                None,
+            ),
+            ("mergeseg, clean room", "freesurfer-mergeseg-clean-room", "experimental", None, None),
+        ],
+    ),
+    (
+        "/evidence/freesurfer-longitudinal-scripts/",
+        "A session begun from its template",
+        "freesurfer",
+        [
+            (
+                "longitudinal scripts, clean room",
+                "freesurfer-longitudinal-clean-room",
+                "experimental",
+                None,
+                None,
+            ),
+        ],
+    ),
+    (
+        "/evidence/freesurfer-fslregister/",
+        "fslregister",
+        "freesurfer",
+        [
+            (
+                "fslregister, clean room",
+                "freesurfer-fslregister-clean-room",
+                "experimental",
+                None,
+                None,
+            ),
+        ],
+    ),
 ]
 STATE = {
     "identical": "bit-identical",

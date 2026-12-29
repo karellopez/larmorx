@@ -65,6 +65,35 @@ def callosum(ctx: core.Context, ex_id: str, run: str, *, title: str, summary: st
     return ex, entry
 
 
+def cut(where) -> None:
+    """The head's two volumes without their last slice: no cubes any more."""
+    import nibabel as nib
+
+    for path in sorted((where / "one/mri").iterdir()):
+        held = nib.load(str(path)).slicer[:, :, :-1]
+        held = nib.MGHImage(np.asanyarray(held.dataobj), held.affine, held.header)
+        nib.save(held, str(path))
+
+
+def no_cube(ctx: core.Context, ex_id: str, run: str, *, title: str, summary: str, shows: str) -> tuple[dict, object]:  # fmt: skip
+    head = run.split("-classic")[0]
+    names = ("aseg.auto_noCCseg", "norm")
+    files = {f"one/mri/{n}.mgz": page.finished(run, f"mri/{n}.mgz") for n in names}
+    out = "aseg.auto.mgz"
+    call = Call((CC, "--s", "one"), files, {out: f"one/mri/{out}"}, prepare=cut)
+    entry = clean.calls(ctx, TOOL, ex_id, f"{CC} on {run} without its last slice: FreeSurfer 8.2.0's script and LARMORX's clean room", call)  # fmt: skip
+    own, was = clean.read(entry.dir / "fs" / out), clean.read(entry.dir / "in" / "one/mri/aseg.auto_noCCseg.mgz")  # fmt: skip
+    changed = int(np.count_nonzero(own != was))
+    ex = clean.volumes(
+        ctx, ex_id=ex_id, tool=TOOL, program=CC, entry=entry, sides=clean.CALLED, head=head, base=Layer("norm", "one/mri/norm.mgz", "an input: norm.mgz", "the brain, its last slice taken off"),
+        layers=[Layer("before", "one/mri/aseg.auto_noCCseg.mgz", "the input: aseg.auto_noCCseg.mgz", "the labels before the call", labels=True)], out=out, title=title, summary=summary,
+        shows=shows.format(changed=f"{changed:,}"), command=f"{CC} --s <head>", view="slices", plane="sagittal", caption="the crosshair in the corpus callosum.", unit="", first="before",
+        at=lambda a: clean.most((a["fs"] >= 251) & (a["fs"] <= 255), "sagittal"),
+        facts=[{"label": "What it changed", "text": f"{changed:,} voxels got another label"}],
+    )  # fmt: skip
+    return ex, entry
+
+
 def colours(labels) -> dict[str, list]:
     """A colour and a name for each defect: 1000 and its number on the left, 2000 on the right."""
     out = {}
@@ -146,6 +175,9 @@ def export(ctx: core.Context) -> dict:
         callosum(ctx, "callosum-ds000005", "ds000005-sub-01-classic", view="volume", title="The corpus callosum found and cut into five",
                  summary="The labelling by the atlas knows no corpus callosum: its voxels are white matter of the left or the right side. The script turns the head until the two halves lie as mirror images, looks for the callosum in the middle slices, cuts it into five parts from back to front, and writes these labels into the segmentation.",
                  shows="{changed} voxels get another label, all of them the ones FreeSurfer gives."),
+        no_cube(ctx, "no-cube-ds000005", "ds000005-sub-01-classic", title="The same head in a volume that is no cube",
+                summary="recon-all's volumes are cubes of 256 voxels of 1 mm. For any other segmentation the script makes volumes that are, finds the callosum there, and brings its five labels back into the voxels it was given, one after the other. Here the last slice was taken off the head's volumes. This is not a call of recon-all.",
+                shows="{changed} voxels get another label, all of them the ones FreeSurfer gives."),
         defects(ctx, "defects-ds000228", "ds000228-sub-pixar008-classic", view="volume", title="Where the surfaces of a child's brain were corrected",
                 summary="The first surface around the white matter has faults: handles and holes where the image is noisy or the segmentation wrong. recon-all repairs them, and an operator may want to see where. The script writes the faults of both hemispheres into one volume, each with its own number, and as lists of points for a viewer.",
                 shows="{left} defects on the left and {right} on the right, {voxels} voxels, every one FreeSurfer's."),

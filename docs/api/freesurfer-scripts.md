@@ -62,7 +62,7 @@ alone.
 
 ## Speed
 
-First estimates on a busy machine, on a recorded head, on one thread: `seg2cc` 1.4 s (FreeSurfer: 23 s); `fscalc` with three operations on volumes of 256³ voxels 0.8 s of the
+On a quiet machine, on a recorded head: `seg2cc` 0.7 s on one thread, 0.6 s on four or eight (FreeSurfer: 15 to 17 s). First estimates on a busy machine, on one thread: `fscalc` with three operations on volumes of 256³ voxels 0.8 s of the
 processor's time (FreeSurfer: 7 s); `mergeseg --segid` 0.9 s (FreeSurfer: 11 s). On one, four and eight threads: `make_upright` 7.8, 3.9 and 3.4 s (FreeSurfer: 40, 31 and
 30 s); a time point begun again from its base (`rca-long-tp-init`, with `longmc` in it) 2.5, 1.0 and 0.6 s (FreeSurfer: 12, 11 and 11 s). `fslregister` of a BOLD reference: 11.8 s on one
 thread, 7 to 9 s on four (FreeSurfer: 12 to 16 s).

@@ -22,7 +22,7 @@ The script is a function here: no shell and no other program is started. On the 
 of the volume is, and every line of the log. The colours in the volume's table are drawn: the same ones at every run here, others at every run of FreeSurfer's (FS-04; both the same
 with `FREESURFER_SEED`).
 
-**Speed**, a first estimate on a busy machine: a recorded head in 1.1 s (FreeSurfer: 24 to 28 s).
+**Speed**: a recorded head in 0.7 s on one thread and 0.6 s on four or eight (FreeSurfer: 13 s on the same quiet machine).
 
 ## Python
 

@@ -182,10 +182,7 @@ impl Reg<'_> {
     /// morph's making: `-align`'s new start does not move it.)
     fn swelling(&self, p: &[P3], i: usize) -> f64 {
         let [x, y, z] = self.at(i);
-        let start = match self.area_start.get(i) {
-            Some(&a) => a,
-            None => mean_volume(self.a1o[i], self.a2o[i]),
-        };
+        let start = mean_volume(self.a1o[i], self.a2o[i]);
         let (a1, a2) = self.node_volumes(p, x, y, z);
         mean_volume(a1, a2) - start
     }

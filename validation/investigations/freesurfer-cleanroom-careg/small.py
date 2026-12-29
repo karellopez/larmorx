@@ -140,6 +140,7 @@ CASES = {
     "aligned-start-float": "-levels 2 -N 1 -FIXED -A 16 -VF v.txt -align -T h.lta f.mgh a.gca o.m3z",
     "aligned-start-loose": "-levels 2 -N 1 -FIXED -tol 1 -align -write_gca q.gca -T h.lta g.mgh a.gca o.m3z",
     "aligned-start-terms": f"{V} -align -DIST 1 -area 1 -T h.lta g.mgh a.gca o.m3z",
+    "aligned-asked-again": "-levels 1 -N 1 -FIXED -no-re-init -align -T h.lta g.mgh a.gca o.m3z",
     # squeezed nodes relieved
     "uncompress": f"{V} -uncompress -X q.m3z {GIVEN}",
     "uncompress-searched": f"-levels 2 -N 40 -uncompress -VF v.txt -X q.m3z {GIVEN}",

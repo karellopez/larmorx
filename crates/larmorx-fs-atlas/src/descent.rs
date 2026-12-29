@@ -118,14 +118,11 @@ impl Reg<'_> {
         };
         crate::prof::add(5, pt);
         let pt = crate::prof::start();
-        let mut r_best = self.rms(&e0);
+        let r_start = self.rms(&e0);
         let mut dt_best = 0.0f64;
         let mut e_best = e0;
         let fac = (averages.max(0) as f64).sqrt() + 1.0;
-        let mut b = fac * centre / 2560.0;
-        let mut big = fac * centre * 25600.0;
-        let close = |a: f64, b: f64| (a - b).abs() < 1e-15;
-        let mut round = 0;
+        let (b, big) = (fac * centre / 2560.0, fac * centre * 25600.0);
         // FREE (relay 39): the first round's best is looked for from the previous search's on, one
         // candidate up or down at a time, instead of from the smallest candidate: along the line the
         // RMS falls to one minimum and rises, so both find the same one, this one with about half the
@@ -156,14 +153,24 @@ impl Reg<'_> {
                     self.rms(&e)
                 }
             })
-            .filter(|&(k, r)| k > 0 && r < r_best)
+            .filter(|&(k, r)| k > 0 && r < r_start)
         } else {
             None
         };
+        // whether two sizes that compete are told apart by the last bits of their sums: then every energy
+        // is computed whole, where FreeSurfer has it ([`Reg::whole_at`])
+        let mut whole = false;
         if let Some((k, r)) = found {
+            let others = (0..tried.len()).filter(|&j| j != k);
+            whole = (others.filter_map(|j| tried[j]))
+                .chain([e0])
+                .any(|e| alike(self.rms(&e), r));
             self.search_from = k;
-            (r_best, dt_best) = (r, b * 4f64.powi(k as i32));
+            dt_best = b * 4f64.powi(k as i32);
             e_best = tried[k].expect("the energy the walk ended at");
+        }
+        if found.is_some() && !whole {
+            let k = self.search_from;
             let known = |j: usize| match tried.get(j).copied().flatten() {
                 Some(e) => Some(e.negative > 0),
                 None => (j < k).then_some(false),
@@ -171,46 +178,25 @@ impl Reg<'_> {
             let pt = crate::prof::start();
             self.scanned(g, (b, big), rule, known, &mut sizes);
             crate::prof::add(15, pt);
-        }
-        while found.is_none() {
-            round += 1;
-            let mut dt = b;
-            let mut known = std::mem::take(&mut tried).into_iter();
-            while dt <= big {
-                let e = match known.next().flatten() {
-                    Some(e) => e,
-                    None => self.try_size(g, dt, w, sm(dt)),
+        } else {
+            let of = |r: &mut Self, dt: f64, e: Option<Energy>, _: &[f64]| {
+                e.unwrap_or_else(|| r.try_size(g, dt, w, sm(dt)))
+            };
+            let mut made = None;
+            if !whole {
+                let m = self.rounds((b, big), rule, e0, &tried, of);
+                whole = m.close_call;
+                made = Some(m);
+            }
+            if whole {
+                let from = self.whole_at(g, 0.0, w, &[]);
+                let of = |r: &mut Self, dt: f64, _: Option<Energy>, before: &[f64]| {
+                    r.whole_at(g, dt, w, before)
                 };
-                let (r, neg) = (self.rms(&e), e.negative > 0);
-                // 1.1: a folding first candidate lowers b tenfold and is tried again as it is
-                // (the same positions, so the same energy; FS-1481)
-                sizes.push(dt);
-                while neg && close(dt, b) {
-                    b /= 10.0;
-                    sizes.push(dt);
-                }
-                if neg && rule == 1 {
-                    break;
-                }
-                if r < r_best {
-                    (r_best, dt_best, e_best) = (r, dt, e);
-                }
-                if close(dt_best, big) {
-                    big *= 10.0;
-                }
-                dt *= 4.0;
+                made = Some(self.rounds((b, big), rule, from, &[], of));
             }
-            if round >= 11 {
-                break;
-            }
-            big = 10.0 * b;
-            if !close(dt_best, b) {
-                break;
-            }
-            b /= 100.0;
-            if b < 1e-15 {
-                break;
-            }
+            let m = made.expect("the rounds");
+            (dt_best, e_best, sizes) = (m.dt, m.energy, m.sizes);
         }
         if dt_best == 0.0 {
             // the refinement around 0 tries the current positions only, and no parabola is fitted
@@ -219,13 +205,20 @@ impl Reg<'_> {
             return (0.0, e0);
         }
         let star = dt_best;
-        let before = sizes.iter().position(|&t| t == star).unwrap_or(0);
-        self.settle(&mut e_best, g, star, w, &sizes[..before]);
-        r_best = self.rms(&e_best);
+        if !whole {
+            let before = sizes.iter().position(|&t| t == star).unwrap_or(0);
+            self.settle(&mut e_best, g, star, w, &sizes[..before]);
+        }
+        let mut r_best = self.rms(&e_best);
         let mut pairs = [(star, r_best); 5];
         for (j, t) in refinement_sizes(star).into_iter().enumerate() {
-            let mut e = self.energy_line(g, t, w, sm(t));
-            self.settle(&mut e, g, t, w, &sizes);
+            let e = if whole {
+                self.whole_at(g, t, w, &sizes)
+            } else {
+                let mut e = self.energy_line(g, t, w, sm(t));
+                self.settle(&mut e, g, t, w, &sizes);
+                e
+            };
             let r = self.rms(&e);
             sizes.push(t);
             if trace_search() {
@@ -237,8 +230,12 @@ impl Reg<'_> {
             }
         }
         if let Some(t) = parabola_minimum(&pairs) {
+            let e = if whole {
+                self.whole_at(g, t, w, &sizes)
+            } else {
+                self.energy_line(g, t, w, sm(t))
+            };
             sizes.push(t);
-            let e = self.energy_line(g, t, w, sm(t));
             let r = self.rms(&e);
             if trace_search() {
                 eprintln!("trace vertex {t:.12e} rms {r:.15} neg {}", e.negative);
@@ -282,6 +279,84 @@ impl Reg<'_> {
         }
     }
 
+    /// The search's rounds as §4.7 writes them, from the energy `e0` where it starts: the candidates `b, 4b, 16b, ...` up
+    /// to `big`, new rounds at a hundredth while the best is a round's first candidate. `of`: a candidate's energy, from
+    /// the one known (the first round's, `tried`) and the sizes tried before it.
+    fn rounds(
+        &mut self,
+        (mut b, mut big): (f64, f64),
+        rule: i32,
+        e0: Energy,
+        tried: &[Option<Energy>],
+        of: impl Fn(&mut Self, f64, Option<Energy>, &[f64]) -> Energy,
+    ) -> Rounds {
+        let close = |a: f64, b: f64| (a - b).abs() < 1e-15;
+        let mut m = Rounds {
+            dt: 0.0,
+            energy: e0,
+            sizes: Vec::new(),
+            close_call: false,
+        };
+        let mut best = self.rms(&e0);
+        let mut all = vec![best];
+        let mut known = tried.iter().copied();
+        for _ in 0..11 {
+            let mut dt = b;
+            while dt <= big {
+                let e = of(self, dt, known.next().flatten(), &m.sizes);
+                let (r, neg) = (self.rms(&e), e.negative > 0);
+                // 1.1: a folding first candidate lowers b tenfold and is tried again as it is
+                // (the same positions, so the same energy; FS-1481)
+                m.sizes.push(dt);
+                while neg && close(dt, b) {
+                    b /= 10.0;
+                    m.sizes.push(dt);
+                }
+                if neg && rule == 1 {
+                    break;
+                }
+                all.push(r);
+                if r < best {
+                    best = r;
+                    (m.dt, m.energy) = (dt, e);
+                }
+                if close(m.dt, big) {
+                    big *= 10.0;
+                }
+                dt *= 4.0;
+            }
+            known = [].iter().copied();
+            big = 10.0 * b;
+            if !close(m.dt, b) {
+                break;
+            }
+            b /= 100.0;
+            if b < 1e-15 {
+                break;
+            }
+        }
+        m.close_call = all.iter().filter(|&&r| alike(r, best)).count() > 1;
+        m
+    }
+
+    /// The energy of the size `t` as FreeSurfer has it: every term at the places moved by it, from places with the
+    /// rounding of the sizes tried `before` ([`drift`]).
+    fn whole_at(&mut self, g: &[D3], t: f64, w: &Weights, before: &[f64]) -> Energy {
+        let mut at = std::mem::take(&mut self.buf_scratch);
+        copy_par(&mut at, &self.pos);
+        drift(&mut at, g, before);
+        (at.par_iter_mut().zip(g))
+            .with_min_len(4096)
+            .for_each(|(p, g)| *p = along(*p, *g, t as f32));
+        let e = self.energy(&at, w);
+        self.buf_scratch = at;
+        if trace_search() {
+            let r = self.rms(&e);
+            eprintln!("trace whole {t:.6e} rms {r:.17} neg {}", e.negative);
+        }
+        e
+    }
+
     /// The energy `e` of the size `t`, made to its last bits where they matter. The parabola reads each RMS in single
     /// precision. FreeSurfer's smoothness sums displacements rounded to single precision, and its places have the
     /// rounding of the sizes tried `before` ([`drift`]), which turns a few of the places that the likelihood rounds:
@@ -296,19 +371,7 @@ impl Reg<'_> {
         if to_the_middle >= NEAR * r {
             return;
         }
-        let was = e.total;
-        let mut at = std::mem::take(&mut self.buf_scratch);
-        copy_par(&mut at, &self.pos);
-        drift(&mut at, g, before);
-        (at.par_iter_mut().zip(g))
-            .with_min_len(4096)
-            .for_each(|(p, g)| *p = along(*p, *g, t as f32));
-        *e = self.energy(&at, w);
-        self.buf_scratch = at;
-        if trace_search() {
-            let share = (e.total - was) / was;
-            eprintln!("trace settled {t:.6e} by {share:.3e}");
-        }
+        *e = self.whole_at(g, t, w, before);
     }
 
     /// The energy at `pos + dt g` (a candidate of the step search).
@@ -815,6 +878,20 @@ impl Reg<'_> {
 /// step; the positions, and so the morph, the same, the time up to five times as long).
 fn is_improving(c: f64, c_prev: f64) -> bool {
     c > 0.0 && c >= c_prev && c.abs() >= f64::from(f32::EPSILON)
+}
+
+/// What the search's rounds found: the best size (0: none lowers the RMS), its energy, every size tried in order, and
+/// whether another came so near that the last bits of the sums decided.
+struct Rounds {
+    dt: f64,
+    energy: Energy,
+    sizes: Vec<f64>,
+    close_call: bool,
+}
+
+/// Whether two RMS may stand in the other order with a sum's last bits.
+fn alike(a: f64, b: f64) -> bool {
+    (a - b).abs() < 1e-9 * b
 }
 
 /// The places as FreeSurfer's search leaves them (§4.7): each size tried is added to the places in double precision and

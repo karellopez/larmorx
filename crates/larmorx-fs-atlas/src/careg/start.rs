@@ -222,7 +222,9 @@ pub(crate) fn draw(
                 );
                 number += 1;
                 if first {
-                    reg.start_here();
+                    // (the barrier keeps the volumes of the first placement: relay 50, FreeSurfer's energies without the
+                    // likelihood)
+                    reg.reset_metric();
                     if forgets {
                         for (t, at) in to.iter_mut().zip(&reg.pos) {
                             if !t[0].is_nan() {

@@ -880,6 +880,8 @@ pub fn parse(p: &mut Process, argv: &[Vec<u8>], place: &Place) -> Parsed {
                 // (the last one given counts)
                 s.align_after = name == "align-after";
                 s.align_before = !s.align_after;
+                // (asked for again, it makes its new start again: `-no-re-init` counts after it alone, relay 50)
+                s.same_start = false;
             }
             "no-re-init" | "no-reinit" | "no_re_init" => s.same_start = true,
             "area" => {

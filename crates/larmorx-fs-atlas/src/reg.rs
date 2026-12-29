@@ -109,8 +109,6 @@ pub struct Reg<'a> {
     /// The original parallelepipeds' volumes, which the barrier measures against (`NaN`: the node has none), in single
     /// precision as FreeSurfer keeps them.
     pub a1o: Vec<f32>,
-    /// The nodes' mean volumes when the morph was made, where `-align`'s start has moved the ones above.
-    pub(crate) area_start: Vec<f64>,
     pub a2o: Vec<f32>,
     /// The same for the barrier's energy and the count of folds, where some nodes have no part in them.
     counted: Option<[Vec<f32>; 2]>,
@@ -347,7 +345,6 @@ impl<'a> Reg<'a> {
             orig: pos.clone(),
             pos,
             a1o: vec![f32::NAN; n],
-            area_start: Vec::new(),
             a2o: vec![f32::NAN; n],
             label,
             class,
@@ -501,18 +498,6 @@ impl<'a> Reg<'a> {
     /// item 210).
     pub fn reset_metric(&mut self) {
         self.orig.clone_from(&self.pos);
-    }
-
-    /// The nodes' present positions as those they started from, the barrier's original volumes made anew at them
-    /// (`-align`'s new start alone does this, §4.13).
-    pub(crate) fn start_here(&mut self) {
-        if self.area_start.is_empty() {
-            let both = self.a1o.iter().zip(&self.a2o);
-            let of = |(&a, &b): (&f32, &f32)| crate::careg::terms::mean_volume(a, b);
-            self.area_start = both.map(of).collect();
-        }
-        self.reset_metric();
-        self.original_volumes();
     }
 
     /// The barrier's original volumes (§4.4): the parallelepipeds at the positions the morph was

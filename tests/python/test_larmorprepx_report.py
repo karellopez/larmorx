@@ -329,6 +329,31 @@ def test_every_vertex_is_there(report):
         assert names[int(np.bincount(found[found > 0]).argmax()) - 1] == f"ctx-{h.lower()}h-precentral"  # fmt: skip
 
 
+def test_freesurfers_own_parcels(tmp_path, templates):
+    """With FreeSurfer's folder in the output its annotation gives the parcels, vertex by vertex, and its table the holes."""
+    from larmorx.freesurfer.formats import Annotation, write_annotation
+
+    root = derivatives(tmp_path / "out")
+    there = root / "sourcedata/freesurfer/sub-01"
+    for k in ("surf", "label", "stats"):
+        (there / k).mkdir(parents=True)
+    points = np.asarray(_gifti.read(root / "sub-01/anat/sub-01_hemi-L_sphere.surf.gii").arrays[0].data)  # fmt: skip
+    regions = np.where(points[:, 2] > 0, 2, np.where(points[:, 2] < -50, 1, -1)).astype(np.int32)
+    names, colours = {0: "unknown", 1: "low", 2: "high"}, {0: (25, 5, 25, 0), 1: (10, 200, 30, 0), 2: (220, 20, 20, 0)}  # fmt: skip
+    for h in ("lh", "rh"):
+        write_annotation(Annotation(regions, names, colours), there / f"label/{h}.aparc.annot")
+    line = "# Measure SurfaceHoles, SurfaceHoles, Total number of defect holes in surfaces prior to fixing, 14, unitless"  # fmt: skip
+    (there / "stats/aseg.stats").write_text(line + "\n", "utf-8")
+    made = write_report(root, "01", templates=templates)
+    _, doc, blobs = _doc(made)
+    half = doc["surfaces"]["halves"]["L"]
+    found = pack.unpacked(half["parcels"], blobs[half["parcels"]["blob"]]) - 1
+    assert half["names"][1:] == [["low", "#0ac81e"], ["high", "#dc1414"]]
+    assert np.array_equal(found, regions[pack.ordered_mesh(np.zeros((1, 3), int), points)[0]])
+    numbers = json.loads(made.numbers.read_text("utf-8"))
+    assert numbers["Measured"]["surfaces"]["holes"] == 14
+
+
 def test_the_words(report):
     """The parts that need no JavaScript: facts, verdicts, where each file comes from, the methods and the messages."""
     page, _, _ = _doc(report)

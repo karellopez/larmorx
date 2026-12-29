@@ -63,6 +63,16 @@ def _strip(step: Step) -> str:
     )
 
 
+def _again(key: str) -> str:
+    """How far a number moves by itself: between fMRIPrep's recordings of the same head."""
+    about = verdicts.limits()["measures"][key]
+    if "again" not in about:
+        return ""
+    most = f"{about['again']['most'] * about.get('scale', 1):.{about['digits'] + 1}f}"
+    unit = f" {about['unit']}" if about["unit"] else ""
+    return e(f". When one head is processed again it moves by up to {most}{unit}.")
+
+
 def _verdict(step: Step) -> str:
     kind = step.verdict or "none"
     return f'<span class="verdict {kind}">{_ICONS[kind]}{_WORDS[kind]}</span>'
@@ -154,7 +164,7 @@ class Page:
     def _table(self) -> str:
         whole = [s for s in self.steps if s.of is None]
         rows = "".join(
-            f'<tr><th scope="row"><a href="#{s.go["part"]}">{e(s.title)}</a><small>{e(verdicts.limits()["measures"][s.key]["what"])}</small></th>'
+            f'<tr><th scope="row"><a href="#{s.go["part"]}">{e(s.title)}</a><small>{e(verdicts.limits()["measures"][s.key]["what"])}{_again(s.key)}</small></th>'
             f'<td><span class="value">{e(s.text)}</span></td><td>{_strip(s)}</td><td>{_verdict(s)}</td><td class="says">{e(s.says)}</td></tr>'
             for s in whole
         )  # fmt: skip

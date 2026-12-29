@@ -369,7 +369,9 @@ class Gatherer:
 
             made = read_annotation(path)
             which = np.asarray(made.regions)
-            names = [[str(n), "#{:02x}{:02x}{:02x}".format(*(int(v) for v in c[:3]))] for n, c in zip(made.names, np.asarray(made.colors), strict=True)]  # fmt: skip
+            names = [["", "#888888"] for _ in range(max(made.names, default=-1) + 1)]
+            for k, name in made.names.items():
+                names[k] = [name, "#{:02x}{:02x}{:02x}".format(*made.colors[k][:3])]
         else:
             segmentation = self._optional("dseg", np.int32, desc="aparcaseg")
             if segmentation is None:

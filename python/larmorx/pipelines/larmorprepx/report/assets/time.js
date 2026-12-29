@@ -134,7 +134,7 @@ LX.Time = class {
       const lines = t.lines.filter((l) => l[1]), H = t.lines.length > 1 ? 74 : 52; t.plot.replaceChildren();
       if (!lines.length) { t.plot.append(LX.el('p', { class: 'nothing' }, t.here ? 'The run has no voxel under the cross.' : 'Nothing to show.')); continue; }
       let lo = Infinity, hi = -Infinity; for (const [, v] of lines) for (const x of v) if (Number.isFinite(x)) { lo = Math.min(lo, x); hi = Math.max(hi, x); }
-      if (t.zero) lo = 0; if (t.limit) hi = Math.max(hi, t.limit * 1.1); if (hi === lo) hi = lo + 1;
+      if (t.zero) lo = 0; if (t.limit) hi = Math.max(hi, t.limit * 1.1); if (hi === lo) hi = lo + 1; t.digits = Math.max(0, Math.min(5, 2 - Math.floor(Math.log10(hi - lo) + 1e-9)));
       const Y = (v) => H - 5 - (v - lo) / (hi - lo) * (H - 10), g = svg('svg', { width: W, height: H, 'aria-hidden': 'true' });
       for (const m of this.marked) g.append(svg('rect', { x: m / this.T * W, y: 0, width: Math.max(1, W / this.T), height: H, class: 'mark' }));
       if (lo < 0 && hi > 0) g.append(svg('line', { x1: 0, x2: W, y1: Y(0), y2: Y(0), class: 'grid' }));
@@ -153,10 +153,10 @@ LX.Time = class {
   }
   async drawCarpet(W) {
     await this.film.ready();
-    const groups = this.film.f.groups, dpr = Math.min(window.devicePixelRatio || 1, 2), gap = 3, H = Math.max(400, 26 * groups.length), space = H - gap * (groups.length - 1), total = this.film.n;
-    const least = 17, small = groups.filter((g) => g[2] / total * space < least), rest = space - least * small.length, large = groups.filter((g) => !small.includes(g)).reduce((s, g) => s + g[2], 0);
+    const groups = this.film.f.groups, dpr = Math.min(window.devicePixelRatio || 1, 2), gap = 3, H = Math.max(400, 26 * groups.length), space = H - gap * (groups.length - 1), weight = (g) => g[2] * ([8, 9, 10, 11].includes(g[0]) ? 1 : 3), total = groups.reduce((s, g) => s + weight(g), 0);   // (the grey matter's lines are drawn three times as high)
+    const least = 17, small = groups.filter((g) => weight(g) / total * space < least), rest = space - least * small.length, large = groups.filter((g) => !small.includes(g)).reduce((s, g) => s + weight(g), 0);
     this.bands = []; let y = 0, from = 0;
-    for (const g of groups) { const h = small.includes(g) ? least : g[2] / large * rest; this.bands.push({ g, y, h, from, count: g[2] }); y += h + gap; from += g[2]; }
+    for (const g of groups) { const h = small.includes(g) ? least : weight(g) / large * rest; this.bands.push({ g, y, h, from, count: g[2] }); y += h + gap; from += g[2]; }
     const c = this.canvas, pw = Math.round(W * dpr), ph = Math.round(H * dpr); c.style.height = `${H}px`;
     if (!this.carpet || this.carpet.ph !== ph) {
       const z = this.film.even(), T = this.T, order = this.order === 'alike' ? this.film.alike() : null, sheet = document.createElement('canvas'); sheet.width = T; sheet.height = ph;
@@ -189,7 +189,7 @@ LX.Time = class {
     this.line.style.left = `${(v + 0.5) / this.T * 100}%`; this.ghost.hidden = this.hover === null || this.hover === undefined; if (!this.ghost.hidden) this.ghost.style.left = `${(this.hover + 0.5) / this.T * 100}%`;
     this.number.value = v + 1; this.when.textContent = `of ${this.T} · ${LX.clock(v * this.tr)}${this.marked.has(v) ? ' · marked' : ''}`;
     this.over.setAttribute('aria-valuenow', v + 1); this.over.setAttribute('aria-valuetext', `volume ${v + 1}, ${LX.clock(v * this.tr)}${this.marked.has(v) ? ', marked' : ''}`);
-    for (const t of this.rows) t.values.replaceChildren(...t.lines.filter((l) => l[1]).map(([name, x], k) => LX.el('span', {}, t.lines.length > 1 ? LX.el('i', { class: 'line', style: `--c:var(--s${k + 1})` }) : null, name ? `${name} ` : '', LX.el('b', {}, Number.isFinite(x[at]) ? LX.short(x[at]) : 'none'))));
+    for (const t of this.rows) t.values.replaceChildren(...t.lines.filter((l) => l[1]).map(([name, x], k) => LX.el('span', {}, t.lines.length > 1 ? LX.el('i', { class: 'line', style: `--c:var(--s${k + 1})` }) : null, name ? `${name} ` : '', LX.el('b', {}, Number.isFinite(x[at]) ? x[at].toFixed(t.digits ?? 2) : 'none'))));
   }
   wire() {
     const o = this.over; let held = false; const at = (e) => { const r = o.getBoundingClientRect(); return Math.max(0, Math.min(this.T - 1, Math.floor((e.clientX - r.left) / r.width * this.T))); };

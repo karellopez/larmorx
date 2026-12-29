@@ -89,6 +89,23 @@ def head(rng: np.random.Generator, n: int, voxel: float, normalized: bool = True
 BYTE = {"kind": mgh.UCHAR}
 
 
+def mirrored(rng: np.random.Generator, v: np.ndarray) -> np.ndarray:
+    """The white matter in the middle of a head as copies of one small block, each turned and mirrored by chance:
+    the volume is as flat in one as in the other, and only the order of a sum tells them apart."""
+    n = 64
+    out, block = 110 + rng.integers(-3, 4, (n,) * 3), 110 + rng.integers(-1, 2, (7,) * 3)
+    middle = block[2:5, 2:5, 2:5]
+    while (left := 110 * 27 - middle.sum()) != 0:
+        middle[tuple(rng.integers(0, 3, 3))] += np.sign(left)
+    for i, j, k in np.ndindex((n // 8,) * 3):
+        turned = np.transpose(block, rng.permutation(3))
+        turned = np.flip(turned, tuple(np.flatnonzero(rng.random(3) < 0.5)))
+        out[8 * i : 8 * i + 7, 8 * j : 8 * j + 7, 8 * k : 8 * k + 7] = turned
+    v = v.copy()
+    v[(slice(96, 160), slice(86, 150), slice(96, 160))] = out
+    return v
+
+
 def fill(where: Path) -> None:
     rng = np.random.default_rng(31)
     v = head(rng, 256, 1.0)
@@ -103,6 +120,11 @@ def fill(where: Path) -> None:
     after[100:110, 100:110, 100:110] = 1
     after[90:95, 120:125, 120:125] = 255
     files |= {"pre.mgz": mgh.mgh(before, **BYTE), "post.mgz": mgh.mgh(after, **BYTE)}
+    noisy = v * 0.7 + rng.normal(0, 0.8, v.shape)
+    files |= {
+        "dark.mgz": mgh.mgh(np.where(v > 0, np.rint(noisy), 0).clip(0), **BYTE),
+        "mirrors.mgz": mgh.mgh(mirrored(rng, v), **BYTE),
+    }  # fmt: skip
     for name, content in files.items():
         mgh.write(where / name, content)
     (where / "dir").mkdir()
@@ -133,6 +155,7 @@ LINES: dict[str, tuple[str, list[str]]] = {
         *(f"-wat {o} {IO}" for o in ("", "-T1", "-noT1", "-n", "-h 40", "-h 300", "-t 20", "-r 60", "-c 120 125 130", "-s 128 120 128 -s 100 120 128", "-s 1 1 1", "-xthresh 100.5", "-xmask x.mgz", "-xmask small.mgz", "-mask float.mgz m.mgz -mask scan.mgz n.mgz", "-mask missing.mgz m.mgz", "-keep pre.mgz post.mgz k.mgz")), "-wat T1.mgz no/o.mgz", "-wat scan.mgz o.mgz", "-wat float.mgz o.mgz", "-wat -noT1 centre.mgz o.nii"]),
     "made": ("heads made for the test through to the end", [
         f"{IO}", f"-surf ./s {IO}", f"-less -brainsurf ./s {IO}", f"-more -shk_br_surf 2 ./s {IO}", f"-LABEL -useSRAS {IO}", f"-first_temp -dark 0 {IO}", f"-wat+temp {IO}", f"-man 30 45 60 -dark 3 {IO}", f"-surf_debug -brainsurf ./s {IO}", "-surf ./s scanc.mgz o.mgz", "-LABEL centre.mgz o.mgz", "float.mgz o.mgz", f"-atlas {IO}", f"OMP_NUM_THREADS=4 -r 75 {IO}",
+        "dark.mgz o.mgz", "-wat dark.mgz o.mgz", "-wat -noT1 mirrors.mgz o.mgz",
         *(f"-wat+temp {o} {IO}" for o in ("-brainsurf ./s", "-surf ./s", "-shk_br_surf 2 ./s -surf_debug", "-LABEL"))]),
     "real": ("a real head with the atlas: every way that the atlas is used", [
         *(f"{o} {A} real.mgz o.mgz" for o in ("-T1", "-T1 -less -surf ./s", "-T1 -more -LABEL -surf ./s", "-T1 -atlas", "-T1 -b 0.5 -w 0.6", "-T1 -no_ta", "-T1 -no_seedpt", "-T1 -no_wta", "-T1 -wat -s 100 120 128", "OMP_NUM_THREADS=4 -T1 -first_temp", "-T1 -wat+temp")), f"{A} realnu.mgz o.mgz", f"{A} realscan.mgz o.mgz", "realscan.mgz o.mgz", *(f"{o} -brain_atlas {_HOME}/{GCA} ras.lta {v} o.mgz" for o, v in (("-T1", "real.mgz"), ("-wat", "realscan.mgz"), ("", "realscan.mgz")))]),
@@ -150,6 +173,8 @@ SMOKE = ("messages", "values", "files")
 RANDOM = {"smoke": (3, 1), "standard": (40, 2)}
 #: Further heads of the standard tier: the 38th's last fit ends on the first pass whose measure is not 0.999 but 1.0004.
 FURTHER = (46, 77)
+#: Recorded heads changed by chance (a shading, noise, a lesion, no neck ...), each with one line.
+CHANGED = (30, 1804)
 
 
 def draw(rng: np.random.Generator, where: Path) -> str:
@@ -176,11 +201,10 @@ LINES_OF = Lines(PROGRAM, fill, LINES, RANDOM, draw, HOW)
 def changed(rng: np.random.Generator, v: np.ndarray, brain: np.ndarray) -> np.ndarray:
     """A real head's voxels as another scanner or another person would give them: a shading, noise, a
     lesion, no neck, another place in the volume (its transform is a little wrong then), brighter or darker."""
-    at = np.linspace(-1, 1, v.shape[0], dtype=np.float32)
-    x, y, z = at[:, None, None], at[None, :, None], at[None, None, :]
+    x, y, z = np.ogrid[tuple(slice(-1, 1, n * 1j) for n in v.shape)]
     if rng.random() < 0.6:
         a, b, c, d = (float(k) for k in rng.uniform(-0.15, 0.15, 4))
-        v = v * (1 + a * x + b * y + c * z + d * (x * x + y * y + z * z))
+        v = v * (1 + a * x + b * y + c * z + d * (x * x + y * y + z * z)).astype(np.float32)
     if rng.random() < 0.5:
         sigma = float(rng.uniform(0.3, 5))
         inside = 1 if rng.random() < 0.5 else (v > 0)
@@ -192,7 +216,7 @@ def changed(rng: np.random.Generator, v: np.ndarray, brain: np.ndarray) -> np.nd
         i, j, k = np.ogrid[tuple(slice(0, n) for n in v.shape)]
         far = (i - middle[0]) ** 2 + (j - middle[1]) ** 2 + (k - middle[2]) ** 2
         v = np.where(far < rng.integers(5, 20) ** 2, float(rng.choice([12, 40, 75, 140])), v)
-    if rng.random() < 0.15:
+    if rng.random() < 0.15 and v.shape == (256,) * 3:
         lowest = int(np.flatnonzero(brain.any(axis=(0, 2))).max())
         v = np.where(np.arange(v.shape[1])[None, :, None] > lowest + rng.integers(-15, 15), 0, v)
     if rng.random() < 0.3:
@@ -207,15 +231,21 @@ def draw_real(rng: np.random.Generator, where: Path) -> str:
     leaves without fluid or without grey matter."""
     heads = [h / "mri" for h in recorded() if h.parent.parent.name.endswith("-classic")]
     mri = heads[int(rng.integers(len(heads)))]
-    name = str(rng.choice(["T1.mgz", "T1.mgz", "nu.mgz", "orig.mgz"]))
-    image, brain = (nib.load(mri / n) for n in (name, "brainmask.auto.mgz"))
-    v = changed(rng, np.asarray(image.dataobj).astype(np.float32), np.asarray(brain.dataobj) > 0)
+    names = ["T1.mgz", "T1.mgz", "nu.mgz", "orig.mgz", "orig/001.mgz"]
+    name = str(rng.choice(names, p=[0.25, 0.25, 0.2, 0.2, 0.1]))
+    scanned = name == names[-1]
+    image = nib.load(mri / name)
+    v = np.asarray(image.dataobj).astype(np.float32)
+    brain = v > 2 * v.mean() if scanned else np.asarray(nib.load(mri / "brainmask.auto.mgz").dataobj) > 0  # fmt: skip
+    v = changed(rng, v, brain)
     kind = int(rng.choice([mgh.UCHAR, mgh.UCHAR, mgh.SHORT, mgh.FLOAT]))
+    kind = mgh.SHORT if scanned and kind == mgh.UCHAR else kind
     if kind != mgh.FLOAT:
         v = np.clip(np.rint(v), 0, 255 if kind == mgh.UCHAR else 30000)
-    m = image.header.get_vox2ras()
-    centre = tuple(float(k) for k in (m @ [*(n / 2 for n in v.shape), 1])[:3])
-    mgh.write(where / "r.mgz", mgh.mgh(v, kind=kind, centre=centre))
+    head = image.header
+    axes = [tuple(float(k) for k in row) for row in head["Mdc"]]
+    place = {"voxel": tuple(map(float, head["delta"])), "axes": axes, "centre": tuple(map(float, head["Pxyz_c"]))}  # fmt: skip
+    mgh.write(where / "r.mgz", mgh.mgh(v, kind=kind, **place))
     shutil.copyfile(mri / "transforms" / "talairach_with_skull.lta", where / "t.lta")
     options = {
         A: 0.85, "-T1": 0.7 if name == "T1.mgz" else 0.1, "-noT1": 0.1, "-less": 0.15, "-more": 0.15, "-atlas": 0.15, f"-b {rng.uniform(0.1, 0.6):.2f}": 0.15, f"-w {rng.uniform(0.3, 1):.2f}": 0.15, "-no_ta": 0.1, "-no_wta": 0.1, "-no_seedpt": 0.1,
@@ -253,13 +283,14 @@ def cases(tier: str) -> list[Case]:
     if available():
         return []
     smoke = tier == "smoke"
-    # (version 8 and the steps of a base and a longitudinal head do not run it)
+    # (version 8 strips the skull by another program, a longitudinal run takes its base's)
     heads = [h for h in recorded() if "1thread" not in str(h) and logged_calls(h, PROGRAM)]
     lines = [
         c for c in LINES_OF.cases(tier) if not smoke or c.id in SMOKE or c.id == "random-smoke"
     ]
     if tier == "standard":
         lines.append(Case("random-further", "random", "further heads made with a seed", ("random", FURTHER)))  # fmt: skip
+        lines.append(Case("random-changed", "changed", "recorded heads changed with a seed", ("changed", CHANGED)))  # fmt: skip
     return [
         *lines,
         *(
@@ -290,6 +321,7 @@ def suite() -> Suite:
         notes="The clean room was written from `specs/mri_watershed.md` and runs of FreeSurfer's program. Masked: the memory that the search for the largest piece tells, and the main basin's printed size with seed points, which FreeSurfer adds from memory of its own (FS-1656). On two of the recorded heads a defect that larmorx corrects changes the brain by default (FS-1661, FS-1663): there the recorded volume is `reproduce`'s.",
         highlights=lambda results: [
             f"**Compared:** {sum(len(v) for _, v in LINES.values())} chosen lines (every option, on heads made for the test and on a real one with recon-all's atlas, and the failures), heads made with a seed and seeded options: exit status, both streams and every file written, the surfaces among them.",
+            f"**Real heads changed by chance** ({CHANGED[0]} here, 660 besides): recorded heads with a shading, noise, a lesion, no neck, moved, brighter or darker, stored in another kind, most with the atlas.",
             "Recon-all's call on the recorded heads, against what the recordings kept: every byte of the volume and the log's lines, in both modes, on one thread and on four.",
             *times_on_threads("mri_watershed", "watershed-time.json"),
         ],

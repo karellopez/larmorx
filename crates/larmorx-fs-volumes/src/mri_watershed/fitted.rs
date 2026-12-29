@@ -11,7 +11,7 @@ use larmorx_fs_core::mri::{Mri, VolGeom};
 use larmorx_fs_core::{Process, Stop};
 
 use super::balloon::{
-    Around, Balloon, Grid, Layers, Until, V3, along, displaced, held, pulled, reach, three,
+    Around, Balloon, Grid, Layers, Until, V3, displaced, held, pulled, reach, three,
 };
 use super::basins::{Watershed, brighter};
 use super::guide::Guide;
@@ -53,7 +53,7 @@ pub fn fitted(
         source.extend_from_slice(input);
     }
     if found.scale != 1.0 {
-        brighter(&mut source, found.scale);
+        brighter(&mut source, |v| f64::from(found.scale * f32::from(v)));
     }
     if let (Some(guide), true, Some(weight)) = (guide, o.weighted, o.weight) {
         p.put_out(b"Weighting the input with prior template \n");
@@ -101,7 +101,7 @@ pub fn fitted(
     let (tissues, csf) =
         tissues::measure(p, o, &coarse, &source, found, &regions, split.is_some())?;
     let outside = coarse.outside(0.0);
-    outside.places().for_each(|k| source[k] = 0);
+    outside.wipe(&mut source, threads);
     p.put_out(b"\n      mri_strip_skull: done peeling brain");
     let (mut fine, middle) = finer(p, &coarse)?;
     // (the centre is kept in voxels)
@@ -191,11 +191,15 @@ fn first(p: &mut Process, coarse: &mut Balloon, brain: &[u8]) -> Result<i32, Sto
         most: 150,
         more: 9,
     };
-    let inside = |b: &Balloon, at: V3| b.grid.value(brain, at) != 0;
+    // (each place worked out in double precision and rounded once, as the second fit's)
+    let inside = |b: &Balloon, x: V3, h: i32, n: V3| {
+        let at = [0, 1, 2].map(|a| (f64::from(h) * f64::from(n[a]) + f64::from(x[a])) as f32);
+        b.grid.value(brain, at) != 0
+    };
     let pull = |_: &(), b: &Balloon, v: usize, around: &Around| {
         let (x, n) = (three(&b.shape.at[v]), three(&b.shape.normal[v]));
-        let out = (1..=10).rev().any(|h| inside(b, along(x, h as f32, n)));
-        let within = (1..15).all(|h| inside(b, along(x, -(h as f32), n)));
+        let out = (1..=10).rev().any(|h| inside(b, x, h, n));
+        let within = (1..15).all(|h| inside(b, x, -h, n));
         let a = if out { 0.0 } else { -1.0 };
         let f = 0.2 * a + (f64::from(u8::from(within)) - 0.1);
         displaced(held(around.tangent), around.normal, 0.7, n, f)
@@ -442,11 +446,8 @@ fn held_by(p: &mut Process, b: &Balloon, input: &[u8], g: &VolGeom) -> Vec<u8> {
     let outside = b.outside(0.0);
     p.put_out(b"\n      mri_strip_skull: done peeling brain");
     let mut to = input.to_vec();
-    let mut n = to.len();
-    for k in outside.places() {
-        to[k] = 0;
-        n -= 1;
-    }
+    outside.wipe(&mut to, b.threads);
+    let n = to.len() - outside.count() as usize;
     let voxel = f64::from(g.xsize * g.ysize * g.zsize);
     p.put_out(&doubles(
         &format!("\n\nBrain Size = {n} voxels, voxel volume = %2.3f mm3\n           = %.0f mmm3 = %.3f cm3\n"),

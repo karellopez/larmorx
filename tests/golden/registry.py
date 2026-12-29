@@ -12885,6 +12885,8 @@ def _fs_files(ctx: Context) -> Iterator[Callable[[str], str]]:
     saved_dir, saved_env = os.getcwd(), dict(os.environ)
     for name in _FS_TEMP_VARIABLES:
         os.environ.pop(name, None)
+    # (nothing is fetched, and the data cache that a message names is no folder of this machine)
+    os.environ |= {"LARMORX_OFFLINE": "1", "LARMORX_DATA_DIR": "cache"}
     os.chdir(ctx.dir)
     try:
         yield lambda text: re.sub(r"tmp\.\w{6}", "tmp.XXXXXX", text).replace(
@@ -13581,6 +13583,38 @@ def _(ctx: Context) -> dict[str, Any]:
         "", "--foo", "--seg seg.mgh", "--seg seg.mgh --sum out.txt --in other.mgh", "--seg seg.mgh --sum out.txt --ctab lut.txt --id 2 500", "!--seg seg.mgh --sum out.txt --ctab lut.txt --id 2 500", "--seg none.mgh --sum out.txt", "--rescale-by-seg float.mgh seg.mgh 50 out.mgh 2 3", "--xfm2etiv t.xfm out.txt", "--annot s lh aparc --sum out.txt",
         areas, f"{areas} --segbase 1000 --excludeid 1000", label, f"!{label}",
     ], hide, "tmp")  # fmt: skip
+
+
+@case("cli.freesurfer.mri_segstats_brain", covers=("cli:freesurfer mri_segstats",))
+def _(ctx: Context) -> dict[str, Any]:
+    """``larmorx freesurfer mri_segstats``: a subject's brain volumes worked out from its surfaces and its
+    segmentation, the file that keeps them, without it (FS-312 in both modes), a surface missing."""
+    s = ctx.dir / "subjects/s"
+    for f in ("surf", "mri", "stats"):
+        (s / f).mkdir(parents=True)
+    for k, name in enumerate(("lh.white", "rh.white", "lh.pial", "rh.pial")):
+        at, faces = _fs_octahedron(8 + k // 2, 30 + k)
+        head = b"\xff\xff\xfemade\n\n" + struct.pack(">2i", len(at), len(faces))
+        body = at.astype(">f4").tobytes() + faces.astype(">i4").tobytes()
+        (s / "surf" / name).write_bytes(head + body)
+    rng = np.random.default_rng(17)
+    kinds = [0, 2, 3, 41, 42, 4, 10, 15, 16, 24, 30, 47, 62, 77, 79, 85, 251]
+    labels = rng.choice(kinds, (14, 13, 12))
+    ribbon = np.where(np.isin(labels, (2, 3, 41, 42)), labels, rng.choice([0, 0, 2, 42], labels.shape))  # fmt: skip
+    _fs_volume(s / "mri/aseg.presurf.mgz", labels.astype(np.int32), 1)
+    _fs_volume(s / "mri/ribbon.mgz", ribbon.astype(np.uint8), 0)
+    _fs_volume(s / "mri/brainmask.mgz", rng.integers(0, 3, labels.shape).astype(np.uint8), 0)
+    os.environ["SUBJECTS_DIR"] = "subjects"
+    hide = r"(?:# )?(?:sysname|hostname|machine|user|cmdline) |# +\w+TimeStamp |# created by |# generating"
+    seg = "--seg subjects/s/mri/aseg.presurf.mgz --sum out.txt --subject s"
+    whole = (
+        "--surf-wm-vol --surf-ctx-vol --brain-vol-from-seg --supratent --subcortgray --totalgray"
+    )
+    out = _fs_lines(ctx, "mri_segstats", [f"{seg} {whole} --no-cached", f"!{seg} {whole} --no-cached", f"{seg} {whole}"], hide, "tmp")  # fmt: skip
+    kept = [line for line in (s / "stats/brainvol.stats").read_text().splitlines() if line.startswith("# Measure")]  # fmt: skip
+    out["brainvol.stats"] = np.frombuffer("\n".join(kept).encode(), np.uint8)
+    (s / "surf/rh.pial").unlink()
+    return out | {f"without {k}": v for k, v in _fs_lines(ctx, "mri_segstats", [f"{seg} {whole} --no-cached"], hide, "tmp").items()}  # fmt: skip
 
 
 @case("py.freesurfer.mri_segstats", covers=("lx.freesurfer.mri_segstats",))

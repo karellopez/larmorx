@@ -17,7 +17,7 @@ const CALLOSUM: std::ops::RangeInclusive<i32> = 251..=255;
 /// The white matter of the two sides.
 const WHITE: [i32; 2] = [41, 2];
 const CORTEX: [i32; 2] = [42, 3];
-/// How far a label's distance is known, mm.
+/// How far a label's distance is known, voxels.
 const REACH: f32 = 100.0;
 /// How far the distances go at first, voxels.
 const FIRST_REACH: f32 = 8.0;
@@ -59,8 +59,7 @@ pub(super) fn give_callosum(p: &mut Process, seg: &mut Mri, threads: usize) -> R
             voxels.extend(found.map(|(x, v)| (k * row.len() + x, *v as i32)));
         }
     }
-    let most = REACH / seg.geom.xsize;
-    let mut reach = FIRST_REACH.min(most);
+    let mut reach = FIRST_REACH;
     let sides = loop {
         let of_label = &*seg;
         let far = |p: &mut Process, label: i32| -> Result<Vec<f32>, Stop> {
@@ -77,20 +76,31 @@ pub(super) fn give_callosum(p: &mut Process, seg: &mut Mri, threads: usize) -> R
         let [right, left] = if threads > 1 {
             // (nothing is said on the way)
             let mode = p.mode();
-            let silent = |label| far(&mut Process::silent(Environment::new(), mode), label);
+            let silent = |label| {
+                let mut own = Process::silent(Environment::new(), mode);
+                (far(&mut own, label), own.errno)
+            };
             let both = with_threads(2, || rayon::join(|| silent(WHITE[0]), || silent(WHITE[1])));
             match both {
-                Ok((right, left)) => [right?, left?],
+                Ok(sides) => {
+                    // (what a root of a number below 0 leaves stands in a later error's message)
+                    let last = [sides.1.1, sides.0.1].into_iter().find(|&e| e != 0);
+                    p.errno = last.unwrap_or(p.errno);
+                    [sides.0.0?, sides.1.0?]
+                }
                 Err(_) => [far(p, WHITE[0])?, far(p, WHITE[1])?],
             }
         } else {
             [far(p, WHITE[0])?, far(p, WHITE[1])?]
         };
         let pairs = || right.iter().zip(&left);
-        if reach >= most || pairs().all(|(r, l)| r.min(*l) < reach) {
-            break pairs().map(|(r, l)| usize::from(l < r)).collect::<Vec<_>>();
+        if reach >= REACH || pairs().all(|(r, l)| r.min(*l) < reach) {
+            // (compared in mm: two distances that part in the last bit can be one then)
+            let size = seg.geom.xsize;
+            let nearer = |(r, l): (&f32, &f32)| usize::from(l * size < r * size);
+            break pairs().map(nearer).collect::<Vec<_>>();
         }
-        reach = (2.0 * reach).min(most);
+        reach = (2.0 * reach).min(REACH);
     };
     for ((k, _), side) in voxels.into_iter().zip(sides) {
         let k = k as i32;

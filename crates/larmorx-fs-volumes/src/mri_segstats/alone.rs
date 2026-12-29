@@ -7,14 +7,16 @@ use larmorx_core::defects::{FS_1112, FS_1113};
 use larmorx_fs_core::io::cstream::CFile;
 use larmorx_fs_core::messages::exit_status;
 use larmorx_fs_core::mri::{Mri, types};
+use larmorx_fs_core::romp::thread_count;
 use larmorx_fs_core::sse::{add64, div32, div64, mul64, narrow, sqrt64, widen};
 use larmorx_fs_core::volume::Dst;
 use larmorx_fs_core::volume::ltaread::FileSystem;
 use larmorx_fs_core::{Process, Stop};
+use larmorx_fs_surf::brain;
 
 use super::options::{no_number, number_or_end, pieces};
 use super::statistics::{OfFrame, Robust, Statistics};
-use super::{ABORTED, CRASHED, ETIV_SCALE, not_yet, subject_file, write_file};
+use super::{ABORTED, CRASHED, ETIV_SCALE, subject_file, write_file};
 use crate::input::{Reader, contents};
 use crate::segmentation::Segmentation;
 use crate::surface::Surface;
@@ -212,10 +214,9 @@ pub(super) fn quality(p: &mut Process, subject: &[u8], out: &[u8]) -> Result<i32
         p.put_err(b"mri_segstats: --qa-stats needs SUBJECTS_DIR\n");
         return Ok(1);
     };
-    let mut compute = |p: &mut Process| {
-        let what = "compute the brain's volumes from its surfaces (mri_segstats without the subject's stats/brainvol.stats)";
-        Err(not_yet(p, what))
-    };
+    let own = [&folder[..], b"/", subject_name].concat();
+    let threads = thread_count(p.env.get("OMP_NUM_THREADS"));
+    let mut compute = |p: &mut Process| brain::volumes(p, &own, threads);
     let brain = p.read_cached_brain_volume_stats(subject_name, &folder, &mut compute)?;
     let ratio = div64(brain[12], etiv);
     let in_white = within_white(

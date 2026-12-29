@@ -5,12 +5,14 @@ use larmorx_core::defects::FS_1134;
 use larmorx_fs_core::mri::lta::lta_type;
 use larmorx_fs_core::mri::{Lta, Mri, VolGeom};
 use larmorx_fs_core::process::codes;
+use larmorx_fs_core::romp::thread_count;
 use larmorx_fs_core::volume::VolOut;
 use larmorx_fs_core::volume::ltachain::LtaInto;
 use larmorx_fs_core::volume::ltaread::file_type;
 use larmorx_fs_core::{Process, Stop};
 
 use super::{CRASHED, Options, PROGRAM, singular};
+use crate::regrid;
 use crate::transform::{self, Kind};
 
 /// How far two geometries' numbers may be apart, from here to the end of the program.
@@ -44,7 +46,8 @@ pub(super) fn by_transform(
     if turned(p, &mask, m, ends)? {
         p.lta_invert(&mut lta, LtaInto::Itself)?;
     }
-    match p.lta_transform_interp(&mut mask, None, &mut lta, 0)? {
+    let threads = thread_count(p.env.get("OMP_NUM_THREADS"));
+    match regrid::by_array(p, &mut mask, None, &mut lta, 0, threads)? {
         VolOut::New(moved) => Ok(Some(moved)),
         VolOut::Src => Ok(Some(mask)),
         _ => {

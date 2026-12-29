@@ -6,6 +6,8 @@
 //! A measure is a sum over the target's voxels (or over the bins they fall into), in their order: the
 //! images are sampled a row at a time, on all threads, and the sum goes over the samples in one order.
 
+use std::sync::{Mutex, PoisonError};
+
 use larmorx_core::defects::{FS_1336, FS_1847};
 use larmorx_core::math::Libm;
 use larmorx_core::stdsort::sort_by;
@@ -67,6 +69,8 @@ struct Pair<'a> {
     threads: usize,
     libm: Libm,
     filter: [f64; 2 * REACH + 1],
+    /// Where the parts of a joint histogram that threads share begin, the first one's aside.
+    shares: Mutex<Vec<usize>>,
 }
 
 /// One level's registration; `first` finds the start from the two images as bytes where it is not known yet.
@@ -151,6 +155,7 @@ pub fn register(
             step,
             threads: o.threads,
             filter: filter(&libm),
+            shares: Mutex::default(),
             libm,
         },
         evaluations: 0,
@@ -318,6 +323,24 @@ impl Pair<'_> {
         [g.width, g.height, g.depth].map(|n| (n as usize + 1 - self.step).div_ceil(self.step))
     }
 
+    /// The two images' voxels.
+    fn bytes(&self, outside: [f64; 2]) -> Result<[Bytes<'_>; 2], Stop> {
+        Ok([
+            Bytes::of(self.source, outside[0]).ok_or(Stop::Exit(1))?,
+            Bytes::of(self.target, outside[1]).ok_or(Stop::Exit(1))?,
+        ])
+    }
+
+    /// The samples of both images in one slice.
+    fn slice(&self, from: &[Bytes; 2], maps: &[M4; 2], last: bool, z: usize, to: &mut Samples) {
+        let (w, step) = (self.counts()[0].max(1), self.step as f64);
+        for ((from, map), to) in from.iter().zip(maps).zip(to) {
+            for (y, row) in to.chunks_mut(w).enumerate() {
+                from.row(map, (step, last), [y as f64 * step, z as f64 * step], row);
+            }
+        }
+    }
+
     /// The samples of both images at every place, slice after slice, taken on all threads, handed on in
     /// their order. `last`: as [`Bytes::row`] takes it.
     fn walk(
@@ -327,18 +350,10 @@ impl Pair<'_> {
         mut take: impl FnMut(usize, &Samples) -> Result<(), Stop>,
     ) -> Result<(), Stop> {
         let [w, h, d] = self.counts();
-        let step = self.step as f64;
-        let from = [
-            Bytes::of(self.source, outside[0]).ok_or(Stop::Exit(1))?,
-            Bytes::of(self.target, outside[1]).ok_or(Stop::Exit(1))?,
-        ];
+        let from = self.bytes(outside)?;
         let slice = |z: usize, to: &mut Samples| {
-            for ((from, map), to) in from.iter().zip(maps).zip(to) {
-                to.resize(w * h, 0.0);
-                for (y, row) in to.chunks_mut(w.max(1)).enumerate() {
-                    from.row(map, (step, last), [y as f64 * step, z as f64 * step], row);
-                }
-            }
+            to.iter_mut().for_each(|to| to.resize(w * h, 0.0));
+            self.slice(&from, maps, last, z, to);
         };
         let few = if self.threads > 1 {
             2 * self.threads
@@ -437,6 +452,7 @@ impl Pair<'_> {
         let own = Pair {
             target: self.source,
             libm: functions(),
+            shares: Mutex::default(),
             ..*self
         };
         let (n, of) = (self.counts(), own.counts());
@@ -489,6 +505,7 @@ impl Pair<'_> {
         let one = Pair {
             step: 1,
             libm: functions(),
+            shares: Mutex::default(),
             ..*self
         };
         let ([s, t], _) = one.sampled(p, maps)?;
@@ -575,46 +592,65 @@ impl Pair<'_> {
         Ok(-most * n as f64)
     }
 
+    /// The joint histogram, and how many places it counts. Bytes, and what lies between them, are always in it.
+    fn joint(&self, maps: &[M4; 2]) -> Result<(Vec<f64>, usize), Stop> {
+        let mut bins = vec![0f64; BINS * BINS];
+        if self.threads <= 1 {
+            let mut count = 0;
+            self.walk(maps, ([-1.0; 2], false), |_, [s, t]| {
+                count += added(&mut bins, 0, s.iter().copied().zip(t.iter().copied()));
+                Ok(())
+            })?;
+            return Ok((bins, count));
+        }
+        let [w, h, d] = self.counts();
+        let from = self.bytes([-1.0; 2])?;
+        // (parts of the histogram that the last one's samples fell into about equally)
+        let mut shares = self.shares.lock().unwrap_or_else(PoisonError::into_inner);
+        let count = crate::segmentation::parallel(self.threads, || {
+            // every sample first, then every part of the histogram from all of them in their order
+            let slices = (0..d)
+                .into_par_iter()
+                .map_init(Samples::default, |samples, z| {
+                    samples.iter_mut().for_each(|to| to.resize(w * h, 0.0));
+                    self.slice(&from, maps, false, z, samples);
+                    let [s, t] = &*samples;
+                    let both = s.iter().copied().zip(t.iter().copied());
+                    both.filter(|(s, t)| *s != -1.0 && *t != -1.0).collect()
+                });
+            let slices: Vec<Vec<(f64, f64)>> = slices.collect();
+            let (mut left, mut first) = (&mut bins[..], 0);
+            let mut parts = Vec::new();
+            for &end in shares.iter() {
+                let (part, others) = left.split_at_mut(end - first);
+                parts.push((first, part));
+                (left, first) = (others, end);
+            }
+            parts.push((first, left));
+            let parts = parts.into_par_iter().with_max_len(1);
+            parts.for_each(|(first, part)| {
+                for samples in &slices {
+                    added(part, first, samples.iter().copied());
+                }
+            });
+            slices.iter().map(Vec::len).sum()
+        });
+        shares.clear();
+        let (mut held, each) = (0.0, count as f64 / self.threads as f64);
+        for (k, v) in bins.iter().enumerate() {
+            held += v;
+            if held >= each {
+                shares.push(k + 1);
+                held = 0.0;
+            }
+        }
+        Ok((bins, count))
+    }
+
     /// The measures of the joint histogram.
     fn histogram(&self, p: &mut Process, measure: Measure, maps: &[M4; 2]) -> Result<f64, Stop> {
-        let mut bins = vec![0f64; BINS * BINS];
-        let mut count = 0f64;
-        let (step, width) = (self.step, self.counts()[0]);
-        let mut wrong = None;
-        let walked = self.walk(maps, ([-1.0; 2], false), |z, [s, t]| {
-            for (k, (s, t)) in s.iter().zip(t).enumerate() {
-                if *s == -1.0 || *t == -1.0 {
-                    continue;
-                }
-                let (i, j) = (s.floor(), t.floor());
-                let inside = |v: f64| (0.0..BINS as f64).contains(&v);
-                if !inside(i) || !inside(j) {
-                    wrong = Some(([k % width * step, k / width * step, z * step], [i, j]));
-                    return Err(Stop::Exit(1));
-                }
-                let (u, v) = (s - i, t - j);
-                let (i, j) = (i as usize, j as usize);
-                bins[i * BINS + j] += (1.0 - u) * (1.0 - v);
-                if i + 1 < BINS {
-                    bins[(i + 1) * BINS + j] += u * (1.0 - v);
-                }
-                if j + 1 < BINS {
-                    bins[i * BINS + j + 1] += (1.0 - u) * v;
-                }
-                if i + 1 < BINS && j + 1 < BINS {
-                    bins[(i + 1) * BINS + j + 1] += u * v;
-                }
-                count += 1.0;
-            }
-            Ok(())
-        });
-        if let (Err(stop), Some(([x, y, z], [i, j]))) = (&walked, wrong) {
-            say(p, &format!("ERROR at ( {x} {y} {z} ) "));
-            say(p, &format!(" ivs: {i}  ivt: {j}  n: {BINS}"));
-            return Err(*stop);
-        }
-        walked?;
-        if count == 0.0 {
+        let (mut bins, count) = self.joint(maps)?;
+        if count == 0 {
             say(
                 p,
                 " WARNING JointHisto::create : histogram is empty (no overlap?) ",
@@ -702,6 +738,36 @@ impl Pair<'_> {
         }
         bins.iter().fold(0.0, |a, b| a + b)
     }
+}
+
+/// The samples (the source's and the target's value, -1 for none) added to the bins of a joint histogram from `first` on,
+/// each to the four around it; how many of them lie by these.
+fn added(bins: &mut [f64], first: usize, samples: impl Iterator<Item = (f64, f64)>) -> usize {
+    let mut count = 0;
+    let end = first + bins.len();
+    for (s, t) in samples {
+        if s == -1.0 || t == -1.0 {
+            continue;
+        }
+        let (i, j) = (s as usize & (BINS - 1), t as usize & (BINS - 1));
+        let at = i * BINS + j;
+        if at >= end || at + BINS + 1 < first {
+            continue;
+        }
+        count += 1;
+        let (u, v) = (s - i as f64, t - j as f64);
+        let (right, below) = (j + 1 < BINS, i + 1 < BINS);
+        let mut add = |at: usize, there: bool, by: f64| {
+            if there && let Some(bin) = at.checked_sub(first).and_then(|k| bins.get_mut(k)) {
+                *bin += by;
+            }
+        };
+        add(at, true, (1.0 - u) * (1.0 - v));
+        add(at + BINS, below, u * (1.0 - v));
+        add(at + 1, right, (1.0 - u) * v);
+        add(at + BINS + 1, below && right, u * v);
+    }
+    count
 }
 
 /// The symmetric correlation ratio, its sign turned.

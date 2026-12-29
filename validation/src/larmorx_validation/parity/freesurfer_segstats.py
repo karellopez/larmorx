@@ -156,6 +156,32 @@ def fill_regions(s: Path, hemi: str, n: int, rng: np.random.Generator) -> None:
     (s / "label" / f"{hemi}.beyond.label").write_text(label.replace("\n3 ", "\n300 "))
 
 
+#: Subjects without ``stats/brainvol.stats``: whole, before the segmentation had its two names, without a surface, a
+#: brain mask, a segmentation, and without a folder to write the volumes into.
+FRESH = ("fresh", "older", "nosurface", "nomask", "noseg", "nostats")
+
+
+def fill_fresh(subjects: Path, rng: np.random.Generator, seg: np.ndarray) -> None:
+    """Subjects whose brain volumes are worked out from their surfaces."""
+    cortex = np.where(np.isin(seg, (2, 3, 41, 42)), seg, 0)
+    ribbon = np.where(rng.random(seg.shape) < 0.05, rng.choice([0, 2, 3, 41, 42], seg.shape), cortex)  # fmt: skip
+    more = np.where(rng.random(seg.shape) < 0.1, rng.choice([4, 10, 14, 15, 16, 24, 30, 46, 49, 62, 77, 78, 79, 85, 251], seg.shape), seg)  # fmt: skip
+    for name in FRESH:
+        s = subjects / name
+        shutil.copytree(subjects / "s", s)
+        for hemi in ("lh", "rh"):
+            (s / "surf" / f"{hemi}.pial").write_bytes(surface(rng))
+        mgh.write(s / "mri/ribbon.mgz", mgh.mgh(ribbon, kind=mgh.UCHAR))
+        mgh.write(s / "mri/aseg.presurf.mgz", mgh.mgh(more, kind=mgh.INT))
+        (s / "stats/brainvol.stats").unlink()
+    (subjects / "older/mri/aseg.presurf.mgz").unlink()
+    (subjects / "nosurface/surf/rh.pial").unlink()
+    (subjects / "nomask/mri/brainmask.mgz").unlink()
+    for file in ("aseg.presurf.mgz", "aseg.mgz"):
+        (subjects / "noseg/mri" / file).unlink()
+    (subjects / "nostats/stats").rmdir()
+
+
 def fill_subject(where: Path, rng: np.random.Generator, seg: np.ndarray, image: np.ndarray) -> None:
     """A subject with everything that a line reads of one, and one without a ribbon."""
     for name in ("s", "bare", "odd"):
@@ -193,6 +219,7 @@ def fill_subject(where: Path, rng: np.random.Generator, seg: np.ndarray, image: 
     mgh.write(s / "mri/aparc+aseg.mgz", mgh.mgh(solid, kind=mgh.INT))
     (s / "tmp/control.dat").write_text("10 12 -3\n-4 5 6\ninfo\nnumpoints 2\nuseRealRAS 0\n")
     (s / "mri/transforms/talairach_with_skull.lta").write_text(LTA)
+    fill_fresh(where / "subjects", rng, seg)
     odd = where / "subjects" / "odd"
     (odd / "stats/brainvol.stats").write_text("# Measure BrainSeg, BrainSegVol, words, 5, mm^3\n")
     (odd / "surf/lh.orig.nofix").write_bytes(b"\xff\xff")
@@ -290,6 +317,9 @@ LINES: dict[str, tuple[str, list[str]]] = {
     "subject": ("a subject's intracranial volume, brain volumes and holes", [
         *(f"{SUB} {S} --subject s {o}" for o in ("", "--etiv", "--etiv --talxfm t.xfm", "--brain-vol-from-seg", "--brain-vol-from-seg --etiv", "--brain-vol-from-seg --brainmask y --etiv --euler", "--subcortgray", "--surf-wm-vol", "--surf-wm-vol --surf-ctx-vol", "--surf-ctx-vol --totalgray --supratent --subcortgray --brainmask b --etiv --stiv 77", "--supratent", "--surf-wm-vol --no-global-stats", "--no-global-stats --euler", "--euler", "--euler --no-global-stats", "--etiv --stiv num.txt", "--stiv 1e3", "--stiv x", "--stiv bad.txt", "--euler --etiv --empty --ctab lut.txt --in u.mgz")),
         *(f"{SUB} {S} --subject {s} {o}" for s in ("bare", "odd", "nobody") for o in ("--euler", "--surf-wm-vol", "--etiv", "--brain-vol-from-seg --totalgray --surf-ctx-vol")), *(f"{SUB} --{o} --subject {s}" for o in ("etiv-only", "old-etiv-only", "etiv-only --talxfm t.xfm", "etiv-only --old-etiv-only") for s in ("s", "bare", "nobody")), "--etiv-only --talxfm t.xfm", "--etiv-only", "--etiv-only --talxfm missing.xfm", f"{S} --subject s", f"{S} --surf-wm-vol", f"{SUB} {S} --surf-wm-vol", f"{S} --subject s --brain-vol-from-seg --sd subjects", f"{SUB} --seg slab.mgz --sum x --subject s --surf-wm-vol"]),
+    "fresh": ("a subject's brain volumes worked out from its surfaces", [
+        *(f"{SUB} {S} --subject {s} {o}" for s in FRESH for o in ("--surf-wm-vol", "--no-cached --surf-wm-vol --surf-ctx-vol --totalgray --supratent --subcortgray --brain-vol-from-seg --etiv")),
+        *(f"{SUB} --qa-stats {s} y" for s in FRESH), f"OMP_NUM_THREADS=4 {SUB} {S} --subject fresh --supratent", f"{SUB} {S} --subject fresh --no-cached", f"{SUB} {S} --subject s --no-cached --supratent", f"{SUB} {S} --subject bare --no-cached --supratent", f"{SUB} {S} --no-cached --supratent", f"{S} --subject fresh --no-cached --supratent"]),
     "surfaces": ("the regions and labels of a surface, their areas", [
         f"{SUB} --annot s lh aparc --sum x", f"{SUB} --annot s rh aparc --sum x", f"{SUB} --annot s lh aparc.a2005s --sum x", f"{SUB} --annot s rh aparc.a2005s --sum x", f"{SUB} --annot s lh mine --sum x --segbase 30", f"{SUB} --annot s lh aparc --sum x --segbase x", f"{SUB} --annot s lh mine --sum x", f"{SUB} --annot s lh plain --sum x", f"{SUB} --annot s lh short --sum x", f"{SUB} --annot s lh other --sum x", f"{SUB} --annot s lh beyond --sum x", f"{SUB} --annot s lh text --sum x", f"{SUB} --annot s lh none --sum x", f"{SUB} --annot s lh aparc --sum x --surf none", f"{SUB} --annot s lh aparc --sum x --surf orig.nofix", f"{SUB} --annot s lh subjects/s/label/lh.mine.annot --sum x --in subjects/s/surf/lh.w-g.pct.mgh --snr", f"{SUB} --annot s lh aparc --sum x --in subjects/s/surf/lh.w-g.pct.mgh --avgwf y --id 1000 1002 --exclude 1000", f"{SUB} --annot s lh aparc --sum x --empty --no-newprint", f"{SUB} --annot s lh aparc --sum x --ctab lut.txt", f"{SUB} --annot s lh aparc --sum x --pv subjects/s/surf/lh.w-g.pct.mgh", f"{SUB} --annot s lh aparc --sum x --in u.mgz", f"{SUB} --slabel s lh cortex --sum x", f"{SUB} --slabel s lh subjects/s/label/lh.part.label --sum x", f"{SUB} --slabel s rh subjects/s/label/lh.part --sum x --label-thresh 0.3", f"{SUB} --slabel s lh subjects/s/label/lh.part --sum x --label-thresh x", f"{SUB} --slabel s lh subjects/s/label/lh.beyond --sum x", f"{SUB} --slabel s lh subjects/s/label/lh.part --sum x --excludeid 1", f"{SUB} --slabel s lh subjects/s/label/lh.part --sum x --surf none", f"{SUB} --slabel s lh subjects/s/label/lh.part --sum x --in subjects/s/surf/lh.w-g.pct.mgh --empty", f"{SUB} --slabel s lh subjects/s/label/lh.part --annot s rh aparc --sum x", f"{SUB} --slabel s lh subjects/s/label/lh.part --sum x --ctab lut.txt --empty", f"{SUB} --seg seg.mgz --annot s rh aparc --sum x", f"{SUB} --seg-from-input --in subjects/s/surf/lh.w-g.pct.mgh --annot s lh aparc --sum x", "--annot s lh aparc --sum x", f"{SUB} --annot nobody lh aparc --sum x", f"{SUB} --annot s lh aparc --sum x --etiv --euler --surf-wm-vol", f"{SUB} --annot s lh aparc --sum x --dontrun", f"{SUB} --annot s lh aparc --sum x --ctab-out y", f"{SUB} --annot s xx aparc --sum x",
         *(f"{SUB} --annot s lh aparc --sum x --in subjects/s/surf/lh.w-g.pct.mgh {o}" for o in ("--robust 5", "--acc", "--frame 1", "--mask subjects/s/surf/lh.w-g.pct.mgh --maskthresh 20", "--avgwf y --sumwf z", "--regheader", "--seg-erode 1", "--replace 1000 5", "--vox 1 0 0", "--segbase -1000", *(f"--segbase {b}" for b in (-1, -5, -7, -2000, 9999)), "--surf orig.nofix --regheader", "--surf orig.nofix --reg reg.dat")), *(f"FS_POSIX=1 {SUB} --annot s lh {a} --sum x" for a in ("aparc", "lh.aparc", "lh")),
@@ -440,7 +470,7 @@ def suite() -> Suite:
         ],
         cases=cases,
         run_case=run_case,
-        notes="The clean room was written from `specs/mri_segstats.md` and runs of FreeSurfer's program. The brain's volumes computed without the subject's cache are not there yet: one line says so.",
+        notes="The clean room was written from `specs/mri_segstats.md` and runs of FreeSurfer's program. A subject without `stats/brainvol.stats` has its brain volumes worked out from its surfaces (group `fresh`: subjects made for the test; besides, by hand, the six recorded heads without that file: every digit).",
         highlights=lambda results: [
             f"**Compared:** {sum(len(v) for _, v in LINES.values())} chosen lines (every option, kind of segmentation and input, the partial volumes, waveforms, a subject's volumes and holes, the failures), "
             "seeded segmentations with seeded options, and recon-all's `aseg.stats`, `wmparc.stats` and `vsinus.stats` of 12 recordings: every digit.",

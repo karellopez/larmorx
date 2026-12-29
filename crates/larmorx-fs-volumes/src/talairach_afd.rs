@@ -57,13 +57,20 @@ pub(crate) fn program(p: &mut Process, argv: &[Vec<u8>]) -> Result<i32, Stop> {
         return Err(help(p, 1));
     }
     let home = p.env.get("FREESURFER_HOME").map(<[u8]>::to_vec);
-    let folder = match (&o.folder[..], &home) {
+    let mut own = None;
+    if o.folder.is_empty() {
+        for name in SET {
+            let found = crate::of_freesurfer::file(p, &format!("fsafd/{name}"));
+            own = own.or(found.map(|f| f[..f.len() - name.len() - 1].to_vec()));
+        }
+    }
+    let folder = match (&o.folder[..], own) {
         ([], None) => {
             p.put_out(b"ERROR: FREESURFER_HOME not defined!\n");
             p.put_out(b"INFO: optionally use the -afd <afd directory> flag\n");
             return Ok(1);
         }
-        ([], Some(home)) => [home, &b"/fsafd"[..]].concat(),
+        ([], Some(own)) => own,
         (given, _) => given.to_vec(),
     };
     let name = if o.transform.is_empty() {
@@ -241,22 +248,29 @@ fn lacking(p: &mut Process, who: &str, what: &str) -> Stop {
     Stop::Exit(1)
 }
 
-/// The three training files.
+/// The training set's files.
+const SET: [&str; 3] = [
+    "TalairachingMean.adf",
+    "TalairachingCovariance.adf",
+    "TalairachingProbas.adf",
+];
+
+/// The three of them.
 fn training(p: &mut Process, folder: &[u8]) -> Result<Training, Stop> {
     let number = |w: &Vec<u8>| narrow(atof(w));
     let who = "ReadMeanVect";
-    let (words_of_mean, _) = words(p, folder, "TalairachingMean.adf", who)?;
+    let (words_of_mean, _) = words(p, folder, SET[0], who)?;
     if words_of_mean.len() != N {
         return Err(lacking(p, who, "9"));
     }
     let who = "ReadCovMAt";
-    let (rows, _) = words(p, folder, "TalairachingCovariance.adf", who)?;
+    let (rows, _) = words(p, folder, SET[1], who)?;
     more(p, rows.len() > N * N, 139, who, "9x9")?;
     if rows.len() != N * N {
         return Err(lacking(p, who, "9x9"));
     }
     let who = "LoadProbas";
-    let (probabilities, count) = words(p, folder, "TalairachingProbas.adf", who)?;
+    let (probabilities, count) = words(p, folder, SET[2], who)?;
     let wanted = usize::try_from(count).unwrap_or_default();
     more(
         p,

@@ -186,7 +186,9 @@ def changed(rng: np.random.Generator, v: np.ndarray, brain: np.ndarray) -> np.nd
         inside = 1 if rng.random() < 0.5 else (v > 0)
         v = np.abs(v + sigma * inside * rng.standard_normal(v.shape, np.float32))
     if rng.random() < 0.3:
-        middle = [int(rng.choice(np.flatnonzero(brain.any(axis=k)))) for k in ((1, 2), (0, 2), (0, 1))]
+        middle = [
+            int(rng.choice(np.flatnonzero(brain.any(axis=k)))) for k in ((1, 2), (0, 2), (0, 1))
+        ]
         i, j, k = np.ogrid[tuple(slice(0, n) for n in v.shape)]
         far = (i - middle[0]) ** 2 + (j - middle[1]) ** 2 + (k - middle[2]) ** 2
         v = np.where(far < rng.integers(5, 20) ** 2, float(rng.choice([12, 40, 75, 140])), v)
@@ -207,9 +209,7 @@ def draw_real(rng: np.random.Generator, where: Path) -> str:
     mri = heads[int(rng.integers(len(heads)))]
     name = str(rng.choice(["T1.mgz", "T1.mgz", "nu.mgz", "orig.mgz"]))
     image, brain = (nib.load(mri / n) for n in (name, "brainmask.auto.mgz"))
-    v = changed(
-        rng, np.asarray(image.dataobj).astype(np.float32), np.asarray(brain.dataobj) > 0
-    )
+    v = changed(rng, np.asarray(image.dataobj).astype(np.float32), np.asarray(brain.dataobj) > 0)
     kind = int(rng.choice([mgh.UCHAR, mgh.UCHAR, mgh.SHORT, mgh.FLOAT]))
     if kind != mgh.FLOAT:
         v = np.clip(np.rint(v), 0, 255 if kind == mgh.UCHAR else 30000)

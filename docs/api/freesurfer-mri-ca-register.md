@@ -285,8 +285,12 @@ number of threads, on a machine that other jobs were using (2026-12-22):
 These times are of an earlier build (2026-12-21), before the loops were rewritten for the processor's
 wide vectors. That and leaving out repeated work halved the time: run at the same time on four threads,
 the build just before those changes took 889 s and the present one 457 s, with the same bytes
-written. The present build has not been timed against FreeSurfer's program yet; that waits for a machine
-doing nothing else.
+written.
+
+The present build (2026-12-29) gives FreeSurfer's morph to the last bit. Near the end of each search it computes
+every energy whole, as FreeSurfer does, and that takes time: the same call took 81 to 83 s on four threads, the
+build of the day before, whose morphs parted from FreeSurfer's, 52 s in turns with it (a first estimate, on a
+machine that other jobs were using).
 
 recon-all's longitudinal call for one time point (ds000114, `-levels 2 -A 1 -L`) took 19 s on four threads
 on a machine that other jobs were using; FreeSurfer's program took 26 min on four threads in the recorded run (a first

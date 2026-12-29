@@ -278,7 +278,7 @@ pub(crate) struct RegionalOfMore {
 impl RegionalOfMore {
     pub fn new(atlas: &Atlas, node: [usize; 3], white: u16) -> RegionalOfMore {
         let (n, k) = (atlas.ninputs, atlas.ncov());
-        let mut sums: std::collections::BTreeMap<u16, (f64, Vec<f64>)> = Default::default();
+        let mut sums: std::collections::BTreeMap<u16, (f32, Vec<f32>)> = Default::default();
         for d in 0..27usize {
             let step = [d / 9, d / 3 % 3, d % 3];
             let mut q = [0usize; 3];
@@ -295,14 +295,14 @@ impl RegionalOfMore {
             let at = atlas.node_index(q[0], q[1], q[2]);
             for c in atlas.class_start[at] as usize..atlas.class_start[at + 1] as usize {
                 let label = atlas.class_label[c];
-                let w = f64::from(atlas.prior_weight(point, label));
+                let w = atlas.prior_weight(point, label);
                 let (sum, of) = sums.entry(label).or_insert_with(|| (0.0, vec![0.0; n + k]));
                 *sum += w;
                 let numbers = atlas.class_mean[c * n..][..n]
                     .iter()
                     .chain(&atlas.class_cov[c * k..][..k]);
                 for (s, &v) in of.iter_mut().zip(numbers) {
-                    *s += w * f64::from(v);
+                    *s += w * v;
                 }
             }
         }
@@ -315,7 +315,8 @@ impl RegionalOfMore {
         };
         let mut p = Process::silent(Environment::default(), Default::default());
         for (label, (sum, of)) in sums {
-            let of: Vec<f32> = of.iter().map(|v| (v / sum) as f32).collect();
+            let share = (1.0 / f64::from(sum)) as f32;
+            let of: Vec<f32> = of.iter().map(|v| v * share).collect();
             let full = matrix(&of[n..], n, true);
             let det = larmorx_core::vnl_fixed::determinant::<f32>(&full, n);
             let bright = matches!(label, 16 | 28 | 60) && of[0] > 90.0;

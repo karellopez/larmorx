@@ -43,7 +43,7 @@ pub struct Regional {
 
 impl Regional {
     /// The regional classifier at node-grid point `c` (§4.8 step 1), with ventral DC and brain
-    /// stem classes above 90 relabelled `wm`. Its sums and quotients in single precision.
+    /// stem classes above 90 relabelled `wm`. Its sums and products in single precision.
     pub fn new(atlas: &Atlas, c: [usize; 3], wm: u16) -> Regional {
         let mut acc: Vec<(u16, [f32; 3])> = Vec::new();
         let nd = atlas.node_dims;
@@ -80,7 +80,9 @@ impl Regional {
         acc.sort_by_key(|e| e.0);
         let mut r = Regional::default();
         for (l, [w, sm, sv]) in acc {
-            let (m, v) = (sm / w, sv / w);
+            // (times the weights' reciprocal, kept in single precision: a mean's last place decides a tie)
+            let share = (1.0 / f64::from(w)) as f32;
+            let (m, v) = (sm * share, sv * share);
             let bright = matches!(l, 16 | 28 | 60) && m > 90.0;
             r.label.push(if bright { wm } else { l });
             r.form.push(Form::new(m, v));
@@ -305,8 +307,9 @@ impl LabelTerm {
                 let logd = |x: f64| -0.5 * larmorx_core::math::log(v) - 0.5 * (x - m) * (x - m) / v;
                 let mut refine = |from: f64, to: f64, points: bool| -> Option<f64> {
                     let mut bt: Option<(f64, f64)> = None;
-                    let mut t = from as f32;
-                    while (t as f64) <= to {
+                    // (both ends in single precision: from 0.0000019 the tenth place on, 1.0000019, is the last one)
+                    let (mut t, to) = (from as f32, to as f32);
+                    while t <= to {
                         let yv = p[1] + t as f64;
                         if yv >= h - 1.0 || yv <= 0.0 {
                             break;

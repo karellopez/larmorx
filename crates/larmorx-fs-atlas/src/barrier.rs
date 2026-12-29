@@ -14,6 +14,7 @@
 
 use std::ops::{Add, Div, Mul, Sub};
 
+use larmorx_core::math::exp_glibc;
 use larmorx_core::wide::{self, Kernel};
 
 use crate::reg::{D3, P3};
@@ -708,25 +709,43 @@ fn all(s: &Rows3, r: std::ops::Range<usize>) -> [&[f32]; 3] {
 }
 
 /// A parallelepiped's weight in the direction, `(k / o) / (1 + exp(k a / o))` for the volume `a` and the original one
-/// `o`, the exponent at most 200: in double, then rounded; 0 where it has none.
+/// `o`, the exponent at most 200: in double, then rounded; 0 where it has none. The exponential is glibc's where its last
+/// place counts.
 #[inline(always)]
 fn weight<const N: usize>(a: V<N>, o: V<N>, k: f64) -> V<N> {
     let share = a / o;
     let mut w = [0.0f32; N];
+    let mut near = false;
     for l in 0..N {
         let y = k * f64::from(share.0[l]);
         let y = if y < 200.0 { y } else { 200.0 };
         // (-60 stands for all below: 1 + exp(-60) is 1)
         let y = if y > -60.0 { y } else { -60.0 };
         let o = o.0[l];
-        let v = ((k / f64::from(o)) / (1.0 + exp_neg(-y))) as f32;
+        let v = (k / f64::from(o)) / (1.0 + exp_neg(-y));
+        near |= near_the_middle(v);
         w[l] = if (o == 0.0) | share.0[l].is_nan() {
             0.0
         } else {
-            v
+            v as f32
         };
     }
+    if near {
+        // (once in ten million)
+        for l in 0..N {
+            if w[l] != 0.0 {
+                let y = (k * f64::from(share.0[l])).min(200.0);
+                w[l] = ((k / f64::from(o.0[l])) / (1.0 + exp_glibc(y))) as f32;
+            }
+        }
+    }
     V(w)
+}
+
+/// Whether a last place or eight of the double decides which single-precision number is the nearest.
+#[inline(always)]
+fn near_the_middle(v: f64) -> bool {
+    (v.to_bits() & 0x1fff_ffff).wrapping_sub(0x1000_0000 - 8) <= 16
 }
 
 /// `v` where the weight `w` is not 0, else 0 (the areas may not be finite there).
@@ -1264,6 +1283,40 @@ mod tests {
             );
         }
         assert_eq!(exp_neg(0.0), 1.0);
+    }
+
+    /// A weight is the one glibc's exponential gives, also where a last place of the double decides.
+    #[test]
+    fn weights_are_the_exponentials() {
+        let plain = |a: f32, o: f32, k: f64| {
+            let y = (k * f64::from(a / o)).min(200.0);
+            (k / f64::from(o)) / (1.0 + exp_glibc(y))
+        };
+        let (mut seen, mut near) = (0u32, 0u32);
+        for i in 0..4_000_000u32 {
+            // (volumes from -1.4 to 2.6, in steps of a prime share)
+            let a = (f64::from(i.wrapping_mul(2_654_435_761)) / 4_294_967_296.0 * 4.0 - 1.4) as f32;
+            let o = 1.0 + (i % 1021) as f32 * 1.7e-4;
+            let want = plain(a, o, 20.0);
+            let got = weight(V([a; 1]), V([o; 1]), 20.0).0[0];
+            assert_eq!(
+                got.to_bits(),
+                (want as f32).to_bits(),
+                "volume {a}, original {o}"
+            );
+            seen += 1;
+            near += u32::from((want.to_bits() & 0x1fff_ffff).abs_diff(0x1000_0000) < 1 << 12);
+        }
+        assert!(seen == 4_000_000 && near > 10, "{near} near the middle");
+        // the double's last places on both sides of the middle between two single-precision numbers
+        let middle = f64::from(1.5f32) + f64::from(f32::EPSILON) * 0.5;
+        for k in 0..9u64 {
+            assert!(near_the_middle(f64::from_bits(middle.to_bits() + k)));
+            assert!(near_the_middle(f64::from_bits(middle.to_bits() - k)));
+        }
+        assert!(!near_the_middle(f64::from_bits(middle.to_bits() + 9)));
+        assert!(!near_the_middle(f64::from_bits(middle.to_bits() - 9)));
+        assert!(!near_the_middle(1.5));
     }
 
     /// The rows' speed (run by hand: `cargo test --release -p larmorx-fs-atlas lanes_speed -- --ignored

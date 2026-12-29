@@ -2,7 +2,7 @@
  "environment": {
   "cpu": "AMD Ryzen 9 7945HX with Radeon Graphics",
   "larmorx": "0.1.0rc1",
-  "larmorx_commit": "ddc2bf71cbf5",
+  "larmorx_commit": "a2a1f548a860",
   "larmorx_testdata_commit": "c9e326c56e38",
   "logical_cpus": 32,
   "os": "Linux-6.8.0-138-generic-x86_64-with-glibc2.35",
@@ -38,7 +38,7 @@
    "reported": {
     "how they compare": 62
    },
-   "seconds": 2.365,
+   "seconds": 1.394,
    "status": "pass"
   },
   {
@@ -54,7 +54,7 @@
    "reported": {
     "how they compare": 39
    },
-   "seconds": 1.686,
+   "seconds": 1.196,
    "status": "pass"
   },
   {
@@ -70,7 +70,7 @@
    "reported": {
     "how they compare": 45
    },
-   "seconds": 2.208,
+   "seconds": 1.404,
    "status": "pass"
   },
   {
@@ -86,7 +86,7 @@
    "reported": {
     "how they compare": 52
    },
-   "seconds": 4.044,
+   "seconds": 2.646,
    "status": "pass"
   },
   {
@@ -102,7 +102,7 @@
    "reported": {
     "how they compare": 57
    },
-   "seconds": 5.317,
+   "seconds": 3.455,
    "status": "pass"
   },
   {
@@ -118,7 +118,7 @@
    "reported": {
     "how they compare": 2
    },
-   "seconds": 1.354,
+   "seconds": 0.836,
    "status": "pass"
   },
   {
@@ -134,7 +134,7 @@
    "reported": {
     "how they compare": 74
    },
-   "seconds": 4.328,
+   "seconds": 2.913,
    "status": "pass"
   },
   {
@@ -150,7 +150,7 @@
    "reported": {
     "how they compare": 61
    },
-   "seconds": 3.817,
+   "seconds": 2.745,
    "status": "pass"
   },
   {
@@ -166,7 +166,7 @@
    "reported": {
     "how they compare": 32
    },
-   "seconds": 2.521,
+   "seconds": 1.865,
    "status": "pass"
   },
   {
@@ -182,7 +182,7 @@
    "reported": {
     "how they compare": 478
    },
-   "seconds": 35.553,
+   "seconds": 24.817,
    "status": "pass"
   },
   {
@@ -198,7 +198,7 @@
    "reported": {
     "how they compare": 4
    },
-   "seconds": 11.146,
+   "seconds": 7.855,
    "status": "pass"
   },
   {
@@ -214,7 +214,7 @@
    "reported": {
     "how they compare": 4
    },
-   "seconds": 16.398,
+   "seconds": 9.354,
    "status": "pass"
   },
   {
@@ -230,7 +230,7 @@
    "reported": {
     "how they compare": 4
    },
-   "seconds": 8.919,
+   "seconds": 6.756,
    "status": "pass"
   },
   {
@@ -246,7 +246,7 @@
    "reported": {
     "how they compare": 1
    },
-   "seconds": 58.563,
+   "seconds": 47.064,
    "status": "pass"
   }
  ],

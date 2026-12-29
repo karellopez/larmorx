@@ -67,6 +67,14 @@ def label(points: list[int]) -> str:
     return f"#!ascii label  , from subject x vox2ras=TkReg\n{len(points)}\n{lines}"
 
 
+def gifti(path: Path, v: np.ndarray) -> None:
+    """A GIFTI file of a number a vertex."""
+    import nibabel as nib
+
+    one = nib.gifti.GiftiDataArray(v.astype(np.float32), intent="NIFTI_INTENT_SHAPE", datatype="NIFTI_TYPE_FLOAT32")  # fmt: skip
+    nib.save(nib.gifti.GiftiImage(darrays=[one]), str(path))
+
+
 def fill(where: Path) -> None:
     rng = np.random.default_rng(41)
     (where / "dir").mkdir()
@@ -84,6 +92,8 @@ def fill(where: Path) -> None:
         "old.crv": curvature(bits(np.arange(9)), magic=b"\x00\x00\x09"), "c.curv": curvature(bits(np.arange(9) * 0.5)), "lh.area": curvature(bits(rng.random(n))),
         "in.label": label([3, 1, 7, 7, 100]).encode(), "out.label": label([3, 250, -1]).encode(), "none.label": label([]).encode(), "bad.label": b"hello\n", "every.label": label(list(range(200))).encode(),
     }  # fmt: skip
+    for name, count in (("g.gii", 200), ("few.gii", 7)):
+        gifti(where / name, rng.normal(size=count))
     for name, b in files.items():
         (where / name).write_bytes(b) if not name.endswith(".mgz") else mgh.write(where / name, b)
 
@@ -113,6 +123,10 @@ LINES: dict[str, tuple[str, list[str]]] = {
         *(f"{i} {a} {j}" for a in ("add",) for i in ("a.mgz", "u.mgz", "s.mgz", "i.mgz", "frames.mgz", "turned.mgz", "small.mgz", "tags.mgz", "overlay.mgz", "w.crv", "five.crv") for j in ("a.mgz", "u.mgz", "turned.mgz", "small.mgz", "tags.mgz", "frames.mgz", "w.crv", "c.curv", "overlay.mgz")),
         *(f"{i} add 1" for i in ("empty.crv", "short.crv", "less.crv", "old.crv", "c.curv", "lh.area", "missing.mgz", "missing.crv", "cut.mgz", "text.mgz", "none.txt", "dir", "2", "missing", "./2")), *(f"w.crv add {i}" for i in ("empty.crv", "short.crv", "less.crv", "old.crv", "missing.crv", "none.txt", "dir", "missing", "lh.area", "2")),
         *(f"a.mgz add {i}" for i in ("missing.mgz", "cut.mgz", "text.mgz", "none.txt", "2", "empty.crv")), "u.mgz mul 1.5", "tags.mgz sqr", "tags.mgz mul a.mgz", "a.mgz mul tags.mgz", "s.mgz andbw i.mgz", "i.mgz orbw 1e12", "i.mgz andbw nan"]),
+    "gifti": ("GIFTI's files, read and written", [
+        *(f"{e} -o {o} {i} {a}" for e in ("", "-e") for o in ("x.gii", "x.shape.gii") for i, a in (("overlay.mgz", "abs"), ("w.crv", "sqr"), ("g.gii", "mul 2"), ("a.mgz", "sqr"))),
+        *(f"-o x.gii {x}" for x in ("overlay.mgz add g.gii", "g.gii mul g.gii", "g.gii mul w.crv", "g.gii add few.gii", "frames.mgz abs", "one.mgz sqr", "u.mgz abs", "-l in.label w.crv norm", "-l in.label g.gii set overlay.mgz")),
+        "-o x.mgz g.gii sqr", "-o x.crv g.gii sqr", "g.gii sqr", "g.gii stats", "-o s.txt g.gii ascii", "-o g.gii g.gii mul 3", "-o no/x.gii g.gii abs", "-o dir.gii/x.gii g.gii abs", "-o x.gii missing.gii abs"]),
 }  # fmt: skip
 #: Seeded volumes of each tier, each with one line: their count and seed.
 RANDOM = {"smoke": (80, 1), "standard": (2500, 2)}

@@ -15,7 +15,15 @@ import numpy as np
 
 from larmorx_validation.parity import freesurfer_segreg as segreg
 from larmorx_validation.parity.freesurfer_file_names import available, freesurfer_env, larmorx
-from larmorx_validation.parity.freesurfer_lines import Files, Folder, Lines, folder, undated
+from larmorx_validation.parity.freesurfer_lines import (
+    Files,
+    Folder,
+    Lines,
+    first_difference,
+    folder,
+    run,
+    undated,
+)
 from larmorx_validation.parity.harness import SKIPPED, Case, CaseResult, CheckList, Outcome, Suite
 
 SUITE = "freesurfer-bbr"
@@ -74,7 +82,9 @@ TIMES = re.compile(r"(?m)^(BBR-Run-Time-Sec|OptTimeSec|OptTimeMin|mri_coreg RunT
 
 def mask(text: str) -> str:
     """What the machine and the moment say hidden: the process's number in names, dates, times, the script's own place."""
-    text = re.sub(r"(tmp\.bbregister\.|islta\.|init\.reg\.)\d+", r"\1*", segreg.mask(text))
+    text = re.sub(
+        r"(tmp\.bbregister\.|islta\.|init\.reg\.|/reg0\.|mni152reg\.)\d+", r"\1*", segreg.mask(text)
+    )
     # (`--init-rr`: mri_robust_register's own last line)
     text = re.sub(r"(took) \d+ (minutes and) \d+ (seconds)", r"\1 * \2 * \3", text)
     return TIMES.sub(r"\1 *", DATE.sub("<date>", re.sub(r"\S*bin/bbregister", "bbregister", text)))
@@ -119,6 +129,19 @@ QUICK = "--tol 1e-2 --tol1d 1e-1 --nmax 1"
 ALL = f"{MOV} --bold {REG} {QUICK}"
 HEAD = f"{ALL} --init-header"
 
+
+def installed_fsl() -> Path | None:
+    """FSL, where this machine has it: FreeSurfer's copy of BET is a script that needs its programs."""
+    return next((p for p in (Path.home() / f for f in ("fsl-6.0.7.23", "fsl")) if (p / "bin").is_dir()), None)  # fmt: skip
+
+
+def path(first: str) -> str:
+    """Where the script finds FLIRT and BET: in FreeSurfer's programs, then FSL's."""
+    fsl = installed_fsl()
+    more = [f"{fsl}/share/fsl/bin"] if fsl else []
+    return ":".join([first, *more, "/usr/bin", "/bin"])
+
+
 GROUPS: dict[str, tuple[str, list[str]]] = {
     "messages": ("the command line: the usage, versions, unknown options, missing values, the checks", [
         "FREESURFER_HOME=fs SUBJECTS_DIR=.", "FREESURFER_HOME=fs --s s1 --mov bold.mgz",
@@ -142,6 +165,9 @@ GROUPS: dict[str, tuple[str, list[str]]] = {
         f"{HEAD} --fslmat out.mat", f"{HEAD} --lta deep/out.lta", f"{MOV} --bold --reg deep/er/out.dat {QUICK} --init-header", f"{HEAD} --cost-fail 0.01", f"{HEAD} --cost-fail 100", f"{HEAD} --cost-fail 1e-3", f"{ALL} --init-best --init-best-header --init-best-coreg --cost-fail 100", f"{HEAD} --tmp here", f"{HEAD} --nocleanup", f"{HEAD} --tmpdir here --cleanup", f"{HEAD} --nolog", f"{HEAD} --initcost none/x", f"{HEAD} --threads 2",
         f"{MOV} --bold --reg round.dat {QUICK} --init-header"), f"FSLOUTPUTTYPE=NIFTI_GZ SUBJECTS_DIR=. FREESURFER_HOME=fs TZ=UTC {HEAD} --fslmat out.mat --lta out.lta", f"FSLOUTPUTTYPE=NIFTI_GZ SUBJECTS_DIR=. FREESURFER_HOME=fs TZ=UTC {HEAD} --target-volume bold.mgz --fslmat out.mat", f"FS_OMP_NUM_THREADS=2 {lines(ALL)[0]}"]),
     "feat": ("an FSL folder", lines(f"--feat feat --s s1 {QUICK} --init-coreg", f"FSLDIR=nowhere --feat feat --s s1 {QUICK} --init-header")),
+    "fsl": ("begun with fslregister: by FreeSurfer's own copy of FLIRT with `reproduce`, by larmorx's own FLIRT and BET by default", [f"PATH={path('fs/bin')} FSLDIR={(installed_fsl() or 'fsl') if x.endswith('bet-mov') else 'fsl'} {x}" for x in lines(
+        f"{ALL} --init-fsl", f"{ALL} --init-fsl --fsl-dof 9 --fsl-swap-trans --lta out.lta", f"{ALL} --init-fsl --fsl-bet-mov", f"{ALL} --init-fsl --fsl-bet-mov --no-fsl-bet-mov --fsvol norm --nolog", f"{ALL} --init-fsl --int four.mgz", f"{ALL} --init-best --init-best-fsl --init-best-header",
+        f"--feat feat --s s1 {QUICK} --init-fsl")]),
 }  # fmt: skip
 
 
@@ -159,17 +185,60 @@ def draw(rng: np.random.Generator, where: Path) -> str:
 
 LINES = Lines(PROGRAM, fill, GROUPS, {"smoke": (4, 1), "standard": (80, 2)}, draw, {"mask": mask})
 
+# ---------------------------------------------------------------- begun with FSL's FLIRT
+
+#: How much larger the final cost of a registration may be that began with larmorx's own FLIRT, as a part of FreeSurfer's (the made head is two balls: searches cut
+#: short stop some mm apart on it, with costs that differ by some hundredths), and how far apart the two may move a real head's points on average (mm).
+COSTLIER, NEAR = 0.02, 0.1
+
+
+def fill_fsl(where: Path) -> None:
+    """The subject, and what stands for FSL's standard brain."""
+    fill(where)
+    standard = where / "fsl/data/standard"
+    standard.mkdir(parents=True)
+    brain = nib.load(where / "s1/mri/brainmask.mgz")
+    image = nib.Nifti1Image(np.asanyarray(brain.dataobj)[::2, ::2, ::2], brain.affine @ np.diag([2, 2, 2, 1.0]))  # fmt: skip
+    nib.save(image, standard / "MNI152_T1_2mm_brain.nii.gz")
+
+
+def costlier(mine: Files, theirs: Files) -> float:
+    """How much larger a run's final cost is, as a part of FreeSurfer's; other files than FreeSurfer's: endless."""
+    if set(mine) != set(theirs):
+        return float("inf")
+    costs = [[float(f[k].split()[0]) for k in sorted(f) if k.endswith(".mincost")] for f in (mine, theirs)]  # fmt: skip
+    return max((a / b - 1 for a, b in zip(*costs, strict=True)), default=0.0)
+
+
+def run_fsl(checks: CheckList) -> None:
+    """Every line by both: with ``reproduce`` all is the same; by default the same files, and registrations no worse than FreeSurfer's."""
+    wrong, more = [], []
+    with subject(fill_fsl) as at:
+        chosen = GROUPS["fsl"][1]
+        for line in chosen:
+            r = run(PROGRAM, line, at, mask, 300)
+            if r.reproduce != r.theirs:
+                option = line.split("TZ=UTC ")[-1]
+                wrong.append(f"{option}: {first_difference(r.reproduce, r.theirs)}")
+            same = r.default[0][0] == r.theirs[0][0]
+            more.append(costlier(r.default[1], r.theirs[1]) if same else float("inf"))
+    checks(f"{len(chosen)} lines (reproduce)", not wrong, metric="count", value=len(wrong), threshold=0, detail="; ".join(wrong)[:2000])  # fmt: skip
+    checks("the final cost after larmorx's own FLIRT", max(more) <= COSTLIER, metric="part more", value=round(max(more), 4), threshold=COSTLIER, detail=", ".join(f"{x:+.3f}" for x in more))  # fmt: skip
+
+
 # ---------------------------------------------------------------- whole runs on real heads
 
 #: FreeSurfer's own whole runs, kept by ``validation/investigations/freesurfer-cleanroom-cortex/heads.py whole``.
 WHOLE = segreg.ROOT / "whole"
-#: Head and call: fMRIPrep's (`--init-coreg`, `--init-header`, an array of `mri_coreg`; 6 and 9 parameters), sMRIPrep's for a T2w image, and one
-#: begun with `mri_robust_register`.
+#: Head and call: fMRIPrep's (`--init-coreg`, `--init-header`, an array of `mri_coreg`; 6 and 9 parameters), sMRIPrep's for a T2w image, one
+#: begun with `mri_robust_register` and two with `fslregister`, FSL beside FreeSurfer (its BET takes part in the second).
 CALLS = {
     "sub-01.coreg": "--t2 --6 --init-coreg --initcost @/out.initcost",
     "sub-02.header9": "--t2 --9 --init-header --initcost @/out.initcost",
     "sub-16.array": "--t2 --6 --init-reg {root}/bbr/sub-16/tmp/mri_coreg.lta --initcost @/out.initcost",
     "sub-16.robust": "--t2 --6 --init-rr --initcost @/out.initcost",
+    "sub-01.fsl": "--t2 --6 --init-fsl --initcost @/out.initcost",
+    "sub-RS001.fsl-bet": "--bold --6 --init-fsl --fsl-bet-mov --initcost @/out.initcost",
     "sub-RS001.reports": "--bold --12 --init-coreg --o @/out.mgz --fslmat @/out.mat --rms @/out.rms --surf-cost @/out.cost --epi-mask",
     "sub-CTS203.t2w": "--t2 --init-coreg --6 --gm-proj-abs 2 --wm-proj-abs 1",
 }  # fmt: skip
@@ -194,6 +263,11 @@ def results(to: Path) -> dict[str, bytes]:
         elif p.suffix in (".mgh", ".mgz"):
             image = nib.MGHImage.from_bytes(p.read_bytes()) if p.suffix == ".mgh" else nib.load(p)
             b = image.header.binaryblock[:284] + np.asarray(image.dataobj).tobytes()
+        elif p.suffix == ".nii":
+            # (what follows the header holds the command line, the folder's name in it)
+            image = nib.load(p)
+            image.header["vox_offset"] = 0
+            b = image.header.binaryblock + np.asarray(image.dataobj).tobytes()
         out[name] = b
     return out
 
@@ -201,28 +275,47 @@ def results(to: Path) -> dict[str, bytes]:
 def steady(text: str) -> list[str]:
     hidden = ("cd ", "cwd ", "user ", "hostname ", "Linux ", "FREESURFER_HOME ", "larmorx: ")
     text = re.sub(r"(--nthreads |(?m:^)nthreads )\d+", r"\1*", mask(text))
+    # (`fslregister` names the folder it was started in)
+    text = re.sub(r"(?m)^/\S+$", "<folder>", text)
     return [x for x in text.splitlines() if not x.startswith(hidden)]
 
 
-def compare_whole(name: str, run: Callable[[list[str]], str]) -> list[str]:
-    """A whole run again by ``run`` (the arguments to the standard output): the files and lines that differ from FreeSurfer's."""
-    theirs = results(WHOLE / name)
+def again(name: str, run: Callable[[list[str]], str]) -> dict[str, bytes]:
+    """The results of a whole run by ``run`` (the arguments to the standard output)."""
     with tempfile.TemporaryDirectory() as made:
         to = Path(made)
         said = run(arguments(name, to))
         (to / "out.said").write_text(said)
-        mine = results(to)
+        return results(to)
+
+
+def compare_whole(name: str, run: Callable[[list[str]], str]) -> list[str]:
+    """A whole run again: the files and lines that differ from FreeSurfer's."""
+    theirs, mine = results(WHOLE / name), again(name, run)
     return [k for k in sorted(set(mine) | set(theirs)) if mine.get(k) != theirs.get(k)]
+
+
+def away(name: str, run: Callable[[list[str]], str]) -> float:
+    """A whole run again: how far its registration moves the head's points from where FreeSurfer's puts them, on average (mm)."""
+    from larmorx_validation.parity.freesurfer_fslregister import apart
+
+    return apart(results(WHOLE / name)["out.dat"], again(name, run)["out.dat"])[0]
 
 
 def run_head(name: str, checks: CheckList) -> None:
     for mode, threads in (("reproduce", 1), ("fix", 4)):
         home = freesurfer_env()["FREESURFER_HOME"]
-        env = {"SUBJECTS_DIR": str(segreg.ROOT / "heads"), "FS_OMP_NUM_THREADS": str(threads), "FREESURFER_HOME": home, "FSLOUTPUTTYPE": "NIFTI_GZ", "USER": "someone"}  # fmt: skip
+        env = {"SUBJECTS_DIR": str(segreg.ROOT / "heads"), "FS_OMP_NUM_THREADS": str(threads), "FREESURFER_HOME": home, "FSLOUTPUTTYPE": "NIFTI_GZ", "USER": "someone", "PATH": path(f"{home}/bin")}  # fmt: skip
+        if fsl := installed_fsl():
+            env["FSLDIR"] = str(fsl)
 
         def run(words: list[str], env: dict[str, str] = env, mode: str = mode) -> str:
             return larmorx(PROGRAM, words, segreg.ROOT, env, mode)[0][1]
 
+        if mode == "fix" and "--init-fsl" in CALLS[name]:
+            how_far = away(name, run)
+            checks(f"{CALLS[name].split(' --initcost')[0]} ({mode}, {threads} threads): the registration after larmorx's own FLIRT", how_far <= NEAR, metric="mm", value=round(how_far, 4), threshold=NEAR)  # fmt: skip
+            continue
         bad = compare_whole(name, run)
         checks(f"{CALLS[name].split(' --initcost')[0]} ({mode}, {threads} threads): every file and line", not bad, metric="differ", value=len(bad), threshold=0, detail=", ".join(bad))  # fmt: skip
 
@@ -230,11 +323,16 @@ def run_head(name: str, checks: CheckList) -> None:
 # ---------------------------------------------------------------- the suite
 
 
+def fslregister_there() -> bool:
+    """Whether this checkout has the clean room of ``fslregister`` (the ninth chain's, batch 181), which ``--init-fsl`` runs."""
+    return (Path(__file__).parents[4] / "crates/larmorx-fs-cortex/src/fslregister").is_dir()
+
+
 def cases(tier: str) -> list[Case]:
     if available():
         return []
-    out = LINES.cases(tier)
-    there = [n for n in CALLS if (WHOLE / n / "seconds").exists()]
+    out = [c for c in LINES.cases(tier) if c.id != "fsl" or fslregister_there()]
+    there = [n for n in CALLS if (WHOLE / n / "seconds").exists() and (fslregister_there() or "fsl" not in n)]  # fmt: skip
     for name in there[1:2] if tier == "smoke" else there:
         out.append(Case(f"whole-{name}", "recorded", "a whole run on a real head", ("head", name)))
     return out
@@ -246,6 +344,8 @@ def run_case(case: Case, checks: CheckList) -> None:
     kind, what = case.payload
     if kind == "head":
         run_head(what, checks)
+    elif what == "fsl":
+        run_fsl(checks)
     else:
         segreg.run_lines(case, checks, LINES, subject)
 

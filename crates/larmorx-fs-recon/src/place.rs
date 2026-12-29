@@ -282,7 +282,7 @@ impl Stage<'_> {
             self.gii(&format!("{h}.pial.{kind}")),
             self.gii(&format!("{h}.pial")),
         );
-        let _ = self.link(to.as_bytes(), name.as_bytes(), true);
+        self.aside(&words!["ln", "-sf", to, name]);
         self.enter("mri");
     }
 
@@ -317,7 +317,7 @@ impl Stage<'_> {
 
     /// `-conf2hires`: the white and the outer surface from the image at its own voxels.
     fn fine_surfaces(&mut self) -> Result<(), Stop> {
-        let _ = std::fs::write(path_of(&self.at("scripts/DoConf2Hires")), b"");
+        self.noted("scripts/DoConf2Hires", Vec::new());
         let g = &self.o.given;
         let bright = self.o.high_myelin.as_ref();
         let line = words![
@@ -339,7 +339,7 @@ impl Stage<'_> {
         self.say(To::BOTH, line.join(&b' '));
         self.work(&line)?;
         let text = text![line.join(&b' '), b"\n"];
-        let _ = std::fs::write(path_of(&self.at("touch/conf2hires")), text);
+        self.noted("touch/conf2hires", text);
         Ok(())
     }
 
@@ -353,7 +353,7 @@ impl Stage<'_> {
         self.enter("scripts");
         let made = self.at(&format!("mri/{kind}.mgz"));
         let norm = self.at(&format!("mri/{kind}.norm.mgz"));
-        if self.o.dry || !path_of(&made).exists() {
+        if self.o.dry || !self.there(&made) {
             self.second_volume(kind, &norm)?;
         }
         let brain = self.at("mri/brain.finalsurfs.mgz");
@@ -376,6 +376,7 @@ impl Stage<'_> {
         let auto = self.at(&format!("mri/transforms/{kind}raw.auto.lta"));
         let lta = self.at(&format!("mri/transforms/{kind}raw.lta"));
         if !self.second_long(kind, &lta)? {
+            self.ready(&lta)?;
             let edited = path_of(&auto).exists() && path_of(&lta).exists() && !alike(&auto, &lta);
             let made = if self.long() { &lta } else { &auto };
             let line = words![

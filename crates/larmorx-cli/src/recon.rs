@@ -271,7 +271,8 @@ fn words<'a>(to: &mut dyn Write, words: impl ExactSizeIterator<Item = &'a [u8]>)
 fn send(to: &mut ChildStdin, call: &Call) -> io::Result<()> {
     let mut to = BufWriter::new(to);
     words(&mut to, call.argv.iter().map(Vec::as_slice))?;
-    words(&mut to, [call.folder].into_iter())?;
+    let threads = call.threads.unwrap_or(0).to_string();
+    words(&mut to, [call.folder, threads.as_bytes()].into_iter())?;
     let mode: &[u8] = if call.mode.reproduce() {
         b"reproduce"
     } else {
@@ -360,9 +361,13 @@ fn work() -> io::Result<()> {
     let mut calls = BufReader::new(io::stdin());
     let pipe: Pipe = Arc::new(Mutex::new(own_output()?));
     while let Some(argv) = read_words(&mut calls)? {
-        let folder = read_words(&mut calls)?
-            .and_then(|f| f.into_iter().next())
-            .ok_or(io::ErrorKind::UnexpectedEof)?;
+        let mut place = read_words(&mut calls)?.unwrap_or_default().into_iter();
+        let folder = place.next().ok_or(io::ErrorKind::UnexpectedEof)?;
+        // (its share of the run's threads: the program's words name all of them)
+        let share = place
+            .next()
+            .map(|n| String::from_utf8_lossy(&n).into_owned());
+        larmorx_core::parallel::at_most(share.and_then(|n| n.parse().ok()).filter(|&n| n > 0));
         let env = read_words(&mut calls)?.ok_or(io::ErrorKind::UnexpectedEof)?;
         let env = Environment::from_pairs(env.as_chunks::<2>().0.iter().map(|p| (&p[0], &p[1])));
         let mut args = argv.iter().map(|a| String::from_utf8_lossy(a).into_owned());

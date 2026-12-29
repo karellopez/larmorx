@@ -8,6 +8,7 @@ use larmorx_core::defects::UpstreamDefects;
 use larmorx_fs_core::files::path_of;
 use larmorx_fs_core::{Environment, Process, Stop};
 
+use crate::engine::{Engine, How};
 use crate::options::Options;
 use crate::programs::{Call, Ended, Programs, Stream};
 use crate::system::{self, Clocked, date, real, why};
@@ -22,6 +23,8 @@ impl To {
     pub const LOG: To = To(2);
     pub const COMMANDS: To = To(4);
     pub const STATUS: To = To(8);
+    /// Standard error.
+    pub const ERR: To = To(16);
     /// Standard output and the log.
     pub const BOTH: To = To(3);
     /// These and the list of commands.
@@ -87,6 +90,10 @@ pub(crate) struct Stage<'a> {
     /// The texts of `recon-config.yaml` and `unknown-args.txt`.
     pub parameters: [Option<Vec<u8>>; 2],
     pub later: std::cell::RefCell<Vec<u8>>,
+    /// What runs side by side.
+    pub engine: Engine,
+    /// The options of a person's own that programs got.
+    pub theirs: std::cell::RefCell<Vec<Line>>,
 }
 
 impl Stage<'_> {
@@ -108,19 +115,45 @@ impl Stage<'_> {
 
     /// Whether there is a file of this name (from the folder that the script is in).
     pub fn there(&self, name: impl AsRef<[u8]>) -> bool {
-        path_of(&self.here(name.as_ref())).exists()
+        let name = self.here(name.as_ref());
+        let coming = self.engine.there(&crate::files::plain(&name));
+        coming.unwrap_or_else(|| path_of(&name).exists())
     }
 
     /// Whether a file must be made: it is not there, or older than one of its sources; always with `-force`.
-    pub fn needed(&self, target: impl AsRef<[u8]>, sources: &[Vec<u8>]) -> bool {
+    pub fn needed(&mut self, target: impl AsRef<[u8]>, sources: &[Vec<u8>]) -> bool {
+        self.outdated(target, sources) || self.o.force
+    }
+
+    /// Whether a file is not there or older than one of its sources, when all that the script has asked for so far is done.
+    pub fn outdated(&mut self, target: impl AsRef<[u8]>, sources: &[Vec<u8>]) -> bool {
+        let target = self.here(target.as_ref());
         let sources: Vec<Vec<u8>> = sources.iter().map(|s| self.here(s)).collect();
-        self.o.force || system::outdated(&self.here(target.as_ref()), &sources)
+        if !self.engine.open() {
+            return system::outdated(&target, &sources);
+        }
+        let plain: Vec<Vec<u8>> = sources.iter().map(|s| crate::files::plain(s)).collect();
+        let made = crate::files::plain(&target);
+        let old = !self.there(&target)
+            || sources.iter().zip(&plain).any(|(s, name)| {
+                let older = self.engine.older(&made, name);
+                !self.there(s)
+                    || older.unwrap_or_else(|| system::outdated(&target, std::slice::from_ref(s)))
+            });
+        self.engine.follows(made, plain);
+        old
     }
 
     // ------------------------------------------------------------------ texts
 
     /// Text as it is.
     pub fn put(&mut self, to: To, text: &[u8]) {
+        if self.text_later(to, text) {
+            return;
+        }
+        if to.has(To::ERR) {
+            self.p.put_err(text);
+        }
         if to.has(To::OUT) || self.texts.told && to.has(To::LOG) {
             self.p.put_out(text);
         }
@@ -173,6 +206,12 @@ impl Stage<'_> {
     }
 
     fn titled(&mut self, dashes: usize, name: &str, to: To) {
+        // (the time is that at which all before it is done)
+        let name = name.to_owned();
+        self.later(move |s| s.titled_now(dashes, &name, to));
+    }
+
+    fn titled_now(&mut self, dashes: usize, name: &str, to: To) {
         if dashes > 0 {
             self.say(To::ALL, format!("#{}", "-".repeat(dashes)));
         }
@@ -223,7 +262,18 @@ impl Stage<'_> {
         if self.p.mode().reproduce() && words == [b"-n".to_vec()] {
             return Vec::new();
         }
+        if !words.is_empty() {
+            self.theirs.borrow_mut().push(words.clone());
+        }
         words
+    }
+
+    /// Whether a command has options of a person's own.
+    pub fn has_own(&self, line: &Line) -> bool {
+        let theirs = self.theirs.borrow();
+        theirs
+            .iter()
+            .any(|own| line.windows(own.len()).any(|w| w == own.as_slice()))
     }
 
     /// One of recon-all's small scripts: what it printed and its status.
@@ -244,12 +294,20 @@ impl Stage<'_> {
             .split_inclusive(|&c| c == b'\n')
             .partition(|l| l.starts_with(NOTICE));
         self.later.borrow_mut().extend(notices.concat());
-        self.p.put_err(&said.concat());
+        self.put(To::ERR, &said.concat());
         (out, status)
     }
 
     /// Runs a command where it stands, both its streams told and logged, its time after it.
     pub fn run(&mut self, line: &Line) -> Result<Ended, Stop> {
+        if self.engine.open() {
+            let how = How {
+                told: Some((To::BOTH, To::BOTH)),
+                clock: true,
+                asked: true,
+            };
+            return Ok(self.asked_for(line, how)?.0);
+        }
         let clock = Clocked::start(self.p, line);
         let ended = self.untimed(line, To::BOTH, To::BOTH)?;
         if let Some(clock) = clock {
@@ -261,6 +319,14 @@ impl Stage<'_> {
 
     /// Runs a command; its standard output and its standard error go there.
     pub fn untimed(&mut self, line: &Line, out: To, err: To) -> Result<Ended, Stop> {
+        if self.engine.open() {
+            let how = How {
+                told: Some((out, err)),
+                clock: false,
+                asked: true,
+            };
+            return Ok(self.asked_for(line, how)?.0);
+        }
         self.p.flush();
         let (programs, env, folder, mode) = (
             self.programs,
@@ -273,6 +339,7 @@ impl Stage<'_> {
             folder: &folder,
             env: &env,
             mode,
+            threads: None,
         };
         let ended = programs.run(&call, &mut |from, text| {
             match from {
@@ -294,6 +361,40 @@ impl Stage<'_> {
 
     /// Runs a command without its clock and gives back what it says, untold, with its status.
     pub fn heard(&mut self, line: &Line) -> Result<(Vec<u8>, i32), Stop> {
+        let (said, ended) = self.overheard(line)?;
+        Ok((said, ended.status))
+    }
+
+    /// A command that the script waits for: how it ended and what it said where that is not told.
+    fn asked_for(
+        &mut self,
+        line: &Line,
+        how: How,
+    ) -> Result<(Ended, Vec<(Stream, Vec<u8>)>), Stop> {
+        let id = self.hand_over(line, how, Vec::new(), None);
+        let (ended, said) = self.await_end(id)?;
+        // (its notices and the words for a program that cannot be started are told in its place)
+        let ended = match ended {
+            Ok(ended) => ended,
+            Err(_) => Ended {
+                status: 1,
+                ..Ended::default()
+            },
+        };
+        Ok((ended, said))
+    }
+
+    /// What a command says on its two streams apart, untold.
+    pub fn answered(&mut self, line: &Line) -> Result<(Vec<(Stream, Vec<u8>)>, Ended), Stop> {
+        if self.engine.open() {
+            let how = How {
+                told: None,
+                clock: false,
+                asked: true,
+            };
+            let (ended, said) = self.asked_for(line, how)?;
+            return Ok((said, ended));
+        }
         let mut said = Vec::new();
         let (programs, env, folder, mode) = (
             self.programs,
@@ -306,32 +407,18 @@ impl Stage<'_> {
             folder: &folder,
             env: &env,
             mode,
+            threads: None,
         };
-        let ended = programs.run(&call, &mut |_, text| said.extend_from_slice(text));
+        let ended = programs.run(&call, &mut |from, text| said.push((from, text.to_vec())));
         let ended = self.ended(line, ended)?;
-        Ok((said, ended.status))
+        Ok((said, ended))
     }
 
     /// Runs a command and gives back what it says, untold, and how it ended.
     pub fn overheard(&mut self, line: &Line) -> Result<(Vec<u8>, Ended), Stop> {
-        let mut said = Vec::new();
-        let (programs, env, folder, mode) = (
-            self.programs,
-            self.env.clone(),
-            self.folder.clone(),
-            self.p.mode(),
-        );
-        let call = Call {
-            argv: line,
-            folder: &folder,
-            env: &env,
-            mode,
-        };
-        let ended = programs.run(&call, &mut |_, text| {
-            said.extend_from_slice(text);
-        });
-        let ended = self.ended(line, ended)?;
-        Ok((said, ended))
+        let (said, ended) = self.answered(line)?;
+        let said: Vec<Vec<u8>> = said.into_iter().map(|(_, text)| text).collect();
+        Ok((said.concat(), ended))
     }
 
     /// A surface's name as the script writes it: `.gii` at its end with `-gii`.
@@ -361,7 +448,7 @@ impl Stage<'_> {
     }
 
     /// The defects that a program met are told once, at the end of the run.
-    fn notices(&mut self, lines: &[String]) {
+    pub fn notices(&mut self, lines: &[String]) {
         for line in lines {
             if !self.running.iter().any(|l| l == line.as_bytes()) {
                 self.running.push(line.clone().into_bytes());
@@ -379,8 +466,11 @@ impl Stage<'_> {
         if !own_work(line) && !self.programs.has(&name) && !self.o.term.contains(&line[0]) {
             return Err(self.lacking(&name));
         }
+        if self.engine.open() {
+            return self.handed(line, !own_work(line));
+        }
         let ended = if own_work(line) {
-            self.system(line)?
+            self.system(line)
         } else {
             self.run(line)?.status
         };
@@ -391,13 +481,42 @@ impl Stage<'_> {
         }
     }
 
+    /// A command that runs when what it needs is there, its texts in its place.
+    fn handed(&mut self, line: &Line, clock: bool) -> Result<(), Stop> {
+        self.goes_on()?;
+        let how = How {
+            told: Some((To::BOTH, To::BOTH)),
+            clock,
+            asked: false,
+        };
+        let id = self.hand_over(line, how, Vec::new(), None);
+        self.alone(id)
+    }
+
+    /// Work on the subject's files that nothing is said about, whatever becomes of it.
+    pub fn aside(&mut self, line: &Line) {
+        if self.engine.open() {
+            let how = How {
+                told: None,
+                clock: false,
+                asked: true,
+            };
+            self.hand_over(line, how, Vec::new(), None);
+        } else {
+            let _ = system_work(&self.folder, line);
+        }
+    }
+
     /// A command of the system's that runs under the clock too.
     pub fn clocked(&mut self, line: &Line) -> Result<(), Stop> {
         if self.o.dry {
             return Ok(());
         }
+        if self.engine.open() {
+            return self.handed(line, true);
+        }
         let clock = Clocked::start(self.p, line);
-        let status = self.system(line)?;
+        let status = self.system(line);
         if let Some(clock) = clock {
             let text = clock.stop(
                 self.p,
@@ -509,6 +628,9 @@ impl Stage<'_> {
                 format!("Waiting for PID {n} of ({list}) to complete..."),
             );
         }
+        if self.engine.open() {
+            return self.all_handed(jobs, to, &list);
+        }
         self.p.flush();
         let (programs, env, folder, mode) = (self.programs, &self.env, &self.folder, self.p.mode());
         let done: Vec<(Vec<u8>, Vec<Ended>, Vec<std::io::Error>)> = std::thread::scope(|scope| {
@@ -537,8 +659,43 @@ impl Stage<'_> {
         Ok(())
     }
 
-    /// The end at a step that failed: the error exit.
+    /// [`Stage::all_told`] with what else runs side by side.
+    fn all_handed(&mut self, jobs: Vec<Job>, to: To, list: &str) -> Result<(), Stop> {
+        self.goes_on()?;
+        self.group();
+        let mut alone = None;
+        for job in jobs {
+            let mut before = None;
+            for line in job {
+                let head = text![b"\n ", line.join(&b' '), b"\n\n"];
+                if own_work(&line) {
+                    // (done already: only told)
+                    self.put(To::LOG, &head);
+                    continue;
+                }
+                let how = How {
+                    told: Some((To::LOG, To::LOG)),
+                    clock: false,
+                    asked: false,
+                };
+                let id = self.hand_over(&line, how, head, before);
+                before = Some(id);
+                alone = alone.or(self.engine.is_alone(id).then_some(id));
+            }
+        }
+        self.group_over();
+        self.say(to, format!("PIDs ({list}) completed and logs appended."));
+        if alone.is_some() {
+            return self.settle();
+        }
+        Ok(())
+    }
+
+    /// The end at a step that failed: the error exit, unless one before it had failed already.
     pub fn failed(&mut self) -> Stop {
+        if let Err(stop) = self.settle() {
+            return stop;
+        }
         crate::records::error_exit(self);
         Stop::Exit(1)
     }
@@ -563,18 +720,97 @@ impl Stage<'_> {
     /// The command of a step that is done, in `touch`.
     pub fn touch(&mut self, name: &str, line: &Line) {
         let name = self.at(&format!("touch/{name}.touch"));
-        if line.is_empty() {
-            // (the program `touch`: a file that is there keeps its text)
-            if let Ok(file) = appended(&name) {
-                let _ = file.set_modified(std::time::SystemTime::now());
-            }
-            return;
-        }
-        let _ = std::fs::write(path_of(&name), text![line.join(&b' '), b"\n"]);
+        let line = line.clone();
+        self.later(move |_| touched(&name, &line));
+    }
+
+    /// A text file of the run's own, written when all before it is done.
+    pub fn noted(&mut self, name: &str, text: Vec<u8>) {
+        let name = self.at(name);
+        self.later(move |_| {
+            let _ = std::fs::write(path_of(&name), text);
+        });
     }
 
     /// `cp`, `rm -f`, `mv -f` and `ln`: the status, their words for what cannot be done told as the system's programs do.
-    fn system(&mut self, line: &Line) -> Result<i32, Stop> {
+    fn system(&mut self, line: &Line) -> i32 {
+        let (status, said) = system_work(&self.folder, line);
+        self.put(To::BOTH, &said);
+        status
+    }
+
+    /// `ln -s`; `over`: in the place of what is there.
+    pub fn link(&self, to: &[u8], name: &[u8], over: bool) -> Result<(), Vec<u8>> {
+        System(&self.folder).link(to, name, over)
+    }
+
+    pub fn copy(&self, from: &[u8], to: &[u8]) -> Result<(), Vec<u8>> {
+        System(&self.folder).copy(from, to)
+    }
+    /// The options of a hemisphere for the programs of the volume steps: `-lh` where the call is for one.
+    /// (the script gives both where a call names one and then the other, FS-2453).
+    pub fn side_option(&mut self) -> Line {
+        let both = ["lh", "rh"].iter().all(|h| self.o.only.contains(h));
+        if both {
+            let reproduce = self.mode().reproduce();
+            let told = if reproduce {
+                "both hemispheres' flags"
+            } else {
+                "the last one's flag"
+            };
+            self.p.note(&larmorx_core::defects::FS_2453, told);
+            if reproduce {
+                return words![["-lh", "-rh"]];
+            }
+        }
+        words![self.o.one_side().map(|h| format!("-{h}"))]
+    }
+
+    /// `-seed 1234`, unless the call asks for chance.
+    pub fn seed(&self) -> Line {
+        if self.o.seed {
+            words!["-seed", &self.o.seed_value]
+        } else {
+            Vec::new()
+        }
+    }
+
+    pub fn mode(&self) -> UpstreamDefects {
+        self.p.mode()
+    }
+}
+
+/// The command of a step that is done, in its file of `touch`.
+fn touched(name: &[u8], line: &Line) {
+    if line.is_empty() {
+        // (the program `touch`: a file that is there keeps its text)
+        if let Ok(file) = appended(name) {
+            let _ = file.set_modified(std::time::SystemTime::now());
+        }
+        return;
+    }
+    let _ = std::fs::write(path_of(name), text![line.join(&b' '), b"\n"]);
+}
+
+/// The system's small programs in a folder.
+struct System<'a>(&'a [u8]);
+
+/// One of them: its status and its words.
+pub(crate) fn system_work(folder: &[u8], line: &Line) -> (i32, Vec<u8>) {
+    System(folder).run(line)
+}
+
+impl System<'_> {
+    fn here(&self, name: &[u8]) -> Vec<u8> {
+        if system::whole(name) {
+            name.to_vec()
+        } else {
+            text![self.0, b"/", name]
+        }
+    }
+
+    /// `cp`, `rm -f`, `mv -f` and `ln`: the status, their words for what cannot be done told as the system's programs do.
+    fn run(&self, line: &Line) -> (i32, Vec<u8>) {
         let name = line[0].clone();
         let (options, names): (Vec<&Vec<u8>>, Vec<&Vec<u8>>) =
             line[1..].iter().partition(|w| w.starts_with(b"-"));
@@ -594,16 +830,13 @@ impl Stage<'_> {
             ),
             _ => self.moved(&names[0], &names[1]),
         };
-        Ok(match done {
-            Ok(()) => 0,
-            Err(text) => {
-                self.put(To::BOTH, &text);
-                1
-            }
-        })
+        match done {
+            Ok(()) => (0, Vec::new()),
+            Err(text) => (1, text),
+        }
     }
 
-    pub fn copy(&self, from: &[u8], to: &[u8]) -> Result<(), Vec<u8>> {
+    fn copy(&self, from: &[u8], to: &[u8]) -> Result<(), Vec<u8>> {
         let (source, mut target) = (path_of(&self.here(from)), path_of(&self.here(to)));
         let said = |what: &str, name: &[u8], e: &std::io::Error| {
             text![b"cp: ", what, b" '", name, b"': ", why(e), b"\n"]
@@ -638,7 +871,7 @@ impl Stage<'_> {
     }
 
     /// `ln -s`; `over`: in the place of what is there.
-    pub fn link(&self, to: &[u8], name: &[u8], over: bool) -> Result<(), Vec<u8>> {
+    fn link(&self, to: &[u8], name: &[u8], over: bool) -> Result<(), Vec<u8>> {
         let place = path_of(&self.here(name));
         if over {
             let _ = std::fs::remove_file(&place);
@@ -653,42 +886,10 @@ impl Stage<'_> {
             ]
         })
     }
-
-    /// The options of a hemisphere for the programs of the volume steps: `-lh` where the call is for one.
-    /// (the script gives both where a call names one and then the other, FS-2453).
-    pub fn side_option(&mut self) -> Line {
-        let both = ["lh", "rh"].iter().all(|h| self.o.only.contains(h));
-        if both {
-            let reproduce = self.mode().reproduce();
-            let told = if reproduce {
-                "both hemispheres' flags"
-            } else {
-                "the last one's flag"
-            };
-            self.p.note(&larmorx_core::defects::FS_2453, told);
-            if reproduce {
-                return words![["-lh", "-rh"]];
-            }
-        }
-        words![self.o.one_side().map(|h| format!("-{h}"))]
-    }
-
-    /// `-seed 1234`, unless the call asks for chance.
-    pub fn seed(&self) -> Line {
-        if self.o.seed {
-            words!["-seed", &self.o.seed_value]
-        } else {
-            Vec::new()
-        }
-    }
-
-    pub fn mode(&self) -> UpstreamDefects {
-        self.p.mode()
-    }
 }
 
 /// Whether a command is one of the system's small programs, which recon-all runs without its clock.
-fn own_work(line: &Line) -> bool {
+pub(crate) fn own_work(line: &Line) -> bool {
     matches!(
         line.first().map(Vec::as_slice),
         Some(b"cp" | b"rm" | b"ln" | b"mv")
@@ -714,6 +915,7 @@ fn beside(
             folder,
             env,
             mode,
+            threads: None,
         };
         match programs.run(&call, &mut |_, t| text.extend_from_slice(t)) {
             Ok(ended) => {

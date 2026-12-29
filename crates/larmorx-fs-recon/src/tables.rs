@@ -292,7 +292,7 @@ impl Stage<'_> {
 
     /// The estimate of the head's size needs the Talairach transform.
     fn etiv(&mut self) -> Option<&'static str> {
-        if path_of(&self.at("mri/transforms/talairach.xfm")).exists() {
+        if self.there(self.at("mri/transforms/talairach.xfm")) {
             return Some("--etiv");
         }
         self.put(To::BOTH, &text![b"\n", NO_ETIV]);
@@ -301,8 +301,8 @@ impl Stage<'_> {
 
     fn wmparc_table(&mut self) -> Result<(), Stop> {
         self.enter("");
-        let etiv = path_of(&self.at("mri/transforms/talairach.xfm"))
-            .exists()
+        let etiv = self
+            .there(self.at("mri/transforms/talairach.xfm"))
             .then_some("--etiv");
         if etiv.is_none() {
             self.put(To::BOTH, NO_ETIV.as_bytes());
@@ -431,7 +431,7 @@ impl Stage<'_> {
         if self.o.steps.has(Step::SegStats) {
             self.title(LONG, "ASeg Stats");
             self.go("");
-            let there = |s: &Stage, n: &str| path_of(&s.at(n)).exists();
+            let there = |s: &Stage, n: &str| s.there(s.at(n));
             let ribbon = there(self, "mri/ribbon.mgz");
             if !ribbon {
                 self.put(To::BOTH, b"\nINFO: mri_segstats will not calculate Supratentorial\n      due to missing ribbon.mgz file\n");
@@ -503,8 +503,8 @@ impl Stage<'_> {
         }
         if self.o.steps.has(Step::AparcAsegStats) {
             self.title(LONG, "AParcASeg Stats");
-            let etiv = path_of(&self.at("mri/transforms/talairach.xfm"))
-                .exists()
+            let etiv = self
+                .there(self.at("mri/transforms/talairach.xfm"))
                 .then_some("--etiv");
             if etiv.is_none() {
                 self.put(To::BOTH, NO_ETIV.as_bytes());
@@ -630,16 +630,15 @@ impl Stage<'_> {
             };
             // (without a word, unlike the two below)
             if !self.o.dry {
-                let old = self.here(format!("{h}.mpm.vpnl.annot").as_bytes());
-                let _ = std::fs::remove_file(path_of(&old));
+                self.aside(&words!["rm", "-f", format!("{h}.mpm.vpnl.annot")]);
             }
             colours(self, "colortable_vpnl.txt", "mpm.vpnl", "", true)?;
             for group in [GROUPS[0], GROUPS[1], GROUPS[2]] {
                 self.average_labels(h, group, ".thresh")?;
             }
-            self.without(&format!("./{h}.BA_exvivo.annot"));
+            self.without(&format!("./{h}.BA_exvivo.annot"))?;
             colours(self, "colortable_BA.txt", "BA_exvivo", "", false)?;
-            self.without(&format!("./{h}.BA_exvivo.thresh.annot"));
+            self.without(&format!("./{h}.BA_exvivo.thresh.annot"))?;
             colours(
                 self,
                 "colortable_BA_thresh.txt",
@@ -679,10 +678,15 @@ impl Stage<'_> {
     }
 
     /// An annotation of an earlier run goes before it is made again.
-    fn without(&mut self, name: &str) {
-        if !self.o.dry && std::fs::remove_file(path_of(&self.here(name.as_bytes()))).is_ok() {
-            self.p.put_out(format!("removed '{name}'\n").as_bytes());
+    fn without(&mut self, name: &str) -> Result<(), Stop> {
+        if self.o.dry {
+            return Ok(());
         }
+        self.free(name.as_bytes())?;
+        if std::fs::remove_file(path_of(&self.here(name.as_bytes()))).is_ok() {
+            self.put(To::OUT, format!("removed '{name}'\n").as_bytes());
+        }
+        Ok(())
     }
 
     /// Labels of the average subject on the subject's own surface.

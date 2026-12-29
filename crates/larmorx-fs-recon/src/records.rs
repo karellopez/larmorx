@@ -276,6 +276,20 @@ impl Stage<'_> {
         let _ = std::fs::write(path_of(&env), record);
     }
 
+    /// What stands in the place of FreeSurfer's lines about its programs (their builds): larmorx's version and which programs are its own here.
+    pub fn own_programs(&self) -> Vec<u8> {
+        let own: Vec<&str> = crate::files::names()
+            .filter(|n| self.programs.has(n))
+            .collect();
+        text![
+            "larmorx ",
+            env!("CARGO_PKG_VERSION"),
+            ": recon-all and the programs of its steps are larmorx's clean rooms of FreeSurfer 8.2.0's; none of FreeSurfer's runs\nlarmorx's own: ",
+            own.join(" "),
+            "\n"
+        ]
+    }
+
     /// The versions of the programs, and the atlases that the call uses.
     fn versions(&mut self) {
         let name = |whole: Vec<u8>| crate::system::last_part(&whole).to_vec();
@@ -287,6 +301,7 @@ impl Stage<'_> {
             .get(3..)
             .map(<[u8]>::to_vec)
             .unwrap_or_default();
+        self.put(To::LOG, &self.own_programs());
         let text = text![
             rule,
             b"\nGCADIR ",

@@ -165,6 +165,8 @@ pub(crate) fn start<'a>(
         texts: Texts::default(),
         env,
         experts: Vec::new(),
+        engine: crate::engine::Engine::default(),
+        theirs: std::cell::RefCell::default(),
         threads: count,
         // (the last program whose version was asked for, FS-1829)
         last: if reproduce {

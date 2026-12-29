@@ -182,6 +182,8 @@ impl Stage<'_> {
 
     /// The bias of a longitudinal subject, before the usual normalization.
     pub fn bias_of_point(&mut self) -> Result<(), Stop> {
+        // (its text is written into a file of its own: what stands before it goes into the log first)
+        self.settle()?;
         let distance = if self.o.three_tesla { "50" } else { "200" };
         let g = &self.o.given;
         let line = words![
@@ -244,6 +246,7 @@ impl Stage<'_> {
 
     /// `-uselongbasectrlvol`: the intensities of a time point by the base's control points.
     pub fn normalize_by_base(&mut self) -> Result<(), Stop> {
+        self.settle()?;
         let base = self.base_folder();
         let at = |n: &str| text![base, b"/mri/", n];
         let (control, bias) = (at("ctrl_vol.mgz"), at("bias_vol.mgz"));
@@ -272,7 +275,7 @@ impl Stage<'_> {
                 &made
             ];
             self.step(&line)?;
-
+            self.settle()?;
             if !self.o.dry && !path_of(&control).exists() {
                 return Err(self.refuse("ERROR: unable to generate cntl-point volume for longbase"));
             }
@@ -395,7 +398,7 @@ impl Stage<'_> {
     /// The base's filled volume, in every call.
     pub fn filled_of_base(&mut self) -> Result<(), Stop> {
         let own = self.at("mri/filled.mgz");
-        if !self.long() || path_of(&own).exists() {
+        if !self.long() || self.there(&own) {
             return Ok(());
         }
         let from = text![self.base_folder(), b"/mri/filled.mgz"];

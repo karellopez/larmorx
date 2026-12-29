@@ -433,10 +433,7 @@ impl Stage<'_> {
                 self.x("StopMaskSCM")
             ];
             self.work(&line)?;
-            let _ = std::fs::write(
-                path_of(&self.at("touch/stopmask.scm.txt")),
-                text![line.join(&b' '), b"\n"],
-            );
+            self.noted("touch/stopmask.scm.txt", text![line.join(&b' '), b"\n"]);
         }
         if due {
             let told = if reproduce {
@@ -652,7 +649,7 @@ impl Stage<'_> {
             if self.mode().reproduce() && kept {
                 self.p
                     .note(&larmorx_core::defects::FS_1834, "FreeSurfer's end");
-                self.p.put_err(b"if: Expression Syntax.\n");
+                self.put(To::ERR, b"if: Expression Syntax.\n");
                 return Err(Stop::Exit(1));
             }
             self.title(0, "Surf Reg ");

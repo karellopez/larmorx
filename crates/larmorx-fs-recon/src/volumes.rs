@@ -299,7 +299,7 @@ impl Stage<'_> {
                 };
                 self.p.note(&FS_1821, told);
                 if reproduce {
-                    self.p.put_err(b"if: Expression Syntax.\n");
+                    self.put(To::ERR, b"if: Expression Syntax.\n");
                     return Err(Stop::Exit(1));
                 }
                 return Err(self.refuse(text![b"ERROR: cannot read the size of ", made]));
@@ -476,7 +476,7 @@ impl Stage<'_> {
     fn conformed(&mut self) -> Result<(), Stop> {
         let (raw, orig) = (self.at("mri/rawavg.mgz"), self.at("mri/orig.mgz"));
         let lta = self.at("mri/rawavg2orig.lta");
-        if !path_of(&raw).exists() || !self.needed(&lta, &[raw.clone(), orig.clone()]) {
+        if !self.there(&raw) || !self.needed(&lta, &[raw.clone(), orig.clone()]) {
             return Ok(());
         }
         let line = words![
@@ -498,26 +498,13 @@ impl Stage<'_> {
     /// `mri_info`'s answer to one question about a volume.
     fn asked(&mut self, question: &str, name: &[u8]) -> Result<Vec<u8>, Stop> {
         let line = words!["mri_info", question, name.to_vec()];
-        let (programs, env, folder, mode) = (
-            self.programs,
-            self.env.clone(),
-            self.folder.clone(),
-            self.p.mode(),
-        );
-        let call = crate::programs::Call {
-            argv: &line,
-            folder: &folder,
-            env: &env,
-            mode,
-        };
-        let mut said = Vec::new();
-        let ended = programs.run(&call, &mut |from, text| {
-            if from == crate::programs::Stream::Out {
-                said.extend_from_slice(text);
-            }
-        });
+        let (said, _) = self.answered(&line)?;
+        let out = said
+            .into_iter()
+            .filter(|(from, _)| *from == crate::programs::Stream::Out);
+        let said = out.flat_map(|(_, text)| text).collect::<Vec<u8>>();
         // (a volume that cannot be read answers nothing)
-        if ended.is_ok() && !said.is_empty() {
+        if !said.is_empty() {
             Ok(crate::words::split(&said).join(&b' '))
         } else {
             Err(self.failed())
@@ -668,17 +655,14 @@ impl Stage<'_> {
         } else {
             if self.there(TAL) {
                 let to = format!("transforms/bak/talairach.xfm.{}", minute(self.p));
-                let _ = std::fs::copy(
-                    path_of(&self.here(TAL.as_bytes())),
-                    path_of(&self.here(to.as_bytes())),
-                );
+                self.aside(&words!["cp", TAL, to]);
             }
             last = words!["cp", auto, TAL];
             self.step(&last)?;
         }
         self.touch("talairach", &last);
         let lta = "transforms/talairach.xfm.lta";
-        if crate::system::outdated(&self.here(lta.as_bytes()), &[self.here(TAL.as_bytes())]) {
+        if self.outdated(lta, &[TAL.into()]) {
             let to = text![self.home, b"/average/mni305.cor.mgz"];
             let line = words![
                 "lta_convert",
@@ -763,6 +747,7 @@ impl Stage<'_> {
             good = self.run(&line)?.status == 0;
         }
         let total = self.o.mritotal || tries == 2;
+        self.ready(&log)?;
         if good && !total && path_of(&log).exists() {
             let awk = text![self.home, b"/bin/extract_talairach_avi_QA.awk"];
             self.show(&words!["awk", "-f", awk, &log]);
@@ -854,14 +839,17 @@ impl Stage<'_> {
                     "nu.mgz"
                 ])?;
             }
-            let now = text![self.now(), b"\n"];
-            let _ = std::fs::write(path_of(&self.at("touch/nu.touch")), now);
+            let name = self.at("touch/nu.touch");
+            self.later(move |s| {
+                let now = text![s.now(), b"\n"];
+                let _ = std::fs::write(path_of(&name), now);
+            });
         }
         if self.o.given.skip_nu {
             self.enter("mri");
             let here = crate::system::real(&self.folder);
             self.say(To::OUT, text![here, b" ", here, b" "]);
-            let _ = self.link(b"orig.mgz", b"nu.mgz", true);
+            self.aside(&words!["ln", "-sf", "orig.mgz", "nu.mgz"]);
             self.say(To::OUT, text![here, b" "]);
         }
         if self.o.steps.has(Step::Normalization) && self.long() && self.o.base_control {
@@ -1134,6 +1122,7 @@ impl Stage<'_> {
 
     /// `-multistrip`: twelve masks side by side, of three volumes and four heights each; the likeliest is kept.
     fn multistrip(&mut self, atlas: &[u8], lta: &str) -> Result<(), Stop> {
+        self.settle()?;
         let given = self
             .p
             .env
@@ -1232,12 +1221,12 @@ impl Stage<'_> {
                 let number =
                     last == b"nan" || !last.is_empty() && !last.iter().any(u8::is_ascii_alphabetic);
                 if self.mode().reproduce() && !number {
-                    self.p.put_err(b"if: Expression Syntax.\n");
+                    self.put(To::ERR, b"if: Expression Syntax.\n");
                     return Err(Stop::Exit(1));
                 }
                 if self.mode().reproduce() && last.contains(&b'.') {
                     // (the shell compares whole numbers alone)
-                    self.p.put_err(b"if: Badly formed number.\n");
+                    self.put(To::ERR, b"if: Badly formed number.\n");
                     return Err(Stop::Exit(1));
                 }
                 let better = best.as_ref().is_none_or(|b| value > b.0);
@@ -1299,7 +1288,7 @@ impl Stage<'_> {
             if !self.o.dry {
                 self.say(To::OUT, text![inner, b" ", outer, b" "]);
                 self.enter("mri/transforms");
-                let _ = self.link(b"talairach.xfm.lta", b"talairach.lta", true);
+                self.aside(&words!["ln", "-sf", "talairach.xfm.lta", "talairach.lta"]);
                 self.enter("mri");
                 self.say(To::OUT, text![outer, b" "]);
             }
@@ -1708,7 +1697,7 @@ impl Stage<'_> {
                 ["--no_scale", "1"],
                 "wm.seg.mgz"
             ])?;
-            let _ = std::fs::write(path_of(&self.at("scripts/wmseg-from-aseg")), b"");
+            self.noted("scripts/wmseg-from-aseg", Vec::new());
         } else {
             let mut from = "brain.mgz";
             if !self.o.given.no_denoise {

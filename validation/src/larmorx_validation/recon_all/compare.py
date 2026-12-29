@@ -27,6 +27,8 @@ LEFT_OUT = re.compile(
 def masked(name: str, text: str) -> str:
     text = re.sub(r"(?m)^.* (the stand-in|-all-info).*\n", "", text)
     text = re.sub(r"(?m)^ProgramName: .*\n", "", text)
+    # (in their place larmorx's log says what ran)
+    text = re.sub(r"(?m)^larmorx( \S+: recon-all and the programs|'s own: ).*\n", "", text)
     if name == "err":
         text = text.replace("mri_info: said on standard error\n", "").replace(
             "(standard_in) 1: syntax error\n", ""

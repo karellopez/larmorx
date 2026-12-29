@@ -9,6 +9,8 @@
 //! (`validation/investigations/freesurfer-cleanroom-recon-all/`).
 #![forbid(unsafe_code)]
 
+mod engine;
+mod files;
 mod folder;
 mod longitudinal;
 mod options;
@@ -185,11 +187,13 @@ fn whole(
     if s.o.versions_only {
         return Ok(0);
     }
-    let done = s
-        .volumes()
-        .and_then(|()| s.surfaces())
-        .and_then(|()| s.tables())
-        .and_then(|()| s.last_scripts());
+    let threads = s.together();
+    let done = s.side_by_side(threads, |s| {
+        s.volumes()
+            .and_then(|()| s.surfaces())
+            .and_then(|()| s.tables())
+            .and_then(|()| s.last_scripts())
+    });
     if done.is_ok() {
         s.end(given);
     }

@@ -23,6 +23,8 @@ pub struct Call<'a> {
     pub folder: &'a [u8],
     pub env: &'a Environment,
     pub mode: UpstreamDefects,
+    /// How many threads it may use at once, whatever its words and its environment say; `None`: as many as those say.
+    pub threads: Option<usize>,
 }
 
 /// How a program ended.

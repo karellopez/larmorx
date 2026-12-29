@@ -28,10 +28,12 @@ step's program runs in a worker, a process of larmorx's own that is used again f
 goes back to the system. The steps, their words, the files, the records in `scripts/` and what is made again when a file is newer are FreeSurfer's; by
 default it differs only where a defect is corrected.
 
-**A whole head** with four threads, a first estimate: 5 min 39 s on a busy machine, where FreeSurfer's own run of the same head, recorded on another day, took
-2 h 50 min; 940 MiB for all its processes together at the most (FreeSurfer's largest program: 2.1 GB). Its files are not FreeSurfer's to the bit, as several of its programs are larmorx's own designs: on that head
-the white and the outer surface lie 0.32 and 0.35 mm from FreeSurfer's on average, the mean thickness differs by 0.02 mm and less, half of the values in
-`aseg.stats` by less than 1.2 % (those of the smallest structures by up to a third).
+**A whole head** (ds000005) with four threads, first estimates on a busy machine: 5 min 39 s, with `-parallel` 3 min 36 s and the same files, where
+FreeSurfer's own run, recorded on another day, took 2 h 50 min; 940 MiB for all its processes together at the most (FreeSurfer's largest program: 2.1 GB).
+Its files are not FreeSurfer's to the bit, as several of its programs are larmorx's own designs. They lie as far from FreeSurfer's as FreeSurfer's own do
+when 1 % of the image's voxels are one gray level brighter or darker (the second number of each pair): `aseg.mgz` differs in 0.253 and 0.256 % of the voxels,
+the white surface by 0.32 and 0.32 mm on average on the left and 0.33 and 0.31 mm on the right, the outer one by 0.35 and 0.35, 0.36 and 0.35 mm; half of the
+values in `aseg.stats` by less than 1.2 and 1.4 %; the mean thickness by 0.017 and 0.005 mm on the left, 0.005 and 0.010 mm on the right. One head: more follow.
 
 **Refused**, before anything is written: FreeSurfer 8's own stream and its networks (`implementation="replica"` runs them with your own FreeSurfer), and the
 flags whose programs have no clean room yet (`-deface`, `-gcut`, `-multistrip`, `-rmneck`, `-use-mritotal`, `-high-myelin`, `-conf2hires`, `-lgi`, `-label-v1`,
@@ -152,5 +154,8 @@ What larmorx does about each, and FreeSurfer's behaviour with `upstream_defects=
 - **FS-2136**: rca-surfreg outside recon-all takes the v8 options (FS_V8_XOPTS not set counts as 1) and then ends with 'FREESURFER: Undefined variable.' (status 1), as only recon-all sets FREESURFER; corrected: FREESURFER_HOME taken for it.
 - **FS-2449**: recon-all -dontrun in a subjects folder without fsaverage tells the link to FreeSurfer's fsaverage and does not make it, then misses the average subject's labels behind it and ends with an error ('ERROR: Label BA1_exvivo does not exist in SUBJECTS_DIR fsaverage!', status 1) before the last steps are listed; corrected: the list goes on to its end.
 - **FS-2450**: recon-all takes '.' and '..' for subjects' names: it makes a subject's folders and files (mri, surf, scripts, ...) in SUBJECTS_DIR itself or in the folder above it, and works on what lies there; corrected: an error, status 1, before anything is written (rule B).
+- **FS-2451**: recon-all parts every argument at its blanks and loses an empty one (-s 'a b' ends with 'ERROR: Flag b unrecognized.', -s '' takes the next flag for the subject), and a subject's name that begins with a dash gives an empty one after basename's own message; corrected: each argument as it was given, and an error for a name that is missing.
+- **FS-2452**: recon-all -twm <file> looks for a name given relative to the starting folder from the subject's folder, where it is not: 'cp: cannot stat', the error exit; corrected: from the starting folder, as its other files.
+- **FS-2453**: recon-all with one hemisphere and then the other in a call (-hemi lh -autorecon-hemi rh): the surface steps run the last one, mri_ca_label, mri_em_register, seg2cc and mri_relabel_hypointensities get both flags (-lh -rh); corrected: the last one's alone.
 
 Those of FreeSurfer's library that every program shares are in [the register](../findings/upstream-defects.md).

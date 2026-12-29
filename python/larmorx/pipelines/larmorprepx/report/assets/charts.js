@@ -30,7 +30,7 @@ LX.together = (run, signals) => {
   const dark = () => LX.css('color-scheme').includes('dark') || getComputedStyle(document.documentElement).colorScheme === 'dark', scale = () => dark() ? 'both' : 'paper', key = el('i', {});
   const colour = (v) => { const s = 3 * Math.round((v + 1) / 2 * 255), c = LX.scale[scale()]; return `rgb(${c[s]},${c[s + 1]},${c[s + 2]})`; };
   const paint = () => {
-    const W = map.clientWidth, l = 118, size = Math.min((W - l - 4) / n, 24), g = svg('svg', { width: W, height: size * n + 4, role: 'img', 'aria-label': 'Correlations of the signals' }), ring = svg('rect', { class: 'ring', width: size, height: size, visibility: 'hidden' });
+    const W = map.clientWidth, l = 146, size = Math.min((W - l - 4) / n, 24), g = svg('svg', { width: W, height: size * n + 4, role: 'img', 'aria-label': 'Correlations of the signals' }), ring = svg('rect', { class: 'ring', width: size, height: size, visibility: 'hidden' });
     names.forEach((a, i) => { g.append(svg('text', { x: l - 6, y: i * size + size / 2 + 4, class: 'tick-y' }, a)); names.forEach((b, j) => { if (i !== j) g.append(svg('rect', { x: l + j * size + 0.5, y: i * size + 0.5, width: size - 1, height: size - 1, fill: colour(m[i][j]) })); }); });
     g.append(ring); map.replaceChildren(g); key.style.background = LX.bar(scale());
     map.onpointermove = (e) => { const q = map.getBoundingClientRect(), j = Math.floor((e.clientX - q.left - l) / size), i = Math.floor((e.clientY - q.top) / size); if (i < 0 || j < 0 || i >= n || j >= n) return; ring.setAttribute('x', l + j * size); ring.setAttribute('y', i * size); ring.setAttribute('visibility', 'visible'); said.textContent = i === j ? names[i] : `${names[i]} and ${names[j]}: r = ${m[i][j].toFixed(2)}`; };

@@ -45,6 +45,9 @@ verdict only where a limit was measured; (4) one file, which can be sent, and wh
 | Errors | *Overview* (when there is one) and *Messages* | warnings; which known errors of the original programs were met, and what was done; what the page could not show |
 | About: version, command, date | *Files* | for each file of the output: the programs that made it, their port, package and version, the step's time and memory; the command to make all of it, or this part, again |
 
+Where both show a number they show the same one: on fMRIPrep's own folder of ds000228-sub-pixar008 the twenty signals of the correlations are those of its picture, in its order, and the components needed for 50, 70 and 90 % of the variance are its (6, 14 and 48 for the fluid; 32, 61 and 110 for the white
+matter). The regions and curves of the components are made again from the derivatives, by the pipeline's own steps: the shares agree with the run's table to its last written digit (5 decimals).
+
 ## The data in the file
 
 An image is kept on its own voxels, with the matrix that lays it in the T1w's space: the page cuts it where the reader looks, so a run is seen as it was measured, not resampled. Nothing is lost where a number is read:

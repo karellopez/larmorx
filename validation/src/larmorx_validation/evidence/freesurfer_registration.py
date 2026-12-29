@@ -139,7 +139,7 @@ def example(ctx: core.Context, ex_id: str, image: Image, *, title: str, summary:
     brain = brain_in(shown, d / "in" / image.subject / "mri/brainmask.mgz", ways["fs"], d / "brain.mgz")  # fmt: skip
     top = float(np.percentile(data[clean.read(brain) > 0], image.window))
     cut = surface_cut.Cut(
-        [surface_cut.Image("image", "The image", f"{image.what}, along its own axes, within 5 mm of the brain", shown, (0.0, top), brain=brain, steps=127)],
+        [surface_cut.Image("image", "The image", f"{image.what}, along its own axes, within 4 mm of the brain", shown, (0.0, top), brain=brain, beyond=4.0, steps=100)],
         [surface_cut.Line("in", "where the search began", "input"), surface_cut.Line("fs", "FreeSurfer", "original"), surface_cut.Line("clean-fix", "clean room", "clean-room")],
         fields=(60, 140), note="The surface between white and grey matter in the image's own space: where the first, coarse registration put it, and where both programs do in the end.",
     )  # fmt: skip
@@ -211,6 +211,22 @@ def ways(ctx: core.Context, image: Image) -> tuple[dict, list]:
     return common.table("starts", f"The same image from {len(WAYS)} starts, clean room against the original: FreeSurfer `{BBR}` 8.2.0", ["How the search began", "The start's distance from the end", "The cost at the end", "This end from the first row's", "clean room, 1 and 4 threads"], rows, note), entries  # fmt: skip
 
 
+def forms(ctx: core.Context, image: Image, entry) -> tuple[dict, list]:
+    """A registration in the forms that other programs read: calls of ``tkregister2_cmdl``, of which ``bbregister`` makes the first at its end."""
+    from larmorx_validation.evidence.freesurfer_transforms import transform_table
+
+    s = image.subject
+    files = own(image.run, "mri/orig.mgz") | {"image.nii.gz": image.file, "out.dat": entry.dir / "fs/out.dat"}  # fmt: skip
+    parts, entries = [], []
+    for name, option, out in (("`--ltaout`: a transform of FreeSurfer's, voxels to voxels, both grids in the file", "--ltaout", "out.lta"), ("`--xfmout`: a transform file of the MNI's programs, in scanner coordinates", "--xfmout", "out.xfm")):  # fmt: skip
+        argv = (TK, "--s", s, "--mov", "image.nii.gz", "--reg", "out.dat", "--noedit", option, out)
+        e = clean.calls(ctx, TOOL, f"form{out[3:].replace('.', '-')}", f"{TK} {option} on {image.head}'s registration: FreeSurfer 8.2.0's program and LARMORX's clean room", Call(argv, files, {out: out}))  # fmt: skip
+        entries.append(e)
+        parts.append((name, e, CALLED, out))
+    note = f"The registration that the first example ends with ({image.head}), read by `{TK} --s {s} --mov <image> --reg out.dat --noedit` and written anew. Compared: every line of the files but the ones that name who wrote them, when and from which file."  # fmt: skip
+    return transform_table("forms", f"One registration in two other forms, clean room against the original: FreeSurfer `{TK}` 8.2.0", parts, note), entries  # fmt: skip
+
+
 def export(ctx: core.Context) -> dict:
     every = images()
     made = [
@@ -222,4 +238,4 @@ def export(ctx: core.Context) -> dict:
                 shows="The mean cost of the cortex's vertices falls from {first} to {last}; the border moves by {mean} mm on average, {most} mm at most, to the same place in both programs."),
     ]  # fmt: skip
     shown = {BBR: {"whole-sub-01.coreg": "bold-ds000005", "whole-sub-CTS203.t2w": "t2w-ds000256"}}
-    return document(ctx, TOOL, "bbregister, mri_segreg and tkregister2_cmdl", PROGRAMS, made, [ways(ctx, every["bold-ds000005"])], shown)  # fmt: skip
+    return document(ctx, TOOL, "bbregister, mri_segreg and tkregister2_cmdl", PROGRAMS, made, [ways(ctx, every["bold-ds000005"]), forms(ctx, every["bold-ds000005"], made[0][1])], shown)  # fmt: skip

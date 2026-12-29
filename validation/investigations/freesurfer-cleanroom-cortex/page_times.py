@@ -63,7 +63,9 @@ def seconds(argv: list[str], files: dict[str, Path], threads: int) -> float:
         for name, src in files.items():
             (Path(made) / name).parent.mkdir(parents=True, exist_ok=True)
             shutil.copyfile(src, Path(made) / name)
-        if "map.mgh" in argv:  # (a map with something to find: the thickness less its mean, in tenths of a millimetre)
+        if (
+            "map.mgh" in argv
+        ):  # (a map with something to find: the thickness less its mean, in tenths of a millimetre)
             import nibabel as nib
 
             v = nib.freesurfer.read_morph_data(Path(made) / "sub-01/surf/lh.thickness")
@@ -100,7 +102,9 @@ def main() -> None:
                 for who, argv in (("original", [program, *args]), ("clean-room", [*shlex.split(a.candidate), program, *args])):  # fmt: skip
                     if k and who == "original" and best[n][who] > 30:
                         continue
-                    if program in ("bbregister",):  # (the script sets the threads of its programs itself)
+                    if program in (
+                        "bbregister",
+                    ):  # (the script sets the threads of its programs itself)
                         argv = [*argv, "--threads", str(n)]
                     best[n][who] = min(best[n].get(who, 1e9), seconds(argv, files, n))
         rows.append({"program": program, "label": label, "seconds": {str(n): {w: round(s, 3) for w, s in best[n].items()} for n in THREADS}})  # fmt: skip

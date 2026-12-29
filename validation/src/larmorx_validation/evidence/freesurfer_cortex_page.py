@@ -46,37 +46,59 @@ def values(path: Path) -> np.ndarray:
     return clean.read(path).reshape(-1).astype("<f4")
 
 
-def speed(ctx: core.Context, programs: list[Program]) -> dict | None:
-    """The two programs in turns on 1, 4 and 8 threads (``page_times.py``), whole programs, the least of the rounds. FreeSurfer's times on
-    several threads only where its program has threads."""
+def timed(ctx: core.Context, programs: list[Program]) -> tuple[dict, list[dict]] | None:
+    """The first times of these programs' calls, where they were taken (``page_times.py``)."""
     path = ctx.repo / TIMES
     if not path.is_file():
         return None
     data = json.loads(path.read_text(encoding="utf-8"))
     names = {p.name for p in programs}
     rows = [r for r in data["calls"] if r["program"] in names]
-    if not rows:
+    return (data, rows) if rows else None
+
+
+def when(data: dict) -> str:
+    how = "on a machine with nothing else to do" if data["quiet"] else f"first times, on a machine busy with other work (32 threads, load {data['load']}); times on a quiet machine replace them"  # fmt: skip
+    return f"{data['date']}, {how}. The two programs in turns, the least of {data['rounds']} runs each; FreeSurfer's one run where it takes more than half a minute."
+
+
+def speed(ctx: core.Context, programs: list[Program]) -> dict | None:
+    """The chart: both programs on one thread and on eight, whole programs."""
+    if not (found := timed(ctx, programs)):
         return None
-    marks = {1: "", 4: "-open", 8: "-small"}
-    series = [{"id": f"{port}|{n}", "label": f"{name}, {fs.threads(n)}", "mark": f"{port}{marks[n]}" if n < 8 else f"{port}-open", "port": port}
-              for port, name in (("original", f"FreeSurfer {fs.VERSION}"), ("clean-room", "clean room")) for n in THREADS]  # fmt: skip
+    data, rows = found
+    series = [{"id": f"{port}|{n}", "label": f"{name}, {fs.threads(n)}", "mark": port if n == 1 else f"{port}-open", "port": port}
+              for port, name in (("original", f"FreeSurfer {fs.VERSION}"), ("clean-room", "clean room")) for n in (1, 8)]  # fmt: skip
     out = []
     for r in rows:
-        s = {f"{port}|{n}": r["seconds"][str(n)][port] for n in THREADS for port in ("original", "clean-room") if r["seconds"][str(n)].get(port)}  # fmt: skip
-        best = next(s[f"original|{n}"] for n in (8, 4, 1) if f"original|{n}" in s)
-        out.append({"label": f"{r['program']}: {r['label']}", "input": r["label"], "seconds": s, "speedup": best / s["clean-room|8"]})  # fmt: skip
+        s = {f"{port}|{n}": r["seconds"][str(n)][port] for n in (1, 8) for port in ("original", "clean-room")}  # fmt: skip
+        out.append({"label": f"{r['program']}: {r['label']}", "input": r["label"], "seconds": s, "speedup": s["original|8"] / s["clean-room|8"]})  # fmt: skip
     axis, ticks = common.ticks_log([v for r in out for v in r["seconds"].values()], " s")
-    return {"title": f"Speed, clean rooms against the original: FreeSurfer {fs.VERSION}", "axis": axis, "ticks": ticks, "series": series, "rows": out,
-            "note": f"{data['date']}, "
-            + ("on a machine with nothing else to do" if data["quiet"] else f"first times, on a machine busy with other work (32 threads, load {data['load']}); times on a quiet machine replace them")
-            + f". The two programs in turns, the least of {data['rounds']} runs each; FreeSurfer's one run where it takes more than half a minute.",
-            "caption": "Seconds for the whole program (starting, reading, computing, writing), on a log scale. The factor is how many times faster the clean room is on eight threads than FreeSurfer on eight, or on one where its program has no threads."}  # fmt: skip
+    return {"title": f"Speed, clean rooms against the original: FreeSurfer {fs.VERSION}", "axis": axis, "ticks": ticks, "series": series, "rows": out, "note": when(data),
+            "caption": "Seconds for the whole program (starting, reading, computing, writing), on a log scale. The factor is how many times faster the clean room is than FreeSurfer, both on eight threads."}  # fmt: skip
+
+
+def times(ctx: core.Context, programs: list[Program]) -> dict | None:
+    """The same with four threads too, as numbers."""
+    if not (found := timed(ctx, programs)):
+        return None
+    data, rows = found
+    out = []
+    for r in rows:
+        s = r["seconds"]
+        cells = [{"text": f"{s[str(n)][port]:.3g}"} for port in ("original", "clean-room") for n in THREADS]  # fmt: skip
+        faster = " · ".join(f"{s[str(n)]['original'] / s[str(n)]['clean-room']:.0f}" for n in THREADS)  # fmt: skip
+        out.append({"head": f"`{r['program']}`", "sub": r["label"], "cells": [*cells, {"text": faster}]})  # fmt: skip
+    columns = ["Call", *(f"{name}, {n}" for name in ("FreeSurfer", "clean room") for n in THREADS), "Times faster on 1 · 4 · 8 threads"]  # fmt: skip
+    return common.table("times", f"Seconds on 1, 4 and 8 threads, clean rooms against the original: FreeSurfer {fs.VERSION}", columns, out, when(data))  # fmt: skip
 
 
 def document(ctx: core.Context, tool: str, title: str, programs: list[Program], made: list[tuple[dict, object]], tables: list[tuple[dict, list]], shown: dict[str, dict[str, str]]) -> dict:  # fmt: skip
     """The page's JSON: ``made`` its examples and ``tables`` its tables, each with the runs it shows."""
     doc = clean.document(ctx, tool, title, programs, examples=[e for e, _ in made], entries=[*(c for _, c in made), *(c for _, cs in tables for c in cs)], tables=[t for t, _ in tables], shown=shown)  # fmt: skip
-    timed = ctx.repo / TIMES
+    path = ctx.repo / TIMES
     doc["speed"] = speed(ctx, programs)
-    doc["provenance"]["benchmarks"] = [{"path": TIMES, "sha256": sha256(timed)}] if timed.is_file() else []  # fmt: skip
+    if table := times(ctx, programs):
+        doc["tables"].append(table)
+    doc["provenance"]["benchmarks"] = [{"path": TIMES, "sha256": sha256(path)}] if path.is_file() else []  # fmt: skip
     return doc

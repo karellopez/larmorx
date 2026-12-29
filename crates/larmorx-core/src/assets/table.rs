@@ -7,7 +7,7 @@
 
 use std::borrow::Cow;
 
-use super::freesurfer;
+use super::{freesurfer, templateflow};
 
 /// Files that belong together: one owner, one folder in larmorx's data cache.
 #[derive(Clone, Copy, Debug)]
@@ -33,6 +33,9 @@ pub struct Set {
 pub struct Installed {
     pub env: &'static str,
     pub below: &'static str,
+    /// Whether a file there counts only when it is the table's, byte for byte: its owner changes files
+    /// under the same names. (Another release of FreeSurfer or FSL is taken as it is.)
+    pub exact: bool,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -71,6 +74,8 @@ pub enum Source {
     FreeSurferStore(&'static str, &'static str),
     /// FreeSurfer's public source at version 8.2.0: the path in it.
     FreeSurferSource(&'static str),
+    /// TemplateFlow's server: the version of the file of the same path.
+    TemplateFlow(&'static str),
     /// A member of an archive.
     Archive(&'static Archive, &'static str),
     /// Its whole content.
@@ -80,6 +85,7 @@ pub enum Source {
 const FREESURFER_STORE: &str =
     "https://surfer.nmr.mgh.harvard.edu/pub/dist/freesurfer/repo/annex.git/annex/objects/";
 const FREESURFER_SOURCE: &str = "https://raw.githubusercontent.com/freesurfer/freesurfer/v8.2.0/";
+const TEMPLATEFLOW: &str = "https://templateflow.s3.amazonaws.com/";
 
 impl File {
     /// The address it is fetched from: its archive's when it is a member of one, `None` when it is
@@ -94,6 +100,9 @@ impl File {
                 format!("{FREESURFER_STORE}{folder}/{key}/{key}").into()
             }
             Source::FreeSurferSource(path) => format!("{FREESURFER_SOURCE}{path}").into(),
+            Source::TemplateFlow(version) => {
+                format!("{TEMPLATEFLOW}{}?versionId={version}", self.path).into()
+            }
             Source::Archive(archive, _) => archive.url.into(),
             Source::Text(_) => return None,
         })
@@ -155,12 +164,13 @@ impl Set {
 
     /// The licences of its files, the set's own first.
     pub fn licences(&self) -> Vec<&'static str> {
-        let mut out = vec![self.licence];
-        for l in self.files.iter().filter_map(|f| f.licence) {
+        let mut out = Vec::new();
+        for l in self.files.iter().map(|f| f.licence.unwrap_or(self.licence)) {
             if !out.contains(&l) {
                 out.push(l);
             }
         }
+        out.sort_by_key(|l| *l != self.licence);
         out
     }
 
@@ -175,6 +185,7 @@ pub const FREESURFER_FOLDER: &str = "freesurfer-8.2.0";
 const FREESURFER_HOME: Option<Installed> = Some(Installed {
     env: "FREESURFER_HOME",
     below: "",
+    exact: false,
 });
 
 /// FSL 6.0.7.23's data package, of which larmorx keeps the three standard images.
@@ -199,6 +210,7 @@ pub const FSL_STANDARD: Set = Set {
     installed: Some(Installed {
         env: "FSLDIR",
         below: "data",
+        exact: false,
     }),
     files: &[
         file(
@@ -310,6 +322,56 @@ pub const FSLR: Set = Set {
     ],
 };
 
+/// Where fsaverage's vertices lie on fsLR's sphere: the left half's file, then the right half's. What
+/// larmorprepx's surfaces and CIFTI files need besides TemplateFlow's.
+pub const FSAVERAGE_ON_FSLR: Set = Set {
+    name: "fslr-fsaverage",
+    family: "surface",
+    what: "fsaverage's vertices on the fsLR standard sphere",
+    owner: "the Human Connectome Project (HCP pipelines 5.0.0)",
+    licence: "the HCP pipelines' licence (of the BSD kind)",
+    folder: "fsaverage-on-fsLR",
+    installed: None,
+    files: &[
+        file(
+            "fs_L-to-fs_LR_fsaverage.L_LR.spherical_std.164k_fs_L.surf.gii",
+            4_323_015,
+            "a92b7c63eff6d04d8ce74b38e9f0060390b88d24b7c109bf13b194f0e8a54221",
+            Source::Url(
+                "https://raw.githubusercontent.com/Washington-University/HCPpipelines/v5.0.0/global/templates/standard_mesh_atlases/fs_L/fs_L-to-fs_LR_fsaverage.L_LR.spherical_std.164k_fs_L.surf.gii",
+            ),
+            None,
+        ),
+        file(
+            "fs_R-to-fs_LR_fsaverage.R_LR.spherical_std.164k_fs_R.surf.gii",
+            4_320_251,
+            "d4b5808a75df1d9499f9f8339931fd385766ba625953823d662cb11f4b5e68cf",
+            Source::Url(
+                "https://raw.githubusercontent.com/Washington-University/HCPpipelines/v5.0.0/global/templates/standard_mesh_atlases/fs_R/fs_R-to-fs_LR_fsaverage.R_LR.spherical_std.164k_fs_R.surf.gii",
+            ),
+            None,
+        ),
+    ],
+};
+
+/// TemplateFlow's files that larmorprepx reads, each in one version for good: the volumes' of 2025-11,
+/// which the comparisons with fMRIPrep used, the surfaces' of 2026-12. TemplateFlow gives newer ones under
+/// the same names (docs/findings/templateflow-versions.md); another selection gets another folder.
+const TEMPLATES: Set = Set {
+    name: "templateflow-larmorprepx",
+    family: "templateflow",
+    what: "larmorprepx's templates",
+    owner: "the templates' authors, given out by TemplateFlow",
+    licence: "each template's own",
+    folder: "templateflow-1",
+    installed: Some(Installed {
+        env: "TEMPLATEFLOW_HOME",
+        below: "",
+        exact: true,
+    }),
+    files: templateflow::LARMORPREPX,
+};
+
 /// Every set, a family's together.
 pub const TABLE: &[Set] = &[
     Set {
@@ -336,4 +398,6 @@ pub const TABLE: &[Set] = &[
     FSL_STANDARD,
     SDCFLOWS_SYN,
     FSLR,
+    FSAVERAGE_ON_FSLR,
+    TEMPLATES,
 ];

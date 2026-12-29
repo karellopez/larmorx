@@ -127,8 +127,7 @@ type Status = (
 fn assets_status(py: Python<'_>) -> PyResult<Vec<Status>> {
     serve(py, None, |service| {
         let sets = TABLE.iter().map(|s| {
-            let home = service.installed(s);
-            let home = home.filter(|h| s.files.iter().all(|f| h.join(f.path).is_file()));
+            let home = service.installed_whole(s);
             let folder = service.folder_of(s).ok();
             let (n, count) = (s.files.len(), service.count(s));
             (
@@ -160,7 +159,12 @@ fn assets_fetch(
             let named = |w: &String| w == "all" || w == s.family || w == s.name;
             words.iter().any(named)
         });
-        sets.map(|s| Ok((s.name, service.fetch_from(s, copy.as_deref())?)))
+        let sets: Vec<&Set> = sets.collect();
+        if sets.len() > 1 {
+            service.announce(&sets);
+        }
+        let done = sets.into_iter();
+        done.map(|s| Ok((s.name, service.fetch_from(s, copy.as_deref())?)))
             .collect()
     })
 }
@@ -185,16 +189,19 @@ fn assets_check(py: Python<'_>, name: &str) -> PyResult<Vec<(&'static str, Optio
     })
 }
 
-/// The path of the file `path` of `family`: an installed original's, the cache's, or fetched.
+/// The path of the file `path` of `family`: an installed original's, the cache's, or fetched. `home`: the
+/// installed original's folder, in the place of what its variable names.
 #[pyfunction]
-#[pyo3(signature = (family, path, say = None))]
+#[pyo3(signature = (family, path, say = None, home = None))]
 fn assets_need(
     py: Python<'_>,
     family: &str,
     path: &str,
     say: Option<Py<PyAny>>,
+    home: Option<PathBuf>,
 ) -> PyResult<PathBuf> {
     serve(py, say, |service| {
+        service.set_home(home);
         let done = service.need(family, path);
         done.map_err(|e| e.why.clone().with_message(e.to_string()))
     })

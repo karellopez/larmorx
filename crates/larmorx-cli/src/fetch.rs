@@ -45,7 +45,7 @@ fn usage(prog: &str) -> String {
        {prog} fetch fsl-standard <package>        FSL's from a copy of its package (a file or an address)
        {prog} fetch --check [<family or set> ...] every checksum again; nothing is fetched
 
-larmorx's programs need some files that it does not hold: atlases, standard images. Each program fetches
+larmorx's programs need some files that it does not hold: atlases, standard images, templates. Each fetches
 its own at the first use, from their owners' servers, into larmorx's data cache; this command brings them
 ahead. {} names the cache's folder (a filled one can be copied to a computer without a
 network); with {}=1 nothing is ever fetched.
@@ -141,7 +141,7 @@ fn list(run: &Run<'_>, out: &mut dyn Write, err: &mut dyn Write) -> u8 {
         prog = run.prog,
     );
     let row = |a: &str, b: &str, c: &str, d: &str, e: &str| {
-        format!("{a:<21} {b:<11} {c:>9} {d:>9}  {e}\n")
+        format!("{a:<24} {b:<12} {c:>9} {d:>9}  {e}\n")
     };
     text += &row("Set", "Family", "Size", "Download", "There");
     let (mut bytes, mut travel, mut complete) = (0, 0, 0);
@@ -152,9 +152,7 @@ fn list(run: &Run<'_>, out: &mut dyn Write, err: &mut dyn Write) -> u8 {
             _ if n == of => "yes".to_owned(),
             _ => format!("{n} of {of} files"),
         };
-        if let (Some(folder), Some(i)) = (service.installed(s), s.installed)
-            && s.files.iter().all(|f| folder.join(f.path).is_file())
-        {
+        if let (Some(_), Some(i)) = (service.installed_whole(s), s.installed) {
             there += &format!("; in {}: yes", i.env);
         }
         bytes += s.bytes();
@@ -192,8 +190,15 @@ fn fetch_sets(
     };
     let mut folders: Vec<PathBuf> = Vec::new();
     let mut failed = 0;
+    if sets.len() > 1 {
+        service(run, &mut lines).announce(sets);
+    }
     for s in sets {
-        let done = service(run, &mut lines).fetch_from(s, copy);
+        let mut service = service(run, &mut lines);
+        if sets.len() > 1 {
+            service = service.announced();
+        }
+        let done = service.fetch_from(s, copy);
         match done {
             Ok(folder) if folders.contains(&folder) => {}
             Ok(folder) => folders.push(folder),
@@ -324,6 +329,7 @@ mod tests {
             installed: Some(Installed {
                 env: "ONE_HOME",
                 below: "",
+                exact: false,
             }),
             files: &[
                 text("a", 2, A, "a\n", None),
@@ -389,11 +395,11 @@ mod tests {
         assert_eq!((code, err.as_str()), (0, ""));
         for line in [
             format!("They are kept in {} (LARMORX_DATA_DIR).", cache.display()),
-            "Set                   Family           Size  Download  There".to_owned(),
-            "one-things            one           4 bytes   0 bytes  no".to_owned(),
+            "Set                      Family            Size  Download  There".to_owned(),
+            "one-things               one            4 bytes   0 bytes  no".to_owned(),
             "    licence: free; its own".to_owned(),
-            "two-away              two            1.5 MB    1.5 MB  no".to_owned(),
-            "all                                  1.5 MB    1.5 MB  0 of 3 sets".to_owned(),
+            "two-away                 two             1.5 MB    1.5 MB  no".to_owned(),
+            "all                                      1.5 MB    1.5 MB  0 of 3 sets".to_owned(),
             "LARMORX_OFFLINE is set: nothing is fetched.".to_owned(),
         ] {
             assert!(out.lines().any(|l| l == line), "{line}\n{out}");

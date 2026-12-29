@@ -286,4 +286,5 @@ judged by that spread. But FreeSurfer's program gives the same bytes at 1, 2, 4 
 What decides is rare, so most rules were found one event at a time: two labels whose densities lie 2e-6 apart at one node (the classifier's mean is a sum times a
 single-precision reciprocal); an unknown node whose image is 8e-11, not 0; a cell all but flat, which turns when an unfolding rounds the places; a trial place that is an exact tie of the
 rounding it is sampled with, broken by the last double bit that an earlier trial left; an RMS that lies 1e-11 of itself from the middle between two single-precision
-numbers. `crates/larmorx-fs-atlas/PROVENANCE.md` lists the rules' places in the source.
+numbers; a cell with no room left where a search starts, which the smallest size turns over and larger ones do not (`heads.py whole` with larmorx's every energy whole,
+`LARMORX_CAREG_X=WHOLE`, against the ordinary run found that one: once in some twenty thousand steps). `crates/larmorx-fs-atlas/PROVENANCE.md` lists the rules' places in the source.

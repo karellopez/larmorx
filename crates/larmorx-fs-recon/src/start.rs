@@ -298,7 +298,8 @@ impl Stage<'_> {
 
     /// `fs-check-version`: whether this version may work on the subject, its words printed.
     fn version(&mut self) -> Result<(), Stop> {
-        if !self.o.check_version || self.o.base.is_some() && !path_of(&self.at("scripts")).exists() {
+        if !self.o.check_version || self.o.base.is_some() && !path_of(&self.at("scripts")).exists()
+        {
             return Ok(());
         }
         let answer = crate::temporary(self.p, "answer");

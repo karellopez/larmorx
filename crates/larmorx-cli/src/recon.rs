@@ -11,6 +11,7 @@
 //! standard output, in pieces that each begin with a letter and their length.
 
 use std::ffi::OsString;
+use std::fs::File;
 use std::io::{self, BufReader, BufWriter, Read, Write};
 use std::process::{Child, ChildStdin, ChildStdout, Command, Stdio};
 use std::sync::{Arc, Mutex, PoisonError};
@@ -256,21 +257,35 @@ fn receive(from: &mut dyn Read) -> io::Result<Option<(u8, Vec<u8>)>> {
 
 // ---------------------------------------------------------------------- the worker's side
 
-/// A worker's output, which its program's two streams share.
-type Pipe = Arc<Mutex<io::Stdout>>;
+/// A worker's output, which its program's two streams share: the process's own, by a handle of its own, as the command line holds the standard one.
+type Pipe = Arc<Mutex<File>>;
+
+#[cfg(unix)]
+fn own_output() -> io::Result<File> {
+    use std::os::fd::AsFd;
+    Ok(File::from(io::stdout().as_fd().try_clone_to_owned()?))
+}
+
+#[cfg(windows)]
+fn own_output() -> io::Result<File> {
+    use std::os::windows::io::AsHandle;
+    Ok(File::from(io::stdout().as_handle().try_clone_to_owned()?))
+}
 
 fn pass(pipe: &Pipe, kind: u8, piece: &[u8]) -> io::Result<()> {
-    let mut out = pipe.lock().unwrap_or_else(PoisonError::into_inner);
-    out.write_all(&[kind])?;
-    number(&mut *out, piece.len())?;
-    out.write_all(piece)?;
-    out.flush()
+    let mut whole = Vec::with_capacity(piece.len() + 5);
+    whole.push(kind);
+    number(&mut whole, piece.len())?;
+    whole.extend_from_slice(piece);
+    pipe.lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .write_all(&whole)
 }
 
 /// Reads calls and runs them until there are no more.
 fn work() -> io::Result<()> {
     let mut calls = BufReader::new(io::stdin());
-    let pipe: Pipe = Arc::new(Mutex::new(io::stdout()));
+    let pipe: Pipe = Arc::new(Mutex::new(own_output()?));
     while let Some(argv) = read_words(&mut calls)? {
         let folder = read_words(&mut calls)?
             .and_then(|f| f.into_iter().next())

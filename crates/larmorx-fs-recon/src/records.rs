@@ -391,6 +391,8 @@ impl Stage<'_> {
         let text = text![
             b"------------------------------\nSUBJECT ",
             self.subject,
+            b"\nHEMI    ",
+            self.o.sides.join(" "),
             b"\nDATE ",
             now,
             b"\nUSER ",
@@ -399,7 +401,7 @@ impl Stage<'_> {
             machine[1],
             b"\nPROCESSID ",
             std::process::id().to_string(),
-            b"\nPROCESSOR ",
+            b" \nPROCESSOR ",
             machine[2],
             b"\nOS ",
             machine[3],

@@ -640,12 +640,20 @@ impl Stage<'_> {
                     "--tif-name",
                     self.folds(),
                     self.o.one_side().map(|h| format!("--{h}")),
-                    self.long().then(|| words!["--long", crate::system::last_part(&self.base_folder()).to_vec()]), self.o.no_negative.then_some("--usenoneg"),
+                    self.long().then(|| words![
+                        "--long",
+                        crate::system::last_part(&self.base_folder()).to_vec()
+                    ]),
+                    self.o.no_negative.then_some("--usenoneg"),
                     self.o.force.then_some("--force"),
                     expert
                 ];
-                if self.mode().reproduce() && !self.experts.is_empty() && path_of(&self.at("scripts/expert-options")).exists() {
-                    self.p.note(&larmorx_core::defects::FS_1834, "FreeSurfer's end");
+                if self.mode().reproduce()
+                    && !self.experts.is_empty()
+                    && path_of(&self.at("scripts/expert-options")).exists()
+                {
+                    self.p
+                        .note(&larmorx_core::defects::FS_1834, "FreeSurfer's end");
                     self.p.put_err(b"if: Expression Syntax.\n");
                     return Err(Stop::Exit(1));
                 }

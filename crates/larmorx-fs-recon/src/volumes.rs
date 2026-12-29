@@ -1321,6 +1321,9 @@ impl Stage<'_> {
         let atlas = self.gca();
         if self.o.steps.has(Step::CaLabel) {
             self.title(CA, "SubCort Seg");
+            if self.long() {
+                self.go("mri");
+            }
             self.enter("mri");
             self.edits()?;
             let fused = if self.long() {
@@ -1427,9 +1430,7 @@ impl Stage<'_> {
         if self.o.steps.has(Step::Segmentation) {
             self.separate(segmentation)?;
         }
-        if self.long() && self.o.dry {
-            self.go("mri");
-        }
+
         if self.o.steps.has(Step::Fill) && !self.long() {
             self.fill(segmentation)?;
         }

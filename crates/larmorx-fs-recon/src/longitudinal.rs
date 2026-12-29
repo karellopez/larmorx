@@ -165,7 +165,10 @@ impl Stage<'_> {
         let to = self.at("mri/transforms/talairach.auto.xfm");
         let line = words!["cp", from, to];
         self.show(&line);
-        self.say(To::ALL, "talairach_avi log file is transforms/talairach_avi.log...");
+        self.say(
+            To::ALL,
+            "talairach_avi log file is transforms/talairach_avi.log...",
+        );
         self.clocked(&line)
     }
 
@@ -214,8 +217,15 @@ impl Stage<'_> {
                 "the program's lines, then the times"
             },
         );
-        let first = times.iter().position(|&c| c == b'\n').map_or(times.len(), |k| k + 1);
-        let text = if reproduce { times[..first].to_vec() } else { text![said, times] };
+        let first = times
+            .iter()
+            .position(|&c| c == b'\n')
+            .map_or(times.len(), |k| k + 1);
+        let text = if reproduce {
+            times[..first].to_vec()
+        } else {
+            text![said, times]
+        };
         let _ = std::fs::write(path_of(&log), text);
         if ended.status == 0 {
             Ok(())
@@ -254,7 +264,7 @@ impl Stage<'_> {
                 &made
             ];
             self.step(&line)?;
-            
+
             if !self.o.dry && !path_of(&control).exists() {
                 return Err(self.refuse("ERROR: unable to generate cntl-point volume for longbase"));
             }

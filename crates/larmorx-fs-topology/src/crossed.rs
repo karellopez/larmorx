@@ -15,7 +15,7 @@ use larmorx_fs_surf::crossing::crossing_faces;
 use larmorx_fs_surf::shape::Four;
 use larmorx_fs_surf::threads::filled;
 
-use crate::bubble::bubble;
+use crate::bubble::{Order, bubble};
 use crate::groups::fill_holes;
 use crate::listed::{any_larger, any_too_large, as_freesurfer};
 
@@ -315,6 +315,7 @@ pub(crate) struct Untangling<'a> {
     pub fill: Option<&'a [f32]>,
     /// The vertex whose way is told, below 0 for none.
     pub watched: i32,
+    pub order: Order,
     pub threads: usize,
 }
 
@@ -380,7 +381,16 @@ impl Untangling<'_> {
             }
             before = count;
             p.put_out(format!("{step:03}: {count} intersecting\n").as_bytes());
-            bubble(p, mesh, at, &moving, 100, self.watched, self.threads);
+            bubble(
+                p,
+                mesh,
+                at,
+                &moving,
+                self.order,
+                100,
+                self.watched,
+                self.threads,
+            );
             if step == LAST {
                 // (what that move did is not looked at any more: observed)
                 break;
@@ -468,6 +478,7 @@ mod tests {
         let how = Untangling {
             fill: None,
             watched: -1,
+            order: Order::Read,
             threads: 1,
         };
         let mut moved = at.clone();

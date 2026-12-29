@@ -15,7 +15,7 @@ use larmorx_fs_surf::{Mesh, Surface, write};
 use super::Check;
 use super::cut;
 use super::known::{self, Known};
-use super::loops::{Finder, Loop};
+use super::loops::{self, Finder, Ground, Loop};
 use super::options::Options;
 use super::sheet::Sheet;
 use super::volume::{Tissues, Volume};
@@ -37,6 +37,8 @@ struct Body {
     at: Vec<Four>,
     faces: Vec<[u32; 3]>,
     mesh: Mesh,
+    /// What a look at all of it finds.
+    check: Check,
 }
 
 fn euler(faces: impl Iterator<Item = [u32; 3]>) -> i64 {
@@ -87,8 +89,15 @@ impl Body {
         (Sheet::new(at.collect(), faces), places)
     }
 
-    /// A cut patch put in the place of the one it was made from.
+    /// A cut patch put in the place of the one it was made from. Of a surface that was whole the patch's vertices alone are looked at again.
     fn put_back(&mut self, q: &Sheet, places: &Places) {
+        let before = self.mesh.neighbours();
+        let ends: usize = places
+            .vertices
+            .iter()
+            .map(|&v| before.of(v as usize).len())
+            .sum();
+        self.check.ends -= ends;
         let mut number = places.vertices.clone();
         for (k, at) in q.at.iter().enumerate() {
             if let Some(&v) = places.vertices.get(k) {
@@ -97,6 +106,31 @@ impl Body {
                 number.push(self.at.len() as u32);
                 self.at.push(*at);
             }
+        }
+        self.check.vertices = self.at.len();
+        self.check.faces += q.faces.len() - places.faces.len();
+        let (mut near, mut own, mut reached) = (Vec::new(), Vec::new(), Vec::new());
+        for (k, &v) in number.iter().enumerate() {
+            own.clear();
+            own.extend(
+                q.own[k]
+                    .iter()
+                    .map(|c| q.faces[c.face()].map(|w| number[w as usize])),
+            );
+            if k < places.vertices.len() {
+                let faces = self.mesh.corners().of(v as usize).iter();
+                let faces = faces.map(|c| self.faces[c.face()]);
+                own.extend(
+                    faces.filter(|t| t.iter().any(|&w| places.number[w as usize] == u32::MAX)),
+                );
+            }
+            near.clear();
+            for &w in own.iter().flatten() {
+                if w != v && !near.contains(&w) {
+                    near.push(w);
+                }
+            }
+            self.check.look(v, &near, &own, &mut reached);
         }
         for (k, t) in q.faces.iter().enumerate() {
             let t = t.map(|v| number[v as usize]);
@@ -113,8 +147,10 @@ impl Body {
 pub(crate) fn correct(p: &mut Process, w: &Work, mut s: Shape) -> Result<(Mesh, Vec<Four>), Stop> {
     let mut known = known::learn(p, w.o, &mut s, w.all, w.brain)?;
     let faces = s.mesh.faces().to_vec();
+    let mesh = Mesh::new(s.vertices(), faces.clone());
     let mut b = Body {
-        mesh: Mesh::new(s.vertices(), faces.clone()),
+        check: Check::of(&mesh),
+        mesh,
         at: std::mem::take(&mut s.at),
         faces,
     };
@@ -292,9 +328,8 @@ impl Run<'_> {
 
     /// The whole surface looked at after a defect.
     fn look(&self, p: &mut Process, b: &Body, only: i32) -> Result<(), Stop> {
-        let all = euler(b.faces.iter().copied());
-        p.put_err(format!("AFTER CORRECTION, EULER IS {all} \n").as_bytes());
-        let check = Check::of(&b.mesh);
+        let check = &b.check;
+        p.put_err(format!("AFTER CORRECTION, EULER IS {} \n", check.euler()).as_bytes());
         if self.o.verbose >= 3 {
             p.put_err(check.told().as_bytes());
         }
@@ -323,8 +358,9 @@ impl Run<'_> {
         let o = self.o;
         let loud = o.verbose >= 4;
         let cloth = q.cloth();
-        let mut finder = Finder::new(&cloth);
+        let ground = Ground::new(&cloth);
         let mode = p.mode();
+        let mut finders = vec![Finder::new(&ground, mode.fix())];
         let mut best: Option<(Sheet, Fitness)> = None;
         let mut here = Made::default();
         let mut t = 0;
@@ -347,17 +383,17 @@ impl Run<'_> {
                 let first = t == 0;
                 t += 1;
                 let mut cut = |p: &mut Process, small: bool, said: &mut Vec<u8>| {
-                    finder.forget();
+                    finders[0].forget();
                     let c = if first {
-                        shortest(p, &mut finder, seeds, site.most)?
+                        shortest(p, &mut finders, self.threads, seeds, site.most)?
                     } else {
-                        drawn(p, &mut finder, site.most)?
+                        drawn(p, &mut finders[0], site.most)?
                     };
                     let c = c.and_then(|l| cut::along(p, &cloth, &l, small));
                     let Some(c) = c.filter(|c| c.euler() == cloth.euler() + 2) else {
                         said.extend(
                             format!(
-                                "\r      PBM: Euler Number incorrect for surface (defect {})",
+                                "\r      PBM: Euler Number incorrect for surface (defect {})\n",
                                 site.n
                             )
                             .bytes(),
@@ -370,13 +406,14 @@ impl Run<'_> {
                     Ok::<_, Stop>(Some(s))
                 };
                 let mut one = cut(p, true, &mut said)?;
-                here.all += usize::from(one.is_some());
+                // (one that failed counts too: observed)
+                here.all += 1;
                 let mut crosses = o.uncrossed && one.as_ref().is_some_and(crosses_itself);
                 if crosses {
                     here.crossed += 1;
                     said.extend(self.crossed());
                     one = cut(p, false, &mut said)?;
-                    here.all += usize::from(one.is_some());
+                    here.all += 1;
                     crosses = one.as_ref().is_some_and(crosses_itself);
                 }
                 if crosses {
@@ -597,30 +634,22 @@ fn seed(p: &mut Process, most: usize) -> Result<u32, Stop> {
 /// The shortest of the loops from some seeds.
 fn shortest(
     p: &mut Process,
-    finder: &mut Finder,
+    finders: &mut Vec<Finder>,
+    threads: usize,
     tries: i32,
     most: usize,
 ) -> Result<Option<Loop>, Stop> {
     // (one is drawn before: observed)
     seed(p, most)?;
-    let mut best: Option<(f64, Loop)> = None;
-    for _ in 0..tries.max(1) {
-        let from = seed(p, most)?;
-        for l in finder.from(p, from) {
-            let long = finder.long(&l);
-            if best.as_ref().is_none_or(|(b, _)| long < *b) {
-                best = Some((long, l));
-            }
-        }
-    }
-    Ok(best.map(|(_, l)| l))
+    let seeds: Result<Vec<u32>, Stop> = (0..tries.max(1)).map(|_| seed(p, most)).collect();
+    Ok(loops::shortest(p, finders, threads, &seeds?))
 }
 
 /// A loop from a seed, one of two by chance; ten seeds until one has a loop.
 fn drawn(p: &mut Process, finder: &mut Finder, most: usize) -> Result<Option<Loop>, Stop> {
     for _ in 0..10 {
         let from = seed(p, most)?;
-        let mut all = finder.from(p, from);
+        let mut all = finder.told(p, from);
         if all.len() == 2 {
             let second = nearest(p.random_number(0.0, 1.0)?) == 1;
             all.swap_remove(usize::from(!second));

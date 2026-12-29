@@ -1185,14 +1185,14 @@ id = "freesurfer-topo-fixer"
 title = "FreeSurfer's mris_topo_fixer, clean room (handles and holes cut open along loops of the surface's own faces)"
 eco = "freesurfer"
 use = ["larmorx freesurfer mris_topo_fixer"]
-how = "clean room, `experimental` (2026-12-28: every option, message and failure case of `specs/mris_topo_fixer.md`; the replica in `larmorx-freesurfer`, not released yet; FS-1541, FS-1543, FS-1545, FS-1547, FS-1548 corrected by default)"
-validation = "[{freesurfer-topo-fixer.pass} of {freesurfer-topo-fixer.compared}](record:freesurfer-topo-fixer) cases: on made subjects the same exit status, output, messages and files with `reproduce`; by default the same, or the defect named; on three hemispheres of recorded heads the same faces, the vertices within two last digits"
+how = "clean room, `experimental` (2026-12-29: every option, message and failure case of `specs/mris_topo_fixer.md`; the replica in `larmorx-freesurfer`, not released yet; FS-911, FS-1541, FS-1543, FS-1545, FS-1547, FS-1548 corrected by default)"
+validation = "[{freesurfer-topo-fixer.pass} of {freesurfer-topo-fixer.compared}](record:freesurfer-topo-fixer) cases: on made subjects the same exit status, output, messages and files with `reproduce`; by default the same, or the defect named; on hemispheres of recorded heads, as they are and made uneven, every line and every file"
 
 [[record]]
 id = "freesurfer-topo-fixer"
 larmorx = "`larmorx freesurfer mris_topo_fixer` (clean room, `crates/larmorx-fs-topology`)"
 reference = "FreeSurfer 8.2.0's `mris_topo_fixer`, run beside larmorx in a folder made for the case"
-status = "`experimental` ({freesurfer-topo-fixer.pass} of {freesurfer-topo-fixer.compared} cases within the thresholds)"
+status = "`experimental` ({freesurfer-topo-fixer.pass} of {freesurfer-topo-fixer.compared} cases identical)"
 
 [[tool]]
 id = "freesurfer-remove-intersection"

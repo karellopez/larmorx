@@ -41,6 +41,7 @@ mod save;
 mod search;
 pub(crate) mod statistics;
 mod table;
+mod walk;
 
 use corrected::Corrected;
 use defects::Defect;
@@ -408,7 +409,6 @@ fn find(p: &mut Process, f: &Files, g: &mut Given, threads: usize) -> Result<Vec
     s.back(p, set::CANONICAL)?;
     s.centre_sphere(p)?;
     s.save(p, set::CANONICAL)?;
-    p.put_err(b"marking ambiguous vertices...\n");
     let folded = defects::folded(p, &s.mesh, &s.at, threads)?;
     p.put_err(format!("{} ambiguous faces found in tessellation\n", folded.faces).as_bytes());
     p.put_err(b"segmenting defects...\n");

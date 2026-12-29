@@ -3,7 +3,7 @@
 //! or more from the origin (FS-910), faces in more than 10,000 voxels (FS-911). Everywhere else [`larmorx_fs_surf::crossing`] says the same
 //! without lists.
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
 use larmorx_fs_core::Process;
 use larmorx_fs_core::process::codes;
@@ -133,6 +133,31 @@ fn list(t: &Triangle) -> (Vec<Voxel>, Vec<Voxel>) {
     (kept, lost)
 }
 
+/// One line for each voxel a list had no room for.
+fn tell<'a>(p: &mut Process, lost: impl Iterator<Item = &'a Voxel>) {
+    for [x, y, z] in lost {
+        let t = format!("mhtVoxelList_Add({x}, {y}, {z}): complete list too big!");
+        p.put_err(format!("{t}\n").as_bytes());
+        p.error_printf(codes::NO_MEMORY, t.as_bytes());
+    }
+}
+
+/// The voxels of each face that is in more of them than FreeSurfer's list holds, as far as they are in it; the others told.
+pub(crate) fn cut_short(p: &mut Process, mesh: &Mesh, at: &[Four]) -> HashMap<u32, Vec<Voxel>> {
+    let mut short = HashMap::new();
+    for (f, t) in mesh.faces().iter().enumerate() {
+        let t = corners(at, t);
+        if is_large(&t) {
+            let (kept, lost) = list(&t);
+            if !lost.is_empty() {
+                tell(p, lost.iter());
+                short.insert(f as u32, kept);
+            }
+        }
+    }
+    short
+}
+
 /// FreeSurfer's answer for the faces that cut others where they lie beyond its table or its lists: the voxels at the table's edge hold
 /// what lies beyond them, and none beyond is looked at; what finds no room in a list is told (each face when it is listed, and again when it
 /// is looked at) and left out.
@@ -150,11 +175,7 @@ pub(crate) fn as_freesurfer(p: &mut Process, mesh: &Mesh, at: &[Four], crosses: 
             }
         }
     }
-    for [x, y, z] in told.iter().chain(&told) {
-        let t = format!("mhtVoxelList_Add({x}, {y}, {z}): complete list too big!");
-        p.put_err(format!("{t}\n").as_bytes());
-        p.error_printf(codes::NO_MEMORY, t.as_bytes());
-    }
+    tell(p, told.iter().chain(&told));
     let inside = |v: &&Voxel| v.iter().all(|c| (0..TABLE).contains(c));
     for (f, t, own) in &of {
         let own: HashSet<Voxel> = own.iter().filter(inside).copied().collect();

@@ -27,6 +27,22 @@ scripts/orchestration/boxed.sh 12 python -P validation/investigations/freesurfer
 So the loop finder's last rules were found: what the races leave to the front (a closed region keeps the race's values in the front's own queue, whose order they spoil), who joins when neither race can by itself. With them 134 of 134 single loops
 of two large defects are FreeSurfer's, and on three whole hemispheres every printed line but one count; before, every made subject was right and no whole head.
 
+### Whole heads (relay 5, 2026-12-29)
+
+`fixer_heads.py` compares on whole recorded heads, where made balls had shown nothing: `loops` reads the loop of every cut of every defect off the patches one run writes, `defects` draws whole corrections of single
+defects over all heads, `caps` makes balls whose sphere is folded back, so that one defect holds many handles and other defects.
+
+```sh
+P="python -m larmorx --implementation clean-room freesurfer"
+scripts/orchestration/boxed.sh 12 python -P validation/investigations/freesurfer-cleanroom-topology/fixer_heads.py loops --run ds005003-sub-RS001-classic --hemi lh --seeds 1-12 --program "$P"
+```
+
+- **Which race's faces join the front**: the one that ends first decides, by whether it touches the patch's border and by its own Euler number. The rule before was right on every made ball, and wrong wherever a region with holes of its own
+  was closed off: 23 of 40 seeds of ds005003's defect 19, 26 of 48 of ds004173's defect 23. With it the loops of 20 hemispheres, 12 seeds each, are FreeSurfer's: about 10,900.
+- **A defect takes what it encloses before the next one is looked for**: ds000256's left hemisphere lost its largest defect, of 16,718 vertices, for a small one inside it.
+- **The last digits** came from the end: crossing faces are drawn apart by means of neighbours added up in single precision, in the order of a surface put together anew.
+- `defects`: 314 of 314 calls every byte; `caps`: 450, one with a face in more voxels than FreeSurfer's list holds (FS-911, told since).
+
 ## Results (relay 3, 2026-12-27; `reproduce`)
 
 - **Every line of the runs on the twelve recorded hemispheres is FreeSurfer's**, and every file (relay 2: nine of twelve). Question 16 below was which corner of a new face stands first: the

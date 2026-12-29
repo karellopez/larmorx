@@ -5,7 +5,7 @@
 - **Validated:** larmorx freesurfer mris_fix_topology (the clean room, crates/larmorx-fs-topology)
 - **Reference:** FreeSurfer 8.2.0's mris_fix_topology, run beside larmorx in a folder made for the case; recon-all's own files and log
 - **Test data:** larmorx-testdata `c9e326c56e38`, tier `standard`
-- **Generated:** 2026-12-27 on Linux x86_64, with `python -m larmorx_validation parity freesurfer-fix-topology --tier standard`
+- **Generated:** 2026-12-29 on Linux x86_64, with `python -m larmorx_validation parity freesurfer-fix-topology --tier standard`
 - **Original programs:** 260 runs: 0 from the oracle cache, 260 run (260 never cached: the original varies); cache `<workspace>/oracles/cache`, mode `use`
 
 **Compared:** 132 chosen lines on 10 made subjects, seeded subjects with seeded options, and recon-all's calls on the recorded heads: exit status, both streams and every file written.
@@ -30,7 +30,7 @@
 
 | Component | Version |
 |---|---|
-| larmorx | 0.1.0rc1 (6d2c253b788e) |
+| larmorx | 0.1.0rc1 (afa7db04d083) |
 | larmorx-testdata | c9e326c56e38 |
 | Python | 3.12.16 |
 | Platform | Linux x86_64 (Linux-6.8.0-138-generic-x86_64-with-glibc2.35) |

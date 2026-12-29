@@ -54,11 +54,16 @@ output = { is = "surface: The corrected surface.", path = "{subjects_dir}/{subje
 crate = "larmorx-fs-topology"
 record = "freesurfer-topo-fixer"
 about = """
-With `upstream_defects="reproduce"` it finds FreeSurfer's loops, cuts and corrected surface: on small made subjects every byte and every printed line, on six
-whole hemispheres the same faces, the vertices within two last digits; on two others another loop at a few holes (768 and 6,928 vertices
-elsewhere, 1.5 mm at most, where another seed moves 4,022 to 10,524 in FreeSurfer's own surface). By default the same but for options without a value (FS-1541), a folder's name of 1,024 bytes
-or more (FS-1543), a defect inside another one (FS-1545) and two cases of the search no head reached (FS-1547, FS-1548). FS-1546 cannot come up: only closed surfaces get so far.
+With `upstream_defects="reproduce"` it finds FreeSurfer's loops, cuts and corrected surface, every file and every printed line the same: on small made subjects,
+on whole hemispheres of recorded heads with recon-all's options and with others, on heads made uneven, and for one loop at every hole of every defect of
+twenty hemispheres (12 seeds each). By default the same but for options without a value (FS-1541), a folder's name of 1,024 bytes or more (FS-1543), a face of the
+sphere in more than 10,000 voxels (FS-911), a defect inside another one (FS-1545) and two cases of the search no head reached (FS-1547, FS-1548). FS-1546
+cannot come up: only closed surfaces get so far.
 
-**Speed**, first estimates beside other work: a hemisphere of 93,364 vertices with 19 defects 16.5, 7.8 and 6.0 s on one, four and eight threads, where
-FreeSurfer takes 112 to 116 s on any of them; two others 15 and 24 s on four threads (FreeSurfer 224 and 366 s). A cut is held against the image only
-near its faces, the surface around it is measured once, and the tries of a batch are judged side by side."""
+The search draws its loops at random, so another `seed` gives another surface: on two heads FreeSurfer's own surfaces of two seeds differ at 4,000 to 10,500 vertices, by
+up to 1.7 mm.
+
+**Speed.** A hemisphere of 93,364 vertices with 19 defects takes 14.5, 6.9 and 5.5 s on one, four and eight threads, where FreeSurfer takes 91, 90 and 90 s (a
+machine with nothing else running). First estimates beside other work: two others 15 and 24 s on four threads (FreeSurfer 224 and 366 s). With `minimal=True` nearly all
+of the time goes into the shortest loop, which is looked for on every thread: a hemisphere with 107 defects 53 and 19 s on one and four threads (FreeSurfer 150 s). A cut
+is held against the image only near its faces, the surface around it is measured once, and the tries of a batch are judged side by side."""

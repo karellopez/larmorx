@@ -2,7 +2,7 @@
  "environment": {
   "cpu": "AMD Ryzen 9 7945HX with Radeon Graphics",
   "larmorx": "0.1.0rc1",
-  "larmorx_commit": "6d2c253b788e",
+  "larmorx_commit": "afa7db04d083",
   "larmorx_testdata_commit": "c9e326c56e38",
   "logical_cpus": 32,
   "os": "Linux-6.8.0-138-generic-x86_64-with-glibc2.35",
@@ -38,7 +38,7 @@
    "reported": {
     "how they compare": 20
    },
-   "seconds": 5.629,
+   "seconds": 6.233,
    "status": "pass"
   },
   {
@@ -54,7 +54,7 @@
    "reported": {
     "how they compare": 9
    },
-   "seconds": 37.669,
+   "seconds": 28.115,
    "status": "pass"
   },
   {
@@ -70,7 +70,7 @@
    "reported": {
     "how they compare": 22
    },
-   "seconds": 48.984,
+   "seconds": 38.688,
    "status": "pass"
   },
   {
@@ -86,7 +86,7 @@
    "reported": {
     "how they compare": 0
    },
-   "seconds": 55.635,
+   "seconds": 40.835,
    "status": "pass"
   },
   {
@@ -102,7 +102,7 @@
    "reported": {
     "how they compare": 22
    },
-   "seconds": 53.27,
+   "seconds": 36.479,
    "status": "pass"
   },
   {
@@ -118,7 +118,7 @@
    "reported": {
     "how they compare": 5
    },
-   "seconds": 19.714,
+   "seconds": 13.402,
    "status": "pass"
   },
   {
@@ -134,7 +134,7 @@
    "reported": {
     "how they compare": 9
    },
-   "seconds": 23.821,
+   "seconds": 15.63,
    "status": "pass"
   },
   {
@@ -150,7 +150,7 @@
    "reported": {
     "how they compare": 5
    },
-   "seconds": 14.81,
+   "seconds": 11.894,
    "status": "pass"
   },
   {
@@ -166,7 +166,7 @@
    "reported": {
     "how they compare": 5
    },
-   "seconds": 18.926,
+   "seconds": 11.68,
    "status": "pass"
   },
   {
@@ -182,7 +182,7 @@
    "reported": {
     "how they compare": 85
    },
-   "seconds": 249.86,
+   "seconds": 198.035,
    "status": "pass"
   },
   {
@@ -199,7 +199,7 @@
     "lh, reproduce: the log's lines": 0
    },
    "reason": "",
-   "seconds": 23.089,
+   "seconds": 10.206,
    "status": "pass"
   },
   {
@@ -216,7 +216,7 @@
     "rh, reproduce: the log's lines": 0
    },
    "reason": "",
-   "seconds": 21.019,
+   "seconds": 10.079,
    "status": "pass"
   },
   {
@@ -233,7 +233,7 @@
     "lh, reproduce: the log's lines": 0
    },
    "reason": "",
-   "seconds": 30.053,
+   "seconds": 12.966,
    "status": "pass"
   },
   {
@@ -250,7 +250,7 @@
     "rh, reproduce: the log's lines": 0
    },
    "reason": "",
-   "seconds": 35.766,
+   "seconds": 15.475,
    "status": "pass"
   },
   {
@@ -267,7 +267,7 @@
     "lh, reproduce: the log's lines": 0
    },
    "reason": "",
-   "seconds": 49.34,
+   "seconds": 23.591,
    "status": "pass"
   },
   {
@@ -284,7 +284,7 @@
     "rh, reproduce: the log's lines": 0
    },
    "reason": "",
-   "seconds": 55.822,
+   "seconds": 26.415,
    "status": "pass"
   },
   {
@@ -301,7 +301,7 @@
     "lh, reproduce: the log's lines": 0
    },
    "reason": "",
-   "seconds": 108.439,
+   "seconds": 63.497,
    "status": "pass"
   },
   {
@@ -318,7 +318,7 @@
     "rh, reproduce: the log's lines": 0
    },
    "reason": "",
-   "seconds": 107.255,
+   "seconds": 70.997,
    "status": "pass"
   },
   {
@@ -335,7 +335,7 @@
     "lh, reproduce: the log's lines": 0
    },
    "reason": "",
-   "seconds": 45.451,
+   "seconds": 35.04,
    "status": "pass"
   },
   {
@@ -352,7 +352,7 @@
     "rh, reproduce: the log's lines": 0
    },
    "reason": "",
-   "seconds": 22.376,
+   "seconds": 14.186,
    "status": "pass"
   },
   {
@@ -369,7 +369,7 @@
     "lh, reproduce: the log's lines": 0
    },
    "reason": "",
-   "seconds": 19.429,
+   "seconds": 12.276,
    "status": "pass"
   },
   {
@@ -386,7 +386,7 @@
     "rh, reproduce: the log's lines": 0
    },
    "reason": "",
-   "seconds": 25.809,
+   "seconds": 16.701,
    "status": "pass"
   }
  ],

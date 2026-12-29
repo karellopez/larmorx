@@ -70,7 +70,7 @@ pip install larmorx
 installs the library and the `larmorx`/`lx` commands: the ports, the clean-room originals and the
 exact AFNI replicas (Apache-2.0). The others:
 
-- `pip install "larmorx[prep]"`: also what the larmorprepx pipeline needs (a preview: no report, and `recon-all` is not run);
+- `pip install "larmorx[prep]"`: also what the larmorprepx pipeline needs (a preview: no report);
 - `pip install larmorx-nc`: the FSL replicas, installed by name (FSL Licence: non-commercial use
   only);
 - `pip install larmorx-gpl`: tedana's t2smap replica, installed by name (GNU GPL version 3);
@@ -80,7 +80,7 @@ exact AFNI replicas (Apache-2.0). The others:
   (decided 2026-10-16);
 - planned: `pip install "larmorx[prep,surfaces]"` (the pipeline and larmorx-freesurfer, the
   surfaces), and the pipeline itself,
-  `larmorprepx /data/bids /data/derivatives participant --participant-label 01` (a preview: without a report; surfaces from finished reconstructions).
+  `larmorprepx /data/bids /data/derivatives participant --participant-label 01` (a preview: without a report; `--fs-reconall` for the cortex' surfaces).
 
 - **One import for everything** (in place since 2026-10-11). `lx.afni.tshift(img, tr=2.0)`
   uses `implementation="auto"`: the replica when its package is installed, otherwise the
@@ -171,8 +171,10 @@ exact AFNI replicas (Apache-2.0). The others:
   solves copyright, not patents, so the first step is a patent check of FastPD and HOCR. The
   optimiser must avoid any patented method. Results cannot be bit-identical, so it is
   validated by alignment quality against MSM run as an oracle, and designed for speed from
-  the start. Until then, larmorprepx uses fsaverage-based fsLR registration, as fMRIPrep does
-  with `--no-msm`.
+  the start. **What came of it:** a method of larmorx's own, `lx.surface.register`, which copies nothing of MSM
+  ([its record](validation/surface-register.md)). Since 2026-12-28 larmorprepx runs it where fMRIPrep runs MSM:
+  its files on fsLR lie about twice as near to fMRIPrep's as without it
+  ([the numbers](larmorprepx/comparison.md)). `--no-msm` leaves FreeSurfer's registration alone, as in fMRIPrep.
 
 ## Faster and better
 

@@ -11,6 +11,8 @@
 use larmorx_core::wide::{self, Kernel};
 use larmorx_fs_surf::lanes::LANES;
 
+use larmorx_fs_surf::threads::{each, pieces};
+
 use super::grid::{Grid, Voxel, Way, Weights};
 
 /// The lattice's step, mm (on a volume of 1 mm voxels a voxel's twentieth).
@@ -41,16 +43,19 @@ pub(crate) struct Lattice {
 }
 
 /// The greatest difference between two voxels side by side in a volume.
-pub(crate) fn steepest<T: Voxel>(g: &Grid<T>) -> f64 {
+pub(crate) fn steepest<T: Voxel>(g: &Grid<T>, threads: usize) -> f64 {
     let [nx, ny, _] = g.size;
     let v = &g.voxels;
-    let mut most = 0f64;
-    for by in [1, nx, nx * ny] {
-        for (a, b) in v.iter().zip(v.iter().skip(by)) {
-            most = most.max((a.number() - b.number()).abs());
+    const SOME: usize = 1 << 18;
+    let mut most = vec![0f64; v.len().div_ceil(SOME)];
+    each(threads, pieces(&mut most, 1), |(k, to)| {
+        for by in [1, nx, nx * ny] {
+            let (from, end) = (k * SOME, v.len().min((k + 1) * SOME));
+            let next = v.get(from + by..v.len().min(end + by)).unwrap_or(&[]);
+            to[0] = to[0].max(T::furthest_apart(&v[from..end], next));
         }
-    }
-    most
+    });
+    most.into_iter().fold(0.0, f64::max)
 }
 
 impl Lattice {

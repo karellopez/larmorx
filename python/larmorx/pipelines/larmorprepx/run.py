@@ -28,11 +28,11 @@ from collections.abc import Callable, Iterator, Mapping, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass, replace
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 
 from larmorx import __version__
 from larmorx._defects import UpstreamDefectWarning
-from larmorx.pipelines.larmorprepx import anatomy, functional, surfaces
+from larmorx.pipelines.larmorprepx import anatomy, functional, reconall, surfaces
 from larmorx.pipelines.larmorprepx.derivatives import Derivatives
 from larmorx.pipelines.larmorprepx.distortion import Fieldmap
 from larmorx.pipelines.larmorprepx.functional import OnCortex, Options, Plan, Target
@@ -51,11 +51,12 @@ from larmorx.pipelines.larmorprepx.templates import (
     BoldTemplate,
     FsLR,
     Space,
+    SurfaceSpace,
     TemplateHead,
     Templates,
 )
 from larmorx.pipelines.larmorprepx.tools import check
-from larmorx.pipelines.larmorprepx.work import Done, Work
+from larmorx.pipelines.larmorprepx.work import Done, Work, file_digest
 
 __all__ = ["Outcome", "Request", "RequestError", "run"]
 
@@ -86,10 +87,14 @@ class Request:
     ``"minimal"`` and ``"resampling"`` without those; ``reference``: how several T1w images become
     one (fMRIPrep's ``--subject-anatomical-reference``: ``"first-lex"``, ``"unbiased"``, or
     ``"sessionwise"``, each session alone); ``functional``: how the functional images are processed
-    (``None``: only the anatomy); ``native``, ``in_t1w``: write them in the run's own space, in the T1w's;
+    (``None``: only the anatomy); ``native``, ``in_t1w``: write them in the run's own space, in the T1w's; ``surfaces``: on
+    these surfaces (``"fsnative"``, ``"fsaverage5"``, ``"onavg:den-10k"``);
     ``memory``: what it may use (GB; ``None``: not said);
     ``skull_strip``: ``"force"``, ``"skip"`` or ``"auto"``; ``reconstructions``: FreeSurfer's folder of participants, whose
-    surfaces are then used (``None``: the volume alone); ``cifti``: write CIFTI files of this kind (``"91k"``, ``"170k"``);
+    surfaces are then used (``None``: the volume alone); ``reconstruct``: make there those that are missing, and with
+    ``submillimetre`` those of small voxels at their own size (:func:`.reconall.reconstruct`); ``contrasts``: which other images of the
+    head are used with a reconstruction (``"t2w"``, ``"flair"``); ``cifti``: write CIFTI files of this kind (``"91k"``, ``"170k"``);
+    ``folds``: refine the way to fsLR by the folds, and how much that may stretch (``None``: FreeSurfer's registration alone);
     ``command``: the words the run was started with, for its record."""
 
     dataset: Path
@@ -104,13 +109,18 @@ class Request:
     functional: Options | None = None
     native: bool = False
     in_t1w: bool = False
+    surfaces: tuple[str, ...] = ()
     reference: str = "first-lex"
     skull_strip: str = "force"
     skull_strip_template: Space = HEADS
     filters: Path | None = None
     memory: float | None = None
     reconstructions: Path | None = None
+    reconstruct: bool = False
+    contrasts: tuple[str, ...] = ("t2w", "flair")
+    submillimetre: bool = True
     cifti: str | None = None
+    folds: Literal["gentle", "moderate"] | None = "gentle"
     stop_on_error: bool = False
     command: tuple[str, ...] = ()
 
@@ -142,12 +152,12 @@ def run(request: Request) -> list[Outcome]:
                 plans[g.name] = _plan(r, layout, g)
             except (ParticipantError, NotImplementedError) as exc:
                 problems[g.name] = str(exc)
-        heads: dict[str, surfaces.Reconstruction] = {}
+        heads: dict[str, surfaces.Reconstruction | reconall.ToMake] = {}
         for g in found:
             if g.name in problems or r.reconstructions is None:
                 continue
             try:
-                heads[g.name] = _reconstruction(r.reconstructions, g)
+                heads[g.name] = _reconstruction(r, r.reconstructions, g)
             except surfaces.ReconstructionError as exc:
                 problems[g.name] = str(exc)
         todo = [g for g in found if g.name not in problems]
@@ -155,14 +165,30 @@ def run(request: Request) -> list[Outcome]:
             raise ParticipantError("; ".join(f"{k}: {v}" for k, v in problems.items()))
         needed = dict.fromkeys(p for g in todo for p in anatomy.programs(g.images["t1w"]))
         cortex = r.reconstructions is not None
-        needed |= dict.fromkeys(surfaces.programs() if cortex else ())
+        to_make = any(isinstance(heads.get(g.name), reconall.ToMake) for g in todo)
+        needed |= dict.fromkeys(reconall.programs() if to_make else ())
+        second = any(_contrasts(r, g)[0] for g in todo)
+        needed |= dict.fromkeys(surfaces.programs(second) if cortex else ())
         needed |= dict.fromkeys(
-            p for t in plans.values() for p in functional.programs(t, cortex=cortex)
+            p
+            for t in plans.values()
+            for p in functional.programs(
+                t, cortex=cortex, surfaces=any(":" not in s for s in r.surfaces)
+            )
         )
         check(needed, r.settings)
+        if to_make:
+            reconall.atlases(any(any(reconall.contrast(*_contrasts(r, g))) for g in todo))
+            for g in todo:
+                if isinstance(head := heads.get(g.name), reconall.ToMake):
+                    reconall.check_folder(
+                        r.work / f"sub-{g.participant}", head.place.name, r.settings
+                    )
         spaces = _spaces(r)
     r.output.mkdir(parents=True, exist_ok=True)
     describe(r)
+    if spaces.labels is not None:
+        Derivatives(r.output, r.templates, r.settings, r.dataset).names_of_labels(spaces.labels)
     name = f"{time.strftime('%Y%m%d-%H%M%S')}_{uuid.uuid4()}"
     _LOGGER.info(
         "larmorprepx %s, %s threads: %s", __version__, r.settings.n_threads, _said(todo, plans, r)
@@ -285,12 +311,33 @@ def _plan(r: Request, layout: Any, group: Group) -> Plan:
     )
 
 
-def _reconstruction(folder: Path, group: Group) -> surfaces.Reconstruction:
-    """The participant's FreeSurfer reconstruction: fMRIPrep's names of it (``sub-01``, ``sub-01_ses-a``)."""
+def _reconstruction(
+    r: Request, folder: Path, group: Group
+) -> surfaces.Reconstruction | reconall.ToMake:
+    """The participant's FreeSurfer reconstruction: fMRIPrep's names of it (``sub-01``, ``sub-01_ses-a``). One that is there and was not
+    made by larmorprepx is used as it is; with ``r.reconstruct`` one that is not there is to be made."""
     name = f"sub-{group.participant}"
     if group.sessions is not None and len(group.sessions) == 1:
         name += f"_ses-{group.sessions[0]}"
-    return surfaces.reconstruction(folder / name)
+    place = folder / name
+    if not r.reconstruct:
+        return surfaces.reconstruction(place)
+    if not place.exists() or reconall.is_ours(place):
+        return reconall.ToMake(place, r.submillimetre)
+    try:
+        made = surfaces.reconstruction(place)
+    except surfaces.ReconstructionError as exc:
+        raise surfaces.ReconstructionError(
+            f"{exc}. larmorprepx did not make it: finish it there, or take it away to have it made anew"
+        ) from exc
+    _LOGGER.info("%s: the FreeSurfer reconstruction that is there is used as it is", group.name)
+    return made
+
+
+def _contrasts(r: Request, group: Group) -> tuple[tuple[Path, ...], tuple[Path, ...]]:
+    """The participant's T2w and FLAIR images, those that are used."""
+    t2w, flair = (group.images.get(k, ()) if k in r.contrasts else () for k in ("t2w", "flair"))
+    return tuple(t2w), tuple(flair)
 
 
 def _problem(group: Group) -> str | None:
@@ -308,13 +355,16 @@ def _problem(group: Group) -> str | None:
 class _Spaces:
     """The templates to register to, each output space with its template's head, the functional
     images' template; the surfaces' (``fslr``), and the head whose grid holds the structures below the cortex
-    (``below``) of CIFTI files."""
+    (``below``) of CIFTI files; FreeSurfer's ``surfaces`` the functional images are written on, and the names of
+    its ``labels``."""
 
     registered: tuple[Space, ...]
     written: tuple[tuple[Space, TemplateHead], ...]
     bold: BoldTemplate | None
     fslr: FsLR | None = None
     below: TemplateHead | None = None
+    surfaces: tuple[SurfaceSpace, ...] = ()
+    labels: Path | None = None
 
 
 def _spaces(r: Request) -> _Spaces:
@@ -337,9 +387,32 @@ def _spaces(r: Request) -> _Spaces:
             for s in written
         ),
         None if r.functional is None else r.templates.bold(),
-        None if r.reconstructions is None else r.templates.fslr(r.cifti or "91k"),
+        None
+        if r.reconstructions is None
+        else r.templates.fslr(r.cifti or "91k", folds=r.folds is not None),
         None if r.cifti is None else r.templates.head(BELOW, int(GRAYORDINATES[r.cifti][3])),
+        _surfaces(r),
+        _labels(r),
     )
+
+
+def _labels(r: Request) -> Path | None:
+    if r.reconstructions is None:
+        return None
+    found = r.templates.names_of_labels()
+    if found is None:
+        _LOGGER.warning(
+            "no names of the segmentations' labels (desc-aseg_dseg.tsv): the templates' folder has no "
+            "tpl-fsaverage/tpl-fsaverage_seg-aparc_dseg.tsv"
+        )
+    return found
+
+
+def _surfaces(r: Request) -> tuple[SurfaceSpace, ...]:
+    if r.functional is None or r.level != "full":
+        return ()
+    names = dict.fromkeys(r.surfaces)
+    return tuple(r.templates.surface(n, parcels=r.functional.wall_nan) for n in names)
 
 
 def _check_memory(
@@ -352,7 +425,8 @@ def _check_memory(
             runs = plans[g.name].runs if g.name in plans else ()
             grids = [head.head for _, head in spaces.written]
             each = [functional.memory(run, grids) for run in runs]
-            needed[g.name] = max(anatomy.memory(g.images["t1w"]), *each, 0)
+            made = reconall.MEMORY if r.reconstruct else 0
+            needed[g.name] = max(anatomy.memory(g.images["t1w"]), *each, made)
         except (OSError, ValueError):  # a file that is no image: its participant fails and says so
             continue
     if not needed:
@@ -380,7 +454,9 @@ def _said(todo: Sequence[Group], plans: Mapping[str, Plan], r: Request) -> str:
         maps = sum(len(p.estimators) for p in plans.values())
         images += f", {runs} functional run{'s' * (runs != 1)}, {maps} field map{'s' * (maps != 1)}"
     if r.reconstructions is not None:
-        images += ", FreeSurfer's surfaces"
+        images += ", recon-all" if r.reconstruct else ", FreeSurfer's surfaces"
+    if plans:
+        spaces += "".join(f", {name}" for name in r.surfaces)
     spaces += f", fsLR ({r.cifti} CIFTI files)" if r.cifti is not None else ""
     return f"{names}; {images}; output spaces: {spaces}"
 
@@ -402,7 +478,7 @@ class _Case:
         r: Request,
         group: Group,
         plan: Plan | None,
-        head: surfaces.Reconstruction | None,
+        head: surfaces.Reconstruction | reconall.ToMake | None,
         spaces: _Spaces,
         name: str,
     ) -> None:
@@ -435,7 +511,7 @@ class _Case:
             g.name,
             _anatomy_first,
             words,
-            memory=_or_none(anatomy.memory, g.images["t1w"]) or 0.0,
+            memory=_memory(g, self.head),
             threads=FOR_AN_ANATOMY,
             group=g.name,
         )
@@ -474,7 +550,17 @@ class _Case:
             what = "no field map" if name is None else f"field map {name}"
             self.say(logging.INFO, "%s: %s", run.name, what)
             fieldmap = None if name is None else first.maps[name]
-            words = (r, run, made, fieldmap, spaces.bold, targets, cifti, self.work)
+            words = (
+                r,
+                run,
+                made,
+                fieldmap,
+                spaces.bold,
+                targets,
+                cifti,
+                spaces.surfaces,
+                self.work,
+            )
             memory = functional.memory(run, grids)
             tasks.append(Task(run.name, _one_run, words, memory=memory, group=self.group.name))
         return tasks
@@ -512,12 +598,14 @@ class _Case:
             "Platform": f"{platform.system()} {platform.machine()}, Python {platform.python_version()}",
             "Threads": r.settings.n_threads,
             "Settings": r.settings.key(),
-            "OutputSpaces": [f"{s.name}:res-{s.resolution}" for s in r.spaces],
+            "OutputSpaces": [*(f"{s.name}:res-{s.resolution}" for s in r.spaces), *r.surfaces],
             "Surfaces": self.head is not None,
+            "Templates": {k: file_digest(p) for k, p in sorted(r.templates.used.items())},
             "Inputs": {
                 kind: [p.relative_to(r.dataset).as_posix() for p in images]
                 for kind, images in self.group.images.items()
-                if images and kind in ("t1w", "roi")
+                if images
+                and kind in ("t1w", "roi", *(r.contrasts if self.head is not None else ()))
             }
             | ({} if plan is None else _runs_read(r, plan)),
             "UpstreamDefects": {
@@ -539,6 +627,12 @@ class _Case:
         }
         _write(self.folder / "larmorprepx.json", record)
         self.outcome = Outcome(name, seconds, files, error)
+
+
+def _memory(group: Group, head: surfaces.Reconstruction | reconall.ToMake | None) -> float:
+    """What a participant's anatomy needs (GB)."""
+    needed = _or_none(anatomy.memory, group.images["t1w"]) or 0.0
+    return max(needed, reconall.MEMORY) if isinstance(head, reconall.ToMake) else needed
 
 
 def _or_none(function: Callable[..., Any], *args: Any) -> Any:
@@ -587,6 +681,7 @@ def _one_run(
     template: BoldTemplate,
     targets: tuple[Target, ...],
     cifti: OnCortex | None,
+    surfaces: tuple[SurfaceSpace, ...],
     folder: Path,
     *,
     n_threads: int,
@@ -598,7 +693,7 @@ def _one_run(
     with _warnings_as_messages() as defects:
         written = functional.process_run(
             run, made, fieldmap, template, out, work, r.functional, settings,
-            native=r.native, in_t1w=r.in_t1w, targets=targets, cifti=cifti, level=r.level,
+            native=r.native, in_t1w=r.in_t1w, targets=targets, cifti=cifti, surfaces=surfaces, level=r.level,
         )  # fmt: skip
     return _Left(tuple(written.values()), tuple(work.history), tuple(defects))
 
@@ -606,7 +701,7 @@ def _one_run(
 def _anatomy_first(
     r: Request,
     group: Group,
-    head: surfaces.Reconstruction | None,
+    head: surfaces.Reconstruction | reconall.ToMake | None,
     plan: Plan | None,
     spaces: _Spaces,
     folder: Path,
@@ -628,7 +723,11 @@ def _anatomy_first(
 
 
 def _anatomy(
-    r: Request, group: Group, head: surfaces.Reconstruction | None, spaces: _Spaces, work: Work
+    r: Request,
+    group: Group,
+    head: surfaces.Reconstruction | reconall.ToMake | None,
+    spaces: _Spaces,
+    work: Work,
 ) -> tuple[anatomy.Anatomy, tuple[Path, ...]]:
     images = group.images["t1w"]
     if r.skull_strip == "force" and all(anatomy.is_skull_stripped(p) for p in images):
@@ -649,7 +748,10 @@ def _anatomy(
         longitudinal=r.reference == "unbiased",
         reconstruction=head,
         fslr=spaces.fslr,
+        distortion=r.folds or "gentle",
         cifti=r.cifti is not None,
+        t2w=_contrasts(r, group)[0],
+        flair=_contrasts(r, group)[1],
     )
     out = Derivatives(r.output, r.templates, r.settings, r.dataset)
     made, written = out.anatomy(made)
@@ -736,6 +838,8 @@ def _hidden(r: Request) -> Callable[[str], str]:
     folders = {"<work>": r.work, "<output>": r.output, "<dataset>": r.dataset}
     if r.templates.folder is not None:
         folders["<templates>"] = r.templates.folder
+    if r.reconstructions is not None:
+        folders["<freesurfer>"] = r.reconstructions
     folders["~"] = Path.home()
     pairs = []
     for word, folder in folders.items():

@@ -6,6 +6,7 @@ script that records its arguments and environment and writes the outputs)."""
 from __future__ import annotations
 
 import base64
+import dataclasses
 import inspect
 import json
 import os
@@ -285,7 +286,17 @@ def test_a_hand_written_function_runs_the_replica(program: Path) -> None:
         fs.talairach_avi((data, affine), implementation="replica")
 
 
-def test_what_can_go_wrong(program: Path, tmp_path: Path) -> None:
+@pytest.fixture
+def replica_only(monkeypatch) -> str:
+    """A program that has a replica and no clean room, whichever have one today: ``mri_volsynth``, its clean room taken away."""
+    key = ("freesurfer", "mri_volsynth")
+    entries = dict(_replica.registry())
+    entries[key] = dataclasses.replace(entries[key], original=False)
+    monkeypatch.setattr(_replica, "registry", lambda: entries)
+    return key[1]
+
+
+def test_what_can_go_wrong(program: Path, tmp_path: Path, replica_only: str) -> None:
     (program / "mode.txt").write_text("fail", encoding="utf-8")
     with pytest.raises(lx.ReplicaError, match=r"mri_watershed failed with exit code 3:\nmri_watershed says\nERROR: what is wrong") as e:  # fmt: skip
         fs.mri_watershed(head())
@@ -312,14 +323,16 @@ def test_what_can_go_wrong(program: Path, tmp_path: Path) -> None:
     for name in ("rounding", "upstream_defects", "implementation"):
         with pytest.raises(ValueError, match=name):
             fs.mri_watershed(head(), **{name: "x"})
-    with pytest.raises(NotImplementedError, match="no clean room of freesurfer mri_watershed yet"):
-        fs.mri_watershed(head(), implementation="clean-room")
+    with pytest.raises(
+        NotImplementedError, match=f"no clean room of freesurfer {replica_only} yet"
+    ):
+        getattr(fs, replica_only)(head(), implementation="clean-room")
 
 
-def test_without_the_package(no_replica) -> None:
+def test_without_the_package(no_replica, replica_only: str) -> None:
     for implementation in ("auto", "replica"):
         with pytest.raises(lx.ReplicaNotFoundError, match="larmorx-freesurfer"):
-            fs.mri_watershed(head(), implementation=implementation)
+            getattr(fs, replica_only)(head(), implementation=implementation)
     data, affine = head()
     assert fs.mri_mask((data, affine), (data, affine)).data.shape == data.shape  # the clean room
     with pytest.raises(lx.ReplicaNotFoundError, match="larmorx-freesurfer"):

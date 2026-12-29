@@ -301,7 +301,8 @@ fn matlab(p: &mut Process, o: &Options, name: &[u8], held: &mut Held) -> Result<
         return Err(exiting(p));
     };
     if o.verbose {
-        p.matrix_print(Some(false), Some(&m), 6);
+        p.put_out(&[b"---------- ", name, b" ------------\n"].concat());
+        p.matrix_print(Some(false), Some(&m), 5);
     }
     // (a larger one is passed over, the last matrix kept)
     if m.rows <= 4 && m.cols <= 4 {

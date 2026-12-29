@@ -473,12 +473,15 @@ def register_to_cortex(
     *,
     dof: int = 6,
     boundary: bool | None = None,
+    start: str = "auto",
     out_dir: Path,
     settings: Settings,
 ) -> Coregistration:
     """fMRIPrep's ``init_bbreg_wf``: FreeSurfer's ``mri_coreg``, then its ``bbregister`` on the cortex' own surface.
     ``made``: the participant's FreeSurfer reconstruction; ``to_t1w``: the way from its space to the T1w's;
-    ``boundary`` as in :func:`register_to_t1w`."""
+    ``boundary`` as in :func:`register_to_t1w`. ``start``: what ``mri_coreg`` lays the run on: the T2w image that the
+    reconstruction holds when it was made with one, whose contrast is a functional image's (``"auto"``, ``"t2w"``), the T1w
+    (``"t1w"``), or nothing: the scanner's positions (``"header"``; ``bbregister`` is then kept whatever it finds)."""
     from larmorx import freesurfer
     from larmorx.pipelines.larmorprepx import _lta
     from larmorx.transforms.chain import _itk_linear_text, load_itk_linear
@@ -487,27 +490,40 @@ def register_to_cortex(
         raise ValueError(f"dof must be 6, 9 or 12, not {dof}")
     out, run = Path(out_dir), settings.tool
     whose = {"subject": made.folder.name, "subjects_dir": made.folder.parent}
-    implementation, coreg = port("freesurfer", "mri_coreg", settings)
-    start = out / "coreg.lta"
-    with freesurfer_variables(settings, made.folder.parent):
-        freesurfer.mri_coreg(
-            reference, output=start, dof=dof, separations=(4,), ftol=1e-4, linmintol=0.01,
-            implementation=implementation, **whose, **run,
-        )  # fmt: skip
-    way, method, tools, distance = _lta.read_way(start), "mri_coreg", (coreg,), None
-    cost = None
+    if start not in ("auto", "t1w", "t2w", "header"):
+        raise ValueError(f"start must be 'auto', 't1w', 't2w' or 'header', not {start!r}")
+    second = made.files.get("mri/T2.mgz") if start in ("auto", "t2w") else None
+    way, method, tools, distance, cost = None, "", (), None, None
+    begin: dict[str, Any] = {"init_header": True}
+    if start == "header":
+        if boundary is False:
+            raise ValueError(
+                "a start from the scanner's positions needs the registration on the cortex' boundary"
+            )
+        boundary = True
+    else:
+        implementation, coreg = port("freesurfer", "mri_coreg", settings)
+        first = out / "coreg.lta"
+        begin = {"init_reg": first}
+        target = {} if second is None else {"reference": second, "no_ref_mask": True}
+        with freesurfer_variables(settings, made.folder.parent):
+            freesurfer.mri_coreg(
+                reference, output=first, dof=dof, separations=(4,), ftol=1e-4, linmintol=0.01,
+                implementation=implementation, **whose, **target, **run,
+            )  # fmt: skip
+        way, method, tools = _lta.read_way(first), "mri_coreg", (coreg,)
     if boundary is not False:
         implementation, boundary_program = port("freesurfer", "bbregister", settings)
         found, costs = out / "bbregister.lta", [out / "start.cost"]
         with freesurfer_variables(settings, made.folder.parent):
             freesurfer.bbregister(
-                reference, output=found, t2=True, init_reg=start, nolog=True, initcost=costs[0], **{f"dof{dof}": True},
+                reference, output=found, t2=True, **begin, nolog=True, initcost=costs[0], **{f"dof{dof}": True},
                 implementation=implementation, **whose, **run,
             )  # fmt: skip
         refined = _lta.read_way(found)
-        distance = _displacement(way, refined)
-        if boundary or distance <= FAR:
-            way, method, tools = refined, "bbregister", (coreg, boundary_program)
+        distance = None if way is None else _displacement(way, refined)
+        if boundary or (distance is not None and distance <= FAR):
+            way, method, tools = refined, "bbregister", (*tools, boundary_program)
             costs = [*out.glob("*.mincost")]
         cost = float(costs[0].read_text("utf-8").split()[0]) if costs else None
     head = np.asarray(load_itk_linear(to_t1w).matrix, dtype=np.float64)
@@ -585,11 +601,14 @@ def programs(cortex: bool = False) -> list[tuple[str, str, str]]:
     """The programs with a clean room and a replica, or a replica alone, that a functional run needs, and
     what for (:func:`.tools.check`); ``cortex``: with the participant's surfaces."""
     boundary = ("freesurfer", "bbregister") if cortex else ("fsl", "flirt")
+    # (the replica of bbregister starts it)
+    more = [("freesurfer", "tkregister2_cmdl", "the same")] if cortex else []
     return [
         ("fsl", "mcflirt", "head motion"),
         ("fsl", "bet", "the functional reference's mask"),
         ("freesurfer", "mri_coreg", "every functional run's registration to the T1w"),
         (*boundary, "the same, on the white matter's boundary"),
+        *more,
     ]
 
 
@@ -610,6 +629,7 @@ def fit_bold(
     dummy_scans: int | None = None,
     dof: int = 6,
     boundary: bool | None = None,
+    start: str = "auto",
     cortex: Cortex | None = None,
 ) -> BoldFit:
     """fMRIPrep's ``init_bold_fit_wf``.
@@ -641,7 +661,7 @@ def fit_bold(
     if cortex is not None:
         way = work.run(
             register_to_cortex, brain.image, cortex.made, cortex.way.to_t1w,
-            dof=dof, boundary=boundary, settings=settings,
+            dof=dof, boundary=boundary, start=start, settings=settings,
         )  # fmt: skip
     else:
         way = work.run(

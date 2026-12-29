@@ -1,0 +1,463 @@
+{
+ "calls": [
+  {
+   "program": "mris_volmask",
+   "label": "the ribbon of a head",
+   "seconds": {
+    "1": {
+     "original": 52.176,
+     "clean-room": 0.495
+    },
+    "4": {
+     "original": 52.393,
+     "clean-room": 0.19
+    },
+    "8": {
+     "original": 51.228,
+     "clean-room": 0.153
+    }
+   }
+  },
+  {
+   "program": "mri_surf2volseg",
+   "label": "aseg corrected by the ribbon",
+   "seconds": {
+    "1": {
+     "original": 4.469,
+     "clean-room": 0.328
+    },
+    "4": {
+     "original": 3.026,
+     "clean-room": 0.123
+    },
+    "8": {
+     "original": 2.644,
+     "clean-room": 0.091
+    }
+   }
+  },
+  {
+   "program": "mri_surf2volseg",
+   "label": "the cortex's regions",
+   "seconds": {
+    "1": {
+     "original": 45.016,
+     "clean-room": 0.563
+    },
+    "4": {
+     "original": 33.443,
+     "clean-room": 0.189
+    },
+    "8": {
+     "original": 20.818,
+     "clean-room": 0.142
+    }
+   }
+  },
+  {
+   "program": "mri_surf2volseg",
+   "label": "the white matter's regions",
+   "seconds": {
+    "1": {
+     "original": 15.983,
+     "clean-room": 0.685
+    },
+    "4": {
+     "original": 9.907,
+     "clean-room": 0.222
+    },
+    "8": {
+     "original": 7.309,
+     "clean-room": 0.154
+    }
+   }
+  },
+  {
+   "program": "mri_label2label",
+   "label": "the cortex's label",
+   "seconds": {
+    "1": {
+     "original": 5.522,
+     "clean-room": 0.272
+    },
+    "4": {
+     "original": 5.759,
+     "clean-room": 0.246
+    },
+    "8": {
+     "original": 5.717,
+     "clean-room": 0.239
+    }
+   }
+  },
+  {
+   "program": "mri_label2label",
+   "label": "a label of fsaverage",
+   "seconds": {
+    "1": {
+     "original": 2.234,
+     "clean-room": 0.065
+    },
+    "4": {
+     "original": 2.031,
+     "clean-room": 0.046
+    },
+    "8": {
+     "original": 1.945,
+     "clean-room": 0.046
+    }
+   }
+  },
+  {
+   "program": "mris_label2annot",
+   "label": "fourteen labels",
+   "seconds": {
+    "1": {
+     "original": 0.375,
+     "clean-room": 0.021
+    },
+    "4": {
+     "original": 0.312,
+     "clean-room": 0.019
+    },
+    "8": {
+     "original": 0.309,
+     "clean-room": 0.022
+    }
+   }
+  },
+  {
+   "program": "mris_jacobian",
+   "label": "a hemisphere",
+   "seconds": {
+    "1": {
+     "original": 0.5,
+     "clean-room": 0.187
+    },
+    "4": {
+     "original": 0.388,
+     "clean-room": 0.146
+    },
+    "8": {
+     "original": 0.367,
+     "clean-room": 0.133
+    }
+   }
+  },
+  {
+   "program": "mrisp_paint",
+   "label": "a hemisphere",
+   "seconds": {
+    "1": {
+     "original": 0.412,
+     "clean-room": 0.057
+    },
+    "4": {
+     "original": 0.341,
+     "clean-room": 0.054
+    },
+    "8": {
+     "original": 0.319,
+     "clean-room": 0.053
+    }
+   }
+  },
+  {
+   "program": "mris_curvature_stats",
+   "label": "a hemisphere",
+   "seconds": {
+    "1": {
+     "original": 1.099,
+     "clean-room": 0.236
+    },
+    "4": {
+     "original": 0.973,
+     "clean-room": 0.164
+    },
+    "8": {
+     "original": 0.966,
+     "clean-room": 0.141
+    }
+   }
+  },
+  {
+   "program": "mri_brainvol_stats",
+   "label": "a head",
+   "seconds": {
+    "1": {
+     "original": 1.898,
+     "clean-room": 0.112
+    },
+    "4": {
+     "original": 1.375,
+     "clean-room": 0.061
+    },
+    "8": {
+     "original": 1.274,
+     "clean-room": 0.051
+    }
+   }
+  },
+  {
+   "program": "mri_concatenate_lta",
+   "label": "a transform turned round",
+   "seconds": {
+    "1": {
+     "original": 0.002,
+     "clean-room": 0.001
+    },
+    "4": {
+     "original": 0.002,
+     "clean-room": 0.001
+    },
+    "8": {
+     "original": 0.002,
+     "clean-room": 0.001
+    }
+   }
+  },
+  {
+   "program": "talairach_afd",
+   "label": "a head",
+   "seconds": {
+    "1": {
+     "original": 0.002,
+     "clean-room": 0.001
+    },
+    "4": {
+     "original": 0.002,
+     "clean-room": 0.001
+    },
+    "8": {
+     "original": 0.002,
+     "clean-room": 0.001
+    }
+   }
+  },
+  {
+   "program": "mri_diff",
+   "label": "a volume with itself",
+   "seconds": {
+    "1": {
+     "original": 0.742,
+     "clean-room": 0.022
+    },
+    "4": {
+     "original": 0.664,
+     "clean-room": 0.01
+    },
+    "8": {
+     "original": 0.645,
+     "clean-room": 0.01
+    }
+   }
+  },
+  {
+   "program": "mri_diff",
+   "label": "two volumes, sums and the difference",
+   "seconds": {
+    "1": {
+     "original": 1.299,
+     "clean-room": 0.309
+    },
+    "4": {
+     "original": 1.213,
+     "clean-room": 0.121
+    },
+    "8": {
+     "original": 1.212,
+     "clean-room": 0.094
+    }
+   }
+  },
+  {
+   "program": "mri_diff",
+   "label": "two morphs",
+   "seconds": {
+    "1": {
+     "original": 2.202,
+     "clean-room": 0.389
+    },
+    "4": {
+     "original": 1.721,
+     "clean-room": 0.193
+    },
+    "8": {
+     "original": 1.667,
+     "clean-room": 0.188
+    }
+   }
+  },
+  {
+   "program": "mri_seg_diff",
+   "label": "two segmentations",
+   "seconds": {
+    "1": {
+     "original": 2.086,
+     "clean-room": 0.101
+    },
+    "4": {
+     "original": 1.85,
+     "clean-room": 0.073
+    },
+    "8": {
+     "original": 1.823,
+     "clean-room": 0.07
+    }
+   }
+  },
+  {
+   "program": "mri_compile_edits",
+   "label": "a head",
+   "seconds": {
+    "1": {
+     "original": 1.37,
+     "clean-room": 0.168
+    },
+    "4": {
+     "original": 1.005,
+     "clean-room": 0.105
+    },
+    "8": {
+     "original": 0.948,
+     "clean-room": 0.097
+    }
+   }
+  },
+  {
+   "program": "mri_map_cpdat",
+   "label": "three points",
+   "seconds": {
+    "1": {
+     "original": 0.002,
+     "clean-room": 0.001
+    },
+    "4": {
+     "original": 0.002,
+     "clean-room": 0.001
+    },
+    "8": {
+     "original": 0.002,
+     "clean-room": 0.001
+    }
+   }
+  },
+  {
+   "program": "mri_matrix_multiply",
+   "label": "two transforms",
+   "seconds": {
+    "1": {
+     "original": 0.001,
+     "clean-room": 0.001
+    },
+    "4": {
+     "original": 0.001,
+     "clean-room": 0.001
+    },
+    "8": {
+     "original": 0.001,
+     "clean-room": 0.001
+    }
+   }
+  },
+  {
+   "program": "mris_convert",
+   "label": "a surface to GIFTI",
+   "seconds": {
+    "1": {
+     "original": 0.719,
+     "clean-room": 0.367
+    },
+    "4": {
+     "original": 0.63,
+     "clean-room": 0.34
+    },
+    "8": {
+     "original": 0.611,
+     "clean-room": 0.336
+    }
+   }
+  },
+  {
+   "program": "mris_convert",
+   "label": "the thickness to GIFTI",
+   "seconds": {
+    "1": {
+     "original": 0.38,
+     "clean-room": 0.029
+    },
+    "4": {
+     "original": 0.311,
+     "clean-room": 0.03
+    },
+    "8": {
+     "original": 0.302,
+     "clean-room": 0.03
+    }
+   }
+  },
+  {
+   "program": "mri_fuse_segmentations",
+   "label": "two sessions",
+   "seconds": {
+    "1": {
+     "original": 8.27,
+     "clean-room": 0.651
+    },
+    "4": {
+     "original": 7.74,
+     "clean-room": 0.226
+    },
+    "8": {
+     "original": 7.703,
+     "clean-room": 0.167
+    }
+   }
+  },
+  {
+   "program": "mris_convert",
+   "label": "the volume at each vertex",
+   "seconds": {
+    "1": {
+     "original": 0.816,
+     "clean-room": 0.042
+    },
+    "4": {
+     "original": 0.654,
+     "clean-room": 0.04
+    },
+    "8": {
+     "original": 0.66,
+     "clean-room": 0.04
+    }
+   }
+  },
+  {
+   "program": "mris_convert",
+   "label": "a finer surface",
+   "seconds": {
+    "1": {
+     "original": 2.045,
+     "clean-room": 0.464
+    },
+    "4": {
+     "original": 1.641,
+     "clean-room": 0.333
+    },
+    "8": {
+     "original": 1.598,
+     "clean-room": 0.299
+    }
+   }
+  }
+ ],
+ "date": "2026-12-28",
+ "rounds": 5,
+ "quiet": true,
+ "load": "2 to 5",
+ "threads": [
+  1,
+  4,
+  8
+ ]
+}

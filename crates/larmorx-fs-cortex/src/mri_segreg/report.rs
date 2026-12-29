@@ -112,7 +112,7 @@ pub(crate) fn settings(p: &mut Process, o: &Options, argv: &[Vec<u8>], turns: [f
     let mut t = text().words(b"8.2.0\n");
     let line = |t: Text, name: &str, v: &[u8]| t.words(name).words(v).words(b"\n");
     t = line(t, "setenv SUBJECTS_DIR ", or_null(&o.subjects));
-    let folder = std::env::current_dir().unwrap_or_default();
+    let folder = larmorx_fs_core::system::working_folder();
     t = line(
         t,
         "cd ",

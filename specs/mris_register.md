@@ -119,7 +119,7 @@ weights, `-rotate`'s, `-min_degrees` and `-max_degrees`' angles and `-s` are flo
 4. The template. Reports `reading template parameterization from <template>...`; the map read (none: `mris_register: could not
    open template file <name>`, an error; a file that is neither a TIFF nor a volume: `hips is not supported` or the reader's message, then a crash: FS-2336, status 1 by default). A TIFF's pages hold the map's rows by their orientation tag (`specs/freesurfer-io.md` §148 item 4): as they stand for
    bottom-left (4: FreeSurfer's atlases), from the last to the first for top-left (1). For each surface k (0 the inflated, 1 the sulcal depth, 2 the smoothed white one)
-   frame 3k is a mean, 3k + 1 its variance.
+   frame 3k is a mean, 3k + 1 its variance. How many there are is never asked (**FS-2342**): recon-all's call reads eight of the atlas's nine (0, 1, 3, 4, 6, 7); a map with fewer than its call reads (a volume of six slices, `atlas.tif#2`) is read past its end: aborts, `delta is not finite`, runs that do not end. Both modes: `mris_register: the template has <n> frames of the <m> this registration reads (three a feature): <file>`, status 251, before anything is computed; a call that needs fewer (`-nocurv`, `-nsurfaces 2`) takes the same file.
    **With `-1`** instead: reports `reading spherical surface <template>...`, reads it; the two letters before the first `.` of its
    last name part are its hemisphere (no `.`: `mris_register: could no scan hemi from <name>`, an error, status 255; a surface that does not read: an empty message, status 255); a map of `nint(256 s)`
    columns (`-s`), twice as many rows and nine frames of 0; for each k its curvature file `<folder>/<hemi>.<curvature k>`, or

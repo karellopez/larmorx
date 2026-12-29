@@ -304,3 +304,53 @@ fn transforms_are_put_together() {
     );
     assert!(std::fs::read_to_string(&xfm).expect("a transform").ends_with("1.000000 0.000000 0.000000 1.000000\n0.000000 1.000000 0.000000 0.000000\n0.000000 0.000000 1.000000 0.000000;\n"));
 }
+
+/// `mri_matrix_multiply -v` (`specs/freesurfer-classic-small.md` §2, step 2; never asked of FreeSurfer's program).
+#[test]
+fn a_product_says_what_it_reads() {
+    let f = Folder::new();
+    // (a MATLAB file of version 4: doubles, column by column)
+    let mut matlab: Vec<u8> = [0i32, 4, 4, 0, 2]
+        .iter()
+        .flat_map(|v| v.to_le_bytes())
+        .collect();
+    matlab.extend_from_slice(b"M\0");
+    for c in 0..4 {
+        for r in 0..4 {
+            let v = if r == c {
+                1.0
+            } else if (r, c) == (1, 3) {
+                -2.5
+            } else {
+                0.0f64
+            };
+            matlab.extend_from_slice(&v.to_le_bytes());
+        }
+    }
+    let m = f.write("m.mat", matlab);
+    let r = f.write("r.dat", "s\n1\n1\n1\n1 0 0 5\n0 1 0 0\n0 0 1 0\n0 0 0 1\n");
+    let to = f.file("p.dat");
+    let words = [
+        "mri_matrix_multiply",
+        "-v",
+        "-im",
+        &m,
+        "-iim",
+        &r,
+        "-om",
+        &to,
+    ];
+    let (status, out, err) = run(1, f.0.path(), &words);
+    assert_eq!((status, err.as_str()), (0, ""));
+    let row = |v: [&str; 4]| v.join("  ") + ";\n";
+    let want = [
+        format!("---------- {m} ------------\n"),
+        row([" 1.00000", " 0.00000", " 0.00000", " 0.00000"]),
+        row([" 0.00000", " 1.00000", " 0.00000", "-2.50000"]),
+        row([" 0.00000", " 0.00000", " 1.00000", " 0.00000"]),
+        row([" 0.00000", " 0.00000", " 0.00000", " 1.00000"]),
+        format!("reading transform from .dat file {r}\ninverting matrix\n"),
+        format!("writing transform to .dat file {to}\n"),
+    ];
+    assert_eq!(out, want.concat());
+}

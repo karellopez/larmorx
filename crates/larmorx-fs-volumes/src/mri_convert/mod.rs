@@ -71,7 +71,7 @@ fn debugger_file(p: &mut Process, argv: &[Vec<u8>]) {
         text.push(b' ');
     }
     text.push(b'\n');
-    if std::fs::write("debug.gdb", text).is_err() {
+    if std::fs::write(larmorx_fs_core::files::path_of(b"debug.gdb"), text).is_err() {
         p.note(&FS_1042, "no debug.gdb");
     }
 }

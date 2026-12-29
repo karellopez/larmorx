@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 """Type stubs for the compiled extension module (crate ``larmorx-py``)."""
 
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
@@ -101,6 +102,51 @@ def freesurfer_data(
     atlas_dir: str | None = None,
 ) -> DataNeeded | None:
     """The data that the same run needs and does not find, or ``None``."""
+
+def assets_table() -> list[
+    tuple[
+        str,
+        str,
+        str,
+        str,
+        list[str],
+        str,
+        str | None,
+        list[tuple[str, int, str, str | None, tuple[str, int, str] | None]],
+    ]
+]:
+    """The table of the files that larmorx fetches (``larmorx_core::assets``): for each set its name,
+    family, what it is, owner, licences, folder in the data cache, the variable that names an installed
+    original, and its files (path, bytes, SHA-256, address, the archive it is a member of: its name,
+    bytes and SHA-256)."""
+
+def assets_status() -> list[tuple[str, int, int, int, int, Path | None, Path | None]]:
+    """What is there of each set: its name, bytes, bytes that travel for it, files, files in the data
+    cache, its folder there, and the folder of an installed original that has every file."""
+
+def assets_fetch(
+    words: list[str], copy: str | None = None, say: Callable[[str], object] | None = None
+) -> list[tuple[str, Path]]:
+    """Fetches the sets that ``words`` name: their folders. ``RuntimeError`` when one cannot be had."""
+
+def assets_check(name: str) -> list[tuple[str, str | None]]:
+    """Every file of a set in the data cache, checked again: ``None``, or what is wrong (``""``: it is
+    not there)."""
+
+def assets_need(family: str, path: str, say: Callable[[str], object] | None = None) -> Path:
+    """The path of a file of ``family``, fetched if it is nowhere (:func:`larmorx._fetch.need`)."""
+
+def assets_files(
+    what: str,
+    folder: Path | str,
+    files: list[tuple[str, str, int, str]],
+    say: Callable[[str], object] | None = None,
+) -> tuple[int, str] | None:
+    """Fetches ``files`` (name, address, bytes, SHA-256) into ``folder``: ``None``, or the number of the
+    first that could not be had and why."""
+
+def assets_cache() -> Path | None:
+    """larmorx's data cache."""
 
 def freesurfer_no_replica(tool: str) -> str | None:
     """Why FreeSurfer's ``tool`` has no replica to run, or ``None``."""

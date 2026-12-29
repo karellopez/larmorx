@@ -10,9 +10,19 @@ It is in `main` and comes with the next release: 0.1.0rc1 does not have it.
 ## Ports
 
 It has **a replica**, FreeSurfer's program translated to Rust, in the package `larmorx-freesurfer` (FreeSurfer's licence: research
-use only; [licensing](../licensing.md)), which larmorx runs as a program of its own. Without that package the function raises
-`larmorx.ReplicaNotFoundError` and the command ends with status 127; both say how to install it. A clean room is to be written from
-[`specs/defect2seg.md`](../../specs/defect2seg.md). How the replica was compared with FreeSurfer's program: [the record](../validation/freesurfer-defect2seg.md).
+use only; [licensing](../licensing.md)), which larmorx runs as a program of its own.
+How it was compared with FreeSurfer's program: [the record](../validation/freesurfer-defect2seg.md).
+
+It has **a clean room** too (`crates/larmorx-fs-scripts`, Apache-2.0), in `pip install larmorx`, written from
+[`specs/defect2seg.md`](../../specs/defect2seg.md) and runs of FreeSurfer's program only
+([PROVENANCE](../../crates/larmorx-fs-scripts/PROVENANCE.md); [the record](../validation/freesurfer-defect2seg-clean-room.md)).
+`implementation="auto"` (the default) takes the replica where its package is installed, and the clean room everywhere else.
+
+The script is a function here: no shell and no other program is started. On the recorded heads of both streams the labels and the points are FreeSurfer's, byte for byte, every voxel
+of the volume is, and every line of the log. The colours in the volume's table are drawn: the same ones at every run here, others at every run of FreeSurfer's (FS-04; both the same
+with `FREESURFER_SEED`).
+
+**Speed**, a first estimate on a busy machine: a recorded head in 1.1 s (FreeSurfer: 24 to 28 s).
 
 ## Python
 
@@ -58,7 +68,7 @@ The command takes every option of FreeSurfer's program, spelled as its own. An a
 | `--nolog`, `--no-log`, `--tmp`, `--tmpdir`, `--cleanup`, `--nocleanup`, `--debug` | | For looking at its work. |
 | `SUBJECTS_DIR` | `subjects_dir` | The folder of the subjects. |
 | `--n-threads`, `OMP_NUM_THREADS` | `n_threads` | The threads, 0 every processor; the result does not depend on it. |
-| `--implementation`, `LARMORX_IMPLEMENTATION` | `implementation` | `auto` or `replica`. |
+| `--implementation`, `LARMORX_IMPLEMENTATION` | `implementation` | `auto`, `replica` or `clean-room`. |
 | `--rounding`, `LARMORX_ROUNDING` | `rounding` | `auto`, `exact` or `original`: whose last bits the exponentials, sines and the like have ([architecture](../architecture.md)). |
 | `--upstream-defects`, `LARMORX_UPSTREAM_DEFECTS` | `upstream_defects` | `fix` (default) or `reproduce`. |
 

@@ -11,6 +11,7 @@ mod made;
 use larmorx_core::defects::UpstreamDefects::{self, Fix, Reproduce};
 use larmorx_core::wide::{self, Width};
 use larmorx_fs_core::Environment;
+use larmorx_fs_core::files::Here;
 use sha2::{Digest, Sha256};
 
 use made::Stream;
@@ -149,6 +150,11 @@ fn files(at: &Path, from: &str, to: &mut BTreeMap<String, Vec<u8>>) {
 
 /// A call in a folder of its own, `@` the folder: what it says, and the files it made, changed or took away (`gone`).
 fn call(words: &str, mode: UpstreamDefects, threads: usize) -> Run {
+    call_from(words, mode, threads, false)
+}
+
+/// The same; `inside`: the names without the folder's, from the folder as the program's own.
+fn call_from(words: &str, mode: UpstreamDefects, threads: usize, inside: bool) -> Run {
     let dir = tempfile::tempdir().expect("a folder");
     let at = dir.path();
     group(at);
@@ -158,7 +164,10 @@ fn call(words: &str, mode: UpstreamDefects, threads: usize) -> Run {
     let name = at.to_str().expect("a plain name").replace('\\', "/");
     let words: Vec<Vec<u8>> = words
         .split_whitespace()
-        .map(|w| w.replace('@', &name).into_bytes())
+        .map(|w| match inside {
+            true => w.replace("@/", "").into_bytes(),
+            false => w.replace('@', &name).into_bytes(),
+        })
         .collect();
     let env = Environment::from_pairs([
         ("OMP_NUM_THREADS", threads.to_string().as_str()),
@@ -168,7 +177,11 @@ fn call(words: &str, mode: UpstreamDefects, threads: usize) -> Run {
     ]);
     let (o, e) = (Stream::default(), Stream::default());
     let (out, err) = (Box::new(o.clone()), Box::new(e.clone()));
-    let status = larmorx_fs_cortex::run("mris_preproc", &words, env, mode, out, err);
+    let here = match inside {
+        true => Here::at(name.as_bytes()).expect("the folder"),
+        false => Here::default(),
+    };
+    let status = here.enter(|| larmorx_fs_cortex::run("mris_preproc", &words, env, mode, out, err));
     let plain = |b: &[u8]| {
         steady(
             &String::from_utf8_lossy(b)
@@ -316,6 +329,23 @@ fn one_answer() {
             let r = call(words, Fix, 1);
             wide::limit(Width::Avx512);
             assert!(same(&r), "{words}: {width:?}");
+        }
+    }
+}
+
+/// Relative names from a folder of the program's own (`files::Here`), whichever thread a subject's steps run on.
+#[test]
+fn a_folder_of_its_own() {
+    for words in [
+        "--s s --s u --hemi lh --meas thickness --o @/o/a.mgh --tmpdir @/new",
+        "--iv @/mov.mgh @/s.dat --iv @/mov.mgh @/u.dat --hemi lh --o @/o/a.mgh",
+    ] {
+        let whole = call(words, Fix, 1);
+        assert_eq!(whole.status, 0, "{words}: {}{}", whole.out, whole.err);
+        for threads in [1, 4] {
+            let r = call_from(words, Fix, threads, true);
+            assert_eq!(r.status, 0, "{words}, {threads}: {}{}", r.out, r.err);
+            assert!(r.files.keys().eq(whole.files.keys()), "{words}, {threads}");
         }
     }
 }

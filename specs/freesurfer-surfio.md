@@ -3713,7 +3713,7 @@ array sets them.
    array must have that many rows and one column, else `MRISreadGiftiAsMRI: malformed time-series
    data array in file <file>: nvertices=<rows> ncols=<the first array's columns> expected
    num_vertices=<n>` (as `int`s), `NULL`. FS-521: FreeSurfer chooses correctly only when every array
-   of the file has that intent; otherwise it counts the arrays of every intent of the list (applying
+   of the file has that intent (one array of a kind that is not in the list at all, `NIFTI_INTENT_NODE_INDEX`, before or after the overlay, is enough); otherwise it counts the arrays of every intent of the list (applying
    the same size check across them) and then uses an intent read from memory it never wrote (mostly 0, which is
    `NIFTI_INTENT_NONE` itself: the arrays of that intent are read and the other frames stay 0, or, in other runs of the same call, every
    value is 0; the printed name `NIFTI_INTENT_NONE` in both). By default the

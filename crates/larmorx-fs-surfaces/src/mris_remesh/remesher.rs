@@ -124,6 +124,14 @@ pub(super) struct Remesher {
     near: Vec<(u32, u32)>,
 }
 
+/// A list to be made again.
+enum Table<'a> {
+    Fans(&'a mut Lists<u32>),
+    /// The triangle that names an edge twice, and the edge.
+    Beside(&'a mut Lists<u32>, &'a mut Option<(usize, u32)>),
+    Links(&'a mut Lists<(u32, u32)>),
+}
+
 impl Remesher {
     pub fn new(
         p: &mut Process,
@@ -186,14 +194,6 @@ impl Remesher {
         } else {
             self.find_edges(&count);
         }
-        self.fans.empty(count.iter().copied(), 4);
-        for (t, corners) in self.triangles.iter().enumerate() {
-            for &v in corners {
-                if self.fans.of(v).last() != Some(&(t as u32)) {
-                    self.fans.push(v, t as u32);
-                }
-            }
-        }
         self.count = count;
         self.tables(p)
     }
@@ -238,7 +238,8 @@ impl Remesher {
         self.count_edges = new;
     }
 
-    /// The triangles of each edge, the border and the neighbours' links, from the triangles' edges.
+    /// The triangles of each point and of each edge, the border and the neighbours' links, from the triangles and their edges: the three
+    /// lists side by side where there are threads.
     fn tables(&mut self, p: &mut Process) -> Result<(), Stop> {
         let mut found = std::mem::take(&mut self.count_edges);
         found.clear();
@@ -246,20 +247,57 @@ impl Remesher {
         for &e in self.sides.iter().flatten() {
             found[e as usize] += 1;
         }
-        self.beside.empty(found.iter().map(|&n| n.max(2)), 0);
-        for (t, sides) in self.sides.iter().enumerate() {
-            for &e in sides {
-                if self.beside.of(e).last() == Some(&(t as u32)) {
-                    let t = format!(
-                        "\nTria {t} found in e_to_t[ {e} ] : [{}]\n Maybe tria has double vertex? tria : [{}]\n",
-                        listed(self.beside.of(e)),
-                        listed(&self.triangles[t])
-                    );
-                    p.put_err(t.as_bytes());
-                    return Err(broken(p, "a triangle has three edges"));
+        let mut doubled = None;
+        let jobs = vec![
+            Table::Fans(&mut self.fans),
+            Table::Beside(&mut self.beside, &mut doubled),
+            Table::Links(&mut self.links),
+        ];
+        let (triangles, sides) = (&self.triangles, &self.sides);
+        let (ends, count) = (&self.ends, &self.count);
+        each(self.threads, jobs, |table| match table {
+            Table::Fans(fans) => {
+                fans.empty(count.iter().copied(), 4);
+                for (t, corners) in triangles.iter().enumerate() {
+                    for &v in corners {
+                        if fans.of(v).last() != Some(&(t as u32)) {
+                            fans.push(v, t as u32);
+                        }
+                    }
                 }
-                self.beside.push(e, t as u32);
             }
+            Table::Beside(beside, doubled) => {
+                beside.empty(found.iter().map(|&n| n.max(2)), 0);
+                for (t, sides) in sides.iter().enumerate() {
+                    for &e in sides {
+                        if beside.of(e).last() == Some(&(t as u32)) {
+                            *doubled = Some((t, e));
+                            return;
+                        }
+                        beside.push(e, t as u32);
+                    }
+                }
+            }
+            Table::Links(links) => {
+                // (a point within the surface has as many neighbours as triangles)
+                links.empty(count.iter().copied(), 3);
+                for (e, &[a, b]) in ends.iter().enumerate() {
+                    links.push(a, (b, e as u32));
+                    links.push(b, (a, e as u32));
+                }
+                for v in 0..links.len() as u32 {
+                    links.of_mut(v).sort_unstable_by_key(|x| x.0);
+                }
+            }
+        });
+        if let Some((t, e)) = doubled {
+            let t = format!(
+                "\nTria {t} found in e_to_t[ {e} ] : [{}]\n Maybe tria has double vertex? tria : [{}]\n",
+                listed(self.beside.of(e)),
+                listed(&self.triangles[t])
+            );
+            p.put_err(t.as_bytes());
+            return Err(broken(p, "a triangle has three edges"));
         }
         if self.ends.is_empty() {
             return Err(broken(p, "there are edges"));
@@ -275,15 +313,6 @@ impl Remesher {
             if found[e] > worst.0 {
                 worst = (found[e], Some(e as u32));
             }
-        }
-        // (a point within the surface has as many neighbours as triangles)
-        self.links.empty(self.count.iter().copied(), 3);
-        for (e, &[a, b]) in self.ends.iter().enumerate() {
-            self.links.push(a, (b, e as u32));
-            self.links.push(b, (a, e as u32));
-        }
-        for v in 0..self.links.len() as u32 {
-            self.links.of_mut(v).sort_unstable_by_key(|x| x.0);
         }
         self.manifold = worst.1.is_none();
         if let (n, Some(e)) = worst {

@@ -246,7 +246,7 @@ def test_a_named_standard(sphere, tmp_path, monkeypatch):
     assert len(files) == 4 and all(u.endswith(n) for n, u, _, _ in files)
     fetched = []
 
-    def fetch(what, into, wanted):
+    def fetch(what, into, wanted, *, say=None):
         fetched.append((what, Path(into), list(wanted)))
 
     monkeypatch.setattr("larmorx._fetch.fetch", fetch)

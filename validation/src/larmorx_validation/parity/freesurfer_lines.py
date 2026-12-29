@@ -166,6 +166,14 @@ def words_of(line: str) -> tuple[list[str], dict[str, str]]:
 WRITES: dict[str, dict[str, tuple[int, ...]]] = {
     "mri_normalize": {"-w": (1, 2), "-r": (1, 2), "-c": (1,)},
     "mri_fill": {"-a": (1,), "-l": (1,), "-auto-man": (3,)},
+    "mri_watershed": {
+        "-rusage": (1,),
+        "-mask": (2,),
+        "-keep": (3,),
+        "-surf": (1,),
+        "-brainsurf": (1,),
+        "-shk_br_surf": (2,),
+    },
 }
 
 
@@ -446,12 +454,14 @@ def said_in_log(head: Path, program: str, last: str) -> list[str]:
 
 def compare_recorded(
     program: str, words: list[str], head: Path, checks: CheckList, *, mask: Callable[[str], str] = str,
-    beside: dict[str, Path] | None = None,
+    beside: dict[str, Path] | None = None, env: dict[str, str] | None = None, corrected: tuple[str, ...] = (),
 ) -> None:  # fmt: skip
     """larmorx's answer to one of recon-all's calls on a head (its last word the output) against the volume
     that the recording kept, in both modes, on one thread and on four: the header and every voxel; and
     what it says against the log of the recording. FreeSurfer is not run again. ``beside``: other files that
-    the call writes, by their names in the words, and the recorded ones. No word may name a file of the
+    the call writes, by their names in the words, and the recorded ones. ``env``: variables that the program
+    needs beside the threads'. ``corrected``: the defects that the default corrects and the recording holds: where one
+    is named, the default's volume and lines are not the recording's. No word may name a file of the
     recording that the call writes: refused before the run (:data:`WRITES`), and every recorded file among
     the words looked at after it."""
     for i in written_by_options(program, words):
@@ -471,8 +481,8 @@ def compare_recorded(
     log = [mask(line.replace(f"{head}/mri/", "")) for line in said_in_log(head, program, Path(words[-1]).name)]  # fmt: skip
     for mode, threads in (("reproduce", 1), ("fix", 4)):
         with recordings_kept(words), folder(lambda where: None) as at:
-            env = {"OMP_NUM_THREADS": str(threads)}
-            (code, out, _), named = larmorx(program, [*words[:-1], "out.mgz"], at.where, env, mode)
+            both = {"OMP_NUM_THREADS": str(threads), **(env or {})}
+            (code, out, _), named = larmorx(program, [*words[:-1], "out.mgz"], at.where, both, mode)
             files = at.written()
         mine = files.get("out.mgz", b"")
         for name, recorded in (beside or {}).items():
@@ -485,6 +495,10 @@ def compare_recorded(
             a, b = (np.frombuffer(v[:end], np.uint8) for v in (mine, kept))
             differ = int(np.count_nonzero(a != b))
         notes = f"; {', '.join(sorted(set(ids(named))))}" if named else ""
+        if mode == "fix" and (met := sorted({d for d in ids(named) if d in corrected})):
+            checks(f"{call} ({mode}, {threads} threads): {', '.join(met)} corrected", code == 0,
+                   metric="bytes that differ", value=differ, threshold="reported")  # fmt: skip
+            continue
         checks(f"{call} ({mode}, {threads} threads): the recorded volume, every byte",
                code == 0 and differ == 0, metric="bytes that differ", value=differ, threshold=0,
                detail=f"status {code}{notes}")  # fmt: skip

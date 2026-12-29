@@ -30,6 +30,7 @@ sys.path[:0] = [str(HERE), str(HERE.parents[2] / "validation" / "src")]
 
 import cases as calls  # noqa: E402
 import cases_longitudinal  # noqa: E402
+import cases_surfaces  # noqa: E402
 from larmorx_validation.freesurfer import blackbox  # noqa: E402
 from larmorx_validation.freesurfer.blackbox import Case, Probe  # noqa: E402
 from larmorx_validation.freesurfer_unit import FS_HOME  # noqa: E402
@@ -38,7 +39,7 @@ from larmorx_validation.freesurfer_unit import FS_HOME  # noqa: E402
 MOST = 240
 #: What no word of an official program may hold (its licence check would print the licence file).
 REFUSED = re.compile(r"-.*(diag|debug|dbg|watch)", re.I)
-CALLS = calls.CALLS | cases_longitudinal.CALLS
+CALLS = calls.CALLS | cases_longitudinal.CALLS | cases_surfaces.CALLS
 
 DATE = (
     r"(Mon|Tue|Wed|Thu|Fri|Sat|Sun) (Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec) "
@@ -56,7 +57,7 @@ MASKS = [
     # (the script's own ``ls -l`` line: a candidate has no script to list)
     (r"(?m)^-r.x.*/fs-check-version\n", ""),
     (r"(?m)^@#@FS(TIME|LOADPOST) .*$", r"<fs_time: \1>"),
-    (r"(?m)^(Longmc-Run-Time-\w+) .*$", r"\1 <n>"),
+    (r"(?m)^((Longmc|Defect2seg)-Run-Time-\w+) .*$", r"\1 <n>"),
     (r"(?m)^(hostname|user|sysname|machine)( +)\S+$", r"\1\2<\1>"),
     (r"(?m)\btook \d+ minutes? and \d+ seconds?", "took <time>"),
     (r"(?m)^(SynthSeed +)\d+$", r"\1<n>"),
@@ -65,8 +66,11 @@ MASKS = [
     (r"(?m)^(#VMPC# .*VmPeak +)\d+", r"\1<n>"),
     (r"(?m)^(timestamp ).*$", r"\1<timestamp>"),
     (r"(?m)^(user|hostname|machine|sysname)( +)(?!<)\S+$", r"\1\2<\1>"),
+    # (the head of a table of statistics)
+    (r"(?m)^(# (user|hostname|machine|sysname) +)\S+", r"\1<\2>"),
+    (r"(?m)^(# \w+TimeStamp +)\d{4}/.*$", r"\1<date>"),
     (r"here/tmp\.\w{6}", "here/tmp.<6>"),
-    (r"tmp\.make_upright\.\d+", "tmp.make_upright.<n>"),
+    (r"tmp\.(make_upright|pctsurfcon)\.\d+", r"tmp.\1.<n>"),
     (r"fs-check-version-test-\d+", "fs-check-version-test-<n>"),
     (r"/tmp/tmp\.\w{6}(\.dat)?", r"/tmp/tmp.<6>\1"),
     (r"fs_temp_file\.\w+", "fs_temp_file.<n>"),
@@ -141,6 +145,18 @@ def volume_line(name: str, kind: str, a: np.ndarray) -> str:
 
 def one_file(name: str, path: Path, mask) -> list[str]:
     data = path.read_bytes()
+    if data[:3] == b"\xff\xff\xff":  # (numbers by vertex: the count and the values after 15 bytes)
+        x = np.frombuffer(data[15:], ">f4")
+        few = " ".join(f"{v:.7g}" for v in x[:6])
+        same = hashlib.sha256(data).hexdigest()[:12]
+        return [
+            f"  {name}: {len(x)} numbers, {same}, the first {few}, their sum {x.sum(dtype=float):.9g}"
+        ]
+    if name.endswith(".mgh") and data[:4] == b"\0\0\0\1":
+        import nibabel as nib
+
+        v = nib.load(path)
+        return [volume_line(name, str(v.get_data_dtype()), np.asarray(v.dataobj))]
     if name.endswith((".mgz", ".nii.gz")) and data[:2] == b"\x1f\x8b":
         import nibabel as nib
 

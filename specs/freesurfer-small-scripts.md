@@ -21,13 +21,16 @@ Every call named here, and some 480 in all, stands with FreeSurfer's answer in
 - The shell's behaviours (`echo`, `tee`, `date`, `uname -a`, `cd`, `mkdir -p`, `fs_time`, a variable that is not set, names read
   again) are `specs/seg2cc.md` §2. `UpdateNeeded` is section 8. `<date>` is `date`'s line. A line shown here with a blank at its
   end is said to have one.
+- **A line goes through a row of `tee`s** (status, log, list of commands, own log, in this order; each only where the step names it), a message each for a text that cannot be written: `tee: <name>: ...` stands before what that `tee` passes on, so a later one's words come before an earlier one's; the last one's own go to standard error. One message for each line the script prints at once: a command with its
+  empty lines is one; section 2's warning of other grids is six (the first line with the empty one before it, the last with the one after). The folder's line is `pwd`'s own: a backslash in it stays.
 - **Help and version.** Of `rca-base-init`, `rca-long-tp-init`, `longmc`, `fs-check-version` and `fs-check-os`: no argument: the usage,
   status 1; `-help` (inside any argument, FS-1274; larmorx: only `-help`, `--help`): the usage, the version line, the help's text, status 1;
   then `-version` the same way: the version line, status 0. The version line is `<script> 8.2.0` for the first three, `$Id$` for the
   other two. The usage texts and the help are in the probe's tables (the calls `none` and `help`).
 - **Options** are read in order; a later one wins. A value missing: `ERROR: flag <flag> requires one argument` (this text for `-long`'s two
   as well), status 1. A word that is no option: `ERROR: Flag <word> unrecognized.`, then all the arguments on a line, status 1. Both on
-  standard output. A subject's name loses its folder and its last `/` where this text says `basename`.
+  standard output. A subject's name loses its folder and its last `/` where this text says `basename`: the program's own messages too, the name then empty: an empty value `basename: missing operand`; one that begins with a dash `basename: option requires an argument -- 's'` (`-s`), `basename: invalid option -- 'x'`; each with `Try 'basename --help' for more information.`
+- Empty arguments are not shown in the head's line of the call.
 - `-debug`, `--debug` turn on the shell's own trace of its lines (not reproduced; never run on FreeSurfer's).
 - **`<script> -sd <folder>`** of the three longitudinal scripts ends with `setenv: Too many arguments.` on standard error and status 0, nothing done
   (FS-1837); larmorx takes the folder.
@@ -46,7 +49,7 @@ Options: `-base`, `-s <base>` (`-base`: basename), `-base-affine <base>` (the sa
 there are time points), `-base-invol <file>` (`orig.mgz`: the volume averaged), `-nobase-init` (`-base-init`), `-noskullstrip` (`-skullstrip`), `-log <file>`, `-cf <file>`,
 `-sf <file>`, `-nolog`, `-no-log`. A time point with the base's name: four lines, status 1 (the probe's `same-name`). No base, and `-tp` before `-base`: the shell's
 `subjid: Undefined variable.`, status 1 (FS-2080; larmorx: any order; `ERROR: must spec subject`). No time point: `ERROR: must specify subjects for base subject using
--base-tp`, status 1.
+-base-tp`, status 1. `-base ''`: `ERROR: must spec subject`; `-tp ''` counts for nothing.
 
 Its files, all of the base `<b>` = `<SUBJECTS_DIR>/<base>`: the folders `touch`, `scripts`, `mri/transforms`, `surf`, `tmp` are made. Four texts:
 **O**, its own log `scripts/rca-base-init.log` (an older one removed); **L**, `-log`'s file (added to; without it none); **C**, the list of commands, `-cf`'s or
@@ -54,7 +57,7 @@ Its files, all of the base `<b>` = `<SUBJECTS_DIR>/<base>`: the folders `touch`,
 also printed; "a command" is an empty line, a blank, the command, a blank, an empty line, into L, C and O, then its run under `fs_time`, both its streams into L and O.
 
 1. Unless `-nobase-init`: a line of `#` and 44 dashes (L, C); `#@# Longitudinal Base Subject Creation <date>` (S, L, C, O); the base's folder (L, O), the folder from here on.
-2. `base-tps` is written anew, a time point a line. For each but the first the command `mri_diff --notallow-pix --notallow-geo <its mri/rawavg.mgz> <the first's>`. If one
+2. `base-tps` is written anew, a time point a line (a folder of that name: `rm: cannot remove 'base-tps': Is a directory`, `base-tps: Is a directory.`, status 1). For each but the first, and but one of the first one's name, the command `mri_diff --notallow-pix --notallow-geo <its mri/rawavg.mgz> <the first's>`. If one
    ended with another status than 0 (a file missing too), seven lines (an empty one, 79 asterisks, four of text, 79 asterisks) and an empty one (L, O: the probe's `diff-fails`), and a pause of 10 seconds; the
    script goes on.
 3. **One time point** `<t>`: the commands `make_upright <t>/mri/norm.mgz <b>/mri/norm_template.mgz <b>/mri/transforms/<t>_to_<base>.lta` and `mri_convert -rt cubic -at <that lta>
@@ -78,7 +81,7 @@ A failed command (but `mri_diff`) ends the script; so does the first command aft
 Options: `-long`, `-longitudinal <t> <base>` (both basename; the subject is `<t>.long.<base>`); `-long-samseg <base> <subject>` (the base basename, the subject as given); `-s`, `-subject`,
 `-subjid`, `-sid <subject>` (basename) and `-sb <subject>` (as given), after `-long`; `-hemi <lh|rh>` (another: `ERROR: hemi = <x>, must be either lh or rh`, `ERROR:`, status 1); `-uselongbasectrlvol`;
 `-conf2hires`; `-expert <file>` (`fsr-checkxopts` at once: its message, `ERROR:`, status 1; the last one counts); `--force-update`; `-dontrun`; `-cp-force`, `-no-cp-force` and `-cp-fp`,
-`-no-cp-fp` (they set `FS_RCA_LONG_TP_INIT_CP_FORCE` and `FS_RCA_LONG_TP_INIT_CP_FP`, 0 when not set); `-log`, `-cf`, `-sf`, `-nolog`, `-no-log` as in section 2. No subject: FS-2080 (larmorx:
+`-no-cp-fp` (they set `FS_RCA_LONG_TP_INIT_CP_FORCE` and `FS_RCA_LONG_TP_INIT_CP_FP`, 0 when not set; a number that is not 0 is on, empty is off, a word ends the script: `if: Expression Syntax.`, status 1, for `..._CP_FP` before anything is written, for `..._CP_FORCE` at the first copy); `-log`, `-cf`, `-sf`, `-nolog`, `-no-log` as in section 2. No subject: FS-2080 (larmorx:
 `ERROR: must spec -long`). `-s` without `-long` goes on with empty names and ends at `longmc`'s failure (kept).
 
 The folders and the head as in section 2, for the subject `<s>`; the own log is named **`scripts/rca-base-init.log`** too, and its first line says `Log file for rca-base-init` (kept; the version line is its own). After
@@ -97,18 +100,19 @@ or `CP_FORCE` is not 0: the lines of a command (an empty one, ` cp <a> <b> `, an
 7. The end as in section 2 (`rca-long-tp-init Done`). Status 0.
 
 `-dontrun`: nothing is run and nothing copied, but the folders, the three files of `scripts/` and the touch files `em_register` and `<h>.sphmorph` are made, not `longmc.touch`. A base's file that is not there: `UpdateNeeded` says 1, `cp`
-fails, the script ends.
+fails, the script ends. A log that cannot be written ends it at the first command (`ERROR:`; the shell opens the log all the same); a list of commands that cannot be written never does.
+Step 1's line of `mri_map_cpdat` and the empty one after it are printed at once. `-expert <a folder>`: `grep`'s words twice, then `cat: <whole name>: Is a directory`.
 
 ## 4. `longmc`
 
 `longmc -long <time point> <base> [options]`: a time point's `orig.mgz` and `rawavg.mgz` in its base's space.
 
 Options: `-long`, `-longitudinal <t> <base>` (basename; the subject `<t>.long.<base>`); `-s`, `--s <subject>` (after `-long`, as given); `-conf2hires`, `--conf2hires` and the two with `no-`; `-force-update`, `--force-update` and the two with `no-` (first
-`RCA_LONGMC_FORCE_UPDATE`, 1 when not set); `--log <file>` (`<s>/scripts/longmc.log`), `--nolog`, `--no-log`; `--tmp`, `--tmpdir <folder>`, `--cleanup`, `--nocleanup` (used by nothing).
+`RCA_LONGMC_FORCE_UPDATE`, 1 when not set, read as section 3's two, at the first question); `--log <file>` (`<s>/scripts/longmc.log`), `--nolog`, `--no-log`; `--tmp`, `--tmpdir <folder>`, `--cleanup`, `--nocleanup` (used by nothing).
 
 The checks, in this order, printed, status 1: no subject: `ERROR: must spec subject with -long`; `ERROR: cannot find <t>`, `... <base>` (the subjects' folders); no run: four lines (`ERROR: no CROSS run data found in <folder>. Make sure to` and three more: the
-probe's `no-runs`), also added to `--log`'s file; with several runs, for each `ERROR: cannot find <run>.lta`, then `... <run>-iscale.txt`; `ERROR: cannot find <base>/mri/transforms/<t>_to_<base>.lta`. **The runs** are the files of `<t>/mri/orig` (and of folders inside it)
-named by three digits and `.mgz`, capitals or not, in the order the file system lists them (FS-2081; larmorx: by name; `001.MGZ`: FS-2084).
+probe's `no-runs`), also added to `--log`'s file; with several runs, run by run, `ERROR: cannot find <run>.lta`, then `... <run>-iscale.txt`; `ERROR: cannot find <base>/mri/transforms/<t>_to_<base>.lta`. **The runs** are the files of `<t>/mri/orig` (and of folders inside it)
+named by three digits and `.mgz`, capitals or not, in the order the file system lists them (FS-2081; larmorx: by name; `001.MGZ` beside other runs: `set: Variable name must contain alphanumeric characters.`, status 1: FS-2084). No runs and a `--log` that cannot be written: `tee`'s message four times. A folder where a file is copied to: `cp: cannot overwrite directory '<it>' with non-directory`, `ERROR:`.
 
 The folders `mri/orig`, `mri/transforms`, `scripts` are made, the log anew with its head. "A command" is printed and logged between empty lines with a blank before and after, and run without `fs_time`. "Needed" is `UpdateNeeded`'s answer or an update forced;
 when not, `Update not needed for <file>`, printed and logged.
@@ -129,7 +133,7 @@ A time point added to a base that is finished; recon-all runs it for `-long ... 
 1. Status 1, each between two empty lines unless said: `ERROR: environment variable FREESURFER_HOME not set` and a line of advice; the same for `SUBJECTS_DIR`; `ERROR: SUBJECTS_DIR <folder> does not exist.`. Then `INFO: SUBJECTS_DIR is <folder>`. `ERROR: cannot find <b>`; `ERROR: cannot find <t>` and two lines of advice. The base's
    `base-tps` that is not there: `cat`'s message and `BaseSubjsList: Subscript out of range.` on standard error, status 1. `INFO: Affine Base ` (a blank at its end) when the base has `mri/transforms/<its first time point>_to_<base>_affine.lta`. `ERROR: cannot find <t>/mri/norm.mgz` (the base's: FS-2083). `ERROR: <time point>
    already contained in base <base>`. A name that ends in `/`: FS-2201.
-2. Each command is printed between an empty line before and one after, and run with its own two streams. `mri_robust_register --mov <t>/mri/norm.mgz --dst <b>/mri/norm.mgz --sat 4.685 --lta <b>/mri/transforms/<t>_to_<base>.lta`. An affine base: this one with `--lta ..._to_<base>_norm.lta`, then `... --mov <t>/mri/T1.mgz --dst
+2. Each command is printed between an empty line before and one after, and run with its own two streams (one that crashes: `Segmentation fault`, without a blank at its end, as no pipe takes its output). `mri_robust_register --mov <t>/mri/norm.mgz --dst <b>/mri/norm.mgz --sat 4.685 --lta <b>/mri/transforms/<t>_to_<base>.lta`. An affine base: this one with `--lta ..._to_<base>_norm.lta`, then `... --mov <t>/mri/T1.mgz --dst
    <b>/mri/T1.mgz --sat 4.685 --lta ..._affine.lta --ixform ..._norm.lta --affine`, then the first volumes again with `--lta <t>_to_<base>.lta --ixform ..._affine.lta`. A failure: `ERROR: error running mri_robust_register`, `... --affine`, `... fine tune`, status 1.
 3. Each old time point's `mri/norm.mgz` must be there (`ERROR: cannot find <it>`). `mri_robust_template --mov <the old ones' norm.mgz> <the new one's> --template <b>/mri/norm.with_<t>.mgz --ixforms <the old ones' ltas> <the new one> --noit`: `ERROR: error running mri_robust_template`.
 4. `mri_diff --pix-only --ssd <b>/mri/norm.mgz <b>/mri/norm.with_<t>.mgz`: only the first word of its line with `sum of squared differences` is kept, in `<b>/mri/norm.with_<t>.ssd.txt`, and printed: `Sum of squared differences to previous norm.mgz: <x> ` (a blank at its end). Its status is not looked at (it is not 0 when the volumes differ);
@@ -147,7 +151,8 @@ The folder `<output's folder>/tmp.make_upright.<process>` is made (with its pare
 ## 7. `fname2stem <name>`
 
 The name without its extension. One argument, else four lines of usage, status 1. The file need not exist. The first of `mgh mgz nii nii.gz img bhdr annot m3z gii` that the name's last part ends with, after a point, is taken off (once; a name that is nothing but the extension has none: `.mgz`); printed: the folder, `/`,
-the rest; without a folder, or with `.` as the folder, the rest alone (`./f.mgz`: `f`; `./a/f.mgz`: `./a/f`; `a//f.mgz` and `a/f.mgz/`: `a/f`). Status 0. None: `ERROR: cannot determine stem`, status 1. FS-2084: a file in the root folder (`/f.mgz`), and the names `/` and `//` themselves: the shell's `Division by 0.`, status 1; `/f` without an extension gives the usual message (by default `/f.mgz` gives `/f`, `/` the usual message).
+the rest; without a folder, or with `.` as the folder, the rest alone (`./f.mgz`: `f`; `./a/f.mgz`: `./a/f`; `a//f.mgz` and `a/f.mgz/`: `a/f`). Status 0. None: `ERROR: cannot determine stem`, status 1. FS-2084: a file in the root folder (`/f.mgz`), and the names `/` and `//` themselves: the shell's `Division by 0.`, status 1; `/f` without an extension gives the usual message (by default `/f.mgz` gives `/f`, `/` the usual message). An ending in capitals (`f.MGZ`) is none: the usual message, in both modes (what larmorx takes by default is `longmc`'s run `001.MGZ`: section 4). Names that the shell reads again (FS-1277): `fname2stem ''` and `-n.mgz` give `/.mgh` with the messages of `dirname` and `basename`, status 0; a name with a blank
+`set: Variable name must contain alphanumeric characters.` Its line, and `make_upright`'s, are printed as they are (no `\t` read).
 
 ## 8. `UpdateNeeded <target> <source> [<source> ...]`
 
@@ -167,19 +172,21 @@ unknown-args-file args...`, status 1; two: Python's `IndexError: list index out 
 **The source** is a list of parameters: `<name>:` and under it `value`, `flags` (one, or `[a, b]`), `descr`, and `action` (`enable`, `disable`) or `nargs`. Values are YAML 1.1's: numbers (`007` is 7, `0x1F`, `0b101`, `1_000`, `1:30` is 90, `.5`, `1.0e+3`; `1e3` is text, having neither point nor sign), `yes no on off true false` in three ways of writing, nothing, `~` and `null`
 (none), dates, lists, text with or without quotes, a comment after ` #`. Checked parameter by parameter, printed, status 1: `error: config parameter "<name>": must specify valid flags`; `... unknown action "<x>"`; `... if nargs is 0, use action specifier instead`; `... missing default value`. A flag given twice: `argparse.ArgumentError: argument <flag>: conflicting option
 string: <flag>`. An `action` goes before `nargs`.
+`nargs` is a number (0 refused as above, below 0 none: `[]`), nothing (one word), `+`, `*`, `?` (one word or none: `None`) or `...` (every argument after it but `--`); another: `ValueError: invalid nargs value`. The order of the checks: flags, action, a count of 0, the value; then each flag by itself: one that is no text `TypeError: 'int' object is not subscriptable`; one without a dash `ValueError: dest supplied twice for positional argument`; the count; the flag
+given twice. A parameter that is no map: `AttributeError: 'int' object has no attribute 'get'`; a file that is none: `... 'NoneType' object has no attribute 'items'`; a name that is no text: `TypeError: hasattr(): attribute name must be string`. Without FreeSurfer's folder: `error: freesurfer has not been properly sourced` on standard output, status 1 (FS-2023).
 
-**The arguments.** An argument is a *flag* when it is one of the parameters' flags, whole and in its own letters (no abbreviation), or `<flag>=<value>`, cut at the first `=`. It is a *word* when it is empty, does not begin with `-`, is `-` alone, is a negative number (`-1`, `-1.5`, `-.5`; not `-1e3`), or holds a blank. `--` and everything after it are words. Anything else that begins
+**The arguments.** An argument is a *flag* when it is one of the parameters' flags, whole and in its own letters (no abbreviation), or `<flag>=<value>`, cut at the first `=` (for a flag of one dash with an `action`: `-fast=ab`, `-a` being a flag too, is `-fast -a=b`, and `-fast=` is `IndexError: string index out of range`; where a flag is itself a negative number, negative numbers are flags). It is a *word* when it is empty, does not begin with `-`, is `-` alone, is a negative number (`-1`, `-1.5`, `-.5`; not `-1e3`), or holds a blank. `--` and everything after it are words. Anything else that begins
 with `-` is unknown, and never a value. A flag without `=` takes the words right after it: none with an `action`; one; with `nargs` n exactly the first n; with `+` as many as there are, one at least; `--` is never taken. Words nobody takes are unknown arguments, `--` too, in their order. A flag that comes again wins.
 On standard error, status 2: the usage, then `rca-config: error: argument <flag>: ` and `expected one argument`, `expected <n> arguments` (`argument` for 1), `expected at least one argument`; `<flag>=<value>` where n is not 1 gives the same (`+` takes it as its only value), and with an `action` `ignored explicit argument '<value>'` (Python's
-quotes: `"it's"`). Then no file is written. The usage: `usage: rca-config`, each flag in the source's order as `[<flag>]`, `[<flag> <NAME>]`, n times the name, or `[<flag> <NAME> [<NAME> ...]]`, the name in capitals; in lines of at most W - 2 characters, the later ones 18 blanks in; W is `COLUMNS`, without it the width of the terminal standard output is, else 80.
+quotes: `"it's"`). Then no file is written. The usage: `usage: rca-config`, each flag in the source's order as `[<flag>]`, `[<flag> <NAME>]`, n times the name, or `[<flag> <NAME> [<NAME> ...]]`, the name in capitals; in lines of at most W - 2 characters, the later ones 18 blanks in; W is `COLUMNS`, without it the width of the terminal standard output is, else 80; where W leaves no room, each flag stands on a line of its own, seven blanks in.
 
 **The new values:** true for `enable`, false for `disable`, the word as text, a list for `nargs` (for 1 too). **`<updated>`:** `# auto-generated config file`; `# recon-all version: <x>` when `FS_RECON_VERSION` is set; then for each parameter an empty line, `<name>:` and, four blanks in, `value: <v>`, `flags: <f>`, `action: <a>` or else `nargs: <n>` when it has one, `descr: <d>`. Values as Python
 prints them: `True`, `False`, `None`, `1000.0`, `1e-07`, a list as `[a, 1, 2.0, True]`, text as it is, **without quotes**, so that the next reader reads it by YAML's rules again (a value given as `yes` comes back true, `None` as text; kept). A parameter without `descr`: `KeyError: 'descr'`, the file ending there.
 
 ## 11. `rca-config2csh <file>`
 
-The parameters as lines of the shell, for recon-all's `eval`: `set <name> = <value>`, one a parameter, in the file's order: text between `"` (between `'` when it holds a `"`), numbers as Python prints them, true `1`, false `0`, none `()`, a list `( a 1 True )` (its items as Python prints them, `(  )` when empty). `value` missing: `error: config
-parameter "<name>" is missing value`, status 1, after the lines before it. No argument: `IndexError: list index out of range`; a file that is not there: `FileNotFoundError: [Errno 2] No such file or directory: '<file>'` (Python's errors, section 10).
+The parameters as lines of the shell, for recon-all's `eval`: `set <name> = <value>`, one a parameter, in the file's order: text between `"` (between `'` when it holds a `"`), numbers as Python prints them, true `1`, false `0`, none `()`, a list `( a 1 True )` (its items as Python prints them, `(  )` when empty), a map as Python prints it (an item that is a list too: Python's `repr`). `value` missing: `error: config
+parameter "<name>" is missing value`, status 1, after the lines before it. No argument: `IndexError: list index out of range`; a file that is not there: `FileNotFoundError: [Errno 2] No such file or directory: '<file>'` (Python's errors, section 10). A parameter that is a text or a list: without the word `value` in it the message of a missing value; with it `TypeError: string indices must be integers`, `list indices must be integers or slices, not str`; a number or nothing: `TypeError: argument of type 'int' is not iterable`.
 
 ## 12. `fs-check-version --o <answer> [--s <subject>]`
 
@@ -219,9 +226,9 @@ Columns of a table whose first row names them. A Python script run by the system
 
 - `--csv <file>`; `--f`, `--field <fields>`; the rows wanted: `--rid`, `--RID <values>` (column `RID`), `--s <subjects>` (`RID` too, each read as a whole number: `0041` is `41`, `+7` is `7`; else `ValueError: invalid literal for int() with base 10: '<x>'`), `--v`, `--viscode` (`VISCODE`), `--l`, `--label` (`Label`); `--tsv`; `--debug` (prints `flag = <flag>` for the options after it: from the source only). A list ends
   at the next word of three characters or more that begins with `--`, may be empty before one, and adds to an earlier one. On standard output, status 1: `ERROR: flag <flag> requires 1 arguments` (nothing after it at all), `ERROR: flag <word> not recognized`, `ERROR: csv file needed`, `ERROR: field needed`.
-- The columns are parted by commas; by tabs when the name ends in `.tsv` or, with another ending than `.csv`, with `--tsv`. Read as Python's `csv` module does: a value may stand between `"` (a doubled one inside is one; commas and new lines inside belong to it), blanks are kept, `\r\n` ends a line too. An empty file: nothing, status 0.
+- The columns are parted by commas; by tabs when the name ends in `.tsv` or, with another ending than `.csv`, with `--tsv`. Read as Python's `csv` module does: a value may stand between `"` (a doubled one inside is one; commas and new lines inside belong to it), blanks are kept, `\r\n` ends a line too. An empty file: nothing, status 0. A byte 0: `_csv.Error: line contains NUL`; a `"` that is never closed takes the rest. `--s`'s numbers are read at once, before a missing `--csv` is said.
 - A column is the first with that name. One that is missing, the wanted rows' first (`RID`, `VISCODE`, `Label`): `ERROR: cannot find field <name> in <the names>`, a field between two empty lines; status 1; the names as Python's list, `['a', 'b']`.
-- A row counts when its value is one of those wanted, in each of the columns asked for, compared as text. It is left out when a field asked for is empty or not there (a row one value too short, an empty line for the first column, a short row where a wanted column stands: `IndexError: list index out of range`, the rows before it printed: FS-1830; larmorx leaves it out). Else its fields in the order asked for, each followed by a blank, and a
+- A row counts when its value is one of those wanted, in each of the columns asked for, compared as text. It is left out when a field asked for is empty or not there (a row one value too short, an empty line for the first column, a short row where a wanted column stands: `IndexError: list index out of range`, the rows before it printed: FS-1830; larmorx leaves it out). The wanted columns are looked at in the order `RID`, `VISCODE`, `Label`, each only where those before it agree; then the fields in the order asked for: an empty or missing one ends the row before the next is looked at. Else its fields in the order asked for, each followed by a blank, and a
   new line. Status 0.
 
 ## 15. `mri_seg_diff`

@@ -25,6 +25,7 @@ use flate2::Crc;
 
 use super::blocks::{Decoder, MARGIN, PADDING, Step, WINDOW};
 use super::inflate::{HEADER, header_length};
+use crate::files::Here;
 
 /// The voxels worth more than one thread.
 const LEAST: usize = 1 << 20;
@@ -100,10 +101,11 @@ fn read_at(file: &File, b: &mut [u8], at: u64) -> Option<usize> {
 
 /// `work` on `threads` threads, this one among them.
 pub(super) fn on_threads(threads: usize, work: &(dyn Fn() + Sync)) {
+    let here = Here::now();
     std::thread::scope(|s| {
         for _ in 1..threads {
             // fewer threads do the same work
-            let _ = std::thread::Builder::new().spawn_scoped(s, work);
+            let _ = std::thread::Builder::new().spawn_scoped(s, || here.enter(work));
         }
         work();
     });

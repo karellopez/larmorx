@@ -679,7 +679,9 @@ settings files of its data/ in python/larmorx/pipelines/larmorprepx/data/; since
 init_enhance_and_skullstrip_bold_wf (func/util.py), MCFLIRT2ITK (interfaces/itk.py), dseg_label
 (utils/images.py) and collect_data with its queries and group_multiecho (utils/bids.py) in the same package, and its
 epi_atlasbased_brainmask.json; since 2026-12-27 refine_aseg and grow_mask (interfaces/freesurfer.py) and
-GenerateCifti (interfaces/cifti.py) in the same package) - Apache License, Version 2.0
+GenerateCifti (interfaces/cifti.py), since 2026-12-28 medial_wall_to_nan (interfaces/freesurfer.py) and
+GiftiSetAnatomicalStructure (interfaces/surf.py), detect_inputs and inject_skullstripped
+(interfaces/freesurfer.py) in the same package) - Apache License, Version 2.0
   niworkflows
   Copyright 2021 The NiPreps Developers <nipreps@gmail.com>
 

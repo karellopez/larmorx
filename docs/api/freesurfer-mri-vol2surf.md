@@ -28,12 +28,11 @@ Its files and lines are FreeSurfer's: on whole functional series of three real h
 corrected. The files are the same for any number of threads.
 
 **Speed.** fMRIPrep's call on a whole series, a first estimate on a busy machine (FreeSurfer's program works on one thread): 240 volumes of 64 x 64 x 34 voxels
-in 3 s on one thread, 1.1 on four, 0.7 on eight, where FreeSurfer's takes 17; on `fsaverage`'s vertices 4.0, 1.3 and 1.0 s (23 s); 280 volumes of 160 x 160 x 96
-voxels on `fsaverage5`'s 7.5, 3.3 and 1.8 s (25 to 33 s), most of it the unpacking of the 2.5 GB file. One volume takes 0.1 s (0.8 to 1 s).
+in 0.9 s on one thread, 0.6 on four, 0.5 on eight, where FreeSurfer's takes 17; 280 volumes of 160 x 160 x 96 voxels in 7.8, 2.9 and 1.8 s (25 to 33 s), most of it
+the unpacking of the 2.5 GB file. One volume takes 0.1 s (0.8 to 1 s).
 
-**Memory.** On one thread a long series (`.nii`, `.nii.gz`; read nearest or between voxels, without a shift map or smoothing in the volume) goes by as a stream, and only the voxels
-that the cortex touches are kept: 174 MiB for the first series (FreeSurfer 497), 233 to 277 for the last (2,980). On several threads the volume is read whole, as many times faster as there
-are threads for it: 60 % of FreeSurfer's memory for the first series, as much for the last.
+**Memory.** A long series (`.nii`, `.nii.gz`; read nearest or between voxels, without a shift map or smoothing in the volume) goes by as a stream on any number of threads, and only the
+voxels that the cortex touches are kept: 175 to 185 MiB for the first series (FreeSurfer 497), 280 to 290 for the last (2,980).
 
 The programs of their own (`--closest-vertex`, `--norm-pointset`, `--profile`, `--vol2surf`, `--v2slabel`) and `--projopt` are there too, on the command line.
 

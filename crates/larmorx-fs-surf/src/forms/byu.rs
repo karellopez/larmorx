@@ -211,7 +211,7 @@ pub(crate) fn write(p: &mut Process, s: &Surface, name: &[u8]) -> Result<i32, St
     let mut b = Vec::with_capacity(40 * nv + 24 * nf + 256);
     let _ = write!(b, "    1 {nv} {nf} {}\n    1 {nf}\n", 3 * nf);
     let there = s.position.triples().zip(&number).filter(|(_, n)| **n > 0);
-    // (two to a line, a blank after the first of them)
+    // (two to a line, a blank after the first of them, that of a last one alone too)
     for (k, (at, _)) in there.enumerate() {
         for (i, c) in at.into_iter().enumerate() {
             if i > 0 {
@@ -219,11 +219,10 @@ pub(crate) fn write(p: &mut Process, s: &Surface, name: &[u8]) -> Result<i32, St
             }
             b.extend(sprintf_f64(b"%12.5e", c.into()));
         }
-        b.push(if k % 2 == 0 && k + 1 < nv {
-            b' '
-        } else {
-            b'\n'
-        });
+        b.push(if k % 2 == 0 { b' ' } else { b'\n' });
+    }
+    if nv % 2 == 1 {
+        b.push(b'\n');
     }
     let of = |v: u32| number[v as usize].max(1);
     for (_, [i, j, k]) in faces(s) {

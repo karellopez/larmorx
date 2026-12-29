@@ -45,14 +45,14 @@ They are looked for in this order:
    in the user's cache folder (`$XDG_CACHE_HOME/larmorx` or `~/.cache/larmorx` on Linux,
    `~/Library/Caches/larmorx` on macOS, `%LOCALAPPDATA%\larmorx\cache` on Windows).
 
-When they are nowhere, the Python package downloads them once into the data cache, from FreeSurfer's
-public server at the Martinos Center: at the first use of `lx.freesurfer.talairach_avi`, or of the
-`larmorx` command that `pip install larmorx` installs. The command says so on standard error; the
+When they are nowhere, larmorx downloads them once into the data cache, from FreeSurfer's public server
+at the Martinos Center: at the first use of `lx.freesurfer.talairach_avi` or of the `larmorx` command,
+Python's or the standalone program ([fetch.md](fetch.md): how, and `larmorx fetch
+freesurfer-talairach` ahead of it). The command says so on standard error; the
 function on the `larmorx` logger (level `INFO`). A file gets its name only when it is whole and its
 SHA-256 is the expected one, so an interrupted download leaves nothing that a later run would take for
 the atlas. Without a network the message gives the two addresses and the folder, for a download by
-hand; `download=False` never downloads. The standalone `larmorx` program (the one in each GitHub
-Release) downloads nothing: it prints the same addresses and folder.
+hand; `download=False` and `LARMORX_OFFLINE=1` never download.
 
 Every run checks the SHA-256 of both files, wherever they come from.
 

@@ -749,7 +749,7 @@ impl Process {
                 text.extend(sprintf_f64(b"%2.2f  ", f64::from(d)));
                 text.extend(sprintf_f64(b"%2.3f\n", f64::from(v)));
             }
-            let _ = std::fs::write("med.plt", text);
+            let _ = std::fs::write(crate::files::path_of(b"med.plt"), text);
         }
         Ok(decide(c, &curve, what, val, [white, gray]))
     }

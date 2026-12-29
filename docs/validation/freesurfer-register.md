@@ -1,14 +1,14 @@
 # Parity: FreeSurfer mris_register: the clean room
 
-**All cases agree.** 69 cases on the `standard` tier: 69 pass, 0 rejected by both, 0 expected divergences, 0 failures.
+**All cases agree.** 70 cases on the `standard` tier: 70 pass, 0 rejected by both, 0 expected divergences, 0 failures.
 
 - **Validated:** larmorx freesurfer mris_register (the clean room, crates/larmorx-fs-surfaces)
 - **Reference:** FreeSurfer 8.2.0's mris_register, run beside larmorx in a folder made for the case; recon-all's own files
 - **Test data:** larmorx-testdata `c9e326c56e38`, tier `standard`
-- **Generated:** 2026-12-27 on Linux x86_64, with `python -m larmorx_validation parity freesurfer-register --tier standard`
-- **Original programs:** 416 runs: 0 from the oracle cache, 416 run (416 never cached: the original varies); cache `<workspace>/oracles/cache`, mode `use`
+- **Generated:** 2026-12-28 on Linux x86_64, with `python -m larmorx_validation parity freesurfer-register --tier standard`
+- **Original programs:** 448 runs: 0 from the oracle cache, 448 run (448 never cached: the original varies); cache `<workspace>/oracles/cache`, mode `use`
 
-**Compared:** 259 chosen lines (every option the clean room has, kinds of sphere and failures), seeded subjects, maps and options, every energy the program computes among them, and recon-all's call on the recorded heads.
+**Compared:** 292 chosen lines (every option the clean room has, kinds of sphere and failures), seeded subjects, maps and options, every energy the program computes among them, and recon-all's call on the recorded heads.
 
 ## Thresholds
 
@@ -23,7 +23,7 @@
 
 | Category | Cases | Pass | Both reject | Expected divergence | Fail |
 |---|---|---|---|---|---|
-| lines | 13 | 13 | 0 | 0 | 0 |
+| lines | 14 | 14 | 0 | 0 | 0 |
 | random | 2 | 2 | 0 | 0 | 0 |
 | recorded | 54 | 54 | 0 | 0 | 0 |
 
@@ -31,7 +31,7 @@
 
 | Component | Version |
 |---|---|
-| larmorx | 0.1.0rc1 (199920644943) |
+| larmorx | 0.1.0rc1 (906e8e844688) |
 | larmorx-testdata | c9e326c56e38 |
 | Python | 3.12.16 |
 | Platform | Linux x86_64 (Linux-6.8.0-138-generic-x86_64-with-glibc2.35) |
@@ -54,6 +54,7 @@ The clean room was written from `specs/freesurfer-mris-register.md`, `specs/mris
 | `label` | pass | 2/2 | a label's vertices alone |
 | `surfaces` | pass | 2/2 | recon-all's call on every kind of sphere, and other maps |
 | `transform` | pass | 2/2 | the rotation of a transform first (-reg) |
+| `templates` | pass | 2/2 | the average brain's map in other files, and with too few frames (larmorx: an error, FreeSurfer: memory past the map) |
 | `fields` | pass | 2/2 | several fields: files by their numbers, overlays, distances, each with a place in the atlas and its weights |
 | `regions` | pass | 2/2 | the medial wall left out (-annot), labels a classifier holds in place (-L, -E) |
 | `older` | pass | 2/2 | the older search for the first rotation, which the environment asks for |

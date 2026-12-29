@@ -47,6 +47,7 @@ from larmorx.pipelines.larmorprepx.anatomy import Anatomy, StandardVolumes, Tiss
 from larmorx.pipelines.larmorprepx.bold import BoldFit
 from larmorx.pipelines.larmorprepx.distortion import Fieldmap
 from larmorx.pipelines.larmorprepx.grayordinates import Grayordinates
+from larmorx.pipelines.larmorprepx.onsurface import OnSurface
 from larmorx.pipelines.larmorprepx.participants import BoldRun
 from larmorx.pipelines.larmorprepx.series import Combined, Confounds, Series, SeriesInSpace
 from larmorx.pipelines.larmorprepx.settings import Settings
@@ -55,6 +56,9 @@ from larmorx.pipelines.larmorprepx.templates import Space, TemplateHead, Templat
 from larmorx.pipelines.larmorprepx.tools import Tool, port
 
 __all__ = ["Derivatives", "RunDerivatives", "Written", "timing"]
+
+#: The ``desc-`` of the sphere refined by the folds, where MSM's is ``msmsulc`` in fMRIPrep's: who made it, by what.
+FOLDS = "larmorxsulc"
 
 
 @dataclass(frozen=True)
@@ -197,6 +201,9 @@ class Derivatives:
                 suffix="dseg",
             ),
         }
+        if (t2w := made.t2w) is not None:
+            about = {"SkullStripped": False}
+            files["t2w"] = self.write(t2w.image, t2w.sources, t2w.tools, metadata=about, compress=True, desc="preproc")  # fmt: skip
         for label in ("GM", "WM", "CSF"):
             files[label.lower()] = self.write(
                 getattr(tissues, label.lower()),
@@ -252,29 +259,31 @@ class Derivatives:
         files["from fsnative"] = self.write(
             c.way.to_t1w, sources, c.way.tools, from_="fsnative", to="T1w", **common
         )
-        maker = c.way.tools
+        by = c.made.tools
+        maker = (*by, *c.way.tools)
         for name, path, desc in (("aseg", c.aseg, "aseg"), ("aparc", c.aparc, "aparcaseg")):
             files[name] = self.write(path, sources, maker, compress=True, desc=desc, suffix="dseg")
 
-        def pair(name: str, two: Pair, tools: Sequence[Tool], **entities: Any) -> Pair:
+        def pair(name: str, two: Pair, tools: Sequence[Tool], about: Any = (None, None), **entities: Any) -> Pair:  # fmt: skip
             left, right = (
-                self.write(path, sources, tools, hemi=h, **entities)
-                for h, path in zip("LR", two, strict=True)
+                self.write(path, sources, tools, metadata=said, hemi=h, **entities)
+                for h, path, said in zip("LR", two, about, strict=True)
             )
             files[f"{name} L"], files[f"{name} R"] = left, right
             return left, right
 
         s, surface, shape = c.surfaces, {"extension": ".surf.gii"}, {"extension": ".shape.gii"}
         reg = {"desc": "reg", "suffix": "sphere", **surface}
+        made_by = (*by, *s.tools)
         there = Surfaces(
             **{
-                k: pair(k, getattr(s, k), s.tools, suffix=k, **surface)
+                k: pair(k, getattr(s, k), made_by, suffix=k, **surface)
                 for k in ("white", "pial", "midthickness", "inflated", "sphere")
             },
-            registration=pair("registration", s.registration, s.tools, space="fsaverage", **reg),
-            thickness=pair("thickness", s.thickness, s.tools, suffix="thickness", **shape),
-            sulc=pair("sulc", s.sulc, s.tools, suffix="sulc", **shape),
-            curvature=pair("curvature", s.curvature, s.tools, suffix="curv", **shape),
+            registration=pair("registration", s.registration, made_by, space="fsaverage", **reg),
+            thickness=pair("thickness", s.thickness, made_by, suffix="thickness", **shape),
+            sulc=pair("sulc", s.sulc, made_by, suffix="sulc", **shape),
+            curvature=pair("curvature", s.curvature, made_by, suffix="curv", **shape),
             tools=s.tools,
         )
         raw = {"Type": "ROI", "RawSources": self._raw(sources)}
@@ -299,7 +308,21 @@ class Derivatives:
             files[f"cortex {h}"] = path
             vertices.append(path)
         sphere = pair("sphere on fsLR", c.sphere, c.tools, space="fsLR", **reg)
-        on_fslr, maps = c.on_fslr, c.maps
+        folds, on_fslr, maps = c.folds, c.on_fslr, c.maps
+        if folds is not None:
+            about = [
+                {
+                    "FoldsAgreement": round(folds.agreement[i], 4),
+                    "Ambiguity": round(folds.ambiguity[i], 4),
+                    "AreaChange": round(folds.area[i], 4),
+                    "ShapeChange": round(folds.shape[i], 4),
+                    "DistanceFromReg": round(folds.moved[i], 3),
+                    "RegKept": folds.kept[i],
+                }
+                for i in range(2)
+            ]
+            refined = pair("refined sphere on fsLR", folds.sphere, folds.tools, about, space="fsLR", **{**reg, "desc": FOLDS})  # fmt: skip
+            folds = replace(folds, sphere=refined)
         if on_fslr is not None and maps is not None:
             density = {"space": "fsLR", "density": maps.density, **surface}
             on_fslr = FsLRSurfaces(
@@ -323,9 +346,15 @@ class Derivatives:
             ribbon=ribbon,
             vertices=(vertices[0], vertices[1]),
             sphere=sphere,
+            folds=folds,
             on_fslr=on_fslr,
         )
         return replace(made, cortex=placed), Written(files)
+
+    def names_of_labels(self, source: Path) -> None:
+        """The names and colours of the two segmentations' labels, the table ``source``, beside the participants' folders."""
+        for name in ("aseg", "aparcaseg"):
+            shutil.copyfile(source, Path(self.folder) / f"desc-{name}_dseg.tsv")
 
     def standard(self, volumes: StandardVolumes, sources: Sequence[Path]) -> Written:
         """The anatomy in an output space."""
@@ -541,6 +570,18 @@ class RunDerivatives:
             self._write(
                 f"T2* {name}", made.t2star, made.tools, sources,
                 metadata=T2STAR, suffix="T2starmap", **common,
+            )  # fmt: skip
+
+    def on_surface(self, made: OnSurface, tools: Sequence[Tool], from_fsnative: Path) -> None:
+        """The series on a surface, a file a hemisphere. ``from_fsnative``: the way from FreeSurfer's space to the T1w's, as it was
+        written."""
+        sources = [self.run.file, self.written["motion"], self.written["to T1w"], from_fsnative]
+        name = made.space if made.density is None else f"{made.space}:{made.density}"
+        for h, path in zip("LR", made.files, strict=True):
+            self._write(
+                # (fMRIPrep names no Sources of the images on other templates' surfaces)
+                f"series {name} {h}", path, (*tools, *made.tools), sources if made.density is None else None,
+                metadata=self.times, hemi=h, space=made.space, density=made.density, suffix="bold", extension=".func.gii",
             )  # fmt: skip
 
     def confounds(self, made: Confounds) -> None:

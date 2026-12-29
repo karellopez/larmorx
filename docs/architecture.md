@@ -83,6 +83,13 @@ How the code is organised and the conventions every tool follows. The plan behin
 
 - **`--personal-details keep|remove`** (the user, 2026-12-24; `LARMORX_PERSONAL_DETAILS`, `larmorx_core::personal`): what becomes of what a DICOM file tells of its person. `keep`, the default: as in the originals. `remove` means one list, said in one place of the code (`larmorx_io::itk_image::identifies_person`, `gdcm/person.rs`): DICOM's groups of the patient, the request and the visit, every name of a person, date and time, every text and identifier of a trial, a procedure, an order or a report, and institutions, stations, serial numbers, identifiers, comments and descriptions as DICOM's basic confidentiality profile (PS 3.15) lists them. The ANTs programs leave these elements out of the headers they write ([ants-image-formats.md](api/ants-image-formats.md)); `dcm2niix` leaves them out of sidecars, headers and what it prints, and refuses a call that asks for them in a name ([dcm2niix.md](api/dcm2niix.md)); FreeSurfer's exact replicas print `removed` in their place (`Globals::personal_details`). Every other program takes `keep` only: a usage error says where it belongs. No full anonymisation: a face stays in the image, and a name in a free text that stays (a series' description in an image's name) or in the names of files and folders.
 
+- **Files from outside** (the user, 2026-12-27; [api/fetch.md](api/fetch.md)): atlases, standard images and templates that LARMORX does not hold are in
+  one table (`larmorx_core::assets::table`: set, family, path, size, SHA-256, address, owner, licence) and come by one service
+  (`larmorx_core::assets`), for every program, in Rust and in Python alike: a program calls `assets::need(family, path, env, talk)` (Python:
+  `larmorx._fetch.need`), or `assets::freesurfer_home` for FreeSurfer's whole folder. The order of places: a folder the call names (alone),
+  an installed original, the data cache (`LARMORX_DATA_DIR`), the download. An address anywhere else in the code makes
+  `validation/tests/test_assets_table.py` fail. `LARMORX_OFFLINE=1` forbids downloads.
+
 ## Testing and validation
 
 | Level | Where | Runs |

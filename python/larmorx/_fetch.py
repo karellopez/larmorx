@@ -1,34 +1,29 @@
 # SPDX-License-Identifier: Apache-2.0
 """Data files that larmorx downloads at their first use, into its data cache.
 
-A file gets its name only when it is whole and its SHA-256 is the expected one: it is written
-under a temporary name beside it, checked, then renamed, so a download that is interrupted or
-wrong is never taken for the file. Several processes may fetch the same file at once; each writes
-its own temporary file. Only the standard library is used (proxies as ``urllib`` reads them).
+The library's one service does it (Rust, ``larmorx_core::assets``; ``docs/api/fetch.md``): a file gets
+its name only when it is whole and its SHA-256 is the expected one, a download that was stopped goes on
+where it ended, several processes may fetch the same file at once. :mod:`larmorx._assets` lists and
+fetches the files ahead.
 """
 
 from __future__ import annotations
 
-import hashlib
 import os
-import time
 from collections.abc import Callable, Sequence
+from pathlib import Path
 
-__all__ = ["FetchError", "fetch"]
+from larmorx import _core
 
-#: Seconds without an answer or a byte before a download is given up.
-TIMEOUT = 60.0
-
-#: A temporary file this old (seconds) belongs to a run that was killed: it is removed.
-STALE = 86400.0
+__all__ = ["FetchError", "fetch", "fetch_sets", "need"]
 
 #: A file to fetch: its name in the folder, its URL, its size in bytes and its SHA-256.
 File = tuple[str, str, int, str]
 
 
 class FetchError(RuntimeError):
-    """A data file could not be downloaded, or is not the expected one. The message names every
-    file still missing, its URL and the folder it belongs in, so it can be fetched by hand."""
+    """A data file could not be downloaded, or is not the expected one. The message says which, from
+    where, and the folder it belongs in, so it can be fetched by hand."""
 
 
 def fetch(
@@ -44,52 +39,35 @@ def fetch(
     cannot be fetched; the files fetched before it stay.
     """
     folder = os.path.abspath(os.fspath(folder))
-    for i, (name, url, size, sha256) in enumerate(files):
-        if say is not None:
-            say(f"fetching {what} ({name}, {size / 1e6:.0f} MB) from {url} into {folder}")
-        try:
-            os.makedirs(folder, exist_ok=True)
-            _remove_stale(folder)
-            _fetch_one(os.path.join(folder, name), url, size, sha256)
-        except (OSError, ValueError, _http_error()) as e:
-            missing = "".join(f"\n  {u}\n    as {n}" for n, u, _, _ in files[i:])
-            raise FetchError(
-                f"could not fetch {what}: {type(e).__name__}: {e}\n"
-                f"larmorx downloads it once, at the first use. Without a network, save{missing}\n"
-                f"in {folder} (LARMORX_DATA_DIR names another data folder)"
-            ) from e
+    failed = _core.assets_files(what, folder, list(files), say)
+    if failed is not None:
+        first, why = failed
+        missing = "".join(f"\n  {u}\n    as {n}" for n, u, _, _ in files[first:])
+        raise FetchError(
+            f"could not fetch {what}: {why}\n"
+            f"larmorx downloads it once, at the first use. Without a network, save{missing}\n"
+            f"in {folder} (LARMORX_DATA_DIR names another data folder)"
+        )
 
 
-def _http_error() -> type[Exception]:
-    import http.client
-
-    return http.client.HTTPException
-
-
-def _fetch_one(path: str, url: str, size: int, sha256: str) -> None:
-    import urllib.request
-
-    part = f"{path}.{os.getpid()}-{os.urandom(4).hex()}.part"
-    digest, got = hashlib.sha256(), 0
+def fetch_sets(
+    names: Sequence[str], *, copy: str | None = None, say: Callable[[str], object] | None = None
+) -> dict[str, Path]:
+    """Fetches whole sets (``"all"``, a family's or one: :func:`larmorx.assets`) into larmorx's data
+    cache; every file that is there already is checked by its SHA-256 and fetched again if it is
+    damaged. ``copy``: a copy of FSL's package. The folder of each set."""
     try:
-        with open(part, "xb") as out, urllib.request.urlopen(url, timeout=TIMEOUT) as answer:
-            while chunk := answer.read(1 << 20):
-                got += len(chunk)
-                if got > size:
-                    break
-                digest.update(chunk)
-                out.write(chunk)
-        if got != size:
-            raise ValueError(f"{url} gave {'more' if got > size else got} bytes, not {size}")
-        if digest.hexdigest() != sha256:
-            raise ValueError(f"the SHA-256 of {url} is {digest.hexdigest()}, not {sha256}")
-        os.replace(part, path)
-    finally:
-        if os.path.exists(part):
-            os.remove(part)
+        folders = _core.assets_fetch(list(names), copy, say)
+    except RuntimeError as e:
+        raise FetchError(str(e)) from None
+    return {name: Path(folder) for name, folder in folders}
 
 
-def _remove_stale(folder: str) -> None:
-    for entry in os.scandir(folder):
-        if entry.name.endswith(".part") and time.time() - entry.stat().st_mtime > STALE:
-            os.remove(entry.path)
+def need(family: str, path: str, *, say: Callable[[str], object] | None = None) -> str:
+    """The path of the file ``path`` of the software ``family`` (:func:`larmorx.assets` lists them):
+    an installed original's, else larmorx's data cache's, fetched into it if it is not there.
+    :class:`FetchError` when it cannot be had, naming every place looked."""
+    try:
+        return os.fspath(_core.assets_need(family, path, say))
+    except RuntimeError as e:
+        raise FetchError(str(e)) from None

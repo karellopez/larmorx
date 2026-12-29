@@ -1,9 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 """Parity of ``pctsurfcon`` (the clean room of crate larmorx-fs-scripts, written from ``specs/pctsurfcon.md``) with FreeSurfer 8.2.0's
-script, which is run, never opened.
-
-Not in the records yet: the last step, `mri_segstats --annot`, waits for the areas of a surface in that program's clean room (the fourth chain's);
-until then every run ends there with a message of larmorx's, and the lines that get so far are not compared."""
+script, which is run, never opened."""
 
 from __future__ import annotations
 
@@ -19,7 +16,7 @@ import numpy as np
 
 from larmorx_validation.parity import freesurfer_segreg as segreg
 from larmorx_validation.parity.freesurfer_file_names import available, freesurfer_env, larmorx
-from larmorx_validation.parity.freesurfer_lines import Lines, folder, undated
+from larmorx_validation.parity.freesurfer_lines import Lines, folder, folder_then, undated
 from larmorx_validation.parity.freesurfer_mri_info import recorded
 from larmorx_validation.parity.freesurfer_scripts import Kept, mask, run_lines, subject
 from larmorx_validation.parity.harness import SKIPPED, Case, CaseResult, CheckList, Outcome, Suite
@@ -72,7 +69,9 @@ GROUPS: dict[str, tuple[str, list[str]]] = {
 
 
 def hide(text: str) -> str:
-    return re.sub(r"(tmp\.pctsurfcon\.)\d+", r"\1*", segreg.mask(mask(text)))
+    # (a file's own time, to the second)
+    text = re.sub(r"(?m)^(# \S*TimeStamp +).+$", r"\1*", segreg.mask(mask(text)))
+    return re.sub(r"(tmp\.pctsurfcon\.)\d+", r"\1*", text)
 
 
 def draw(rng: np.random.Generator, where: Path) -> str:
@@ -94,7 +93,7 @@ def opened(made: Callable[[Path], None]) -> contextlib.AbstractContextManager[Ke
 # ---------------------------------------------------------------- recon-all's steps on the recorded heads
 
 #: The lines of the statistics that describe the run.
-RUN = re.compile(rb"(?m)^# (cmdline|sysname|hostname|machine|user|cvs_version|generating_program|SUBJECTS_DIR|AnatomicalFileTimestamp|\S*Timestamp).*\n")  # fmt: skip
+RUN = re.compile(rb"(?m)^# (cmdline|ColorTable|sysname|hostname|machine|user|cvs_version|generating_program|SUBJECTS_DIR|AnatomicalFileTimestamp|\S*Time[Ss]tamp).*\n")  # fmt: skip
 
 
 def run_head(head: Path, side: str, mode: str, threads: int, checks: CheckList) -> None:
@@ -117,7 +116,9 @@ def run_head(head: Path, side: str, mode: str, threads: int, checks: CheckList) 
         made, was = (undated((d / "surf" / f"{side}.w-g.pct.mgh").read_bytes()) for d in (mine, head))  # fmt: skip
         end = 284 + 4 * int(np.prod(np.frombuffer(was, ">i4", 4, 4)))
         checks(f"{side}.w-g.pct.mgh: the header and every value", made[:end] == was[:end])
-        made, was = (RUN.sub(b"", (d / "stats" / f"{side}.w-g.pct.stats").read_bytes()).replace(str(d.parent).encode(), b"") for d in (mine, head))  # fmt: skip
+        # (each table with its own folder of the subjects, as it was named when it was made)
+        folders = {mine: at.where, head: folder_then(head).rsplit("/", 1)[0]}
+        made, was = (RUN.sub(b"", (d / "stats" / f"{side}.w-g.pct.stats").read_bytes()).replace(str(folders[d]).encode(), b"") for d in (mine, head))  # fmt: skip
         first = next((f"{a!r} / {b!r}" for a, b in zip(made.splitlines(), was.splitlines(), strict=False) if a != b), "")  # fmt: skip
         checks(f"{side}.w-g.pct.stats: every line but the run's", made == was, detail=first)
 

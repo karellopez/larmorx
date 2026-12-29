@@ -43,7 +43,7 @@ FILES += [f"mri/{f}.mgz" for f in ("orig", "brainmask", "aparc+aseg")]
 def official(args: list[str], subjects: Path, **more) -> subprocess.CompletedProcess:
     home = workspace() / "oracles/freesurfer-8.2.0/root/usr/local/freesurfer/8.2.0"
     env = {
-        "PATH": f"{home}/bin:/usr/bin:/bin", "FREESURFER_HOME": str(home), "SUBJECTS_DIR": str(subjects), "HOME": "/nowhere",
+        "PATH": whole.path(f"{home}/bin"), "FSLDIR": str(whole.installed_fsl() or ""), "FREESURFER_HOME": str(home), "SUBJECTS_DIR": str(subjects), "HOME": "/nowhere",
         "FS_LICENSE": "/usr/local/freesurfer/license.txt", "OMP_NUM_THREADS": "1", "FS_OMP_NUM_THREADS": "1", "USER": "someone", "FSLOUTPUTTYPE": "NIFTI_GZ",
     }  # fmt: skip
     return subprocess.run(args, env=env, capture_output=True, text=True, check=False, **more)
@@ -114,6 +114,8 @@ def candidate(command: str, args: list[str], threads: int) -> str:
     env.setdefault("LARMORX_UPSTREAM_DEFECTS", "reproduce")
     home = "oracles/freesurfer-8.2.0/root/usr/local/freesurfer/8.2.0"
     env.setdefault("FREESURFER_HOME", str(workspace() / home))
+    if "--init-fsl" in args:
+        env |= {"PATH": whole.path(f"{env['FREESURFER_HOME']}/bin"), "FSLDIR": str(whole.installed_fsl() or "")}  # fmt: skip
     line = shlex.split(command) + args
     return subprocess.run(line, env=env, capture_output=True, text=True, check=False).stdout
 

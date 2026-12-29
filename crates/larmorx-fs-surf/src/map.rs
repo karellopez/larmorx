@@ -5,16 +5,14 @@
 
 use std::f64::consts::PI;
 
-use larmorx_core::cfmt::Streams;
-use larmorx_core::defects::{FS_864, FS_1582, FS_2336};
-use larmorx_core::libtiff::TiffMessages;
+use larmorx_core::defects::{FS_1582, FS_1615};
 use larmorx_core::math::Libm;
 use larmorx_fs_core::atan;
-use larmorx_fs_core::clib::{printf::sprintf_f64, scan_d};
-use larmorx_fs_core::io::{CFile, ftype};
+use larmorx_fs_core::clib::printf::sprintf_f64;
+use larmorx_fs_core::io::ftype;
 use larmorx_fs_core::process::{Process, Stop, codes};
-use larmorx_io::tiff::{self, Tiff, Value, tag};
 
+use crate::images::{self, Pixel};
 use crate::names::text;
 use crate::real::{Exact, Real, three};
 use crate::shape::{Four, Shape};
@@ -33,40 +31,9 @@ pub struct Map {
     pub frames: Vec<Vec<f32>>,
 }
 
-/// A process's two streams as libtiff's.
-struct Out<'a>(&'a mut Process);
-
-impl Streams for Out<'_> {
-    fn out(&mut self, text: &str) {
-        self.0.put_out(text.as_bytes());
-    }
-    fn err(&mut self, text: &str) {
-        self.0.put_err(text.as_bytes());
-    }
-}
-
-/// A page's shape: width, height, samples, bits, orientation.
-type Page = [u32; 5];
-
-/// A page's shape as its tags say it.
-fn page(t: &mut Tiff, s: &mut Out) -> Page {
-    let mut of = |k| match t.get_field_defaulted(k, s) {
-        Some(Value::U32(v)) => v,
-        Some(Value::U16(v)) => v.into(),
-        Some(Value::I32(v)) => v as u32,
-        _ => 0,
-    };
-    [
-        of(tag::IMAGEWIDTH),
-        of(tag::IMAGELENGTH),
-        of(tag::SAMPLESPERPIXEL),
-        of(tag::BITSPERSAMPLE),
-        of(tag::ORIENTATION),
-    ]
-}
-
 impl Map {
-    /// A map file (`MRISPread`): every page of a TIFF a frame, or a volume whose slices are the frames; none after a message.
+    /// A map file (`MRISPread`): every page of a TIFF a frame, or a volume whose slices are the frames; none after a message. A file that is
+    /// neither, nor another picture, is a map without pixels, as FreeSurfer's reader gives it back.
     pub fn read(p: &mut Process, name: &[u8]) -> Result<Option<Map>, Stop> {
         if matches!(p.mri_identify(name), ftype::MGH | ftype::NII) {
             p.put_out(b"reading MRISP from mgh file\n");
@@ -92,140 +59,28 @@ impl Map {
                 frames,
             }));
         }
-        let map = match ending(name) {
-            // (`#n` at the name's end: from page n on, all of them below 0)
-            (file, first, kind) if TIFF.contains(&&kind[..]) => {
-                Map::from_tiff(p, file, first.max(0) as u32)?
-            }
-            other => {
-                picture(p, other)?;
-                None
-            }
-        };
-        if map.is_none() {
+        let Some(q) = images::read(p, name)? else {
             let t = text(&[b"MRISPread(", name, b"): could not open file"]);
             p.error_printf(codes::NO_FILE, &t);
-        }
-        Ok(map)
-    }
-
-    /// The pages of a TIFF file from page `first` on (`specs/freesurfer-io.md` §148) as frames: strips of one float a pixel. A page's rows
-    /// are the map's from the last to the first when it says that its first row is the lowest one, which FreeSurfer's do.
-    fn from_tiff(p: &mut Process, name: &[u8], first: u32) -> Result<Option<Map>, Stop> {
-        let file = String::from_utf8_lossy(name).into_owned();
-        let options = tiff::Options {
-            upstream_defects: p.mode(),
-            max_alloc: None,
-            messages: TiffMessages::default(),
+            return Ok(None);
         };
-        let mut map = Map::default();
-        let (mut count, mut k, mut shape) = (0, 0, None);
-        // (the file is opened again for every page; the first time its pages are counted)
-        let mut counted = false;
-        while !counted || k < count {
-            let mut s = Out(p);
-            let open = Tiff::open(&file, "r", options, &mut s).ok().flatten();
-            let Some(mut t) = open else {
-                return Ok(None);
-            };
-            if !counted {
-                count = t.number_of_directories(&mut s);
-                (k, counted) = (first as u16, true);
-                if first >= u32::from(count) {
-                    let [w, h, ..] = page(&mut t, &mut s);
-                    t.close(&mut s);
-                    return no_page(p, name, [w as usize, h as usize], [first, count.into()]);
-                }
-            }
-            if !matches!(t.set_directory(k, &mut s), Ok(true)) {
-                break;
-            }
-            let own = page(&mut t, &mut s);
-            let [w, h, samples, bits, orientation] = own;
-            let kept = *shape.get_or_insert(own);
-            if (w, h) != (kept[0], kept[1]) {
-                s.out("TiffReadImageDirectory():  pages have different image size. open them individually.");
-                return Err(Stop::Exit(1));
-            }
-            if t.tiled() || samples != 1 || bits != 32 {
-                t.close(&mut s);
-                let what = format!(
-                    "): pages of {samples} samples of {bits} bits are no map (one float a pixel)"
-                );
-                p.error_printf(
-                    codes::UNSUPPORTED,
-                    &text(&[b"MRISPread(", name, what.as_bytes()]),
-                );
-                return Ok(None);
-            }
-            s.out(&format!("TiffReadStrippedImage(): read strip image {w} x {h}, nsamples = {samples}, bits_per_sample = {bits}\n"));
-            let (w, h) = (w as usize, h as usize);
-            let mut frame = vec![0f32; w * h];
-            let mut line = vec![0u8; (t.scanline_size().max(0) as usize).max(4 * w)];
-            for r in 0..h {
-                let to = match orientation {
-                    4 => r,
-                    1 => h - 1 - r,
-                    o => {
-                        t.close(&mut s);
-                        let m =
-                            format!("IMAGE: orientation = {o}. we support only topleft or botleft");
-                        p.error_exit(codes::BAD_PARM, m.as_bytes())?;
-                        return Ok(None);
-                    }
-                };
-                if !matches!(t.read_scanline(&mut line, r as u32, 0, &mut s), Ok(n) if n > 0) {
-                    s.0.error_printf(
-                        codes::BAD_FILE,
-                        b"TiffReadStrippedImage():  TIFFReadScanline returned error",
-                    );
-                    break;
-                }
-                for (to, b) in frame[to * w..][..w].iter_mut().zip(line.as_chunks::<4>().0) {
-                    *to = f32::from_ne_bytes(*b);
-                }
-            }
-            t.close(&mut s);
-            for n in tiff::take_closed_notices() {
-                p.note(n.defect, n.detail);
-            }
-            (map.cols, map.rows) = (w, h);
-            map.frames.push(frame);
-            k += 1;
+        let (cols, rows) = (q.cols, q.rows);
+        if q.pixel != Pixel::Float && cols * rows > 0 {
+            // (FreeSurfer takes what the image holds, and what lies past it, for numbers)
+            p.note(&FS_1615, "refused");
+            let t = text(&[
+                b"MRISPread(",
+                name,
+                b"): no map: its pixels are not one float each",
+            ]);
+            p.error_printf(codes::UNSUPPORTED, &t);
+            return Ok(None);
         }
-        Ok((!map.frames.is_empty()).then_some(map))
+        let numbers = q.floats();
+        let frames = (0..q.frames).map(|k| numbers[k * cols * rows..][..cols * rows].to_vec());
+        let frames = frames.collect();
+        Ok(Some(Map { cols, rows, frames }))
     }
-}
-
-/// A map from a page on that its file does not have (FS-864).
-fn no_page(
-    p: &mut Process,
-    name: &[u8],
-    [cols, rows]: [usize; 2],
-    [first, count]: [u32; 2],
-) -> Result<Option<Map>, Stop> {
-    const NO_MEMORY: i32 = 12;
-    if !p.mode().reproduce() {
-        p.note(&FS_864, "refused");
-        let last = i64::from(count) - 1;
-        let what = format!("): frames {first} to {last} asked of a file of {count} pages");
-        let t = text(&[b"TiffReadImage(", name, what.as_bytes()]);
-        p.error_printf(codes::BAD_PARM, &t);
-        return Ok(None);
-    }
-    if first == count {
-        p.note(&FS_864, "an image of no page");
-        let frames = Vec::new();
-        return Ok(Some(Map { cols, rows, frames }));
-    }
-    p.note(
-        &FS_864,
-        "the program's end where it has no memory for fewer than no pages",
-    );
-    p.errno = NO_MEMORY;
-    let t = format!("ImageAlloc: could not allocate {rows}x{cols} buffer\n");
-    p.error_exit(codes::NONE, t.as_bytes())?;
-    Err(Stop::Exit(0))
 }
 
 /// Which arctangent and which last digits; it sees whether the C library's own would have been others.
@@ -259,62 +114,6 @@ impl Maths {
             p.note_glibc07(name);
         }
     }
-}
-
-/// A TIFF file's endings.
-const TIFF: [&[u8]; 3] = [b"TIF", b"TIFF", b"SVS"];
-
-/// A picture's name as FreeSurfer takes it apart (`specs/freesurfer-io.md` §122): the file, the frame a `#` asks for (-1: none), the
-/// ending in capitals that says what the file is.
-fn ending(name: &[u8]) -> (&[u8], i32, Vec<u8>) {
-    let hash = name.iter().rposition(|&c| c == b'#');
-    let file = &name[..hash.unwrap_or(name.len())];
-    let frame = hash.and_then(|i| scan_d(&name[i + 1..]).1);
-    let dot = name
-        .iter()
-        .rposition(|&c| c == b'.')
-        .map_or(name.len(), |i| i + 1);
-    let kind = file.get(dot..).or_else(|| Some(&name[dot..]));
-    let kind = kind.unwrap_or_default().to_ascii_uppercase();
-    (file, frame.unwrap_or(-1), kind)
-}
-
-/// Whether FreeSurfer would look for a map in a file of this name: a volume, or a TIFF by its ending.
-pub fn may_be_a_map(p: &mut Process, name: &[u8]) -> bool {
-    matches!(p.mri_identify(name), ftype::MGH | ftype::NII)
-        || TIFF.contains(&&ending(name).2[..])
-        || matches!(&ending(name).2[..], b"PGM" | b"PPM" | b"PBM")
-}
-
-/// What is said of a file that is no TIFF by its name's ending: no map comes of it.
-fn picture(p: &mut Process, (file, frame, kind): (&[u8], i32, Vec<u8>)) -> Result<(), Stop> {
-    let there = CFile::open_whole(file);
-    if let Err(e) = &there {
-        p.errno = *e;
-    }
-    match &kind[..] {
-        b"PGM" | b"PPM" | b"PBM" => {
-            let kind = kind.to_ascii_lowercase();
-            p.error_printf(codes::UNSUPPORTED, &text(&[&kind, b" not supported"]));
-        }
-        b"JPG" | b"JPEG" if there.is_err() => {
-            let t = b"JPEGReadImage:  Input file does not exist\n";
-            p.error_exit(codes::NO_FILE, t)?;
-        }
-        b"RGB" if there.is_err() && p.mode().reproduce() => {
-            p.note(&FS_2336, "FreeSurfer's crash");
-            return Err(Stop::Exit(139));
-        }
-        _ if there.is_err() => {
-            let t = match &kind[..] {
-                b"MAT" => ") failed\n".to_owned(),
-                _ => format!(", {frame}) failed\n"),
-            };
-            p.error_printf(codes::NO_FILE, &text(&[b"ImageRead(", file, t.as_bytes()]));
-        }
-        _ => {}
-    }
-    Ok(())
 }
 
 /// Where a surface's vertices lie on a map (`theta` around z, `phi` from its +z end).

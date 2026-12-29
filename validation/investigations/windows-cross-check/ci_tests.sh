@@ -11,6 +11,9 @@
 set -eu
 [ $# -ge 2 ] || { echo "usage: ci_tests.sh <dir> <ssh host> [pytest arguments...]" >&2; exit 2; }
 DIR=$(cd "$1" && pwd); HOST=$2; shift 2
+# One run at a time: the folder on the Windows machine has one name and is cleared at the start (2026-12-28: two agents' runs met there).
+exec 9> "${XDG_RUNTIME_DIR:-/tmp}/larmorx-ci-tests-$HOST.lock"
+flock -w 7200 9 || { echo "ci_tests.sh: another run on $HOST has not ended in two hours" >&2; exit 3; }
 B=$(mktemp -d); trap 'rm -rf -- "$B"' EXIT; mkdir "$B/new"
 git archive HEAD | tar -x -C "$B/new"
 cp "${CARGO_TARGET_DIR:-$DIR/target}/x86_64-pc-windows-gnu/release/_core.dll" "$B/new/python/larmorx/_core.pyd"

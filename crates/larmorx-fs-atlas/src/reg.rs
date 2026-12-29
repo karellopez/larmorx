@@ -1162,7 +1162,6 @@ impl<'a> Reg<'a> {
                 prev: None,
                 cur,
                 next: Some(at.cur),
-                ..at
             });
             b.start(x, before, at, how);
         }
@@ -1170,7 +1169,6 @@ impl<'a> Reg<'a> {
             prev: Some(at.cur),
             cur,
             next: None,
-            ..at
         });
         b.slab(x, at, after, how);
     }

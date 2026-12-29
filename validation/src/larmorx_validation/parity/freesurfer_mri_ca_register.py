@@ -79,7 +79,7 @@ INVESTIGATIONS = Path(__file__).resolve().parents[3] / "investigations"
 RESULTS = INVESTIGATIONS / "freesurfer-cleanroom-careg" / "results"
 
 #: The trial judged: the tag of its runs, and the last commit that changed what the program computes.
-TRIAL, TRIAL_COMMIT = "r45", "506ad8317"
+TRIAL, TRIAL_COMMIT = "r50", "c11713ef1"
 SMOKE_HEAD = "ds000005-sub-01"
 
 #: The ``path`` cases on one head: the tag of FreeSurfer's run (``compare.py experiment``), the options before
@@ -421,7 +421,7 @@ _WHY = {
     "FS-2328: an atlas of derivatives is refused; FreeSurfer goes on with the first image alone, or crashes": (
         "derivative", "derivatives", "derivative-aligned", "derivatives-of-two"),
     "FS-2460: the nodes are drawn to where their structures were found; FreeSurfer loses those places after one step": (
-        "aligned-start", "aligned-start-float", "aligned-start-loose", "aligned-start-terms"),
+        "aligned-start", "aligned-start-float", "aligned-start-loose", "aligned-start-terms", "aligned-asked-again"),
     "FS-2465: the border of an earlier morph's grid stays; FreeSurfer draws it inwards when it undoes folds": (
         "folds-given",),
     "FS-20: the voxels of whole numbers count, so that the ventricles grow; FreeSurfer's histograms stay empty": (

@@ -76,6 +76,10 @@ TOOLS: dict[str, str] = {
     "freesurfer-longitudinal-scripts": "freesurfer_longitudinal_scripts",
     "freesurfer-fslregister": "freesurfer_fslregister",
     "dcm2niix": "dcm2niix",
+    "freesurfer-registration": "freesurfer_registration",
+    "freesurfer-image-surface": "freesurfer_image_surface",
+    "freesurfer-groups": "freesurfer_groups",
+    "freesurfer-smoothness": "freesurfer_smoothness",
 }
 
 

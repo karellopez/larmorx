@@ -1413,6 +1413,7 @@ eco = "freesurfer"
 use = ["larmorx freesurfer mri_segreg", "lx.freesurfer.mri_segreg"]
 how = "clean room, `experimental` (2026-12-25: every option, message, exit status and failure case of `specs/mri_segreg.md`; the replica in `larmorx-freesurfer`, not released yet; FS-1925 to FS-1939, FS-2024, FS-2050 to FS-2053, FS-2350 and FS-2351 corrected by default)"
 validation = "[{freesurfer-segreg.pass} of {freesurfer-segreg.compared}](record:freesurfer-segreg) cases: the same exit status, output, messages and files with `reproduce`; by default the same, or the defect named; `bbregister`'s calls on five real heads: every file and line"
+page = "/evidence/freesurfer-registration/"
 
 [[record]]
 id = "freesurfer-segreg"
@@ -1427,6 +1428,7 @@ eco = "freesurfer"
 use = ["larmorx freesurfer bbregister", "lx.freesurfer.bbregister"]
 how = "clean room, `experimental` (2026-12-25: every option, message, exit status and failure case of `specs/bbregister.md` but the first registrations by `mri_robust_register`, FSL's and SPM's programs; the replica in `larmorx-freesurfer`, not released yet; FS-1274, FS-2023, FS-2054 to FS-2056 and FS-2352, and the defects of the programs it runs)"
 validation = "[{freesurfer-bbr.pass} of {freesurfer-bbr.compared}](record:freesurfer-bbr) cases: the same exit status, output, log and files with `reproduce`; by default the same, or the defect named; fMRIPrep's and sMRIPrep's calls on five real heads: every file and line"
+page = "/evidence/freesurfer-registration/"
 
 [[record]]
 id = "freesurfer-bbr"
@@ -1441,6 +1443,7 @@ eco = "freesurfer"
 use = ["larmorx freesurfer mri_fwhm", "lx.freesurfer.mri_fwhm"]
 how = "clean room, `experimental` (2026-12-28: every option, message, exit status and failure case of `specs/mri_fwhm.md`; the replica in `larmorx-freesurfer`, not released yet; FS-2074 to FS-2079, FS-2230 to FS-2232, FS-2379, FS-2490 to FS-2492)"
 validation = "[{freesurfer-fwhm.pass} of {freesurfer-fwhm.compared}](record:freesurfer-fwhm) cases: the same exit status, output, messages and files with `reproduce`; by default the same, or the defect named; two functional series measured, smoothed and smoothed to a width, two heads' anatomical volumes smoothed and filtered: every file and line"
+page = "/evidence/freesurfer-smoothness/"
 
 [[record]]
 id = "freesurfer-fwhm"
@@ -1455,6 +1458,7 @@ eco = "freesurfer"
 use = ["larmorx freesurfer mri_label2vol", "lx.freesurfer.mri_label2vol"]
 how = "clean room, `experimental` (2026-12-27: every option, message, exit status and failure case of `specs/mri_label2vol.md`; the replica in `larmorx-freesurfer`, not released yet; FS-1249 to FS-1273)"
 validation = "[{freesurfer-label2vol.pass} of {freesurfer-label2vol.compared}](record:freesurfer-label2vol) cases: the same exit status, output, messages and files with `reproduce`; by default the same, or the defect named; on three real heads the parcellated segmentation on a functional image's grid, a parcellation along the normals, the ribbon filled and recon-all's own calls: every file and line"
+page = "/evidence/freesurfer-image-surface/"
 
 [[record]]
 id = "freesurfer-label2vol"
@@ -1469,6 +1473,7 @@ eco = "freesurfer"
 use = ["larmorx freesurfer mris_preproc", "lx.freesurfer.mris_preproc"]
 how = "clean room, `experimental` (2026-12-27: every option, message, exit status and failure case of `specs/mris_preproc.md`, FS-FAST's sessions too, but for a result as `.gii`; no replica yet; FS-2373 to FS-2375, FS-2394 to FS-2398)"
 validation = "[{freesurfer-preproc.pass} of {freesurfer-preproc.compared}](record:freesurfer-preproc) cases: the same exit status, output, messages, log and files with `reproduce`; by default the same, or the defect named; three real heads on `fsaverage`: thickness as `recon-all -qcache` asks for it, the group's mean smoothed, areas, functional images: every file and line"
+page = "/evidence/freesurfer-groups/"
 
 [[record]]
 id = "freesurfer-preproc"
@@ -1483,6 +1488,7 @@ eco = "freesurfer"
 use = ["larmorx freesurfer mri_surfcluster", "lx.freesurfer.mri_surfcluster"]
 how = "clean room, `experimental` (2026-12-27: every option, message, exit status and failure case of `specs/mri_surfcluster.md`; no replica yet; FS-2376 to FS-2378, FS-2381 to FS-2393, FS-901, FS-904 to FS-906)"
 validation = "[{freesurfer-surfcluster.pass} of {freesurfer-surfcluster.compared}](record:freesurfer-surfcluster) cases: the same exit status, output, messages, table, maps, labels and annotation with `reproduce`; by default the same, or the defect named; on three real heads and `fsaverage` the clusters of the thickness and of the depth of the folds, by simulations and by random fields: every file and line"
+page = "/evidence/freesurfer-groups/"
 
 [[record]]
 id = "freesurfer-surfcluster"
@@ -1497,6 +1503,7 @@ eco = "freesurfer"
 use = ["larmorx freesurfer mri_surf2surf", "lx.freesurfer.mri_surf2surf"]
 how = "clean room, `experimental` (2026-12-27: every option, message, exit status and failure case of `specs/mri_surf2surf.md`; the replica in `larmorx-freesurfer`, not released yet; FS-1911 to FS-1924 and FS-2366 to FS-2372)"
 validation = "[{freesurfer-surf2surf.pass} of {freesurfer-surf2surf.compared}](record:freesurfer-surf2surf) cases: the same exit status, output, messages and files with `reproduce`; by default the same, or the defect named; on three real heads and `fsaverage` the thickness and the areas mapped, a parcellation, a surface moved, `recon-all -qcache`'s smoothing: every file and line"
+page = "/evidence/freesurfer-image-surface/"
 
 [[record]]
 id = "freesurfer-surf2surf"
@@ -1511,6 +1518,7 @@ eco = "freesurfer"
 use = ["larmorx freesurfer mri_vol2surf", "lx.freesurfer.mri_vol2surf"]
 how = "clean room, `experimental` (2026-12-25: every option, message, exit status and failure case of `specs/mri_vol2surf.md`, its programs of their own among them; the replica in `larmorx-freesurfer`, not released yet; FS-1978 to FS-1994 and FS-2355 to FS-2365)"
 validation = "[{freesurfer-vol2surf.pass} of {freesurfer-vol2surf.compared}](record:freesurfer-vol2surf) cases: the same exit status, output, messages and files with `reproduce`; by default the same, or the defect named; fMRIPrep's calls (a whole functional series among them) and `pctsurfcon`'s on three real heads: every file and line"
+page = "/evidence/freesurfer-image-surface/"
 
 [[record]]
 id = "freesurfer-vol2surf"
@@ -1525,6 +1533,7 @@ eco = "freesurfer"
 use = ["larmorx freesurfer tkregister2_cmdl", "lx.freesurfer.tkregister2_cmdl"]
 how = "clean room, `experimental` (2026-12-25: every option, message, exit status and failure case of `specs/tkregister2_cmdl.md`; the replica in `larmorx-nc-tkregister2`, for non-commercial use, not released yet; FS-1770 to FS-1789 corrected by default)"
 validation = "[{freesurfer-tkreg.pass} of {freesurfer-tkreg.compared}](record:freesurfer-tkreg) cases: the same exit status, output, messages and files with `reproduce`; by default the same, or the defect named"
+page = "/evidence/freesurfer-registration/"
 
 [[record]]
 id = "freesurfer-tkreg"

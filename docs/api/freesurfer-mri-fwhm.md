@@ -33,7 +33,8 @@ and 2.5. It holds one copy of the series
 where FreeSurfer holds two to four (145 and 538 MiB for the first call, 2.7 and 8.0 GiB for the largest series measured), for the median too.
 
 **Which mask.** Smoothing within a mask divides by the smoothed mask, and FreeSurfer smooths the mask by the voxel size that the mask's own file says. A mask that was saved with another voxel size than
-the series, a common slip, then gives wrong values everywhere (FS-2492); here the series' own size is taken.
+the series, a common slip, then gives wrong values everywhere (FS-2492); here the series' own size is taken. An old result has it when `mri_info --res` shows another voxel size for the mask than for the series;
+a volume of ones smoothed with the same mask and width then comes out as other numbers than 1 inside the mask (0.96 to 2.29 for a functional image's brain mask that says 1 mm).
 
 ## Python
 

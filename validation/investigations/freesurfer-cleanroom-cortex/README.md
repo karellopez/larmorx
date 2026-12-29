@@ -8,9 +8,12 @@
 - `heads.py`: `bbregister`'s two calls of `mri_segreg` on five real heads (four functional reference images of fMRIPrep's runs, one
   T2-weighted image): `make` copies the heads and runs FreeSurfer's `bbregister` once on each, `compare` runs both calls again by a candidate
   (every file and every printed line), `speed` runs the second call by both programs in turns; `whole-make` and `whole` do the same with whole runs of
-  `bbregister`, as fMRIPrep and sMRIPrep call it.
+  `bbregister`, as fMRIPrep and sMRIPrep call it. Two of them begin with `--init-fsl`: they need FreeSurfer's own copy of FLIRT on the `PATH`, which the tool sets, and FSL
+  in the home folder for its BET (`fsl-6.0.7.23` or `fsl`).
 - `samples.py`: `mri_vol2surf`'s real calls on three of these heads: fMRIPrep's of a whole functional series on the subject's own vertices, on fsaverage5's
   and on fsaverage's, of the reference image, and `pctsurfcon`'s two: every file and line (`compare`), times and memory (`speed`).
+- `page_times.py`: the seconds of nine whole calls by both programs in turns on 1, 4 and 8 threads, for the evidence pages of these programs (`page_times.json`; `--quiet` on a machine
+  with nothing else to do). The pages themselves: `larmorx_validation.evidence`'s `freesurfer_registration`, `freesurfer_image_surface`, `freesurfer_groups` and `freesurfer_smoothness`.
 - `lines.py`: the lines of a suite of these programs, or lines given, FreeSurfer's program beside a candidate, every difference shown.
 - `formulas.py`: `tkregister2_cmdl`'s registrations by default beside the specification's formulas in double precision.
 - `gaussian.py`: `mri_surf2surf --conv`'s Gaussian in NumPy beside FreeSurfer's output, weight by weight: how its arithmetic and its order were found.

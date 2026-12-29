@@ -1,0 +1,170 @@
+{
+ "date": "2026-12-29",
+ "quiet": false,
+ "load": 36,
+ "rounds": 2,
+ "calls": [
+  {
+   "program": "bbregister",
+   "label": "a functional image, begun with mri_coreg (fMRIPrep's call)",
+   "seconds": {
+    "1": {
+     "original": 102.412,
+     "clean-room": 4.548
+    },
+    "4": {
+     "original": 67.233,
+     "clean-room": 2.576
+    },
+    "8": {
+     "original": 58.692,
+     "clean-room": 2.501
+    }
+   }
+  },
+  {
+   "program": "bbregister",
+   "label": "a T2-weighted image (sMRIPrep's call)",
+   "seconds": {
+    "1": {
+     "original": 149.315,
+     "clean-room": 11.478
+    },
+    "4": {
+     "original": 99.147,
+     "clean-room": 3.741
+    },
+    "8": {
+     "original": 91.517,
+     "clean-room": 2.756
+    }
+   }
+  },
+  {
+   "program": "mri_vol2surf",
+   "label": "240 volumes on a hemisphere (fMRIPrep's call)",
+   "seconds": {
+    "1": {
+     "original": 5.991,
+     "clean-room": 0.76
+    },
+    "4": {
+     "original": 5.28,
+     "clean-room": 0.375
+    },
+    "8": {
+     "original": 5.676,
+     "clean-room": 0.349
+    }
+   }
+  },
+  {
+   "program": "mri_surf2surf",
+   "label": "thickness smoothed by 10 mm",
+   "seconds": {
+    "1": {
+     "original": 1.794,
+     "clean-room": 0.145
+    },
+    "4": {
+     "original": 1.554,
+     "clean-room": 0.162
+    },
+    "8": {
+     "original": 1.482,
+     "clean-room": 0.132
+    }
+   }
+  },
+  {
+   "program": "mri_label2vol",
+   "label": "34 regions as voxels",
+   "seconds": {
+    "1": {
+     "original": 0.892,
+     "clean-room": 0.101
+    },
+    "4": {
+     "original": 0.912,
+     "clean-room": 0.097
+    },
+    "8": {
+     "original": 0.814,
+     "clean-room": 0.089
+    }
+   }
+  },
+  {
+   "program": "mris_preproc",
+   "label": "five heads' thickness, smoothed by 10 mm",
+   "seconds": {
+    "1": {
+     "original": 19.165,
+     "clean-room": 0.738
+    },
+    "4": {
+     "original": 19.025,
+     "clean-room": 0.392
+    },
+    "8": {
+     "original": 17.192,
+     "clean-room": 0.316
+    }
+   }
+  },
+  {
+   "program": "mri_surfcluster",
+   "label": "clusters on a hemisphere",
+   "seconds": {
+    "1": {
+     "original": 1.007,
+     "clean-room": 0.077
+    },
+    "4": {
+     "original": 0.864,
+     "clean-room": 0.066
+    },
+    "8": {
+     "original": 0.845,
+     "clean-room": 0.086
+    }
+   }
+  },
+  {
+   "program": "mri_fwhm",
+   "label": "240 volumes smoothed by 6 mm",
+   "seconds": {
+    "1": {
+     "original": 9.612,
+     "clean-room": 0.585
+    },
+    "4": {
+     "original": 4.582,
+     "clean-room": 0.338
+    },
+    "8": {
+     "original": 3.77,
+     "clean-room": 0.226
+    }
+   }
+  },
+  {
+   "program": "mri_fwhm",
+   "label": "240 volumes measured",
+   "seconds": {
+    "1": {
+     "original": 1.642,
+     "clean-room": 0.401
+    },
+    "4": {
+     "original": 1.497,
+     "clean-room": 0.178
+    },
+    "8": {
+     "original": 1.464,
+     "clean-room": 0.095
+    }
+   }
+  }
+ ]
+}

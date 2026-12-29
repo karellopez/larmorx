@@ -18,7 +18,6 @@ use larmorx_fs_core::romp::thread_count;
 use larmorx_fs_core::strings::file_name_only;
 use larmorx_fs_core::{Environment, Process, Stop};
 
-use crate::shell::slashes;
 use crate::{ABORTED, Body, CRASHED};
 
 /// What a pipe's stream holds before it is written.
@@ -89,22 +88,19 @@ pub(crate) enum Stream {
     Err,
 }
 
-/// A program's text with the names in the folder it runs in written as the script writes them: Windows parts the folders of a name that it has made whole
-/// by `\`.
-fn spelled(text: &[u8]) -> Cow<'_, [u8]> {
-    let here = Here::now();
-    let Some(folder) = here.folder().filter(|_| cfg!(windows)) else {
-        return text.into();
-    };
-    let own = [&os_bytes(folder.as_os_str())[..], b"\\"].concat();
+/// The text with every `folder` in it, and the separator behind it, parted by `/`.
+fn parted(text: &[u8], folder: &[u8]) -> Vec<u8> {
     let mut out = text.to_vec();
     let mut from = 0;
-    while let Some(at) = out[from..].windows(own.len()).position(|w| w == own) {
-        let at = from + at;
-        from = at + own.len();
-        out.splice(at..from, slashes(own.clone()));
+    while let Some(at) = out[from..].windows(folder.len()).position(|w| w == folder) {
+        let end = from + at + folder.len();
+        let end = end + usize::from(out.get(end) == Some(&b'\\'));
+        for c in out[from + at..end].iter_mut().filter(|c| **c == b'\\') {
+            *c = b'/';
+        }
+        from = end;
     }
-    out.into()
+    out
 }
 
 /// What a step's standard output holds back.
@@ -112,13 +108,23 @@ fn spelled(text: &[u8]) -> Cow<'_, [u8]> {
 struct Pipe {
     held: Arc<Mutex<Vec<u8>>>,
     to: mpsc::Sender<(Stream, Vec<u8>)>,
+    /// The folder that the program runs in, where the system parts the folders of a name otherwise than a script does (Windows, by `\`): a name that a
+    /// program has made whole is told with the script's separators.
+    folder: Option<Arc<[u8]>>,
 }
 
 impl Pipe {
+    fn spelled<'t>(&self, text: &'t [u8]) -> Cow<'t, [u8]> {
+        match &self.folder {
+            Some(folder) => parted(text, folder).into(),
+            None => text.into(),
+        }
+    }
+
     /// Adds to it, and lets go of what `free` says of its length then.
     fn pass(&self, b: &[u8], free: impl FnOnce(usize) -> usize) {
         let mut held = self.held.lock().unwrap_or_else(PoisonError::into_inner);
-        held.extend_from_slice(&spelled(b));
+        held.extend_from_slice(&self.spelled(b));
         let free = free(held.len());
         if free > 0 {
             // (the receiver outlives the step)
@@ -172,7 +178,7 @@ impl Write for Told {
         let text = if b.ends_with(UNSEEDED) {
             [&self.program[..], UNSEEDED].concat()
         } else {
-            spelled(b).into_owned()
+            self.pipe.spelled(b).into_owned()
         };
         let _ = self.pipe.to.send((Stream::Err, text));
         Ok(b.len())
@@ -199,6 +205,10 @@ pub(crate) fn launch(
             let pipe = Pipe {
                 held: Arc::default(),
                 to,
+                folder: here
+                    .folder()
+                    .filter(|_| cfg!(windows))
+                    .map(|f| os_bytes(f.as_os_str()).into()),
             };
             let mut program = file_name_only(&argv[0]);
             program.truncate(PROCESS_NAME);
@@ -355,6 +365,13 @@ mod tests {
             });
             assert_eq!((one.status, first), (two.unwrap().status, then));
         }
+    }
+
+    #[test]
+    fn a_folder_of_windows() {
+        let text = br"to C:\a b\c\x.gii, C:\a b\c/y\z and C:\a b";
+        let told = parted(text, br"C:\a b\c");
+        assert_eq!(told, br"to C:/a b/c/x.gii, C:/a b/c/y\z and C:\a b");
     }
 
     #[test]

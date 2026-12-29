@@ -566,7 +566,7 @@ class Gatherer:
         out["mean"] = self.picture(f"{key}-mean", reference.like(full), "Mean of the run")
         groups = np.zeros(inside.shape, np.uint8)
         groups[held] = self._groups(points, rim[held] & ~inside[held])
-        out["film"] = self._cells(key, series.data, groups, reference, mean, level, spread, held, most)  # fmt: skip
+        out["film"] = self._cells(key, series.data, groups, reference, mean, level, held, most)  # fmt: skip
         return out
 
     def _groups(self, points: np.ndarray, rim: np.ndarray) -> np.ndarray:
@@ -583,7 +583,7 @@ class Gatherer:
         out[rim] = 11
         return out
 
-    def _cells(self, key: str, series: np.ndarray, groups: np.ndarray, reference: Grid, mean: np.ndarray, level: float, spread: np.ndarray, held: np.ndarray, most: int) -> dict[str, Any]:  # fmt: skip
+    def _cells(self, key: str, series: np.ndarray, groups: np.ndarray, reference: Grid, mean: np.ndarray, level: float, held: np.ndarray, most: int) -> dict[str, Any]:  # fmt: skip
         """The film: each cell's change from its own mean, in per cent of the brain's (``level``)."""
         volumes = series.shape[3]
         for joined in JOINED:
@@ -605,7 +605,12 @@ class Gatherer:
             v = series[..., t][at] - centre[at]
             change[:, t] = np.bincount(rows, weights=v, minlength=len(order)) / count
         change *= 100 / level
-        noise = 100 / level * float(np.median(spread))
+        # (the cells' own noise: joined voxels have less)
+        every = np.ones((len(change[:: max(1, len(change) // 5000)]), 1, 1), bool)
+        _, spread = measure.steadiness(
+            change[:: max(1, len(change) // 5000)][:, None, None, :], every
+        )
+        noise = float(np.median(spread))
         step = float(f"{max(0.5 * noise, 0.01):.1g}")
         affine = reference.affine.copy()
         affine[:3, 3] = apply(reference.affine, (np.array(joined, np.float64)[None] - 1) / 2)[0]

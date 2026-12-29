@@ -67,7 +67,7 @@
         if (film) {
           const cut = new LX.Slices({ ...head, frame: r.frame, stacked: true, a: 'whole', layer: 'change', pictures: [{ id: 'whole', words: 'Volume', film, place }], layers: [{ id: 'change', words: 'Change from the mean', film, place, scale: 'both' }],
             lines: [{ id: 'run', words: 'Brain mask of the run', key: 'run', image: r.mask, place, on: true }], turns: turns.slice().reverse() });
-          LX.on('volume', () => cut.ask()); grid.append(cut.box);
+          LX.on('volume', () => cut.ask()); const j = r.film.joined; grid.append(j.every((n) => n === 1) ? cut.box : el('div', {}, cut.box, el('p', { class: 'nothing' }, `Each square is the mean of ${j.join(' x ')} voxels: with every voxel of its ${r.film.volumes} volumes this run would make the file too large.`)));
         }
         grid.append(new LX.Time(r, signals, film).box);
         if (r.components && Object.keys(r.components).length) sub('Components of the noise', 'components', LX.components(r));

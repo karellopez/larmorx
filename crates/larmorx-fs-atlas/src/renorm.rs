@@ -933,10 +933,10 @@ pub fn align_input(
         let k = if l == 13 || l == 52 { 0.97 } else { 0.9 };
         let pl = sc.peak[l];
         if pl >= k * sc.peak[2] || pl >= k * sc.peak[41] {
-            // (the peaks, the sum and the new scale in single precision, the ratio in double: the
-            // written atlas shows it)
+            // (the peaks and their sum in single precision, the new peak and the ratio in double, the scale
+            // stored in single: the one way of 72 that gives the written atlas's scales on 42 heads)
             let both = sc.peak[2] as f32 + sc.peak[41] as f32;
-            let new = f64::from((k * f64::from(both) / 2.0) as f32);
+            let new = k * f64::from(both) / 2.0;
             let by = new / f64::from(pl as f32);
             line(
                 p,
@@ -950,7 +950,7 @@ pub fn align_input(
                 ),
             );
             sc.scale[l] = f64::from((sc.scale[l] * by) as f32);
-            sc.peak[l] = new;
+            sc.peak[l] = f64::from(new as f32);
         }
     }
     // step 10: the label intensities

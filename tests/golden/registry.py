@@ -15461,6 +15461,9 @@ def _fs_script(ctx: Context, script: str, lines: Sequence[str], left: Sequence[s
                         # (a colour table's file, its name after its length)
                         named = b".{4}" + re.escape(name.encode()) + rb"[/\\]([^\0]*)\0"
                         b = re.sub(named, rb"<dir>/\1", b, flags=re.DOTALL)
+                if path.suffix == ".gii":
+                    # (who wrote it, and when)
+                    b = re.sub(rb"(\[(?:UserName|Date)\]\]></Name>\s*<Value><!\[CDATA\[)[^\]]*", rb"\1*", b)  # fmt: skip
                 if path.suffix == ".lta":
                     b = re.sub(rb"(?m)^(#|filename).*\n", b"", b)
                 if path.suffix == ".stats":

@@ -139,7 +139,7 @@ impl Reg<'_> {
         // candidate, or to nothing below the current RMS, the round is made as written, with the
         // energies already known.
         let mut tried: Vec<Option<Energy>> = Vec::new();
-        // every size FreeSurfer tries, in its order: each leaves its rounding in the places ([`Reg::drift`])
+        // every size FreeSurfer tries, in its order: each leaves its rounding in the places ([`drift`])
         let mut sizes: Vec<f64> = Vec::new();
         let found = if stop_at_rise && !experiment("NOBRACKET") {
             let last = (0..)
@@ -219,17 +219,18 @@ impl Reg<'_> {
         }
         if dt_best == 0.0 {
             // the refinement around 0 tries the current positions only, and no parabola is fitted
-            self.drift(g, &sizes);
+            drift(&mut self.pos, g, &sizes);
             crate::prof::add(6, pt);
             return (0.0, e0);
         }
         let star = dt_best;
-        self.settle(&mut e_best, g, star, w);
+        let before = sizes.iter().position(|&t| t == star).unwrap_or(0);
+        self.settle(&mut e_best, g, star, w, &sizes[..before]);
         r_best = self.rms(&e_best);
         let mut pairs = [(star, r_best); 5];
         for (j, t) in refinement_sizes(star).into_iter().enumerate() {
             let mut e = self.energy_line(g, t, w, sm(t));
-            self.settle(&mut e, g, t, w);
+            self.settle(&mut e, g, t, w, &sizes);
             let r = self.rms(&e);
             sizes.push(t);
             if trace_search() {
@@ -251,7 +252,7 @@ impl Reg<'_> {
                 (dt_best, e_best) = (t, e);
             }
         }
-        self.drift(g, &sizes);
+        drift(&mut self.pos, g, &sizes);
         crate::prof::add(6, pt);
         (dt_best, e_best)
     }
@@ -273,43 +274,40 @@ impl Reg<'_> {
                 break;
             }
             sizes.push(dt);
-            let folds = || known(k as usize).unwrap_or_else(|| self.folds(&self.pos, Some((g, dt))));
+            let folds =
+                || known(k as usize).unwrap_or_else(|| self.folds(&self.pos, Some((g, dt))));
             if rule == 1 && folds() {
                 break;
             }
         }
     }
 
-    /// The places as FreeSurfer's search leaves them (§4.7): each size tried is added to the places in double precision
-    /// and taken away again, and a move of thousands of voxels costs a place its last bits. The next step starts from
-    /// there. (FREE: all sizes in one pass over the nodes.)
-    fn drift(&mut self, g: &[D3], sizes: &[f64]) {
-        const TOGETHER: usize = 1 << 10;
-        let sizes: Vec<f32> = sizes.iter().map(|&t| t as f32).collect();
-        (self.pos.as_flattened_mut().par_chunks_mut(TOGETHER))
-            .zip(g.as_flattened().par_chunks(TOGETHER))
-            .with_min_len(16)
-            .for_each(|(p, g)| larmorx_core::wide::run(Drift { p, g, sizes: &sizes }));
-    }
-
-    /// The energy `e` at `pos + t g`, its smoothness from the line's sums, made what a whole energy there is where that
-    /// matters. The parabola reads each RMS in single precision, and FreeSurfer's smoothness sums displacements rounded
-    /// to single precision, which moves an RMS by some 1e-10 of itself: only one that lies that near the middle
-    /// between two single-precision numbers is worth the sums over the grid (FREE).
-    fn settle(&mut self, e: &mut Energy, g: &[D3], t: f64, w: &Weights) {
-        const NEAR: f64 = 2e-10;
+    /// The energy `e` of the size `t`, made to its last bits where they matter. The parabola reads each RMS in single
+    /// precision. FreeSurfer's smoothness sums displacements rounded to single precision, and its places have the
+    /// rounding of the sizes tried `before` ([`drift`]), which turns a few of the places that the likelihood rounds:
+    /// both move an RMS by some 1e-10 of itself. So only one that lies that near the middle between two
+    /// single-precision numbers is computed again, whole and where FreeSurfer has it (FREE).
+    fn settle(&mut self, e: &mut Energy, g: &[D3], t: f64, w: &Weights, before: &[f64]) {
+        const NEAR: f64 = 1e-10;
         let r = self.rms(e);
-        let ulp = f64::from((r as f32).next_up()) - f64::from(r as f32);
-        let to_the_middle = 0.5 * ulp - (r - f64::from(r as f32)).abs();
-        let whole = crate::descent::experiment("SETTLEALL");
-        if w.l_smoothness != 0.0 && (to_the_middle < NEAR * r || whole) {
-            let before = e.total;
-            e.smoothness = self.smoothness_at(g, t);
-            e.total = crate::reg::total(w, e);
-            if trace_search() {
-                let share = (e.total - before) / before;
-                eprintln!("trace settled {t:.6e} by {share:.3e}");
-            }
+        let single = f64::from(r as f32);
+        let ulp = f64::from((r as f32).next_up()) - single;
+        let to_the_middle = 0.5 * ulp - (r - single).abs();
+        if to_the_middle >= NEAR * r && !experiment("SETTLEALL") {
+            return;
+        }
+        let was = e.total;
+        let mut at = std::mem::take(&mut self.buf_scratch);
+        copy_par(&mut at, &self.pos);
+        drift(&mut at, g, before);
+        (at.par_iter_mut().zip(g))
+            .with_min_len(4096)
+            .for_each(|(p, g)| *p = along(*p, *g, t as f32));
+        *e = self.energy(&at, w);
+        self.buf_scratch = at;
+        if trace_search() {
+            let share = (e.total - was) / was;
+            eprintln!("trace settled {t:.6e} by {share:.3e}");
         }
     }
 
@@ -610,11 +608,7 @@ impl Reg<'_> {
                 // (each retry was taken back from where it led, not by the saved places)
                 let mut from = std::mem::take(&mut self.buf_scratch);
                 copy_par(&mut from, &saved);
-                if !undone.is_empty() {
-                    std::mem::swap(&mut self.pos, &mut from);
-                    self.drift(&g, &undone);
-                    std::mem::swap(&mut self.pos, &mut from);
-                }
+                drift(&mut from, &g, &undone);
                 self.take_step(&from, &g, dt, None, &mut delta);
                 self.buf_scratch = from;
                 if !ok {
@@ -821,6 +815,27 @@ impl Reg<'_> {
 /// step; the positions, and so the morph, the same, the time up to five times as long).
 fn is_improving(c: f64, c_prev: f64) -> bool {
     c > 0.0 && c >= c_prev && c.abs() >= f64::from(f32::EPSILON)
+}
+
+/// The places as FreeSurfer's search leaves them (§4.7): each size tried is added to the places in double precision and
+/// taken away again, and a move of thousands of voxels costs a place its last bits. The next step starts from there.
+/// (FREE: all sizes in one pass over the nodes.)
+fn drift(pos: &mut [P3], g: &[D3], sizes: &[f64]) {
+    const TOGETHER: usize = 1 << 10;
+    if sizes.is_empty() {
+        return;
+    }
+    let sizes: Vec<f32> = sizes.iter().map(|&t| t as f32).collect();
+    (pos.as_flattened_mut().par_chunks_mut(TOGETHER))
+        .zip(g.as_flattened().par_chunks(TOGETHER))
+        .with_min_len(16)
+        .for_each(|(p, g)| {
+            larmorx_core::wide::run(Drift {
+                p,
+                g,
+                sizes: &sizes,
+            })
+        });
 }
 
 /// Numbers `p` to which `t g` was added and taken away again for each of `sizes` (`t g` in single precision).

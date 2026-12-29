@@ -13,7 +13,7 @@ use std::time::Instant;
 use rayon::prelude::*;
 
 use crate::barrier::{BarrierRows, DirectionBufs, Originals, Plane, Row, Slabs};
-use crate::careg::forms::Forms;
+use crate::careg::forms::{Forms, Values};
 use crate::careg::slopes::Slopes;
 use crate::careg::terms::Extra;
 use crate::gca::Atlas;
@@ -32,14 +32,6 @@ pub const PLACE_INVALID: u8 = 2;
 #[inline(always)]
 pub(crate) fn sub(a: P3, b: P3) -> P3 {
     [a[0] - b[0], a[1] - b[1], a[2] - b[2]]
-}
-#[inline(always)]
-pub(crate) fn cross(a: P3, b: P3) -> P3 {
-    [
-        a[1] * b[2] - a[2] * b[1],
-        a[2] * b[0] - a[0] * b[2],
-        a[0] * b[1] - a[1] * b[0],
-    ]
 }
 #[inline(always)]
 pub(crate) fn dot(a: P3, b: P3) -> f64 {
@@ -632,38 +624,6 @@ impl<'a> Reg<'a> {
         t
     }
 
-    /// The smoothness energy at `pos + dt g` with the displacements rounded to single precision (§4.4), as an energy
-    /// computed there whole has it.
-    pub(crate) fn smoothness_at(&self, g: &[D3], dt: f64) -> f64 {
-        let [nx, ny, nz] = self.dims;
-        let plane = ny * nz;
-        let chunk = slab_chunk(nx);
-        let fill = |x: usize, _: Option<&Fields>, f: &mut Fields| {
-            let r = x * plane..(x + 1) * plane;
-            let line = Some((&g[r.clone()], dt));
-            f.single(&self.pos[r.clone()], &self.orig[r], line);
-        };
-        let parts: Vec<Vec<f64>> = (0..nx.div_ceil(chunk))
-            .into_par_iter()
-            .map(|c| {
-                let (x0, x1) = (c * chunk, ((c + 1) * chunk).min(nx));
-                let mut b = self.slab_pool.take(SlabBufs::default);
-                let mut fields = self.fields_pool.take(Ring::default);
-                let mut out = Vec::with_capacity(x1 - x0);
-                for x in x0..x1 {
-                    fields.at(x, x == x0, nx, &fill);
-                    let row = |y: usize| Around::new(fields.slabs(x, nx), y, ny, nz);
-                    let sum: f64 = (0..ny).map(|y| b.smooth.squares(row(y))).sum();
-                    out.push(sum / 26.0);
-                }
-                self.slab_pool.put(b);
-                self.fields_pool.put(fields);
-                out
-            })
-            .collect();
-        parts.into_iter().flatten().sum()
-    }
-
     /// The energy at positions `p`; with `smooth` the smoothness sum is taken as given (the
     /// line search's expansion, [`Reg::smoothness_line`]) instead of computed.
     pub fn energy_with(&mut self, p: &[P3], w: &Weights, smooth: Option<f64>) -> Energy {
@@ -943,8 +903,9 @@ impl<'a> Reg<'a> {
                     ring.at(x, x == x0, nx, &fill);
                     for y in 0..ny {
                         let at = self.idx(x, y, 0) as u32;
-                        b.barrier
-                            .low(ring.around(x, nx), self.row(x, y), |z| low.push(at + z as u32));
+                        b.barrier.low(ring.around(x, nx), self.row(x, y), |z| {
+                            low.push(at + z as u32)
+                        });
                     }
                 }
                 self.slab_pool.put(b);
@@ -1004,6 +965,8 @@ impl<'a> Reg<'a> {
         }
         if labelled && let Some(atlas) = self.atlas.take() {
             let mut lt = std::mem::take(&mut self.label_term);
+            // (`-MAP`'s pull comes before the label term, which takes it away again at its nodes)
+            let before = |i: usize| self.pull_of_the_image(&atlas, i, w)[1];
             self.label_energy = lt.compute(
                 self,
                 &atlas,
@@ -1011,6 +974,7 @@ impl<'a> Reg<'a> {
                 &mut marked,
                 w.l_label,
                 self.label_dist,
+                &before,
             );
             self.label_term = lt;
             self.atlas = Some(atlas);
@@ -1062,10 +1026,9 @@ impl<'a> Reg<'a> {
         let (smooth, barrier) = (w.l_smoothness != 0.0, w.l_jacobian != 0.0);
         let plane = ny * nz;
         let chunk = slab_chunk(nx);
-        let further = (w.extra.any()
+        let further = w.extra.any()
             || this.several()
-            || !(this.drawn_to.is_empty() && this.pulled.is_empty()))
-        .then(|| this.extra_direction(w));
+            || !(this.drawn_to.is_empty() && this.pulled.is_empty());
         let fill = |x: usize, before: Option<&Plane>, q: &mut Plane| {
             let p = &this.pos[x * plane..(x + 1) * plane];
             q.fill(before, nz, p, None);
@@ -1080,13 +1043,19 @@ impl<'a> Reg<'a> {
             let mut ring = this.ring_pool.take(Ring::default);
             let mut fields = this.fields_pool.take(Ring::default);
             let mut direction = this.direction_pool.take(DirectionBufs::default);
+            let mut values = Values::default();
             for d in 0..slabs {
                 let x = x0 + d;
                 out(d, &mut |slab: &mut [P3]| {
                     slab.fill([0.0; 3]);
-                    // the label term's part first (§4.7 step 1)
+                    // `-MAP`'s pull, then the label term's part (§4.7 step 1)
+                    if let Some(atlas) = this.atlas.as_ref().filter(|_| w.extra.map != 0.0) {
+                        for (i, g) in slab.iter_mut().enumerate() {
+                            *g = this.pull_of_the_image(atlas, x * plane + i, w);
+                        }
+                    }
                     if labelled {
-                        this.label_term.add_to(x * plane, slab);
+                        this.label_term.put_in(x * plane, slab);
                     }
                     // the likelihood's part (§4.7 step 2), where it has one
                     if w.l_ll != 0.0 && !this.several() {
@@ -1094,11 +1063,9 @@ impl<'a> Reg<'a> {
                         let images = [this.image, &this.blurred];
                         this.likelihood.direction(x, images, pos, w.l_ll, slab);
                     }
-                    if let Some(all) = &further {
-                        for (g, v) in slab.iter_mut().zip(&all[x * plane..]) {
-                            for a in 0..3 {
-                                g[a] += v[a];
-                            }
+                    if further {
+                        for (i, g) in slab.iter_mut().enumerate() {
+                            this.extra_direction(x * plane + i, w, &mut values, g);
                         }
                     }
                     if smooth {

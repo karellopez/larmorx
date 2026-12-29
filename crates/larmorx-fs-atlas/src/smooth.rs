@@ -95,7 +95,14 @@ impl Kernel for Displacements<'_> {
         match self.line {
             Some((g, dt)) => {
                 let (g, dt) = (&g[..p.len()], dt as f32);
-                displacements(orig, |i| round(sub(along(p[i], g[i], dt), orig[i])), x, y, z, dd);
+                displacements(
+                    orig,
+                    |i| round(sub(along(p[i], g[i], dt), orig[i])),
+                    x,
+                    y,
+                    z,
+                    dd,
+                );
             }
             None if self.single => {
                 displacements(orig, |i| round(sub(p[i], orig[i])), x, y, z, dd);
@@ -115,12 +122,7 @@ fn displacements(
     dd: &mut [f64],
 ) {
     let n = orig.len();
-    let (x, y, z, dd) = (
-        &mut x[..n],
-        &mut y[..n],
-        &mut z[..n],
-        &mut dd[..n],
-    );
+    let (x, y, z, dd) = (&mut x[..n], &mut y[..n], &mut z[..n], &mut dd[..n]);
     for i in 0..n {
         let d = of(i);
         (x[i], y[i], z[i]) = (d[0], d[1], d[2]);

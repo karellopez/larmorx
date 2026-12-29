@@ -102,11 +102,30 @@ impl Forms {
     }
 }
 
-/// What a node reads: the inputs' values, the classes' pulls.
+/// What a node reads: the inputs' values, their slopes, a class's pulls.
 #[derive(Default)]
 pub(crate) struct Values {
     pub v: Vec<f64>,
+    pub slopes: Vec<D3>,
     pub pull: Vec<f64>,
+}
+
+impl Values {
+    /// The pulls along the inputs' slopes, summed in single precision.
+    pub fn along(&self) -> P3 {
+        let mut sum = [0f32; 3];
+        for (u, &e) in self.slopes.iter().zip(&self.pull) {
+            for a in 0..3 {
+                sum[a] += u[a] * e as f32;
+            }
+        }
+        sum.map(f64::from)
+    }
+}
+
+/// `g` with `w v` added, kept in single precision.
+pub(crate) fn plus(g: P3, w: f64, v: P3) -> P3 {
+    std::array::from_fn(|a| f64::from((g[a] + w * v[a]) as f32))
 }
 
 impl Reg<'_> {
@@ -135,24 +154,21 @@ impl Reg<'_> {
         out.extend(self.more.iter().map(|m| m.sample(p)));
     }
 
-    /// Adds `w` times each input's part of `pull` along its own slope at `p`, a slope of length 1.
-    pub(crate) fn along_slopes(&self, p: P3, w: f64, pull: &[f64], g: &mut P3) {
-        let mut add = |image: &Image, e: f64| {
-            let mut u = image.gradient(p);
+    /// Every input's slope at `p`, of length 1 (one of nothing stays as it is), in single precision: the blurred
+    /// inputs', or while folds are mended the inputs' own.
+    pub(crate) fn unit_slopes(&self, p: P3, out: &mut Vec<D3>) {
+        let unit = |image: &Image| -> D3 {
+            let u = image.gradient(p);
             let n = dot(u, u).sqrt();
-            if n >= f64::from(f32::EPSILON) {
-                u = u.map(|c| c / n);
-            }
-            for a in 0..3 {
-                g[a] += w * e * u[a];
-            }
+            let n = if n >= f64::from(f32::EPSILON) { n } else { 1.0 };
+            u.map(|c| (c / n) as f32)
         };
+        out.clear();
         if self.mending {
-            let images = std::iter::once(self.image).chain(&self.more);
-            images.zip(pull).for_each(|(image, &e)| add(image, e));
+            out.extend(std::iter::once(self.image).chain(&self.more).map(unit));
         } else {
-            let images = std::iter::once(&self.blurred).chain(&self.blurred_more);
-            images.zip(pull).for_each(|(image, &e)| add(image, e));
+            let more = self.blurred_more.iter().map(|m| &**m);
+            out.extend(std::iter::once(&*self.blurred).chain(more).map(unit));
         }
     }
 
@@ -246,9 +262,8 @@ impl Reg<'_> {
         if is_unknown(self.label[i]) && of.v.iter().all(|&v| v == 0.0) {
             of.pull[0] = of.pull[0].min(0.5);
         }
-        let pull = std::mem::take(&mut of.pull);
-        self.along_slopes(self.pos[i], w, &pull, g);
-        of.pull = pull;
+        self.unit_slopes(self.pos[i], &mut of.slopes);
+        *g = plus(*g, w, of.along());
     }
 }
 

@@ -148,7 +148,8 @@ struct Found {
 impl LabelTerm {
     #[allow(clippy::too_many_arguments)]
     /// The label term (§4.8) at the current positions: the label nodes and their distances (`dist` and
-    /// `marked`, those of the last call or cleared), the gradient's `y` components, and the label energy.
+    /// `marked`, those of the last call or cleared), the gradient's `y` components, and the label energy. `before`: what
+    /// stands in a node's `y` component when the term comes to it.
     pub fn compute(
         &mut self,
         reg: &Reg,
@@ -157,6 +158,7 @@ impl LabelTerm {
         marked: &mut [bool],
         l_label: f64,
         label_dist: f64,
+        before: &dyn Fn(usize) -> f64,
     ) -> f64 {
         let [nx, ny, nz] = reg.dims;
         let h = reg.image.dims[1] as f64;
@@ -345,6 +347,11 @@ impl LabelTerm {
         for &i in &self.nodes {
             (dist[i], marked[i], g[i]) = (0.0, false, 0.0);
         }
+        let stood = |i: usize, marked: &[bool], g: &mut [f64]| {
+            if !marked[i] {
+                g[i] = before(i);
+            }
+        };
         // the label nodes, ascending (every later step visits only them, in the same order as a
         // scan of the whole grid would)
         let mut nodes: Vec<usize> = Vec::new();
@@ -355,6 +362,7 @@ impl LabelTerm {
                 continue;
             }
             let (x, y, z) = (f.node / (ny * nz), (f.node / nz) % ny, f.node % nz);
+            stood(f.node, marked, &mut g);
             marked[f.node] = true;
             dist[f.node] = d;
             nodes.push(f.node);
@@ -365,11 +373,13 @@ impl LabelTerm {
                 by_hand.extend([f.node, up]);
             }
             if is_wm_like(reg.label[below]) {
+                stood(below, marked, &mut g);
                 marked[below] = true;
                 dist[below] = d;
                 g[below] = plus(g[below], beside);
                 nodes.push(below);
             }
+            stood(up, marked, &mut g);
             marked[up] = true;
             dist[up] = d;
             g[up] = plus(g[up], beside);
@@ -440,12 +450,13 @@ impl LabelTerm {
         f64::from(energy)
     }
 
-    /// The label term's part of the gradient at the nodes of `slab`, a run of nodes from `from` on.
-    pub fn add_to(&self, from: usize, slab: &mut [P3]) {
+    /// The gradient's `y` components as the label term leaves them, at its nodes of `slab`, a run of nodes from `from`
+    /// on.
+    pub fn put_in(&self, from: usize, slab: &mut [P3]) {
         let to = from + slab.len();
         let first = self.nodes.partition_point(|&i| i < from);
         for &i in self.nodes[first..].iter().take_while(|&&i| i < to) {
-            slab[i - from][1] += self.g[i];
+            slab[i - from][1] = self.g[i];
         }
     }
 

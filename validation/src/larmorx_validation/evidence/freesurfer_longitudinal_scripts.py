@@ -123,4 +123,8 @@ def export(ctx: core.Context) -> dict:
         shows="The head turns by {angle}°. Every voxel of the clean room's image is FreeSurfer's.",
     )  # fmt: skip
     table, two = session(ctx)
-    return clean.document(ctx, TOOL, "rca-base-init, rca-long-tp-init, longmc and make_upright", [SCRIPTS], examples=[ex], entries=[one, two], tables=[table], times=scripts.TIMES)  # fmt: skip
+    doc = clean.document(ctx, TOOL, "rca-base-init, rca-long-tp-init, longmc and make_upright", [SCRIPTS], examples=[ex], entries=[one, two], tables=[table], times=scripts.TIMES)  # fmt: skip
+    # (the chart's rows are the scripts' own names)
+    timed = [clean.Program(name, SCRIPTS.record) for name in (START, UPRIGHT)]
+    title = f"Speed, clean rooms against the original: FreeSurfer {fs.VERSION}"
+    return {**doc, "speed": clean.speed(ctx, timed, title, scripts.TIMES)}

@@ -839,6 +839,42 @@ next_release = ["replica", "clean-room"]
 
 [[program]]
 group = "freesurfer"
+name = "extract_talairach_avi_QA.awk"
+command = "larmorx freesurfer extract_talairach_avi_QA.awk"
+does = "Prints how well a head matches Talairach space, from its registration's log."
+api = "docs/api/freesurfer-scripts.md"
+records = { replica = ["freesurfer-classic-small"], clean-room = ["freesurfer-classic-scripts-clean-room"] }
+next_release = ["replica", "clean-room"]
+
+[[program]]
+group = "freesurfer"
+name = "fs_temp_dir"
+command = "larmorx freesurfer fs_temp_dir"
+does = "Makes a new empty temporary folder and prints its name."
+api = "docs/api/freesurfer-scripts.md"
+records = { replica = ["freesurfer-classic-small"], clean-room = ["freesurfer-classic-scripts-clean-room"] }
+next_release = ["replica", "clean-room"]
+
+[[program]]
+group = "freesurfer"
+name = "fslregister"
+command = "larmorx freesurfer fslregister"
+does = "Registers a volume to a subject's anatomy with FSL's FLIRT."
+api = "docs/api/freesurfer-scripts.md"
+records = { replica = ["freesurfer-fslregister"], clean-room = ["freesurfer-fslregister-clean-room"] }
+next_release = ["replica", "clean-room"]
+
+[[program]]
+group = "freesurfer"
+name = "mni152reg"
+command = "larmorx freesurfer mni152reg"
+does = "Registers FSL's standard brain to a subject's anatomy."
+api = "docs/api/freesurfer-scripts.md"
+records = { replica = ["freesurfer-mni152reg"], clean-room = ["freesurfer-fslregister-clean-room"] }
+next_release = ["replica", "clean-room"]
+
+[[program]]
+group = "freesurfer"
 name = "seg2cc"
 command = "larmorx freesurfer seg2cc"
 does = "Puts the corpus callosum's labels into a subject's segmentation."

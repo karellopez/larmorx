@@ -286,10 +286,13 @@ name = "larmorx-core"
 version = "0.1.0-rc.1"
 dependencies = [
  "bytemuck",
+ "bzip2",
  "flate2",
  "ndarray",
  "num-complex",
  "rayon",
+ "sha2",
+ "tempfile",
  "thiserror",
 ]
 
@@ -349,6 +352,7 @@ dependencies = [
  "larmorx-fs-core",
  "larmorx-fs-surf",
  "larmorx-fs-volumes",
+ "larmorx-fsl",
  "larmorx-io",
  "rayon",
  "sha2",
@@ -387,6 +391,7 @@ dependencies = [
  "larmorx-fs-measures",
  "larmorx-fs-surf",
  "larmorx-fs-surfaces",
+ "larmorx-fs-topology",
  "larmorx-fs-volumes",
  "tempfile",
 ]
@@ -421,6 +426,7 @@ dependencies = [
 name = "larmorx-fs-topology"
 version = "0.1.0-rc.1"
 dependencies = [
+ "flate2",
  "larmorx-core",
  "larmorx-fs-core",
  "larmorx-fs-surf",
@@ -455,7 +461,6 @@ dependencies = [
  "larmorx-mri",
  "libm",
  "rayon",
- "sha2",
  "tempfile",
 ]
 
@@ -600,7 +605,6 @@ dependencies = [
  "larmorx-fs-surf",
  "larmorx-io",
  "rayon",
- "sha2",
  "tempfile",
  "thiserror",
 ]

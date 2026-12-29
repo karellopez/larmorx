@@ -5,10 +5,10 @@
 use larmorx_core::defects::{FS_1480, FS_2251, FS_2253};
 use larmorx_fs_core::labels::Label;
 use larmorx_fs_core::{Process, Stop};
-use larmorx_fs_surf::read;
 use larmorx_fs_surf::shape::Shape;
 
 use super::annotation::Annotation;
+use super::early::{Early, measured};
 use super::grid::{Grid, Voxel, Way};
 use super::options::{Kind, Options};
 use super::still::{self, Midline, Segmentation};
@@ -25,6 +25,7 @@ const ROOM: usize = 100;
 /// What is asked for, and what the searches keep from one to the next.
 pub(crate) struct Freeze<'a> {
     o: &'a Options,
+    early: &'a Early<'a>,
     kind: Kind,
     side: i32,
     /// The placed surface's regions.
@@ -53,6 +54,7 @@ pub(crate) fn within(label: &Label, n: usize) -> Vec<bool> {
 impl<'a> Freeze<'a> {
     pub fn new(
         o: &'a Options,
+        early: &'a Early<'a>,
         kind: Kind,
         side: i32,
         regions: Option<Annotation>,
@@ -60,6 +62,7 @@ impl<'a> Freeze<'a> {
     ) -> Freeze<'a> {
         Freeze {
             o,
+            early,
             kind,
             side,
             regions,
@@ -161,12 +164,16 @@ impl<'a> Freeze<'a> {
         let mut other = None;
         if let Some(name) = &o.still_surface {
             say(p, &[b"Reading in ripping surface ", name]);
-            let surface = needed(read::mris_read(p, name, true)?)?;
+            let found = self.early.surface(p, name, s.threads)?;
+            let (surface, shape) = needed(found)?;
             let m = surface.mesh.vertices();
             if m != n {
                 return Err(refuse(p, &format!("ripsurf dim mismatch {m} {n}")));
             }
-            let shape = Shape::measured(p, &surface, s.threads)?;
+            let shape = match shape {
+                Some(shape) => shape,
+                None => measured(p, &surface, s.threads)?,
+            };
             let mut regions = None;
             if let Some(name) = &o.still_parcellation {
                 say(p, &[b"Reading in aparc ", name, b" for ripsurf"]);

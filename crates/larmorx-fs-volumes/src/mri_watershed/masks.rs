@@ -22,12 +22,14 @@ fn size(m: &Mri) -> [i32; 4] {
 /// `-sa-xmask <in> <out> <mask>...`: a volume without the voxels of masks. The program ends with it.
 pub fn alone(p: &mut Process, args: &[Vec<u8>]) -> Result<Stop, Stop> {
     let mut reader = Reader::default();
-    let input = args.get(1).map_or(&b"(null)"[..], Vec::as_slice);
+    let [_, input, output, masks_of @ ..] = args else {
+        return Err(CRASHED);
+    };
     let mut m = reader.read_named(p, input)?.ok_or(Stop::Exit(1))?;
     p.put_out(format!("argc {}\n", args.len() + 1).as_bytes());
     let mut masks = Vec::new();
-    for (k, name) in args.iter().enumerate().skip(3) {
-        p.put_out(&[format!("Reading {} ", k + 1).as_bytes(), name, b"\n"].concat());
+    for (k, name) in (4..).zip(masks_of) {
+        p.put_out(&[format!("Reading {k} ").as_bytes(), name, b"\n"].concat());
         masks.push(reader.read_named(p, name)?.ok_or(Stop::Exit(1))?);
     }
     if !exclude(p, &mut m, &masks, 1)? {
@@ -36,8 +38,7 @@ pub fn alone(p: &mut Process, args: &[Vec<u8>]) -> Result<Stop, Stop> {
     // (a new volume, as the header tells)
     let mut out = crate::voxels::like(p, &m, m.kind, m.nframes)?;
     out.voxels = m.voxels.take();
-    let output = args.get(2).map_or(&b"(null)"[..], Vec::as_slice);
-    p.put_out(&[b"writing to ", output, b"\n"].concat());
+    p.put_out(&[b"writing to ", output.as_slice(), b"\n"].concat());
     let status = p.mri_write(&mut out, output, -1)?;
     p.put_out(b"done\n");
     Ok(Stop::Exit(status & 0xff))

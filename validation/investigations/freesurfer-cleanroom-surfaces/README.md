@@ -15,7 +15,7 @@
 - `one_log.py`: both streams of a program in one pipe, FreeSurfer's order of lines beside larmorx's (`mris_register`).
 - `same_spheres.py`: whether another build of the program gives the spheres of a judged trial, every coordinate and face.
 - `sphere_energies.py`: two things FreeSurfer's `mris_sphere` does that no text said, found from the energies it prints (below).
-- `kernels/`: the loops tried for the pass over the neighbours, side by side, on data made up (below).
+- `kernels/`: the loops tried for the pass over the neighbours, side by side, on data made up (below); `pair_rows`: the same for the pass over a sphere's distances.
 
 ```sh
 cd validation/investigations/freesurfer-cleanroom-surfaces/candidate && cargo build --release
@@ -130,6 +130,25 @@ bit, for every number of threads and every vector width.
 
 Where the time goes on one thread: drawing the neighbours 3 s; some 450 looks at every pair of neighbours (9.5 million), 25 ms each and 40 ms with the pull; the averages (1,024 of them in 60 ms, as a Chebyshev sum of 185).
 
+**Less work on several threads (2026-12-28), every sphere the same, bit for bit** (mris_sphere's two calls and mris_register's on two heads, on 1, 2 or 3, and 8 threads: `same`). The program before and after strictly in turns, five rounds, the median, a busy machine
+(load 27 to 29); a hemisphere of 79,909 vertices for `mris_sphere`, one of 119,164 for `mris_register`:
+
+| | wall, before | wall, now | processor time, before | processor time, now |
+|---|---|---|---|---|
+| `mris_sphere`, 1 thread | 14.7 s | 14.8 s | 14.6 s | 14.6 s |
+| `mris_sphere`, 4 threads | 5.8 s | 4.8 s | 17.2 s | 13.8 s |
+| `mris_sphere`, 8 threads | 2.9 s | 2.6 s | 17.3 s | 15.1 s |
+| `mris_register`, 1 thread | 7.6 s | 8.2 s | 7.5 s | 7.9 s |
+| `mris_register`, 4 threads | 3.2 s | 3.4 s | 9.9 s | 7.7 s |
+| `mris_register`, 8 threads | 1.8 s | 1.5 s | 9.9 s | 8.1 s |
+
+On one thread no gain is shown (another pair of runs gave 13.9 and 10.1 s for `mris_sphere`: the machine's other jobs decide more than the change does); a quiet machine has to say. What was changed:
+
+- *The look at every pair of neighbours*: all rows of sixteen vertices used to be fetched before the first was worked on, more than the nearest cache holds; now six at a time. And the compiler had split the loop's vectors for the greatest square of a distance; as a whole number, which
+  stands in the same order, it stays in one. Alone, on made-up data (`kernels/`, `pair_rows`), the two together bring up to a seventh.
+- *The averages on several threads*: `docs/findings/fs-surf-clean-room.md`, "Many averages on several threads"; a few averages go pass after pass over the blocks, in memory used before (one average on eight threads 0.42 to 0.10 ms).
+- *Drawing the neighbours*: a vertex's edges are gone through once, not twice.
+
 ## `mris_register` (2026-12-25)
 
 recon-all's call (`mris_register -curv -threads n ?h.sphere <atlas> ?h.sphere.reg`), a program-level clean room: its registered spheres are judged as a whole against FreeSurfer's own spread when the last bits of the input sphere change
@@ -233,6 +252,10 @@ A hemisphere of 119,000 vertices, whole program, first estimates on a busy machi
 A subject without `stats/brainvol.stats` gets it (`larmorx_fs_surf::brain`): the volumes inside the four surfaces and one pass over the segmentation, the ribbon and the mask, counted as whole numbers.
 
 ## `mris_remesh`: a surface's triangles made even
+
+**The four lines about the triangles at the end** (2026-12-28) are FreeSurfer's in the x87's numbers, imitated one operation after the other: 0.46 to 0.68 s for a head on one thread, a sixth of the program (busy machine). `larmorx_fs_surf::summary` works them out in
+doubles with a bound on the error of every number, only the angles of nearly 0 or 180 degrees in extended numbers, and gives them when both ends of every bound are printed alike: 0.05 to 0.09 s, 0.016 on eight threads. On three heads the same text; on 522 surfaces made for it (cubes, their
+corners moved by nothing to a whole edge) 346 times the same, 176 times in doubt (many equal areas: the spread is then all rounding) and left to the long way, never another text.
 
 recon-all runs it once a hemisphere, some 20 to 35 s each in FreeSurfer. What comes out hangs on the order of everything: edges are numbered as the triangles name them, equal lengths go by those numbers, and a point that was moved is what
 the next one sees. So the steps are FreeSurfer's, one after the other, and the surface is FreeSurfer's to the last bit, by default too. What makes it fast:

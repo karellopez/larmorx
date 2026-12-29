@@ -5,6 +5,8 @@
 //! `/etc/passwd`; elsewhere what the standard library gives (the user, the host name and the
 //! release are then unknown).
 
+use std::path::PathBuf;
+
 /// The account name of the process's effective user (`getpwuid(geteuid())`), `None` when it
 /// cannot be had. Linux: the effective user id from `/proc/self/status`, its name from
 /// `/etc/passwd`. Elsewhere, and for an account only another name service knows: the name the
@@ -79,9 +81,20 @@ pub fn machine_type() -> Vec<u8> {
     }
 }
 
-/// The working directory, `None` when it cannot be read.
+/// The working directory, `None` when it cannot be read: the program's own where it has one ([`crate::files::Here`]).
 pub fn working_directory() -> Option<Vec<u8>> {
-    std::env::current_dir()
-        .ok()
-        .map(|d| crate::env::os_bytes(d.as_os_str()))
+    let folder = folder_in_use().ok();
+    folder.map(|d| crate::env::os_bytes(d.as_os_str()))
+}
+
+/// The working directory as a path, empty when it cannot be read.
+pub fn working_folder() -> PathBuf {
+    folder_in_use().unwrap_or_default()
+}
+
+fn folder_in_use() -> std::io::Result<PathBuf> {
+    match crate::files::Here::now().folder() {
+        Some(own) => Ok(own.to_path_buf()),
+        None => std::env::current_dir(),
+    }
 }

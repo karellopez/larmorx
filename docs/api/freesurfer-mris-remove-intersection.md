@@ -11,9 +11,20 @@ It is in `main` and comes with the next release: 0.1.0rc1 does not have it.
 ## Ports
 
 It has **a replica**, FreeSurfer's program translated to Rust, in the package `larmorx-freesurfer` (FreeSurfer's licence: research
-use only; [licensing](../licensing.md)), which larmorx runs as a program of its own. Without that package the function raises
-`larmorx.ReplicaNotFoundError` and the command ends with status 127; both say how to install it. A clean room is to be written from
-[`specs/mris_remove_intersection.md`](../../specs/mris_remove_intersection.md). How the replica was compared with FreeSurfer's program: [the record](../validation/freesurfer-mris-remove-intersection.md).
+use only; [licensing](../licensing.md)), which larmorx runs as a program of its own.
+How it was compared with FreeSurfer's program: [the record](../validation/freesurfer-mris-remove-intersection.md).
+
+It has **a clean room** too (`crates/larmorx-fs-topology`, Apache-2.0), in `pip install larmorx`, written from
+[`specs/mris_remove_intersection.md`](../../specs/mris_remove_intersection.md) and runs of FreeSurfer's program only
+([PROVENANCE](../../crates/larmorx-fs-topology/PROVENANCE.md); [the record](../validation/freesurfer-remove-intersection.md)).
+`implementation="auto"` (the default) takes the replica where its package is installed, and the clean room everywhere else.
+
+With `upstream_defects="reproduce"` it gives FreeSurfer's surface and every printed line. By default the same but for an output that cannot be written
+(FS-1509, FS-1512, FS-1515), values that are missing, no numbers or do not fit (FS-1510, FS-1511, FS-1513, FS-1514), which are errors told clearly.
+`-map`, `-notches` and `-remove-hah` are in the command too.
+
+**Speed**, first estimates on a busy machine, one thread: recon-all's call on recorded heads 0.1 to 0.3 s where nothing or little crosses (FreeSurfer
+3 to 6 s), 0.6 to 2 s where many steps are needed (FreeSurfer 20 to 57 s): after the first look only the faces near vertices that moved are looked at.
 
 ## Python
 
@@ -55,7 +66,7 @@ The command takes every option of FreeSurfer's program, spelled as its own. An a
 | `-V` | | A vertex to report on. |
 | `--help`, `--usage`, `--version`, `-?`, `-H`, `-U` | | FreeSurfer's texts. |
 | `--n-threads`, `OMP_NUM_THREADS` | `n_threads` | The threads, 0 every processor; the result does not depend on it. |
-| `--implementation`, `LARMORX_IMPLEMENTATION` | `implementation` | `auto` or `replica`. |
+| `--implementation`, `LARMORX_IMPLEMENTATION` | `implementation` | `auto`, `replica` or `clean-room`. |
 | `--rounding`, `LARMORX_ROUNDING` | `rounding` | `auto`, `exact` or `original`: whose last bits the exponentials, sines and the like have ([architecture](../architecture.md)). |
 | `--upstream-defects`, `LARMORX_UPSTREAM_DEFECTS` | `upstream_defects` | `fix` (default) or `reproduce`. |
 

@@ -17,7 +17,7 @@ use std::path::{Path, PathBuf};
 #[cfg(unix)]
 use larmorx_core::defects::{Defect, FS_1173, FS_1174, FS_1175, FS_1176};
 use larmorx_fs_core::env::os_bytes;
-use larmorx_fs_core::files::path_of;
+use larmorx_fs_core::files::{Here, as_path};
 use larmorx_fs_core::{Process, Stop};
 
 /// What a run prints, and its exit status.
@@ -56,7 +56,10 @@ impl Failure {
 /// The command line: the first argument is the name, the others are not read.
 pub(crate) fn program(process: &mut Process, argv: &[Vec<u8>]) -> Result<i32, Stop> {
     let name = argv.get(1).map_or(&b""[..], Vec::as_slice);
-    let folder = std::env::current_dir().unwrap_or_else(|_| PathBuf::from("."));
+    let folder = Here::now().folder().map_or_else(
+        || std::env::current_dir().unwrap_or_else(|_| PathBuf::from(".")),
+        PathBuf::from,
+    );
     let mut answer = plain(name, &folder);
     if argv.len() > 1 {
         answer = with_tcsh(process, name, argv.len() - 1, &folder, answer);
@@ -128,7 +131,7 @@ fn basename(name: &[u8]) -> &[u8] {
 
 /// The physical path of the folder `name` (relative to `from`), as `pwd` prints it once there.
 fn enter(name: &[u8], from: &Path) -> Result<PathBuf, Failure> {
-    let folder = from.join(path_of(name));
+    let folder = from.join(as_path(name));
     let kind = std::fs::metadata(&folder).map_err(|_| Failure::NotFound(name.to_vec()))?;
     if !kind.is_dir() {
         return Err(Failure::NotAFolder(name.to_vec()));

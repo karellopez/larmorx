@@ -354,13 +354,14 @@ def test_programs_what_it_does_has_one_source(monkeypatch):
 
 
 def test_programs_check_catches_an_api_page_without_an_entry(monkeypatch):
-    """Every API page but the register's is some entry's `api`."""
+    """Every API page but the register's and the data files' is some entry's `api`."""
     from larmorx_validation.reference import programs
 
     monkeypatch.setattr(programs, "NOT_PROGRAMS", set())
     _, _, problems = programs.build(reference.REPO, None)
     assert problems == [
-        "validation/programs.toml: no entry names docs/api/upstream-defects.md as its `api`"
+        f"validation/programs.toml: no entry names docs/api/{page}.md as its `api`"
+        for page in ("fetch", "upstream-defects")
     ]
 
 

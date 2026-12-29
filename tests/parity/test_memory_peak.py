@@ -7030,6 +7030,8 @@ FS_WRITERS_CASES = [
         "mri_robust_template",
         "--mov few.mgz bytes.mgz --template out.mgz --ixforms identity.nofile identity.nofile --noit",
     ),
+    ("mri_watershed", "-wat -r 60 bytes.mgz out.mgz"),
+    ("mri_watershed", "-r 80 -LABEL -surf ./s bytes.mgz out.mgz"),
 ]
 
 
@@ -7104,6 +7106,11 @@ def test_freesurfer_writers_clean_rooms_need_no_more_memory_than_freesurfer(
     clean = ["--implementation", "clean-room"]
     cmd = [sys.executable, "-m", "larmorx", *clean, "freesurfer", *call]
     env = dict(os.environ) | more | ({"FREESURFER_HOME": str(tmp_path)} if more else {})
+    if program == "mri_watershed":
+        # (its spheres and its template are FreeSurfer's files)
+        from larmorx_validation.freesurfer_unit import freesurfer_env
+
+        env["FREESURFER_HOME"] = freesurfer_env()["FREESURFER_HOME"]
     mine_code, mib, entry, _ = larmorx_peak(cmd, env, tmp_path, theirs, lambda: None)
     assert code == mine_code == 0
     print(f"{program} {line}: larmorx {mib:.1f} MiB, FreeSurfer {theirs:.1f}")
@@ -7471,6 +7478,53 @@ def test_mris_anatomical_stats_clean_room_needs_no_more_memory_than_freesurfer(t
     assert mib <= allowance(theirs, entry), f"{mib:.1f} MiB, FreeSurfer {theirs:.1f}"
 
 
+@pytest.mark.parametrize("call", ["lh.orig.nofix new", "-fill-holes lh.orig.nofix new", "-map lh.white new.mgh 1", "-notches lh.white 1 .05 lh.cortex.label 3 -1 .2 p o.mgz lh.pial", "-remove-hah lh.white 100 3 5 new m.mgz"])  # fmt: skip
+def test_mris_remove_intersection_clean_room_needs_no_more_memory_than_freesurfer(tmp_path, call):
+    """FreeSurfer's ``mris_remove_intersection`` against its clean room (2026-12-28) through the Python entry point: on a recorded head's
+    first surface, which cuts itself, and on its white surface, one thread."""
+    suite = pytest.importorskip("larmorx_validation.parity.freesurfer_remove_intersection")
+    if why := suite.available():
+        pytest.skip(why)
+    if not Path("/usr/bin/time").is_file():
+        pytest.skip("/usr/bin/time was not found")
+    heads = [h for h in suite.recorded() if h.parent.parent.name == suite.QUICK]
+    if not heads:
+        pytest.skip("the recorded head was not found")
+    for name in ("surf/lh.orig.nofix", "surf/lh.white", "surf/lh.pial", "label/lh.cortex.label"):
+        shutil.copyfile(heads[0] / name, tmp_path / Path(name).name)
+    words = ["mris_remove_intersection", *call.split()]
+    code, theirs, _ = _original_peak_of(words, tmp_path)
+    cmd = [sys.executable, "-m", "larmorx", "--implementation", "clean-room", "freesurfer", *words]
+    mine_code, mib, entry, _ = larmorx_peak(cmd, dict(os.environ), tmp_path, theirs, lambda: None)
+    assert code == mine_code == 0
+    print(f"{call}: larmorx {mib:.1f} MiB, FreeSurfer {theirs:.1f}")
+    assert mib <= allowance(theirs, entry), f"{mib:.1f} MiB, FreeSurfer {theirs:.1f}"
+
+
+@pytest.mark.parametrize("words", ["-seed 1234 s lh 14", "-seed 1234 -match 0 s lh 6"])
+def test_mris_topo_fixer_clean_room_needs_no_more_memory_than_freesurfer(tmp_path, words):
+    """FreeSurfer's ``mris_topo_fixer`` against its clean room (2026-12-28) through the Python entry point: two defects of a recorded
+    hemisphere of 93,364 vertices, one thread."""
+    suite = pytest.importorskip("larmorx_validation.parity.freesurfer_topo_fixer")
+    if why := suite.available():
+        pytest.skip(why)
+    if not Path("/usr/bin/time").is_file():
+        pytest.skip("/usr/bin/time was not found")
+    name, side = suite.HEADS[0]
+    heads = [h for h in suite.recorded() if h.parent.parent.name == name]
+    if not heads:
+        pytest.skip("the recorded head was not found")
+    suite.copy_head(heads[0], side, tmp_path / "s")
+    call = ["mris_topo_fixer", "-orig_name", "orig.nofix", "-out_name", "new", *words.split()]
+    env = {"SUBJECTS_DIR": "."}
+    code, theirs, _ = _original_peak_of(call, tmp_path, **env)
+    cmd = [sys.executable, "-m", "larmorx", "--implementation", "clean-room", "freesurfer", *call]
+    mine_code, mib, entry, _ = larmorx_peak(cmd, {**os.environ, **env}, tmp_path, theirs, lambda: None)  # fmt: skip
+    assert code == mine_code == 0
+    print(f"mris_topo_fixer {words}: larmorx {mib:.1f} MiB, FreeSurfer {theirs:.1f}")
+    assert mib <= allowance(theirs, entry), f"{mib:.1f} MiB, FreeSurfer {theirs:.1f}"
+
+
 @pytest.mark.parametrize("words", ["-ga -seed 1234 -niters 2", "-seed 1234"])
 def test_mris_fix_topology_clean_room_needs_no_more_memory_than_freesurfer(tmp_path, words):
     """FreeSurfer's ``mris_fix_topology`` against its clean room (2026-12-27) through the Python entry point: recon-all's search, short, and
@@ -7597,6 +7651,10 @@ FS_CORTEX_CLEAN_ROOMS = [
     ("mris_preproc", "--s sub-01 --s sub-02 --s sub-16 --s sub-01 --s sub-02 --s sub-16 --s sub-01 --s sub-02 --hemi lh --meas thickness --target fsaverage --fwhm 5 --mean --out out.mgh", 8),
     ("mri_surfcluster", "--in thickness curv --subject fsaverage --hemi lh --thmin 2.5 --fwhm 8 --sum out.sum --cwsig out.mgh --annot aparc", 1),
     ("mri_surfcluster", "--in thickness curv --subject fsaverage --hemi lh --thmin 2.5 --fwhm 8 --sum out.sum --cwsig out.mgh --annot aparc", 4),
+    ("mri_fwhm", "--i {series} --auto-mask 0.2 --detrend 2 --fwhm 4 --sum out.sum --ar1 out.mgh", 1),
+    ("mri_fwhm", "--i {series} --auto-mask 0.2 --detrend 2 --fwhm 4 --sum out.sum --ar1 out.mgh", 4),
+    ("mri_fwhm", "--i {head}/mri/brainmask.mgz --so --median 5 --o out.mgh", 1),
+    ("mri_fwhm", "--i {head}/mri/orig.mgz --so --fwhm 6 --o out.mgh", 1),
 ]  # fmt: skip
 
 
@@ -7685,7 +7743,15 @@ FS_SMALL_CLEAN_ROOMS = [
     ("mri_relabel_hypointensities", "{mri}/aseg.presurf.mgz {surf} out.mgz"),
     ("mri_volsynth", "--template {mri}/norm.mgz --seed 1 --fwhm 4 --o out.mgz"),
     ("make_upright", "{mri}/norm.mgz up.mgz up.lta"),
+    ("vertexvol", "--s head --lh"),
+    ("pctsurfcon", "--s head --lh-only"),
+    ("defect2seg", "--s head --cortex"),
 ]  # fmt: skip
+#: What the scripts that take a subject read of it.
+FS_SMALL_FILES = (
+    "norm.mgz", "orig.mgz", "rawavg.mgz", "aseg.presurf.mgz", "lh.white", "lh.pial", "lh.area", "lh.area.pial", "lh.thickness", "lh.orig.nofix", "lh.defect_labels", "rh.orig.nofix", "rh.defect_labels",
+    "lh.cortex.label", "lh.aparc.annot",
+)  # fmt: skip
 
 
 @pytest.mark.parametrize("threads", [1, 4])
@@ -7700,15 +7766,23 @@ def test_freesurfer_small_clean_rooms_need_no_more_memory_than_freesurfer(
     if not heads or not Path("/usr/bin/time").is_file():
         pytest.skip("a recorded head or /usr/bin/time was not found")
     head = min(heads, key=lambda h: (h / "surf" / "lh.white").stat().st_size)
-    (tmp_path / "head" / "mri").mkdir(parents=True)
-    for name in (suite.GIVEN, "norm.mgz"):
-        shutil.copyfile(head / "mri" / name, tmp_path / "head" / "mri" / name)
+    kinds = {".mgz": "mri", ".label": "label", ".annot": "label"}
+    given = [f"{kinds.get(Path(n).suffix, 'surf')}/{n}" for n in (suite.GIVEN, *FS_SMALL_FILES)]
+
+    def lay() -> None:
+        shutil.rmtree(tmp_path / "head", ignore_errors=True)
+        for folder in ("mri", "surf", "label", "stats", "scripts"):
+            (tmp_path / "head" / folder).mkdir(parents=True)
+        for name in given:
+            shutil.copyfile(head / name, tmp_path / "head" / name)
+
+    lay()
     home = suite.freesurfer_env()["FREESURFER_HOME"]
     more = {"SUBJECTS_DIR": str(tmp_path), "FREESURFER_HOME": home}
     more["OMP_NUM_THREADS"] = str(threads)
     call = [program, *line.format(mri=head / "mri", surf=head / "surf").split()]
     code, theirs, _ = _original_peak_of(call, tmp_path, **more)
-    (tmp_path / "head" / "mri" / "aseg.auto.mgz").unlink(missing_ok=True)
+    lay()
     cmd = [sys.executable, "-m", "larmorx", "--implementation", "clean-room", "freesurfer", *call]
     env = dict(os.environ) | more
     mine_code, mib, entry, _ = larmorx_peak(cmd, env, tmp_path, theirs, lambda: None)

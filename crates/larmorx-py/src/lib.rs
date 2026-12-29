@@ -10,6 +10,7 @@ use pyo3::prelude::*;
 mod afni;
 mod ants;
 mod ants_filters;
+mod assets;
 mod confounds;
 mod dcm2niix;
 mod defects;
@@ -56,6 +57,8 @@ fn cli_main(
         implementation: implementation.map(replica::implementation).transpose()?,
         replica_dirs,
         replica_output: larmorx_cli::replica::Output::Capture,
+        // (Python takes the keyboard's signal itself: larmorx fetch asks for it while it waits)
+        interrupted: Some(&|| Python::attach(|py| py.check_signals().is_err())),
     };
     if stream {
         options.replica_output = larmorx_cli::replica::Output::Stream;
@@ -120,6 +123,7 @@ fn _core(m: &Bound<'_, PyModule>) -> PyResult<()> {
     ants::register(m)?;
     ants_filters::register(m)?;
     afni::register(m)?;
+    assets::register(m)?;
     confounds::register(m)?;
     dcm2niix::register(m)?;
     defects::register(m)?;

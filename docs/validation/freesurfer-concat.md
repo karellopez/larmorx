@@ -4,9 +4,9 @@
 
 - **Validated:** larmorx freesurfer mri_concat (the clean room, crates/larmorx-fs-volumes)
 - **Reference:** FreeSurfer 8.2.0's mri_concat, run beside larmorx in a folder made for the case
-- **Test data:** larmorx-testdata `52e371aab0ac`, tier `standard`
-- **Generated:** 2026-12-23 on Linux x86_64, with `python -m larmorx_validation parity freesurfer-concat --tier standard`
-- **Original programs:** 3265 runs: 0 from the oracle cache, 3265 run (3265 never cached: the original varies); cache `<workspace>/oracles/cache`, mode `use`
+- **Test data:** larmorx-testdata `c9e326c56e38`, tier `standard`
+- **Generated:** 2026-12-28 on Linux x86_64, with `python -m larmorx_validation parity freesurfer-concat --tier standard`
+- **Original programs:** 3119 runs: 0 from the oracle cache, 3119 run (3119 never cached: the original varies); cache `<workspace>/oracles/cache`, mode `use`
 
 **Compared:** 673 chosen lines (every option on volumes of several types and frames, with values that are no numbers; matrices, weights, masks, lists, names and failures), seeded volumes with seeded options, and calls on the volumes of recorded heads: exit status, both streams and every file written.
 
@@ -40,8 +40,8 @@
 
 | Component | Version |
 |---|---|
-| larmorx | 0.1.0rc1 (803ec77f9fd4) |
-| larmorx-testdata | 52e371aab0ac |
+| larmorx | 0.1.0rc1 (5a2457b10d9b) |
+| larmorx-testdata | c9e326c56e38 |
 | Python | 3.12.16 |
 | Platform | Linux x86_64 (Linux-6.8.0-138-generic-x86_64-with-glibc2.35) |
 | CPU | AMD Ryzen 9 7945HX with Radeon Graphics, 32 logical CPUs |

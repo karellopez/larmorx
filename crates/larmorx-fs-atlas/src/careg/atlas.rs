@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The atlas before the registration, with every option that changes it, in FreeSurfer's order (its lines show it).
 
-use larmorx_core::defects::{FS_1411, FS_2321, FS_2324, FS_2325, FS_2328};
+use larmorx_core::defects::{FS_343, FS_1411, FS_2321, FS_2324, FS_2325, FS_2328};
 use larmorx_fs_core::Process;
 use larmorx_fs_core::mri::Mri;
 use larmorx_fs_core::process::codes;
@@ -149,9 +149,6 @@ pub(crate) fn change(
     if !s.use_variance {
         model::no_variances(atlas);
     }
-    if let Some(sigma) = s.blur {
-        super::inputs::blur(p, input, sigma);
-    }
     if s.no_bright {
         p.note(&FS_2324, "-NOBRIGHT ends the program");
         p.flush();
@@ -167,6 +164,16 @@ pub(crate) fn change(
     if let Some([t1, seg]) = &s.example {
         change::example(p, atlas, (t1, seg), place)?;
     }
+    let points = match &s.temporal_points {
+        Some(name) => {
+            let aligned = s.transform.is_some();
+            let points = super::temporal::read(p, name, input, aligned, place)?;
+            // (from the atlas as it stands here, before `-FLASH_PARMS`; blurred with the other voxels)
+            super::temporal::fill(&points, input, atlas, l);
+            Some(points)
+        }
+        None => None,
+    };
     if let Some(name) = &s.tissue_file {
         let [tr, _, angle] = s.sequence;
         let of = (
@@ -176,24 +183,33 @@ pub(crate) fn change(
         );
         change::tissue_file(p, atlas, name, of, place)?;
     }
-    let points = match &s.temporal_points {
-        Some(name) => Some(super::temporal::read(
-            p,
-            name,
-            input,
-            atlas,
-            (l, s.transform.is_some()),
-            place,
-        )?),
-        None => None,
-    };
+    if let Some(sigma) = s.blur {
+        super::inputs::blur(p, input, sigma);
+    }
     if s.regularize > 0.0 {
         for t in model::regularize_covariances(atlas, s.regularize) {
             line(p, t);
         }
     }
+    Ok(points)
+}
+
+/// What follows the making of the morph: `-RH`'s line and `-INSERT`. With an earlier morph (`given`) the line's point goes
+/// through that morph's inverse, which has nothing outside the image: 0.
+pub(crate) fn insert(
+    p: &mut Process,
+    s: &Settings,
+    atlas: &mut Atlas,
+    input: &Mri,
+    l: &Rows,
+    given: bool,
+) -> Result<(), End> {
     if s.rh {
-        let wide = l.map(|r| r.map(f64::from));
+        let wide = if given {
+            [[0.0; 4]; 4]
+        } else {
+            l.map(|r| r.map(f64::from))
+        };
         line(p, options::rh_mapping_line(atlas.geometry.width, &wide));
     }
     let extent = [input.geom.width, input.geom.height, input.geom.depth].map(|v| v as usize);
@@ -201,28 +217,43 @@ pub(crate) fn change(
     for one in &s.insertions {
         change::insert(p, atlas, one, l, extent);
     }
+    if s.smooth_atlas.is_some() && atlas.class_label.len() > classes {
+        p.note(
+            &FS_343,
+            "-INSERT after -GSMOOTH: a label that a point of the smoothed atlas has not",
+        );
+        if p.mode().reproduce() {
+            p.flush();
+            return Err(End::Status(134));
+        }
+    }
     let (n, k) = (atlas.ninputs, atlas.ncov());
     if n > 1 && atlas.class_label.len() > classes {
         p.note(
             &FS_2325,
             "-INSERT with several inputs: the structure's covariance",
         );
-        if !p.mode().reproduce() {
-            // (a class of 25 everywhere is an inserted one: its inputs vary by themselves)
-            for of in atlas
-                .class_cov
-                .chunks_mut(k)
-                .filter(|of| of.iter().all(|&v| v == 25.0))
-            {
-                let mut at = 0;
-                for i in 0..n {
-                    of[at + 1..at + n - i].fill(0.0);
-                    at += n - i;
-                }
+        let exact = p.mode().reproduce();
+        // (a class of 25 everywhere is an inserted one: its inputs vary by themselves; FreeSurfer fills the first
+        // input's mean and variance and leaves the others 0)
+        let classes = atlas
+            .class_cov
+            .chunks_mut(k)
+            .zip(atlas.class_mean.chunks_mut(n));
+        for (of, mean) in classes.filter(|(of, _)| of.iter().all(|&v| v == 25.0)) {
+            if exact {
+                of[1..].fill(0.0);
+                mean[1..].fill(0.0);
+                continue;
+            }
+            let mut at = 0;
+            for i in 0..n {
+                of[at + 1..at + n - i].fill(0.0);
+                at += n - i;
             }
         }
     }
-    Ok(points)
+    Ok(())
 }
 
 /// `-histo-norm`, then the atlas scaled by the input's histograms (`-cross-sequence-new`, or `-cross-sequence` and

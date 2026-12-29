@@ -18,16 +18,16 @@
 //!    the package or another address of it), checked against the package's and every image's
 //!    SHA-256, of which only the three images are kept.
 //!
-//! The download runs the platform's `curl` (Windows 10 and later, macOS and Linux ship it; else
-//! `wget`) as a child process: larmorx links no TLS library (pure-Rust dependencies only), and
-//! the checksums, not the transport, make the files trustworthy.
+//! The images' and the package's sizes, SHA-256 and address are in the library's one table of the
+//! files it fetches, and its one service downloads them ([`larmorx_core::assets`]).
 
+use std::ffi::OsString;
 use std::fmt;
-use std::fs::File;
-use std::io::{self, BufReader, Read, Write};
+use std::io::Write;
 use std::path::{Path, PathBuf};
 
-use sha2::{Digest, Sha256};
+use larmorx_core::assets::{self, Service, Wanted, table};
+pub use larmorx_core::assets::{Archive as Package, CACHE_ENV, sha256_file};
 
 use crate::cli::Settings;
 
@@ -41,26 +41,24 @@ pub struct StandardImage {
     pub sha256: &'static str,
 }
 
+/// The image `name`, the file `k` of the table's set.
+const fn image(name: &'static str, k: usize) -> StandardImage {
+    let file = &table::FSL_STANDARD.files[k];
+    StandardImage {
+        name,
+        bytes: file.bytes,
+        sha256: file.sha256,
+    }
+}
+
 /// FSL's 2 mm MNI152 T1 (int16, 91 × 109 × 91): standard_space_roi's default reference.
-pub const MNI152_T1_2MM: StandardImage = StandardImage {
-    name: "MNI152_T1_2mm",
-    bytes: 1_406_977,
-    sha256: "0585cd056bf5ccfb8bf97a5f6a66082d4e7caad525718fc11e40d80a827fcb92",
-};
+pub const MNI152_T1_2MM: StandardImage = image("MNI152_T1_2mm", 0);
 
 /// Its dilated brain mask (uint8): standard_space_roi `-b`.
-pub const MNI152_T1_2MM_BRAIN_MASK_DIL: StandardImage = StandardImage {
-    name: "MNI152_T1_2mm_brain_mask_dil",
-    bytes: 11_132,
-    sha256: "342d41e1c445d87a812ca288786a116306e96a5595a198e46ba7e7515d4f221c",
-};
+pub const MNI152_T1_2MM_BRAIN_MASK_DIL: StandardImage = image("MNI152_T1_2mm_brain_mask_dil", 1);
 
 /// Its eye mask (uint8): `bet -S`.
-pub const MNI152_T1_2MM_EYE_MASK: StandardImage = StandardImage {
-    name: "MNI152_T1_2mm_eye_mask",
-    bytes: 2_788,
-    sha256: "5ce2da5f524da4562d2274192010c69e152b83166f214ac75dbcc5a778493ad5",
-};
+pub const MNI152_T1_2MM_EYE_MASK: StandardImage = image("MNI152_T1_2mm_eye_mask", 2);
 
 /// The three images, in the package's order of need.
 pub const IMAGES: [StandardImage; 3] = [
@@ -69,28 +67,12 @@ pub const IMAGES: [StandardImage; 3] = [
     MNI152_T1_2MM_EYE_MASK,
 ];
 
-/// FSL's conda package that holds them.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct Package {
-    /// The package and its version, also the cache's directory name.
-    pub name: &'static str,
-    pub url: &'static str,
-    pub bytes: u64,
-    pub sha256: &'static str,
-}
-
-/// FSL 6.0.7.23's `fsl-data_standard` 2208.0 (`specs/bet.md` §5.4).
-pub const PACKAGE: Package = Package {
-    name: "fsl-data_standard-2208.0-0",
-    url: "https://fsl.fmrib.ox.ac.uk/fsldownloads/fslconda/public/noarch/fsl-data_standard-2208.0-0.tar.bz2",
-    bytes: 196_312_969,
-    sha256: "2faefb4d366b6427cbf4e5c3e54c63c040ec9bcfe11b1f10848f89a1571b828a",
-};
+/// FSL's conda package that holds them: FSL 6.0.7.23's `fsl-data_standard` 2208.0 (`specs/bet.md`
+/// §5.4). Its name is also the cache's directory name.
+pub const PACKAGE: Package = table::FSL_PACKAGE;
 
 /// The directory a call names (laid out as FSL's `data`): when set, the only place searched.
 pub const DATA_ENV: &str = "LARMORX_FSL_DATA";
-/// larmorx's data cache (default: the platform's user cache directory, `larmorx` in it).
-pub const CACHE_ENV: &str = "LARMORX_DATA_DIR";
 /// Where the package is fetched from instead of FSL's address: a local file (a copy made on
 /// another machine, for offline machines and tests) or another URL.
 pub const PACKAGE_ENV: &str = "LARMORX_FSL_DATA_PACKAGE";
@@ -175,25 +157,6 @@ fn stem_text(dir: &Path, image: &StandardImage) -> String {
         .into_owned()
 }
 
-/// The SHA-256 of a file, in hex.
-pub fn sha256_file(path: &Path) -> io::Result<String> {
-    let mut f = File::open(path)?;
-    let mut h = Sha256::new();
-    let mut buf = vec![0u8; 1 << 20];
-    loop {
-        let n = f.read(&mut buf)?;
-        if n == 0 {
-            break;
-        }
-        h.update(&buf[..n]);
-    }
-    Ok(hex(&h.finalize()))
-}
-
-fn hex(bytes: &[u8]) -> String {
-    bytes.iter().map(|b| format!("{b:02x}")).collect()
-}
-
 /// A file checked against the table: `Ok` when its SHA-256 is the image's.
 fn checked(path: &Path, image: &StandardImage) -> Result<(), String> {
     match sha256_file(path) {
@@ -237,23 +200,9 @@ fn nc_data_dirs(program: &Path) -> Vec<PathBuf> {
     out
 }
 
-/// larmorx's data cache: `LARMORX_DATA_DIR`, else the platform's user cache directory
-/// (`$XDG_CACHE_HOME` or `~/.cache` on Linux, `~/Library/Caches` on macOS, `%LOCALAPPDATA%`
-/// on Windows) with `larmorx` in it.
+/// larmorx's data cache ([`assets::cache_dir`]).
 pub fn cache_dir(settings: &Settings) -> Option<PathBuf> {
-    let var = |k: &str| settings.get(k).filter(|v| !v.is_empty()).map(PathBuf::from);
-    if let Some(d) = var(CACHE_ENV) {
-        return Some(d);
-    }
-    if cfg!(windows) {
-        return var("LOCALAPPDATA").map(|d| d.join("larmorx").join("cache"));
-    }
-    if cfg!(target_os = "macos") {
-        return var("HOME").map(|d| d.join("Library").join("Caches").join("larmorx"));
-    }
-    var("XDG_CACHE_HOME")
-        .or_else(|| var("HOME").map(|d| d.join(".cache")))
-        .map(|d| d.join("larmorx"))
+    assets::cache_dir(&|n| settings.get(n).map(OsString::from))
 }
 
 /// The cache's directory of `package`: `<cache>/fsl/<package>`, laid out as FSL's `data`.
@@ -357,7 +306,7 @@ pub fn find(
 }
 
 /// Fills the cache with the catalog's images from the package at `source` (a local file, a
-/// `file://` URL, or an `http(s)://` URL fetched by `curl` or `wget`): the package checked
+/// `file://` URL, or an `http(s)://` URL, fetched by [`larmorx_core::assets`]): the package checked
 /// against its size and SHA-256, its members `data/standard/<image>.nii.gz` against theirs, only
 /// those kept (with a `MANIFEST.tsv`). Returns the cache's package directory.
 pub fn fetch(
@@ -371,150 +320,59 @@ pub fn fetch(
     let standard = dir.join("standard");
     std::fs::create_dir_all(&standard)
         .map_err(|e| format!("the data cache {} cannot be made: {e}", standard.display()))?;
-    let local = source.strip_prefix("file://").map_or_else(
-        || (!source.contains("://")).then(|| settings.path(source)),
-        |p| Some(PathBuf::from(p)),
-    );
-    let (package_file, temporary) = match local {
-        Some(p) => (p, false),
-        None => {
-            let _ = writeln!(
-                log,
-                "larmorx: downloading FSL's data package {} ({} MB) from {source}, once, into {}: \
+    let env = |n: &str| match n {
+        // (the cache that the call names)
+        CACHE_ENV => Some(cache.as_os_str().to_owned()),
+        _ => settings.get(n).map(OsString::from),
+    };
+    let source = match source.contains("://") {
+        true => {
+            if !source.starts_with("file://") && !assets::offline(&env) {
+                let _ = writeln!(
+                    log,
+                    "larmorx: downloading FSL's data package {} ({} MB) from {source}, once, into {}: \
                  FSL's standard images are FSL's data, under the FSL Licence (non-commercial use \
                  only; the MNI152 template also under its MNI notice)",
-                catalog.package.name,
-                catalog.package.bytes / 1_000_000,
-                dir.display()
-            );
-            let tmp = dir.join(format!(".download-{}.tar.bz2", std::process::id()));
-            download(source, &tmp)?;
-            (tmp, true)
-        }
-    };
-    let result = extract(catalog, &package_file, &dir);
-    if temporary {
-        let _ = std::fs::remove_file(&package_file);
-    }
-    result.map(|()| dir)
-}
-
-/// Runs `curl` (else `wget`) to save `url` at `dest`.
-fn download(url: &str, dest: &Path) -> Result<(), String> {
-    let attempts: [(&str, Vec<String>); 2] = [
-        (
-            "curl",
-            vec![
-                "-fsSL".into(),
-                "--retry".into(),
-                "3".into(),
-                "-o".into(),
-                dest.to_string_lossy().into_owned(),
-                url.into(),
-            ],
-        ),
-        (
-            "wget",
-            vec![
-                "-q".into(),
-                "-O".into(),
-                dest.to_string_lossy().into_owned(),
-                url.into(),
-            ],
-        ),
-    ];
-    let mut tried = Vec::new();
-    for (program, args) in attempts {
-        match std::process::Command::new(program)
-            .args(&args)
-            .stdin(std::process::Stdio::null())
-            .status()
-        {
-            Ok(s) if s.success() => return Ok(()),
-            Ok(s) => {
-                let _ = std::fs::remove_file(dest);
-                return Err(format!("{program} could not download {url} ({s})"));
+                    catalog.package.name,
+                    catalog.package.bytes / 1_000_000,
+                    dir.display()
+                );
             }
-            Err(e) if e.kind() == io::ErrorKind::NotFound => tried.push(program),
-            Err(e) => return Err(format!("{program} could not be run: {e}")),
+            source.to_owned()
         }
-    }
-    Err(format!(
-        "no downloader found ({} are needed to fetch {url})",
-        tried.join(" or ")
-    ))
+        false => settings.path(source).to_string_lossy().into_owned(),
+    };
+    let names: Vec<String> = catalog
+        .images
+        .iter()
+        .map(|i| format!("{}.nii.gz", i.name))
+        .collect();
+    let members: Vec<String> = names.iter().map(|n| format!("data/standard/{n}")).collect();
+    let wanted: Vec<Wanted<'_>> = catalog
+        .images
+        .iter()
+        .zip(names.iter().zip(&members))
+        .map(|(i, (name, member))| Wanted {
+            member,
+            bytes: i.bytes,
+            sha256: i.sha256,
+            to: standard.join(name),
+        })
+        .collect();
+    let mut say = |line: &str| {
+        let _ = writeln!(log, "larmorx: {line}");
+    };
+    Service::new(&env, &mut say)
+        .archive(&catalog.package, &source, &dir, &wanted)
+        .map_err(|e| e.message)?;
+    write_manifest(catalog, &dir)?;
+    Ok(dir)
 }
 
-/// Checks the package file and keeps its standard images in `dir`.
-fn extract(catalog: &Catalog<'_>, package: &Path, dir: &Path) -> Result<(), String> {
-    let meta = std::fs::metadata(package)
-        .map_err(|e| format!("the package {} cannot be read: {e}", package.display()))?;
-    if meta.len() != catalog.package.bytes {
-        return Err(format!(
-            "the package {} has {} bytes, FSL's has {}: not FSL's {}",
-            package.display(),
-            meta.len(),
-            catalog.package.bytes,
-            catalog.package.name
-        ));
-    }
-    let h = sha256_file(package).map_err(|e| format!("{}: {e}", package.display()))?;
-    if h != catalog.package.sha256 {
-        return Err(format!(
-            "the package {} is damaged or another file (SHA-256 {h}, FSL's has {})",
-            package.display(),
-            catalog.package.sha256
-        ));
-    }
-    let file = File::open(package).map_err(|e| format!("{}: {e}", package.display()))?;
-    let mut tar = bzip2::read::MultiBzDecoder::new(BufReader::new(file));
-    let mut wanted: Vec<&StandardImage> = catalog.images.iter().collect();
-    let mut kept = Vec::new();
-    while !wanted.is_empty() {
-        let Some((name, size)) =
-            next_member(&mut tar).map_err(|e| format!("{}: {e}", package.display()))?
-        else {
-            break;
-        };
-        let at = wanted
-            .iter()
-            .position(|i| name == format!("data/standard/{}.nii.gz", i.name));
-        let padded = size.div_ceil(512) * 512;
-        let Some(at) = at else {
-            io::copy(&mut (&mut tar).take(padded), &mut io::sink())
-                .map_err(|e| format!("{}: {e}", package.display()))?;
-            continue;
-        };
-        let image = wanted.remove(at);
-        let mut bytes = vec![0u8; size as usize];
-        tar.read_exact(&mut bytes)
-            .map_err(|e| format!("{}: {e}", package.display()))?;
-        io::copy(&mut (&mut tar).take(padded - size), &mut io::sink())
-            .map_err(|e| format!("{}: {e}", package.display()))?;
-        let h = hex(&Sha256::digest(&bytes));
-        if h != image.sha256 || bytes.len() as u64 != image.bytes {
-            return Err(format!(
-                "the package's {name} is not FSL's file (SHA-256 {h}, FSL's has {})",
-                image.sha256
-            ));
-        }
-        let dest = dir.join("standard").join(format!("{}.nii.gz", image.name));
-        let tmp =
-            dir.join("standard")
-                .join(format!(".{}.{}.partial", image.name, std::process::id()));
-        std::fs::write(&tmp, &bytes).map_err(|e| format!("{}: {e}", tmp.display()))?;
-        std::fs::rename(&tmp, &dest).map_err(|e| format!("{}: {e}", dest.display()))?;
-        kept.push(*image);
-    }
-    if let Some(first) = wanted.first() {
-        return Err(format!(
-            "the package {} holds no data/standard/{}.nii.gz",
-            package.display(),
-            first.name
-        ));
-    }
+/// The list of the images kept, with the package they came from.
+fn write_manifest(catalog: &Catalog<'_>, dir: &Path) -> Result<(), String> {
     let mut manifest = String::from("file\tbytes\tsha256\n");
-    for i in &kept {
+    for i in catalog.images {
         manifest.push_str(&format!(
             "standard/{}.nii.gz\t{}\t{}\n",
             i.name, i.bytes, i.sha256
@@ -525,104 +383,13 @@ fn extract(catalog: &Catalog<'_>, package: &Path, dir: &Path) -> Result<(), Stri
         catalog.package.name, catalog.package.bytes, catalog.package.sha256
     ));
     std::fs::write(dir.join("MANIFEST.tsv"), manifest)
-        .map_err(|e| format!("{}: {e}", dir.display()))?;
-    Ok(())
-}
-
-/// The next regular file of a tar stream: its name (ustar's prefix joined, a pax `path` or a
-/// GNU long name applied) and size; the stream left at its data. `None` at the archive's end.
-fn next_member(r: &mut dyn Read) -> io::Result<Option<(String, u64)>> {
-    let mut long: Option<String> = None;
-    loop {
-        let mut h = [0u8; 512];
-        if !read_block(r, &mut h)? || h.iter().all(|&b| b == 0) {
-            return Ok(None);
-        }
-        let size = octal(&h[124..136]);
-        let kind = h[156];
-        let padded = size.div_ceil(512) * 512;
-        let field = |a: &[u8]| -> String {
-            let end = a.iter().position(|&b| b == 0).unwrap_or(a.len());
-            String::from_utf8_lossy(&a[..end]).into_owned()
-        };
-        match kind {
-            // pax extended header: its `path` applies to the next member; GNU long name
-            b'x' | b'L' => {
-                let mut data = vec![0u8; padded as usize];
-                r.read_exact(&mut data)?;
-                let data = &data[..size as usize];
-                if kind == b'L' {
-                    long = Some(field(data));
-                } else {
-                    long = pax_path(data).or(long);
-                }
-            }
-            b'0' | 0 | b'7' => {
-                let name = long.take().unwrap_or_else(|| {
-                    let (name, prefix) = (field(&h[0..100]), field(&h[345..500]));
-                    if &h[257..262] == b"ustar" && !prefix.is_empty() {
-                        format!("{prefix}/{name}")
-                    } else {
-                        name
-                    }
-                });
-                return Ok(Some((name.trim_start_matches("./").to_owned(), size)));
-            }
-            _ => {
-                // directories, links, global headers: skipped with their data
-                io::copy(&mut r.take(padded), &mut io::sink())?;
-                long = None;
-            }
-        }
-    }
-}
-
-/// Reads one 512-byte block; `false` at a clean end of the stream.
-fn read_block(r: &mut dyn Read, h: &mut [u8; 512]) -> io::Result<bool> {
-    let mut got = 0;
-    while got < h.len() {
-        let n = r.read(&mut h[got..])?;
-        if n == 0 {
-            return if got == 0 {
-                Ok(false)
-            } else {
-                Err(io::Error::new(
-                    io::ErrorKind::UnexpectedEof,
-                    "a tar header cut short",
-                ))
-            };
-        }
-        got += n;
-    }
-    Ok(true)
-}
-
-/// A tar number field: octal digits (blanks and NULs around them), or GNU's base-256 form.
-fn octal(field: &[u8]) -> u64 {
-    if field.first().is_some_and(|&b| b & 0x80 != 0) {
-        return field[1..]
-            .iter()
-            .fold(u64::from(field[0] & 0x7f), |a, &b| (a << 8) | u64::from(b));
-    }
-    field
-        .iter()
-        .skip_while(|&&b| b == b' ' || b == 0)
-        .take_while(|&&b| (b'0'..=b'7').contains(&b))
-        .fold(0, |a, &b| a * 8 + u64::from(b - b'0'))
-}
-
-/// The `path` record of a pax header (`<length> path=<name>\n`).
-fn pax_path(data: &[u8]) -> Option<String> {
-    let text = String::from_utf8_lossy(data);
-    text.lines().find_map(|line| {
-        let (_, rec) = line.split_once(' ')?;
-        rec.strip_prefix("path=").map(str::to_owned)
-    })
+        .map_err(|e| format!("{}: {e}", dir.display()))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use larmorx_core::assets::{Packing, sha256};
     use std::collections::BTreeMap;
 
     fn settings(vars: &[(&str, &str)]) -> Settings {
@@ -685,7 +452,7 @@ mod tests {
         StandardImage {
             name,
             bytes: bytes.len() as u64,
-            sha256: Box::leak(hex(&Sha256::digest(bytes)).into_boxed_str()),
+            sha256: Box::leak(sha256(bytes).into_boxed_str()),
         }
     }
 
@@ -713,7 +480,8 @@ mod tests {
             name: "test-package-1",
             url: "https://example.invalid/test-package-1.tar.bz2",
             bytes: bytes.len() as u64,
-            sha256: Box::leak(hex(&Sha256::digest(&bytes)).into_boxed_str()),
+            sha256: Box::leak(sha256(&bytes).into_boxed_str()),
+            ..PACKAGE
         };
         Fixture {
             _tmp: tmp,
@@ -900,7 +668,7 @@ mod tests {
             images: &f.images,
             package: Package {
                 bytes: other.len() as u64,
-                sha256: Box::leak(hex(&Sha256::digest(&other)).into_boxed_str()),
+                sha256: Box::leak(sha256(&other).into_boxed_str()),
                 ..f.package
             },
         };
@@ -914,22 +682,20 @@ mod tests {
     }
 
     #[test]
-    fn tar_numbers() {
-        assert_eq!(octal(b"00000000017\0"), 15);
-        assert_eq!(octal(b"  17 \0"), 15);
-        assert_eq!(octal(&[0x80, 0, 0, 1, 0]), 256);
-        assert_eq!(
-            pax_path(b"30 path=data/standard/x.nii.gz\n").as_deref(),
-            Some("data/standard/x.nii.gz")
-        );
-    }
-
-    #[test]
     fn fsl_s_table() {
         assert_eq!(IMAGES.len(), 3);
-        for i in IMAGES {
-            assert_eq!(i.sha256.len(), 64);
+        for (i, f) in IMAGES.iter().zip(table::FSL_STANDARD.files) {
+            assert_eq!(f.path, format!("standard/{}.nii.gz", i.name));
+            assert_eq!((i.bytes, i.sha256), (f.bytes, f.sha256));
         }
+        let cache = Path::new("cache");
+        let folder = Path::new("cache")
+            .join("fsl")
+            .join("fsl-data_standard-2208.0-0");
+        assert_eq!(package_dir(cache, &PACKAGE), folder);
+        assert_eq!(cache.join(table::FSL_STANDARD.folder), folder);
+        assert_eq!(PACKAGE.copy_env, Some(PACKAGE_ENV));
+        assert_eq!(PACKAGE.packing, Packing::Bzip2);
         assert!(PACKAGE.url.ends_with(&format!("{}.tar.bz2", PACKAGE.name)));
     }
 }

@@ -10,6 +10,7 @@ use std::io::Write;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex, mpsc};
 
+use larmorx_core::assets::ToFetch;
 use larmorx_core::cli::Overrides;
 use larmorx_core::defects::{self, UpstreamDefects};
 use larmorx_fs_classic::talairach;
@@ -36,7 +37,7 @@ struct CleanRoom {
     /// Why this program has no replica to run.
     no_replica: Option<&'static str>,
     run: fn(&'static str, &Run, UpstreamDefects, Streams) -> i32,
-    /// The data the run needs and does not find, which larmorx's Python package fetches first.
+    /// The data the run needs and does not find, which is fetched first.
     data: fn(&Run) -> Option<Data>,
 }
 
@@ -91,17 +92,22 @@ const fn topology(tool: &'static str) -> CleanRoom {
 }
 
 const CLEAN_ROOMS: &[CleanRoom] = &[
+    volumes("mri_watershed"),
     volumes("AntsDenoiseImageFs"),
     volumes("AntsN4BiasFieldCorrectionFs"),
     script("UpdateNeeded"),
     volumes("avi2talxfm"),
     cortex("bbregister"),
     script("csvprint"),
+    script("defect2seg"),
+    script("extract_talairach_avi_QA.awk"),
     script("fname2stem"),
     script("fs-check-os"),
     script("fs-check-version"),
     volumes("fs_temp_file"),
+    script("fs_temp_dir"),
     script("fscalc"),
+    cortex("fslregister"),
     script("fsr-checkxopts"),
     script("fsr-getxopts"),
     volumes("getfullpath"),
@@ -110,6 +116,7 @@ const CLEAN_ROOMS: &[CleanRoom] = &[
     volumes("lta_convert"),
     script("make_upright"),
     script("mergeseg"),
+    cortex("mni152reg"),
     volumes("mri_add_new_tp"),
     volumes("mri_add_xform_to_header"),
     volumes("mri_binarize"),
@@ -153,6 +160,7 @@ const CLEAN_ROOMS: &[CleanRoom] = &[
     },
     volumes("mri_fill"),
     volumes("mri_fuse_segmentations"),
+    cortex("mri_fwhm"),
     volumes("mri_info"),
     cortex("mri_label2vol"),
     measures("mri_label2label"),
@@ -205,7 +213,10 @@ const CLEAN_ROOMS: &[CleanRoom] = &[
     surfaces("mris_place_surface"),
     surfaces("mris_register"),
     surfaces("mris_remesh"),
+    topology("mris_remove_intersection"),
+    topology("mris_topo_fixer"),
     surfaces("mris_sphere"),
+    script("pctsurfcon"),
     script("rca-base-init"),
     script("rca-config"),
     script("rca-config2csh"),
@@ -244,6 +255,7 @@ const CLEAN_ROOMS: &[CleanRoom] = &[
             })
         },
     },
+    script("vertexvol"),
 ];
 
 /// The family's tools: the clean rooms, and the programs with a replica only that have a page and a
@@ -257,11 +269,14 @@ pub const TOOLS: &[&str] = &[
     "bbregister",
     "csvprint",
     "defect2seg",
+    "extract_talairach_avi_QA.awk",
     "fname2stem",
     "fs-check-os",
     "fs-check-version",
     "fs_temp_file",
+    "fs_temp_dir",
     "fscalc",
+    "fslregister",
     "fsr-checkxopts",
     "fsr-getxopts",
     "getfullpath",
@@ -270,6 +285,7 @@ pub const TOOLS: &[&str] = &[
     "lta_convert",
     "make_upright",
     "mergeseg",
+    "mni152reg",
     "mri_add_new_tp",
     "mri_add_xform_to_header",
     "mri_binarize",
@@ -361,7 +377,7 @@ pub struct Data {
     pub what: &'static str,
     /// Where they go, in larmorx's data cache.
     pub folder: PathBuf,
-    pub files: Vec<talairach::atlas::ToFetch>,
+    pub files: Vec<ToFetch>,
 }
 
 /// Whether `tool` has a clean room here (the replica registry's `original`, made at compile time).

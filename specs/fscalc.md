@@ -54,7 +54,7 @@ spec an input and an operation` (status 1).
    <tmp>/tmp.mgh <tmp>/tmp.mgh <op>`. Each: the command line through `tee`, unless `--no-run` the
    output through `tee`, a failure status 1. Neither: `ERROR: operation <op> not recognized`,
    status 1. (`lrl` is taken here and then refused by `mris_calc`: `Unknown operation lrl failed.`, status 1.)
-   The programs' standard error is not logged (`mergeseg`'s and `seg2cc`'s neither).
+   The programs' standard error is not logged (`mergeseg`'s and `seg2cc`'s neither). Inside another script's log (label-cortex's) `mris_calc`'s line `Saving result to ...` (standard error) has no fixed place and may cut another line in two: two runs of FreeSurfer's differ.
 5. `----------------------` through `tee`; `mri_convert <tmp>/tmp.mgh <out>` (with `--odt`:
    `-odt <type> --no_scale 1`), as step 3; `rm -rf` the temporary folder unless no cleanup (the
    default log, inside it, goes with it); status 0. No end lines.

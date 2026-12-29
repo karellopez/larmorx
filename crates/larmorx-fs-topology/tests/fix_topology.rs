@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! `mris_fix_topology` on small balls with a handle and a fold: FreeSurfer's corrected surface in `reproduce`, one answer for every number
+//! `mris_fix_topology`, and `mris_topo_fixer`, on small balls with a handle and a fold: FreeSurfer's corrected surface in `reproduce`, one answer for every number
 //! of threads, on every platform (the hashes were recorded on Linux x64; the official program gives the same surfaces: `README.md` of
 //! `validation/investigations/freesurfer-cleanroom-topology/`), and the messages of calls that go wrong.
 
@@ -106,6 +106,11 @@ fn write_volume(path: &Path, voxel: impl Fn([f32; 3], u32) -> u8) {
 /// A subject's folder: a ball of side `n` with a tube of six triangles between two of its faces and, on the sphere, two vertices in each
 /// other's place.
 fn subject(dir: &Path, n: i32) {
+    subject_with(dir, n, false);
+}
+
+/// The same, the tube (`apart`) between two faces no edge joins: every edge then lies in two faces.
+fn subject_with(dir: &Path, n: i32, apart: bool) {
     let (mut sphere, mut faces) = ball(n);
     // the tube: between a face and the nearest one that shares no corner with it
     let middle = |t: &[u32; 3]| -> [f32; 3] {
@@ -114,9 +119,16 @@ fn subject(dir: &Path, n: i32) {
     };
     let far = |a: [f32; 3], b: [f32; 3]| (0..3).map(|k| (a[k] - b[k]) * (a[k] - b[k])).sum::<f32>();
     let one = faces.len() / 3;
+    // the corners the other face may not have
+    let near: Vec<u32> = faces
+        .iter()
+        .filter(|t| **t == faces[one] || apart && t.iter().any(|v| faces[one].contains(v)))
+        .flatten()
+        .copied()
+        .collect();
     let m = middle(&faces[one]);
     let other = (0..faces.len())
-        .filter(|&f| !faces[f].iter().any(|v| faces[one].contains(v)))
+        .filter(|&f| !faces[f].iter().any(|v| near.contains(v)))
         .min_by(|&a, &b| far(middle(&faces[a]), m).total_cmp(&far(middle(&faces[b]), m)))
         .expect("another face");
     let (a, b) = (faces[one], faces[other]);
@@ -164,6 +176,16 @@ const NAMES: &str = "-nomgz -brain brain.mgh -wm wm.mgh -sphere qsphere.nofix -i
 
 /// A run in a folder: its status, its two streams.
 fn fix(dir: &Path, words: &[&str], mode: UpstreamDefects, threads: usize) -> (i32, String, String) {
+    run("mris_fix_topology", dir, words, mode, threads)
+}
+
+fn run(
+    program: &str,
+    dir: &Path,
+    words: &[&str],
+    mode: UpstreamDefects,
+    threads: usize,
+) -> (i32, String, String) {
     let mut env = Environment::new();
     env.set(b"OMP_NUM_THREADS", threads.to_string().as_bytes());
     env.set(b"SURFER_SIDEDOOR", b"1");
@@ -171,7 +193,7 @@ fn fix(dir: &Path, words: &[&str], mode: UpstreamDefects, threads: usize) -> (i3
     let (out, err) = (Text::default(), Text::default());
     let args: Vec<Vec<u8>> = words.iter().map(|w| w.as_bytes().to_vec()).collect();
     let (o, e) = (Box::new(out.clone()), Box::new(err.clone()));
-    let status = larmorx_fs_topology::run("mris_fix_topology", &args, env, mode, o, e);
+    let status = larmorx_fs_topology::run(program, &args, env, mode, o, e);
     (status.expect("a program"), out.get(), err.get())
 }
 
@@ -378,4 +400,63 @@ fn what_is_looked_at_on_the_way() {
         assert_eq!(status, want, "{err}");
         assert!(err.contains("TERMINATING PROGRAM AFTER CORRECTED DEFECT"));
     }
+}
+
+/// `mris_topo_fixer`'s calls and the corrected surface of each: the official program's, byte for byte, on the same subjects (2026-12-28).
+#[rustfmt::skip]
+const LOOPS: &[(i32, &str, &str)] = &[
+    (9, "-int -seed 1234", "a34c006d73687747"),
+    (9, "-int -seed 5 -match 0 -curv 0", "c2da372efcc361c5"),
+    (20, "-int -seed 1234 -pct .3", "1ce42b1f1b3286ad"),
+    (20, "-int -minimal -seed 7", "7f0eb17cf069234d"),
+    (20, "-int -seed 5 -smooth 2 -unmri 0 -pct .1", "ab14248e82ba5a96"),
+    (26, "-int -seed 3 -match 0 -loop_pct .1", "6adada65732e00ad"),
+];
+
+/// The handle cut open along the same loop with one thread and with three, in both modes, and nothing left of it.
+#[test]
+fn a_handle_is_cut_open() {
+    let mut wrong = Vec::new();
+    for &(n, words, want) in LOOPS {
+        let dir = tempfile::tempdir().expect("a folder");
+        subject_with(dir.path(), n, true);
+        let s = dir.path().join("s");
+        std::fs::rename(s.join("surf/lh.qsphere.nofix"), s.join("surf/lh.qsphere"))
+            .expect("a sphere");
+        for v in ["brain", "wm"] {
+            let b = std::fs::read(s.join(format!("mri/{v}.mgh"))).expect("a volume");
+            let to = std::fs::File::create(s.join(format!("mri/{v}.mgz"))).expect("a file");
+            let mut z = flate2::write::GzEncoder::new(to, flate2::Compression::fast());
+            z.write_all(&b).expect("a volume");
+            z.finish().expect("a volume");
+        }
+        let line = format!("-orig_name orig.nofix -out_name new {words} s lh");
+        let line: Vec<&str> = line.split_whitespace().collect();
+        let mut first = None;
+        for (mode, threads) in [(Reproduce, 1), (Fix, 3)] {
+            let (status, out, err) = run("mris_topo_fixer", dir.path(), &line, mode, threads);
+            assert_eq!(status, 0, "{words}: {out}{err}");
+            let after = "after topology correction, eno=2 ";
+            assert!(err.contains(after), "{words}: {err}");
+            let got = hash(&s.join("surf/lh.new"));
+            assert_eq!(first.get_or_insert(got.clone()), &got, "{n} {words}");
+        }
+        if let Ok(to) = std::env::var("LARMORX_KEEP_TOPOLOGY") {
+            let to = Path::new(&to).join(format!("loops{n}{}", words.replace(' ', "")));
+            std::fs::create_dir_all(&to).expect("a folder");
+            for d in ["surf", "mri"] {
+                std::fs::create_dir_all(to.join("s").join(d)).expect("a folder");
+                for f in std::fs::read_dir(s.join(d)).expect("a folder") {
+                    let f = f.expect("an entry");
+                    std::fs::copy(f.path(), to.join("s").join(d).join(f.file_name()))
+                        .expect("a file");
+                }
+            }
+        }
+        let got = first.expect("a run");
+        if got != want {
+            wrong.push(format!("{n} {words}: {got}"));
+        }
+    }
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
 }

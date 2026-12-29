@@ -33,8 +33,9 @@ four, 1.3 on eight (FreeSurfer's script on one thread: 87 s); begun with the sca
 T2-weighted image of 224 x 256 x 256 voxels 7.8, 3.2 and 2.1 s (153 s). FreeSurfer's script with `--threads 4`: 60 and 87 s, with 8: 55 and 77 s.
 It holds 170 to 190 MiB (FreeSurfer: 600).
 
-`--init-rr` waits for larmorx's own `mri_robust_register`; `--init-fsl` and `--init-spm` need programs of FSL's and SPM's, and `--feat` ends with one: each
-says so.
+`--init-rr` begins with larmorx's own `mri_robust_register`. `--init-fsl` runs FreeSurfer's script `fslregister`, by larmorx's own FLIRT and BET and without an FSL
+installation; the registration that `bbregister` ends with lies 0.06 mm and less from FreeSurfer's on real heads. With `reproduce` it is FreeSurfer's own copy of FLIRT, found on the
+`PATH`, and every file and line is the same. `--feat` ends with `mni152reg`, FSL's standard brain registered in the same way. `--init-spm` says that larmorx has no program of SPM's.
 
 ## Python
 
@@ -152,7 +153,8 @@ The command takes every option of FreeSurfer's program, spelled as its own. An a
 | `--nolog` | `nolog=True` | No log beside the registration. |
 | `--sd` | `subjects_dir` | |
 | `--threads`, `--nthreads` | `n_threads` | |
-| `--init-fsl`, `--init-spm`, `--init-best-fsl`, `--init-best-spm`, `--fsl-dof`, `--fsl-bet-mov`, `--no-fsl-bet-mov`, `--fsl-swap-trans`, `--spm-nii` | | Start with a program of FSL's or SPM's, which larmorx does not have: use the command line. |
+| `--init-fsl`, `--init-best-fsl`, `--fsl-dof`, `--fsl-bet-mov`, `--no-fsl-bet-mov`, `--fsl-swap-trans` | | Start with FLIRT, by larmorx's own FLIRT and BET: use the command line. |
+| `--init-spm`, `--init-best-spm`, `--spm-nii` | | Start with a program of SPM's, which larmorx does not have. |
 | `--feat` | | Names the inputs and outputs by FSL's folder: use the command line. |
 | `--cleanup`, `--clean-up` | | What it does without a word. |
 | `--debug` | | The shell's trace. |

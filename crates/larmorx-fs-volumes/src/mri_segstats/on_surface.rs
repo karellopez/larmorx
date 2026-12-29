@@ -2,6 +2,7 @@
 //! `--annot` and `--slabel` (§3.3): the regions of a surface in a volume's place, and the vertices' areas.
 
 use larmorx_core::defects::{FS_1114, FS_1849};
+use larmorx_fs_core::files::path_of;
 use larmorx_fs_core::mri::{Mri, types};
 use larmorx_fs_core::sse::{add32, div32, widen};
 use larmorx_fs_core::{Process, Stop};
@@ -172,8 +173,20 @@ fn numbers(p: &mut Process, o: &mut Options, a: &Annotation, base: i32) -> Resul
         .splice(0..0, std::iter::repeat_with(|| None).take(before));
     let file = p.make_temp_file(b".ctab")?;
     p.ctab_write_file_ascii(&table, &file);
+    // (FreeSurfer leaves it there: FS-1852)
+    o.temporary = (!p.mode().reproduce()).then(|| Temporary(file.clone()));
     o.colours = Some(file);
     Ok(labels)
+}
+
+/// A file that goes when the program ends.
+#[derive(Debug)]
+pub struct Temporary(Vec<u8>);
+
+impl Drop for Temporary {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_file(path_of(&self.0));
+    }
 }
 
 /// The area of each code of a surface's regions: the vertices' areas added in their order.

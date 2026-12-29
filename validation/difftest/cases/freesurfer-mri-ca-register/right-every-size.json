@@ -1,0 +1,168 @@
+{
+ "defect": null,
+ "description": "-RH: the energy along a step has two minima, every size is tried",
+ "expect": "pass",
+ "found": {
+  "detail": "reproduce: FreeSurfer's: o.m3z: nodes 1.22 voxel away on average; fix, without a notice: o.m3z: nodes 1.22 voxel away on average",
+  "n": 33,
+  "seed": "20261229",
+  "shrink_moves": [
+   "tool move 0",
+   "tool move 1",
+   "tool move 1",
+   "tool move 1"
+  ],
+  "signature": [
+   "reproduce: FreeSurfer's"
+  ]
+ },
+ "id": "right-every-size",
+ "implementations": [
+  "clean-room"
+ ],
+ "reason": "",
+ "recipe": {
+  "extra": {
+   "head": {
+    "dtype": "uint8",
+    "fall": 13,
+    "gain": 112,
+    "kind": "one",
+    "larger": 0,
+    "noise": 2,
+    "seed": 1629735533,
+    "spots": 0
+   }
+  },
+  "features": {
+   "area": 0.5,
+   "atlas sigma": 4,
+   "averages": 4,
+   "blur": 0.5,
+   "distance": 1,
+   "dt": 0.3,
+   "dtype": "uint8",
+   "exp_k": 5,
+   "extreme": false,
+   "fall": 13,
+   "folds": 1,
+   "gain": 112,
+   "head": "one",
+   "intensities": "j.txt",
+   "jacobian": 0,
+   "label": 0.5,
+   "larger ventricles": 0,
+   "levels": 2,
+   "likelihood": 1,
+   "longest": 0.6,
+   "map": 0.5,
+   "momentum": 0.5,
+   "noise": 2,
+   "option -A": false,
+   "option -B": false,
+   "option -DIST": false,
+   "option -DT": false,
+   "option -GSMOOTH": false,
+   "option -J": false,
+   "option -K": false,
+   "option -LIKELIHOOD": true,
+   "option -LL": false,
+   "option -L_LABEL": false,
+   "option -M": false,
+   "option -MAP": false,
+   "option -MAX_GRAD": false,
+   "option -NEG": false,
+   "option -NOCEREBELLUM": false,
+   "option -REGULARIZE": false,
+   "option -REGULARIZE_MEAN": false,
+   "option -RELABEL": false,
+   "option -RENORM": false,
+   "option -RESET": false,
+   "option -S": false,
+   "option -SMOOTHNESS": false,
+   "option -TWM": false,
+   "option -USEVAR": false,
+   "option -WM": false,
+   "option -area": false,
+   "option -mask": false,
+   "option -no-re-init": false,
+   "option -ri": false,
+   "option -scale_smoothness": false,
+   "option -secondpassrenorm": true,
+   "option -side": true,
+   "option -uncompress": false,
+   "option -write_gca": false,
+   "option way": false,
+   "own likelihood": 0.2,
+   "ratio": true,
+   "regular means": 0.2,
+   "regular variances": 0.5,
+   "scaled": 1,
+   "searched steps": true,
+   "side": "-RH",
+   "sigma": 3,
+   "smoothness": 0.1,
+   "spots": 0,
+   "start": "-T",
+   "steps": 3,
+   "way": "-align"
+  },
+  "groups": [
+   {
+    "args": [
+     "-levels",
+     "2"
+    ],
+    "name": "-levels",
+    "optional": false
+   },
+   {
+    "args": [
+     "-N",
+     "3"
+    ],
+    "name": "-N",
+    "optional": false
+   },
+   {
+    "args": [
+     "-RH"
+    ],
+    "name": "-side",
+    "optional": true
+   },
+   {
+    "args": [
+     "-T",
+     "h.lta"
+    ],
+    "name": "start",
+    "optional": false
+   },
+   {
+    "args": [
+     "h.mgh",
+     "a.gca",
+     "o.m3z"
+    ],
+    "name": "files",
+    "optional": false
+   }
+  ],
+  "inputs": {},
+  "n": 33,
+  "options": [
+   "-N",
+   "-levels",
+   "-side",
+   "start"
+  ],
+  "seed": "20261229",
+  "tool": "freesurfer-mri-ca-register"
+ },
+ "rule": null,
+ "status": "fixed",
+ "suite": "freesurfer-mri-ca-register-clean-room",
+ "tier": "smoke",
+ "tool": "freesurfer-mri-ca-register"
+}

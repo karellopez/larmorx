@@ -14,6 +14,8 @@ larmorx-fs-core.workspace = true
 larmorx-fs-surf.workspace = true
 # its volume programs, which bbregister runs (another clean room of FreeSurfer)
 larmorx-fs-volumes.workspace = true
+# FLIRT and BET, which fslregister runs (clean rooms of FSL's programs)
+larmorx-fsl.workspace = true
 # gifticlib's writer (a permissive port)
 larmorx-io.workspace = true
 rayon.workspace = true

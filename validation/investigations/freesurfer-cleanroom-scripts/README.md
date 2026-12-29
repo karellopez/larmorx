@@ -41,4 +41,13 @@ line would be in FreeSurfer's place. The suite compares those lines without thei
 One line has no fixed place in FreeSurfer's own logs: `fscalc` passes its steps' standard output on through `tee` and their standard error past it, so in `label-cortex --fix-ga`'s log the line
 "Saving result to" of `mris_calc` stood in three places in eight runs of one call. The suites put it in one place (`one_order` in `freesurfer_fscalc.py`).
 
+## Times (2026-12-28)
+
+`times.py` runs `vertexvol`, `pctsurfcon`, `defect2seg`, `seg2cc` and `fslregister` as recon-all and `bbregister` call them on a copy of a recorded head, and with `--freesurfer-too` FreeSurfer's own beside;
+for `fslregister` it tells how far the two registrations are apart (0.14 mm on average, 0.26 at most). On a machine that does nothing else:
+
+```bash
+scripts/orchestration/boxed.sh 8 python -P validation/investigations/freesurfer-cleanroom-scripts/times.py --repeats 3 --freesurfer-too
+```
+
 FreeSurfer's scripts are text files: they are run, never opened, and never with an option of debugging. Open to clean-room implementers.

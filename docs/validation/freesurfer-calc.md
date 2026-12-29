@@ -1,12 +1,12 @@
 # Parity: FreeSurfer mris_calc: the clean room
 
-**All cases agree.** 22 cases on the `standard` tier: 22 pass, 0 rejected by both, 0 expected divergences, 0 failures.
+**All cases agree.** 27 cases on the `standard` tier: 27 pass, 0 rejected by both, 0 expected divergences, 0 failures.
 
 - **Validated:** larmorx freesurfer mris_calc (the clean room, crates/larmorx-fs-volumes)
 - **Reference:** FreeSurfer 8.2.0's mris_calc, run beside larmorx in a folder made for the case
-- **Test data:** larmorx-testdata `52e371aab0ac`, tier `standard`
-- **Generated:** 2026-12-23 on Linux x86_64, with `python -m larmorx_validation parity freesurfer-calc --tier standard`
-- **Original programs:** 3435 runs: 0 from the oracle cache, 3435 run (3435 never cached: the original varies); cache `<workspace>/oracles/cache`, mode `use`
+- **Test data:** larmorx-testdata `c9e326c56e38`, tier `standard`
+- **Generated:** 2026-12-28 on Linux x86_64, with `python -m larmorx_validation parity freesurfer-calc --tier standard`
+- **Original programs:** 3474 runs: 0 from the oracle cache, 3474 run (3474 never cached: the original varies); cache `<workspace>/oracles/cache`, mode `use`
 
 **Compared:** 711 chosen lines (every action on volumes, curvature files and numbers, with values that are no numbers, infinite and tiny; the statistics, labels, output names and failures), seeded inputs with seeded actions, and the scripts' calls on 12 recordings: exit status, both streams and every file written.
 
@@ -23,14 +23,14 @@
 |---|---|---|---|---|---|
 | lines | 8 | 8 | 0 | 0 | 0 |
 | random | 2 | 2 | 0 | 0 | 0 |
-| recorded | 12 | 12 | 0 | 0 | 0 |
+| recorded | 17 | 17 | 0 | 0 | 0 |
 
 ## Environment
 
 | Component | Version |
 |---|---|
-| larmorx | 0.1.0rc1 (5c316f9a42e9) |
-| larmorx-testdata | 52e371aab0ac |
+| larmorx | 0.1.0rc1 (5a2457b10d9b) |
+| larmorx-testdata | c9e326c56e38 |
 | Python | 3.12.16 |
 | Platform | Linux x86_64 (Linux-6.8.0-138-generic-x86_64-with-glibc2.35) |
 | CPU | AMD Ryzen 9 7945HX with Radeon Graphics, 32 logical CPUs |
@@ -56,8 +56,13 @@ The clean room was written from `specs/mris_calc.md` and runs of FreeSurfer's pr
 | `random-standard` | pass | 2/2 | 2500 lines drawn with volumes made for them |
 | `calls-ds000005-sub-01-classic` | pass | 12/12 | the scripts' calls on a recorded head |
 | `calls-ds000005-sub-01-v8` | pass | 12/12 | the scripts' calls on a recorded head |
+| `calls-ds000114-sub-01-classic-base` | pass | 12/12 | the scripts' calls on a recorded head |
+| `calls-ds000114-sub-01-classic-long` | pass | 12/12 | the scripts' calls on a recorded head |
+| `calls-ds000114-sub-01-classic-tp1` | pass | 12/12 | the scripts' calls on a recorded head |
+| `calls-ds000114-sub-01-classic-tp2` | pass | 12/12 | the scripts' calls on a recorded head |
 | `calls-ds000228-sub-pixar008-classic` | pass | 12/12 | the scripts' calls on a recorded head |
 | `calls-ds000228-sub-pixar008-v8` | pass | 12/12 | the scripts' calls on a recorded head |
+| `calls-ds000256-sub-CTS203-classic-t2pial` | pass | 12/12 | the scripts' calls on a recorded head |
 | `calls-ds002422-sub-02-classic` | pass | 12/12 | the scripts' calls on a recorded head |
 | `calls-ds002422-sub-02-v8` | pass | 12/12 | the scripts' calls on a recorded head |
 | `calls-ds004173-sub-603309-classic` | pass | 12/12 | the scripts' calls on a recorded head |

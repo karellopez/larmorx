@@ -49,4 +49,4 @@ Windows): an artefact of the probe's relative folder, not of the test, which use
 of HEAD, the golden tests among them (about 1,440 tests in three to four minutes; `cross_build.sh <dir> . build --locked --release -p larmorx-py`
 first). Batches 177 and 178 were green in the Rust tests on the same laptop and red on GitHub, for texts that a whole Windows
 name changes; on batch 178 it shows GitHub's one failure and no other (2026-12-27). It is part of the checks before every push
-(docs/orchestration.md).
+(docs/orchestration.md). One run at a time on a laptop: a second one waits for the lock (two hours at most).

@@ -61,3 +61,19 @@ output = { is = "volume: The head with 0 outside the brain.", out = true, main =
 "-sa-xmask" = "a program of its own, which cuts masks out of a volume: use the command line"
 "-debug_voxel, -surf_debug" = "what the program says and writes to look into it"
 "-help, -usage, --help, --usage" = "FreeSurfer's help"
+
+
+[clean_room]
+crate = "larmorx-fs-volumes"
+record = "freesurfer-watershed"
+about = """
+The brain, the surfaces, the labels and every line of its report are FreeSurfer's, bit for bit, with `reproduce` and by default: recon-all's call on every
+recorded head and every option of `specs/mri_watershed.md`. By default it differs only where a defect below is corrected; two of them can meet recon-all's
+call: a brain region without fluid (FS-1663) and a registration that leaves the atlas (FS-1661). The result is the same for any number of threads.
+
+**Speed.** First estimates on a busy machine (a load of 23), whole program, each program on the same number of threads: recon-all's call 2.1 s on one
+thread, 1.4 on four and 1.5 on eight (FreeSurfer 13.4, 10.6 and 11.0), in 0.19 GB (FreeSurfer 0.81). `atlas`, whose search turns the template 2,916
+times, takes 8 s on one thread.
+
+Without `wat` it reads two spheres and a template of FreeSurfer's (`lib/bem/ic4.tri`, `ic5.tri` and `average/rigidly_aligned_brain_template.tif`
+under `FREESURFER_HOME`)."""

@@ -29,7 +29,6 @@ pub(super) fn numbers(
     let read = Map::read(p, name)?;
     let Some(map) = read else {
         if p.gerror == codes::UNSUPPORTED {
-            p.note(&FS_1615, "refused");
             return Err(refused(p, "the map's image does not hold float values"));
         }
         let reproduce = p.mode().reproduce();
@@ -48,6 +47,15 @@ pub(super) fn numbers(
             &format!("could not read the parameterization {name}"),
         ));
     };
+    if map.cols * map.rows == 0 {
+        // (a file that only HIPS's reader could read)
+        if p.mode().reproduce() {
+            p.note(&FS_1615, "FreeSurfer's crash");
+            return Err(Stop::Exit(CRASH));
+        }
+        p.note(&FS_1615, "refused");
+        return Err(refused(p, "the map's image does not hold float values"));
+    }
     let v = frame(p, s, &map, over.unwrap_or(0))?;
     let Some(n) = over else {
         return Ok(v);

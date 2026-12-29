@@ -21,7 +21,7 @@ use larmorx_fs_core::system;
 use larmorx_fs_core::{Process, Stop};
 
 use crate::script::{also, date, folder_of, installed, make_folder, uname, with, words};
-use crate::steps::{Stream, launch};
+use crate::steps::{Stream, known, launch};
 use options::{FIRST, First, Options, Reach, checked, parse};
 
 pub(crate) type Name = Option<Vec<u8>>;
@@ -822,23 +822,25 @@ impl<'a> Script<'a> {
         let to = [folder, b"/reg/freesurfer/"].concat();
         self.copied(&self.reg.clone(), &[&to[..], b"register.dat"].concat())?;
         let subject = self.o.subject.clone().unwrap_or_default();
-        self.tell(&[
-            b"mni152reg --s ",
-            &subject,
-            b" --o ",
-            &to,
-            b"anat2std.register.dat",
-        ]);
-        let Some(fsl) = self.p.env.get("FSLDIR").map(<[u8]>::to_vec) else {
+        let mut a = Vec::new();
+        with(&mut a, "--s", &subject);
+        with(&mut a, "--o", &[&to[..], b"anat2std.register.dat"].concat());
+        if known("mni152reg") {
+            return self.step("mni152reg", a, false);
+        }
+        // (a checkout without the clean room of that script: what it says before its first step)
+        self.tell(&[b"mni152reg ", &a.join(&b' ')]);
+        let fsl = self.p.env.get("FSLDIR").map(<[u8]>::to_vec);
+        let Some(fsl) = fsl else {
             self.p.put_err(b"FSLDIR: Undefined variable.\n");
             return Err(Stop::Exit(1));
         };
         let brain = [&fsl[..], b"/data/standard/MNI152_T1_2mm_brain.nii.gz"].concat();
-        if !file_exists(&brain) {
+        if file_exists(&brain) {
+            self.p.put_err(b"larmorx does not have a clean room of mni152reg yet, --feat's last step: the functional registration is written\n");
+        } else {
             self.tell(&[b"ERROR: cannot find ", &brain]);
-            return Err(Stop::Exit(1));
         }
-        self.p.put_err(b"larmorx does not have a clean room of mni152reg yet, --feat's last step: the functional registration is written\n");
         Err(Stop::Exit(1))
     }
 

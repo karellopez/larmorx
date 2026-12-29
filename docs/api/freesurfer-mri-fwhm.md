@@ -11,9 +11,29 @@ It is in `main` and comes with the next release: 0.1.0rc1 does not have it.
 ## Ports
 
 It has **a replica**, FreeSurfer's program translated to Rust, in the package `larmorx-freesurfer` (FreeSurfer's licence: research
-use only; [licensing](../licensing.md)), which larmorx runs as a program of its own. Without that package the function raises
-`larmorx.ReplicaNotFoundError` and the command ends with status 127; both say how to install it. A clean room is to be written from
-[`specs/mri_fwhm.md`](../../specs/mri_fwhm.md). How the replica was compared with FreeSurfer's program: [the record](../validation/freesurfer-mri-fwhm.md).
+use only; [licensing](../licensing.md)), which larmorx runs as a program of its own.
+How it was compared with FreeSurfer's program: [the record](../validation/freesurfer-mri-fwhm.md).
+
+It has **a clean room** too (`crates/larmorx-fs-cortex`, Apache-2.0), in `pip install larmorx`, written from
+[`specs/mri_fwhm.md`](../../specs/mri_fwhm.md) and runs of FreeSurfer's program only
+([PROVENANCE](../../crates/larmorx-fs-cortex/PROVENANCE.md); [the record](../validation/freesurfer-fwhm.md)).
+`implementation="auto"` (the default) takes the replica where its package is installed, and the clean room everywhere else.
+
+Its files and lines are FreeSurfer's: on small series of every type and on two functional series of fMRIPrep's runs, measured with every map and report, smoothed within their masks and smoothed to a
+width, and on two heads' anatomical volumes smoothed and filtered, every one is the same, bit for bit; by default it differs only where a defect below is corrected. The files are the same for
+any number of threads.
+
+**How.** FreeSurfer makes a copy of the series for each step. Here the volume that was read stays as it is: the trend is found once as a few weights a voxel, and some frames at a time are taken out of
+it, freed of the trend, smoothed inside the box around the mask and measured. A voxel's products with its six neighbours are three sums and not six, as each pair is one.
+
+**Speed.** First estimates on a busy machine, both programs on one thread, larmorx on four too, for a functional series of 240 volumes of 64 x 64 x 34 voxels: smoothed to a width of 8 mm
+(`to_fwhm`, eleven trials) 126 s for FreeSurfer's program, 2.4 and 1.2 s here; smoothed by 6 mm 11.3 s against 0.7 and 0.3; measured 1.6 s against 0.5 and 0.2; a median over 3 voxels 31 s against 1.4
+and 0.8; a motion blur 26 s against 2.4 and 1.0. A series of 280 volumes of 160 x 160 x 96 voxels smoothed by 6 mm: 662 s against 31 and 17. An anatomical volume's median over 5 voxels: 65 s against 5.8
+and 2.5. It holds one copy of the series
+where FreeSurfer holds two to four (145 and 538 MiB for the first call, 2.7 and 8.0 GiB for the largest series measured), for the median too.
+
+**Which mask.** Smoothing within a mask divides by the smoothed mask, and FreeSurfer smooths the mask by the voxel size that the mask's own file says. A mask that was saved with another voxel size than
+the series, a common slip, then gives wrong values everywhere (FS-2492); here the series' own size is taken.
 
 ## Python
 
@@ -114,7 +134,7 @@ The command takes every option of FreeSurfer's program, spelled as its own. An a
 | `--debug`, `--checkopts`, `--nocheckopts` | | What the program says or checks while it runs. |
 | `--help`, `--version` | | FreeSurfer's texts. |
 | `--n-threads`, `OMP_NUM_THREADS` | `n_threads` | The threads, 0 every processor; the result does not depend on it. |
-| `--implementation`, `LARMORX_IMPLEMENTATION` | `implementation` | `auto` or `replica`. |
+| `--implementation`, `LARMORX_IMPLEMENTATION` | `implementation` | `auto`, `replica` or `clean-room`. |
 | `--rounding`, `LARMORX_ROUNDING` | `rounding` | `auto`, `exact` or `original`: whose last bits the exponentials, sines and the like have ([architecture](../architecture.md)). |
 | `--upstream-defects`, `LARMORX_UPSTREAM_DEFECTS` | `upstream_defects` | `fix` (default) or `reproduce`. |
 
@@ -123,7 +143,7 @@ The command takes every option of FreeSurfer's program, spelled as its own. An a
 What larmorx does about each, and FreeSurfer's behaviour with `upstream_defects="reproduce"`:
 
 - **FS-2074**: mri_fwhm --synth draws the same noise whatever --seed says: the seed is printed and never used; larmorx draws from the seed given by default (reproduce: FreeSurfer's one sequence, which larmorx also takes without --seed), noted.
-- **FS-2075**: mri_fwhm --mb-rad and --mb-tan blur nothing unless --smooth-only is given: the blur's centre and step are set only there; larmorx blurs by default (reproduce: FreeSurfer's, the volume as it was but for --mb-tan's first column of the first row, lost), noted.
+- **FS-2075**: mri_fwhm --mb-rad and --mb-tan blur nothing unless --smooth-only is given: the blur's centre and step are set only there; larmorx blurs by default (reproduce: FreeSurfer's, the volume as it was, or with its voxels moved within a slice where they are not square; --mb-tan loses the first column of the first row), noted.
 - **FS-2076**: a median filter of an even width (mri_fwhm --median) takes a window one voxel wider and writes past its list of values; larmorx asks for an odd width by default (reproduce: the median of the values its list holds), noted.
 - **FS-2077**: mri_fwhm --smooth-only without --o smooths and then crashes; larmorx says that --o is missing by default, status 1 (reproduce: status 139), noted.
 - **FS-2078**: mri_fwhm ends with status 0 when a volume it was asked for could not be written, and crashes when the file of --fwhmdat or --fwhmvolmn does not open; larmorx ends with status 1 by default (reproduce: FreeSurfer's end), noted.
@@ -131,5 +151,9 @@ What larmorx does about each, and FreeSurfer's behaviour with `upstream_defects=
 - **FS-2230**: mri_fwhm --soap with a volume it cannot read goes on without it and crashes; larmorx ends after the reader's message by default, status 1 (reproduce: status 139), noted.
 - **FS-2231**: mri_fwhm --median of a series that is not of floats takes, for the last slices of a frame, the first slices of the next frame into its window (after the last frame, memory outside the volume); larmorx repeats the frame's last slice, as for every other face, by default (reproduce: FreeSurfer's window; after the last frame the last slice), noted.
 - **FS-2232**: mri_fwhm --ar2 of a volume of one frame has no variance, goes on without it and crashes; larmorx ends after the message by default, status 1 (reproduce: status 139), noted.
+- **FS-2379**: mri_fwhm's motion blurs (--mb-rad, --mb-tan) take a voxel's angle in voxels and its distance in millimetres, so that where a slice's voxels are not square the samples lie beside the voxel, and --mb-tan's lie half a step beside where their weights say; larmorx takes both in millimetres, around the voxel, by default (reproduce: FreeSurfer's samples), noted.
+- **FS-2490**: mri_fwhm --mask with a mask of several frames counts the voxels of all of them as the search region and works with the first frame, so that the region and the count of resels are several times too large; larmorx counts the first frame's by default (reproduce: FreeSurfer's count), noted.
+- **FS-2491**: mri_fwhm's motion blurs make a voxel 0 where the blur's width (--mb-rad's or --mb-tan's first number and its growth with the distance) falls below 0; larmorx leaves the voxel as it is by default, as for a width of 0 (reproduce: 0), noted.
+- **FS-2492**: mri_fwhm smooths within a mask by dividing by the smoothed mask, and smooths the mask by the voxel size that the mask's own file says: where it is another than the input's, every smoothed value is wrong; larmorx takes the input's by default (reproduce: the mask's own), noted.
 
 Those of FreeSurfer's library that every program shares are in [the register](../findings/upstream-defects.md).

@@ -5,6 +5,7 @@
 //! [`options`] reads the command line (§1), [`program`] follows FreeSurfer's steps (§2), [`guide`] says what an
 //! atlas knows, [`masks`] makes the last changes of the result.
 
+mod alike;
 mod balloon;
 mod basins;
 mod fitted;
@@ -18,6 +19,7 @@ mod tissues;
 mod white;
 
 use larmorx_core::defects::{FS_1668, FS_1669, FS_1670};
+use larmorx_fs_atlas::gca::Atlas;
 use larmorx_fs_core::io::transform::Map;
 use larmorx_fs_core::maths::Returned;
 use larmorx_fs_core::maths::matrix::Matrix;
@@ -27,6 +29,7 @@ use larmorx_fs_core::romp::thread_count;
 use larmorx_fs_core::{Process, Stop};
 
 use crate::input::{Reader, is_conformed};
+use crate::text::doubles;
 use basins::Watershed;
 use guide::Guide;
 use options::{Options, Template};
@@ -86,7 +89,6 @@ pub(crate) fn program(p: &mut Process, argv: &[Vec<u8>]) -> Result<i32, Stop> {
         return Err(error(p, "read failed\n"));
     };
     m.cmdlines.push(command);
-    let size = [m.geom.width, m.geom.height, m.geom.depth];
     let mut space = match o.atlas.take() {
         Some((atlas, transform)) => {
             o.basin_prior = o.basin_prior.filter(|&v| v != 0.0).or(Some(0.32));
@@ -109,8 +111,12 @@ pub(crate) fn program(p: &mut Process, argv: &[Vec<u8>]) -> Result<i32, Stop> {
             None
         }
     };
-    options::seeds_inside(p, &o, size)?;
     let mut again = o.weighted;
+    let ends = |end: &[u8]| input.ends_with(end);
+    let unchanged = is_conformed(p, &m.geom)
+        && m.kind == types::UCHAR
+        && m.nframes == 1
+        && (ends(b".mgz") || ends(b".mgh"));
     if !is_conformed(p, &m.geom) {
         p.put_out(b"conforming input...\n");
         let to_input = match &space {
@@ -122,6 +128,7 @@ pub(crate) fn program(p: &mut Process, argv: &[Vec<u8>]) -> Result<i32, Stop> {
             p.put_out(b"updating LTA to account for conformation\n");
             space.matrix = product(p, &to_input, &space.matrix)?;
         }
+        o.conformed = true;
         again = true;
     } else if m.kind != types::UCHAR {
         p.put_out(b"changing type of input volume to 8 bits/voxel...\n");
@@ -130,6 +137,7 @@ pub(crate) fn program(p: &mut Process, argv: &[Vec<u8>]) -> Result<i32, Stop> {
             .ok_or(CRASHED)?;
         again = true;
     }
+    options::seeds_inside(p, &o, [m.geom.width, m.geom.height, m.geom.depth])?;
     let guide = match &space {
         Some(s) => Some(Guide::of(p, &s.atlas, &s.volume, &s.matrix)?),
         None => None,
@@ -140,11 +148,28 @@ pub(crate) fn program(p: &mut Process, argv: &[Vec<u8>]) -> Result<i32, Stop> {
         p.put_out(b"\n**********************************************************\n         MRIstripSkull failed.\n************************************************************\n");
         return Ok(255);
     };
+    let mut stripped = Some(stripped);
     if again {
-        let Some(mut whole) = reader.read_named(p, input)? else {
-            return Err(error(p, "read failed\n"));
+        // (the file once more: where nothing was changed, what was read of it is still there)
+        let whole = stripped.take_if(|_| unchanged && o.keep.is_none());
+        m = match whole {
+            Some(mut whole) => {
+                whole.cmdlines.pop();
+                // (a masked volume is a new one, which does not know how the phase was encoded)
+                whole.pedir = None;
+                let (to, on) = (&mut whole.voxels, &m.voxels);
+                for (to, on) in to.iter_mut().flatten().zip(on.iter().flatten()) {
+                    *to = if *on == 0 { 0 } else { *to };
+                }
+                whole
+            }
+            None => {
+                let Some(mut whole) = reader.read_named(p, input)? else {
+                    return Err(error(p, "read failed\n"));
+                };
+                masks::masked(p, &mut whole, &mut m)?
+            }
         };
-        m = masks::masked(p, &mut whole, &mut m)?;
     }
     if let Some(t) = o.threshold {
         masks::below(p, &mut m, t, threads)?;
@@ -156,8 +181,8 @@ pub(crate) fn program(p: &mut Process, argv: &[Vec<u8>]) -> Result<i32, Stop> {
     p.put_out(b"\n\n******************************\nSaving ");
     p.put_out(&[output, b"\n"].concat());
     p.mri_write(&mut m, output, -1)?;
-    if let (Some([.., name]), Some([before, after])) = (&o.keep, &edits) {
-        masks::keep(p, &m, &stripped, [before, after], name)?;
+    if let (Some([.., name]), Some([before, after]), Some(of)) = (&o.keep, &edits, &stripped) {
+        masks::keep(p, &m, of, [before, after], name)?;
     }
     p.put_out(b"done\n");
     masks::others(p, &mut m, &o.masks)?;
@@ -177,11 +202,11 @@ struct Way {
 struct Space {
     volume: VolGeom,
     matrix: Matrix,
-    atlas: larmorx_fs_atlas::gca::Atlas,
+    atlas: Atlas,
 }
 
 impl Way {
-    fn with(self, atlas: larmorx_fs_atlas::gca::Atlas) -> Space {
+    fn with(self, atlas: Atlas) -> Space {
         let Way { volume, matrix } = self;
         Space {
             volume,
@@ -198,15 +223,10 @@ fn product(p: &mut Process, a: &Matrix, b: &Matrix) -> Result<Matrix, Stop> {
     }
 }
 
-/// §2.4: the transform between voxels.
-fn voxel_to_voxel(
-    _p: &mut Process,
-    atlas: &larmorx_fs_atlas::gca::Atlas,
-    lta: Lta,
-    m: &Mri,
-) -> Result<Way, Stop> {
+/// The space of an atlas's volume.
+fn space_of(atlas: &Atlas) -> VolGeom {
     let g = &atlas.geometry;
-    let volume = VolGeom {
+    VolGeom {
         valid: 1,
         ras_good_flag: 1,
         width: g.width,
@@ -220,15 +240,61 @@ fn voxel_to_voxel(
         z: g.cosines[2],
         c: g.centre,
         ..VolGeom::default()
-    };
+    }
+}
+
+/// §2.4: the transform between voxels. One between scanner coordinates becomes one, and the atlas takes the input's grid.
+fn voxel_to_voxel(p: &mut Process, atlas: &Atlas, lta: Lta, m: &Mri) -> Result<Way, Stop> {
+    let atlas = space_of(atlas);
     let kind = lta.kind;
     let first = lta.xforms.into_iter().next().ok_or(CRASHED)?;
     let matrix = first.m_l.ok_or(CRASHED)?;
     if kind == lta_type::LINEAR_VOX_TO_VOX {
-        return Ok(Way { volume, matrix });
+        return Ok(Way {
+            volume: atlas,
+            matrix,
+        });
     }
-    let _ = (m, &FS_1668);
-    Err(CRASHED)
+    p.put_out(b"INFO: original RAS-to-RAS transform\n");
+    p.matrix_print(Some(false), Some(&matrix), 5);
+    let mut volume = m.geom.clone();
+    if volume.c != first.dst.c {
+        let reproduce = p.mode().reproduce();
+        let what = if reproduce {
+            "the input's centre"
+        } else {
+            "the target's centre"
+        };
+        p.note(&FS_1668, what);
+        if !reproduce {
+            volume.c = first.dst.c;
+        }
+    }
+    let from_ras = p.extract_i_to_r(&volume)?;
+    let from_ras = p.inverse_of(&from_ras)?.ok_or(Stop::Exit(1))?;
+    let to_ras = p.extract_i_to_r(&m.geom)?;
+    let half = product(p, &matrix, &to_ras)?;
+    let matrix = product(p, &from_ras, &half)?;
+    p.put_out(b"INFO: modified VOX-to-VOX transform\n");
+    p.matrix_print(Some(false), Some(&matrix), 5);
+    let sides = [
+        ("width", atlas.width, volume.width),
+        ("height", atlas.height, volume.height),
+        ("depth", atlas.depth, volume.depth),
+    ];
+    for (what, from, to) in sides.into_iter().filter(|s| s.1 != s.2) {
+        p.put_out(format!("gca {what} modified from {from} to {to}\n").as_bytes());
+    }
+    let sizes = [
+        ("xsize", atlas.xsize, volume.xsize),
+        ("ysize", atlas.ysize, volume.ysize),
+        ("zsize", atlas.zsize, volume.zsize),
+    ];
+    for (what, from, to) in sizes.into_iter().filter(|s| s.1 != s.2) {
+        let text = format!("gca {what} modified from %.3f to %.3f\n");
+        p.put_out(&doubles(&text, &[from, to].map(f64::from)));
+    }
+    Ok(Way { volume, matrix })
 }
 
 /// §3 to §5: the brain of a volume of bytes; none where it was not found.
@@ -243,23 +309,33 @@ fn strip(
     let size: Size = [g.width, g.height, g.depth].map(|n| n.max(0) as usize);
     let input = &m.voxels.as_deref().ok_or(CRASHED)?[..size.iter().product()];
     let mut v = input.to_vec();
+    let mut weighted = None;
     if let (Some(guide), Some(weight)) = (guide, o.weight.filter(|&w| w != 0.0)) {
         p.put_out(b"Weighting the input with atlas information before watershed\n");
         guide.weigh(&mut v, size, weight, threads);
+        weighted = (o.weighted && o.template != Template::None).then(|| v.clone());
     }
     let Some(found) = basins::find(p, o, &mut v, size, guide, m, threads)? else {
         return Ok(None);
     };
-    let on = if o.template == Template::None {
-        alone(&found, &v, size)
+    let result = if o.template == Template::None {
+        let on = alone(&found, &v, size);
+        input.iter().zip(on).map(|(v, on)| v * on).collect()
     } else {
-        fitted::fitted(p, o, &found, [input, &v], size, m, guide, threads)?
+        drop(v);
+        let subject = fitted::Subject {
+            options: o,
+            found: &found,
+            input,
+            volume: m,
+            guide,
+            threads,
+        };
+        fitted::fitted(p, &subject, size, weighted)?
     };
     let mut out = crate::voxels::like(p, m, types::UCHAR, 1)?;
     let voxels = out.voxels.as_deref_mut().ok_or(CRASHED)?;
-    for ((to, v), on) in voxels.iter_mut().zip(input).zip(on) {
-        *to = v * on;
-    }
+    voxels[..result.len()].copy_from_slice(&result);
     Ok(Some(out))
 }
 

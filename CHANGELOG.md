@@ -12,13 +12,21 @@ The changes on `main` since 0.1.0rc1, for the next release.
 
 ### Added
 
-- **`larmorprepx` runs the anatomy and the functional images** (a preview: `larmorprepx BIDS_DIR OUTPUT_DIR participant`; it does not run `recon-all` and writes no report yet):
+- **`larmorprepx` runs the anatomy and the functional images** (a preview: `larmorprepx BIDS_DIR OUTPUT_DIR participant`; it writes no report yet):
   fMRIPrep's words where the meaning is the same, a run started again goes on from its results, and one participant that fails does not stop the others. One T1w reference, the brain,
   its tissues and the registration to the output spaces; for every functional run its reference, head motion, slice timing, field map, registration to the T1w, several echoes combined, each volume interpolated
-  once into every output space, and the confounds; the derivatives with fMRIPrep's names. With finished FreeSurfer reconstructions (`--fs-subjects-dir`) also the surfaces, the registration on the
-  cortex' boundary and CIFTI files on fsLR (`--cifti-output`; by the way of fMRIPrep's `--no-msm`, so not vertex by vertex its usual ones). Participants and runs go side by side within `--n-threads` and `--mem`. `--releases fmriprep-25.2.6` follows the releases inside that fMRIPrep where the steps changed since
+  once into every output space, and the confounds; the derivatives with fMRIPrep's names. With `--fs-reconall` it reconstructs the cortex itself: FreeSurfer's `recon-all` (the classic stream, larmorx's replica: the package `larmorx-freesurfer`, and FreeSurfer's atlases in `FREESURFER_HOME`)
+  with larmorprepx's brain mask, a T2w or FLAIR image for the outer surface, kept in the output's `sourcedata/freesurfer`; a run that is stopped goes on where it was. With these or finished reconstructions (`--fs-subjects-dir`) also the surfaces, the registration on the
+  cortex' boundary and CIFTI files on fsLR (`--cifti-output`), where the way to fsLR is refined by the folds with larmorx's own registration in the place of fMRIPrep's MSM (`--no-msm`: without it), and the functional images on
+  FreeSurfer's surfaces and other templates' as GIFTI files (`--output-spaces fsnative fsaverage5 onavg:den-10k`, `--medial-surface-nan`). Participants and runs go side by side within `--n-threads` and `--mem`. `--releases fmriprep-25.2.6` follows the releases inside that fMRIPrep where the steps changed since
   ([docs/larmorprepx/design.md](docs/larmorprepx/design.md)), compared with recorded fMRIPrep runs step by step
   ([docs/larmorprepx/comparison.md](docs/larmorprepx/comparison.md)).
+
+- **The files from outside, by one service** (`larmorx fetch`, `lx.fetch`, `lx.assets`; [docs/api/fetch.md](docs/api/fetch.md)): the atlases and
+  standard images that programs need are fetched by each program at its first use, or all at once by `larmorx fetch all`; `larmorx
+  fetch` lists them with their sizes, owners and licences, `--check` computes every checksum again. A stopped download goes on
+  where it ended, several programs may ask at once, `LARMORX_OFFLINE=1` forbids downloads. The standalone program fetches too
+  (until now the Python package alone did). FreeSurfer's 109 files of recon-all's classic stream are in it.
 
 - **FreeSurfer's topology correction** (`larmorx freesurfer mris_fix_topology`, `lx.freesurfer.mris_fix_topology`
   ([docs/api/freesurfer-mris-fix-topology.md](docs/api/freesurfer-mris-fix-topology.md))): the holes and handles of the cortex's first
@@ -31,6 +39,15 @@ The changes on `main` since 0.1.0rc1, for the next release.
   `mris_euler_number`, `mris_defects_pointset`; the same names in `lx.freesurfer`): the surface cut out of a volume, its largest part
   kept, its holes counted, its defects as points. Clean rooms (`crates/larmorx-fs-topology`), every option and format of FreeSurfer's
   programs. *Experimental*; first times: 0.02 to 0.08 s each where FreeSurfer takes 0.7 to 1.6 s.
+
+- **Crossing faces drawn apart, and another way to close holes** (`larmorx freesurfer mris_remove_intersection`, `mris_topo_fixer`; the
+  same names in `lx.freesurfer`): the faces of a surface that cut each other found and moved apart, a map of them, the notches and the
+  sharp folds; and the handles of a cortex's first surface cut open along loops of its own faces (recon-all's `-use-new-fixer`). Clean
+  rooms (`crates/larmorx-fs-topology`), every option of FreeSurfer's programs. With `--upstream-defects reproduce` recon-all's calls of
+  the first give FreeSurfer's file; the second finds FreeSurfer's loops: on small surfaces the same bytes, on six whole hemispheres the
+  same faces and vertices within two last digits, on two others another loop at a few holes, within what another seed changes in FreeSurfer's
+  own surface. *Experimental*; first times on a busy machine: 0.1 to 2 s where FreeSurfer takes 2 to
+  57, and 6 to 24 s a hemisphere on four threads or eight where it takes 112 to 366.
 
 - **A surface registration of LARMORX's own**, in MSM's place: `larmorx surface register`,
   `lx.surface.register` ([docs/api/surface-register.md](docs/api/surface-register.md)). It lays a person's
@@ -151,7 +168,8 @@ The changes on `main` since 0.1.0rc1, for the next release.
   Its other options are there too: recon-all's longitudinal call, which starts from the morph of the subject's template (19 s on four
   threads for one head; FreeSurfer 26 min), atlases of several images, the atlas matched in other ways, the terms recon-all leaves out, and
   the morph written as a volume (`.mgz`, NIfTI), and enlarged ventricles registered first (`-bigventricles`). Every option is there; on
-  small heads they give FreeSurfer's files, the nodes to 0.0002 voxel where the steps have a fixed size, to 0.02 where a search finds them.
+  small heads they give FreeSurfer's files, the nodes to 0.0002 voxel where the steps have a fixed size, to 0.02 where a search finds them; on
+  whole heads with `-bigventricles` larmorx's runs lie no further from FreeSurfer's than FreeSurfer's from each other.
 - **FreeSurfer's affine registration to its atlas** (`larmorx freesurfer mri_em_register`,
   `lx.freesurfer.mri_em_register`): the transforms recon-all's skull stripping and subcortical steps start from. A clean
   room of the whole program (`crates/larmorx-fs-atlas`, Apache-2.0), experimental, that takes seconds where FreeSurfer's
@@ -219,6 +237,9 @@ The changes on `main` since 0.1.0rc1, for the next release.
   instead of minutes. Surfaces (`--annot`, `--slabel`) are not there yet.
 - **FreeSurfer's `mri_segreg`** (`larmorx freesurfer mri_segreg`, `lx.freesurfer.mri_segreg`): a clean room of the program that registers
   a volume by the contrast across the white surface (`bbregister` runs it twice): FreeSurfer's numbers, about ten times faster on one thread.
+- **FreeSurfer's `mri_fwhm`** (`larmorx freesurfer mri_fwhm`, `lx.freesurfer.mri_fwhm`): a clean room of the program that measures how smooth a functional series is and smooths a volume by
+  a width or to one: its volumes, numbers, reports and lines are FreeSurfer's; a series of 240 volumes smoothed to 8 mm takes 2.4 s on one thread where FreeSurfer takes 129 s. By default a mask
+  that was saved with another voxel size than the series no longer spoils the smoothing.
 - **FreeSurfer's `mri_surfcluster`** (`larmorx freesurfer mri_surfcluster`, `lx.freesurfer.mri_surfcluster`): a clean room of the program that finds the clusters of a map on a surface and
   gives them their probabilities, by simulations or by random fields: its table, maps, labels and lines are FreeSurfer's, ten to thirty times faster on one thread. With `--fwhm` the maps
   have the table's numbers by default (FreeSurfer's keep another order).
@@ -249,6 +270,9 @@ The changes on `main` since 0.1.0rc1, for the next release.
   FreeSurfer's own sphere bit for bit with `upstream_defects="reproduce"` and for every other option: several fields at once, the medial
   wall left out (`-annot`), labels a classifier holds in place (`-L`), FreeSurfer's older search for the first rotation; `-w`'s log and
   files from the specification.
+- The clean rooms of FreeSurfer's `mris_sphere` and `mris_register` need 13 to 22 % less processor time on four and eight threads (a first
+  estimate on a busy machine; on one thread no gain is shown), every surface the same bit for bit. `mris_register` with a template of too few frames ends with an
+  error that says so (FS-2342; FreeSurfer reads memory past the map).
 - **FreeSurfer's `mris_remesh`** (`larmorx freesurfer mris_remesh`, `lx.freesurfer.mris_remesh`): a clean room of the program that makes a
   surface's triangles even (recon-all's `?h.orig`), with every option. FreeSurfer's own surface, every coordinate and triangle, by default too,
   in about a tenth of its time on one thread (a first estimate on a busy machine).
@@ -284,6 +308,9 @@ The changes on `main` since 0.1.0rc1, for the next release.
 - **`mri_segstats --annot` and `--slabel`** (the areas of a surface's regions or of one label), **`mri_fill -topofix` and `-atlas`** (the
   ventricles by an atlas): every option of `mri_fill` is there now. A subsampled robust registration (`--subsample`, sMRIPrep's and
   recon-all's call for several T1-weighted images) takes each voxel's own place, which FreeSurfer halves (FS-1062).
+- **FreeSurfer's `mri_watershed`** (`larmorx freesurfer mri_watershed`, `lx.freesurfer.mri_watershed`): a clean room of recon-all's skull strip,
+  with FreeSurfer's brain, voxel for voxel, its surfaces of the skull and the scalp and its tissue labels, six times faster and in a quarter of
+  its memory.
 - **FreeSurfer's `mri_coreg`** (`larmorx freesurfer mri_coreg`): a clean room of the program that starts fMRIPrep's
   registration of a functional run to the anatomy, with FreeSurfer's registration, every number, in about a twenty-fifth of
   its time on the same count of threads. `mri_binarize --surf` writes GIFTI surfaces.

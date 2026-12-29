@@ -1,11 +1,11 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Real calls of `mri_vol2surf`, `mri_surf2surf`, `mri_label2vol`, `mris_preproc` and `mri_surfcluster`, FreeSurfer's program beside a candidate. `mri_vol2surf`: fMRIPrep's of a whole
+"""Real calls of `mri_vol2surf`, `mri_surf2surf`, `mri_label2vol`, `mris_preproc`, `mri_surfcluster` and `mri_fwhm`, FreeSurfer's program beside a candidate. `mri_vol2surf`: fMRIPrep's of a whole
 functional series on the subject's own vertices, on fsaverage5's and on fsaverage's, and recon-all's (inside `pctsurfcon`). `mri_surf2surf`
 (`--program`): the thickness on fsaverage as `mris_preproc` takes it, recon-all's `-qcache` smoothing, a parcellation from fsaverage, a
 surface moved into a functional image's space, functional series on the cortex mapped and smoothed. `mri_label2vol`: the parcellated
 segmentation on a functional image's grid by both ways and back on the anatomical one, a parcellation and the cortex' label along the
 normals, the ribbon filled; `mris_preproc`'s: groups of the heads on `fsaverage`; `mri_surfcluster`'s: the clusters of the heads' and
-`fsaverage`'s own measures.
+`fsaverage`'s own measures; `mri_fwhm`'s: fMRIPrep's functional series measured, smoothed and smoothed to a width, volumes filtered.
 
     python -P samples.py make                       # what the calls need beside heads.py's heads (copies, links): once
     python -P samples.py compare --candidate '...' [--threads 1,4] [--calls sub-01.own]   # every file and line
@@ -29,6 +29,7 @@ import time
 from pathlib import Path
 
 from larmorx_validation.oracle_cache.store import workspace
+from larmorx_validation.parity import freesurfer_fwhm as width_suite
 from larmorx_validation.parity import freesurfer_mris_preproc as group_suite
 from larmorx_validation.parity import freesurfer_surfcluster as cluster_suite
 from larmorx_validation.parity.freesurfer_lines import undated
@@ -143,6 +144,25 @@ def cluster_calls() -> dict[str, str]:
     return out
 
 
+def width_calls() -> dict[str, str]:
+    """`mri_fwhm`'s: a functional series measured within its brain mask, smoothed by a width and to one, its median and a motion blur; a
+    head's anatomical volume smoothed and filtered."""
+    out = {}
+    for s, series in SERIES.items():
+        mask = str(series).replace("desc-preproc_bold", "desc-brain_mask")
+        start = f"--i {series} --mask {mask}"
+        out[f"{s}.measured"] = f"{start} --detrend 2 --sum @/s --ar1 @/a.mgh --fwhmvol @/v.mgh"
+        out[f"{s}.smoothed"] = f"{start} --so --fwhm 6 --o @/out.mgh"
+        if s != "sub-16":
+            out[f"{s}.to-width"] = f"{start} --to-fwhm 8 --to-fwhm-tol .1 --to-fwhm-file @/t --o @/out.mgh"  # fmt: skip
+            out[f"{s}.median"] = f"--i {series} --so --median 3 --o @/out.mgh"
+            out[f"{s}.motion"] = f"--i {series} --so --mb-rad 3 2 --o @/out.mgh"
+        head = ROOT / "heads" / s / "mri"
+        out[f"{s}.anatomy"] = f"--i {head}/orig.mgz --so --fwhm 6 --o @/out.mgz"
+        out[f"{s}.anatomy-median"] = f"--i {head}/orig.mgz --so --median 5 --o @/out.mgz"
+    return out
+
+
 def make() -> None:
     runs = workspace() / "oracles/freesurfer-8.2.0/runs"
     for s in SERIES:
@@ -203,6 +223,8 @@ def run(
         for p in folder.iterdir()
         if p.name not in ("said", "peak")
     }
+    if "mri_fwhm" in command[-1]:
+        files = {n: width_suite.report(b) for n, b in files.items()}
     if "mri_surfcluster" in command[-1]:
         text = re.sub(r"\S*bin/(?=mri_surfcluster)", "", text)
         files = {n: cluster_suite.table(b) for n, b in files.items()}
@@ -264,6 +286,7 @@ if __name__ == "__main__":
             "mri_label2vol",
             "mris_preproc",
             "mri_surfcluster",
+            "mri_fwhm",
         ),
         default="mri_vol2surf",
     )
@@ -277,6 +300,7 @@ if __name__ == "__main__":
         "mri_label2vol": volume_calls,
         "mris_preproc": group_calls,
         "mri_surfcluster": cluster_calls,
+        "mri_fwhm": width_calls,
     }.get(o.program, calls)()
     chosen = [
         c for c in all_calls if not o.calls or any(c.startswith(x) for x in o.calls.split(","))

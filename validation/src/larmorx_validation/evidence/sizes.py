@@ -92,6 +92,15 @@ PAGE_BUDGETS: dict[str, tuple[int, str]] = {
         "at slightly different matrices and the default's image is stored in full beside the "
         "reproduce mode's, no longer as the same values (the page went from 36 to about 42 MB)",
     ),
+    "freesurfer-surface-labels": (
+        12_000_000,
+        "two programs on one page, their labels and areas on whole surfaces of two heads that the "
+        "reader turns, at full resolution (10.6 MB)",
+    ),
+    "freesurfer-surface-measures": (
+        10_000_000,
+        "four programs on one page, each with a whole surface's map at full resolution (8.3 MB)",
+    ),
 }
 
 

@@ -6,16 +6,18 @@ use std::time::Instant;
 
 use larmorx_core::defects::{FS_910, FS_1861, FS_1862};
 use larmorx_fs_core::{Process, Stop, sse};
+use larmorx_fs_surf::mesh::Order;
 use larmorx_fs_surf::patches::Patches;
 use larmorx_fs_surf::shape::{Four, Shape};
 use larmorx_fs_surf::threads::filled;
 
+use super::buckets::Buckets;
 use super::edges::Edges;
 use super::grid::Voxel;
 use super::moves::{self, Layout, Tries};
 use super::packs::Packs;
 use super::points::Points;
-use super::pull::{Errors, Field, Other, Sources, Stand, Terms, errors, pull};
+use super::pull::{Errors, Field, Other, Rings, Sources, Stand, Terms, errors, pull};
 use super::targets::Target;
 use super::{refuse, text};
 
@@ -93,6 +95,32 @@ fn tell_halving(p: &mut Process, (now, last): (&Errors, &Errors), times: i32, dt
 pub(crate) struct Held {
     pub skin: Option<Patches>,
     pub layout: Layout,
+    pub stood: Stood,
+}
+
+/// Where the vertices stood when the surface was last measured as a whole, unless that moved some of them, and which stayed then.
+pub(crate) type Stood = Option<(Vec<Four>, Vec<bool>)>;
+
+/// Everything of FreeSurfer's metric properties this program looks at (it never asks for the distances). FreeSurfer computes them again and
+/// again; where no vertex has moved since the last time, and none that stayed then is free now (it kept its old normal), they are what they
+/// were. Who measures the surface in another way sets `stood` to none.
+pub(crate) fn measure_whole(p: &mut Process, s: &mut Shape, stood: &mut Stood) -> Result<(), Stop> {
+    let same = stood.as_ref().is_some_and(|(at, still)| {
+        *at == s.at
+            && still
+                .iter()
+                .enumerate()
+                .all(|(v, was)| !was || s.is_ripped(v))
+    });
+    if same {
+        return Ok(());
+    }
+    let before = s.at.clone();
+    s.measure_but_distances(p)?;
+    // (a vertex without a normal is moved: the next time it may have one)
+    let still = (0..s.vertices()).map(|v| s.is_ripped(v)).collect();
+    *stood = (s.at == before).then_some((before, still));
+    Ok(())
 }
 
 /// The free vertices' normals and the surface's area where it is now: all that a step needs of FreeSurfer's metric properties.
@@ -116,7 +144,7 @@ fn measure(p: &mut Process, s: &mut Shape, skin: Option<&mut Patches>) -> Result
         }
     }
     // (a vertex without a normal, which FreeSurfer moves)
-    s.measure(p)
+    s.measure_but_distances(p)
 }
 
 /// Moves the surface at one scale; `count`: the steps made at the scales before, and with these. Gives the vertices' places at the last pull.
@@ -178,15 +206,18 @@ pub(crate) fn position<T: Voxel>(
     if s.at.iter().any(|q| q[..3].iter().any(|c| !c.is_finite())) {
         return Err(refuse(p, "a vertex of the surface has no place"));
     }
-    s.measure(p)?;
+    measure_whole(p, s, &mut held.stood)?;
+    // T:p-measure
     let first_area = s.totals.area;
     let packs = Packs::new(s);
-    let rings = (held.skin.as_ref())
-        .filter(|_| scale.averages > 0)
-        .and_then(|skin| {
-            let order = skin.arrangement.order.clone();
-            Packs::first_rings(s, &order).map(|packs| (order, packs))
-        });
+    let rings = (scale.averages > 0).then(|| {
+        let order = match &held.skin {
+            Some(skin) => skin.arrangement.order.clone(),
+            None => Order::new((0..s.vertices() as u32).collect()),
+        };
+        Rings::new(s, order)
+    });
+    // T:p-packs
     let mut stand = Stand::default();
     let measured =
         |p: &mut Process, s: &Shape, stand: &mut Stand, points: &mut Option<&mut Points>| {
@@ -206,6 +237,11 @@ pub(crate) fn position<T: Voxel>(
     };
     let (sse, rms) = numbers(&last);
     p.put_out(format!("000: dt: 0.0000, sse={sse}, rms={rms}\n").as_bytes());
+    // (the other surface does not move)
+    let other = other.map(|o| {
+        let listed = |v: usize| !s.is_ripped(v);
+        (o, Buckets::new(&o.at, 1.0, listed, s.threads))
+    });
     let mut dt = FIRST;
     let mut halvings = 0;
     let mut tries = Tries::new(
@@ -233,7 +269,7 @@ pub(crate) fn position<T: Voxel>(
                 targets,
                 sigma: scale.sigma,
                 first_area,
-                other,
+                other: other.as_ref(),
                 refused,
                 averages: scale.averages,
                 edges,
@@ -324,8 +360,10 @@ pub(crate) fn position<T: Voxel>(
             break;
         }
     }
+    // T:other
     // (the areas too, which the steps did without)
-    s.measure(p)?;
+    measure_whole(p, s, &mut held.stood)?;
+    // T:p-last
     p.put_out(
         format!(
             "positioning took {} minutes\n",

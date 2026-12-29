@@ -16,6 +16,8 @@
 //!   [`vnl_eigen`]: vnl's symmetric and real eigensystems (EISPACK); [`vnl_fixed`]: vnl's
 //!   closed-form determinants and inverses of small matrices; [`vnl_random`]: vnl's
 //!   subtract-with-borrow random numbers (FreeSurfer's `-seed` generator).
+//! - [`assets`]: the files from outside that programs need (atlases, standard images): one table, and one
+//!   service that finds them or fetches them.
 //! - [`cscan`]: C's `sscanf` conversions `%lf` and `%d` and `strtod`, as the C library reads them.
 //! - [`drand48`]: POSIX's 48-bit random numbers, as the C library gives them.
 //! - [`glibc_random`]: the C library's `rand`, `srand`, `random` and `srandom`, as glibc 2.35
@@ -49,6 +51,7 @@
 pub mod affine;
 pub mod alloc;
 pub mod array;
+pub mod assets;
 pub mod cfmt;
 pub mod cli;
 pub mod cplx;

@@ -8,8 +8,8 @@
 #![allow(clippy::needless_range_loop)]
 
 use larmorx_fs_surf::lanes::{LANES, Many, Number, Triple};
-use larmorx_fs_surf::mesh::Order;
 use larmorx_fs_surf::shape::{Four, Shape};
+use larmorx_fs_surf::threads::{each, pieces};
 
 /// The most neighbours a vertex of a pack may have; the few with more are worked on one by one.
 pub(crate) const MOST: usize = 48;
@@ -27,6 +27,7 @@ pub(crate) struct Pack {
     pub both: [f32; LANES],
 }
 
+#[derive(Default)]
 pub(crate) struct Packs {
     pub packs: Vec<Pack>,
     places: Vec<[u32; LANES]>,
@@ -37,13 +38,38 @@ pub(crate) struct Packs {
 impl Packs {
     /// The free vertices of the surface.
     pub fn new(s: &Shape) -> Packs {
+        const SOME: usize = 256 * LANES;
+        let mut made: Vec<Packs> = Vec::new();
+        made.resize_with(s.vertices().div_ceil(SOME), Packs::default);
+        each(s.threads, pieces(&mut made, 1), |(k, to)| {
+            to[0] = Packs::some(s, k * SOME..s.vertices().min((k + 1) * SOME));
+        });
+        let mut all = Packs {
+            packs: Vec::with_capacity(s.vertices().div_ceil(LANES)),
+            places: Vec::with_capacity(made.iter().map(|m| m.places.len()).sum()),
+            apart: Vec::new(),
+        };
+        for m in made {
+            let before = all.places.len() as u32;
+            all.packs.extend(m.packs.iter().map(|p| Pack {
+                start: p.start + before,
+                ..*p
+            }));
+            all.places.extend_from_slice(&m.places);
+            all.apart.extend_from_slice(&m.apart);
+        }
+        all
+    }
+
+    /// Those of some numbers, from a multiple of sixteen on.
+    fn some(s: &Shape, some: std::ops::Range<usize>) -> Packs {
         let n = s.vertices();
         let mut packs = Packs {
-            packs: Vec::with_capacity(n.div_ceil(LANES)),
+            packs: Vec::with_capacity(some.len().div_ceil(LANES)),
             places: Vec::new(),
             apart: Vec::new(),
         };
-        for first in (0..n).step_by(LANES) {
+        for first in some.step_by(LANES) {
             let mut pack = Pack {
                 near_rows: 0,
                 rows: 0,
@@ -82,44 +108,6 @@ impl Packs {
             packs.packs.push(pack);
         }
         packs
-    }
-
-    /// The free vertices with their first ring only, numbered by `order`: a vertex's neighbours then stand close to it in memory. `None`
-    /// when one has more than [`MOST`].
-    pub fn first_rings(s: &Shape, order: &Order) -> Option<Packs> {
-        let n = s.vertices();
-        let mut packs = Packs {
-            packs: Vec::with_capacity(n.div_ceil(LANES)),
-            places: Vec::with_capacity(n.div_ceil(LANES) * 8),
-            apart: Vec::new(),
-        };
-        for (b, own) in order.old_of().chunks(LANES).enumerate() {
-            let mut rings: [&[u32]; LANES] = [&[]; LANES];
-            for (ring, &v) in rings.iter_mut().zip(own) {
-                if !s.is_ripped(v as usize) {
-                    *ring = s.rings.within(v as usize, 1);
-                }
-            }
-            let rows = rings.iter().map(|r| r.len()).max().unwrap_or(0);
-            if rows > MOST {
-                return None;
-            }
-            let near = std::array::from_fn(|l| rings[l].len() as f32);
-            packs.packs.push(Pack {
-                near_rows: rows as u8,
-                rows: rows as u8,
-                start: packs.places.len() as u32,
-                near,
-                both: near,
-            });
-            for r in 0..rows {
-                packs.places.push(std::array::from_fn(|l| {
-                    let own = (b * LANES + l).min(n - 1) as u32;
-                    rings[l].get(r).map_or(own, |&w| order.new_of()[w as usize])
-                }));
-            }
-        }
-        Some(packs)
     }
 
     /// The places of a pack's first `rows` rows.

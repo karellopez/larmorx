@@ -1007,3 +1007,11 @@ width found on the processor just before.
 before otherwise), and `math::log1p_in_place` is new: CORE-MATH's fast path of `log1p` for values below 2^-12 in
 magnitude, four or eight at a time, `log1p` itself for the rest. Both have the scalar functions' bits for every value
 (`in_place_copies_are_the_scalar_functions`; the exponential's 2^32 random values again, 2026-12-22).
+
+## The files fetched from outside (`src/assets/`; 2026-12-28)
+
+larmorx's own code, ported from nothing: the table of the files that programs need and larmorx never ships
+(`table.rs`, `freesurfer.rs`: names, sizes, SHA-256, addresses, owners and licences, facts about files), the
+service that finds or fetches them (`mod.rs`), the downloads by the platform's `curl`, `wget` or Python as a child
+process (`download.rs`), and the reader of compressed tar archives (`archive.rs`; its header reading was
+`crates/larmorx-fsl/src/data.rs`'s, 2026-11-05).

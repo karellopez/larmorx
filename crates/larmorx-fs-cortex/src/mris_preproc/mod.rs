@@ -20,7 +20,7 @@ use larmorx_core::defects::{
     Defect, FS_1274, FS_1277, FS_2375, FS_2394, FS_2395, FS_2396, FS_2397, FS_2398, UpstreamDefects,
 };
 use larmorx_fs_core::clib::strerror;
-use larmorx_fs_core::files::path_of;
+use larmorx_fs_core::files::{Here, path_of};
 use larmorx_fs_core::io::errno_of;
 use larmorx_fs_core::romp::thread_count;
 use larmorx_fs_core::version::BUILD_STAMP;
@@ -707,11 +707,13 @@ impl<'a> Script<'a> {
         let shared = Arc::clone(&self.shared);
         let (next, over) = (AtomicUsize::new(0), AtomicBool::new(false));
         let (send, receive) = mpsc::channel();
+        let here = Here::now();
         let (status, turn, before) = std::thread::scope(|scope| {
             for _ in 0..many {
                 let (send, env, shared, sampled) = (send.clone(), &env, &shared, &sampled);
-                let (next, over) = (&next, &over);
+                let (next, over, here) = (&next, &over, here.clone());
                 scope.spawn(move || {
+                    here.stay();
                     while !over.load(Ordering::Relaxed) {
                         let k = next.fetch_add(1, Ordering::Relaxed);
                         let Some(plan) = plans.get(k) else { break };

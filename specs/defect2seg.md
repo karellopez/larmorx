@@ -152,6 +152,7 @@ the recordings' `es_ES` writes `0,40`).
 
 ## 8. Validation plan
 
+- The open probe `validation/investigations/freesurfer-small-scripts-probe` (`calls/defect2seg.txt`: 24 calls with FreeSurfer's answers, the three programs by stand-ins: options, checks, the order of the steps, each failure, the log).
 - The 12 recorded steps (`oracles/freesurfer-8.2.0/runs/*-{classic,v8}`, step `defect2seg`) through
   the replay tool: labels and point sets identical; `surface.defects.mgz`'s voxels identical (its
   colour table draws random colours, FreeSurfer's FS-04: two official runs differ); the log the

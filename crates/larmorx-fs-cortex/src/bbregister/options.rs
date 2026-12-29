@@ -136,7 +136,7 @@ impl Options {
             coreg_parameters: None,
             coreg_mask: true,
             fsl_parameters: w("6"),
-            fsl_bet: true,
+            fsl_bet: false,
             fsl_swap: false,
             spm_nii: false,
             first_target: w("brainmask"),

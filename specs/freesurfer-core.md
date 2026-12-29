@@ -440,7 +440,7 @@ platform `Linux`; compiler `GCC` `8.4.0` (**(observed)** `versionstrings`, `alli
 
 - **Version options** (most programs handle them first): `--version` and `-version` match as
   **prefixes** (`--versionx` counts), `--all-info` and `-all-info` exactly (`-all-infox` does not). A
-  version option writes `<name> freesurfer 8.2.0` + `\n` on standard output, `<name>` the name the
+  version option writes `<name> freesurfer 8.2.0` + `\n` on standard output, written out at once (before a message on standard error that follows; the all-info line too), `<name>` the name the
   program passes (`mri_info` for `mri_info`); an all-info option writes one line: `ProgramName:
   <name>  ProgramArguments: <the arguments, the program as it was started (its first argument)
   first, one space apart>

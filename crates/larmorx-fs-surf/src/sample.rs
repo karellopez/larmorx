@@ -5,6 +5,7 @@
 
 use larmorx_core::defects::{FS_974, FS_975, FS_976, FS_977};
 use larmorx_fs_core::clib::atoi;
+use larmorx_fs_core::files::path_of;
 use larmorx_fs_core::mri::geom::DIAG_SHOW;
 use larmorx_fs_core::process::{DIAG_HEARTBEAT, DIAG_VERBOSE, Process, Stop, codes};
 
@@ -699,7 +700,7 @@ impl Shape {
             t += &format!("{j}: {w}, {}\n", text("%f", d[i].into()));
         }
         // (FreeSurfer says nothing of a file that cannot be made)
-        let _ = std::fs::write(format!("v{number}.log"), t);
+        let _ = std::fs::write(path_of(format!("v{number}.log").as_bytes()), t);
         Ok(())
     }
 }

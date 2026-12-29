@@ -334,7 +334,8 @@ pub(crate) fn by_tissue(
         }
     }
     let [csf, gray, white] = scales;
-    let between = |a: f32| a * gray + (1.0 - a) * white;
+    // (in double precision, kept in single: the means' last bits show it)
+    let between = |a: f64| (a * f64::from(gray) + (1.0 - a) * f64::from(white)) as f32;
     for &l in &labels {
         let most = mode(p, atlas, &|v| v == l);
         if most <= 0 {
@@ -356,7 +357,8 @@ pub(crate) fn by_tissue(
                 "{} ({l}): scaling by {} = {} (was {})",
                 label_name(i32::from(l)),
                 f("%2.2f", f64::from(scale)),
-                f("%2.1f", f64::from(scale) * f64::from(most)),
+                // (a single-precision product: 0.85 x 25 is told as 21.2)
+                f("%2.1f", f64::from(scale * most as f32)),
                 f("%2.1f", f64::from(most))
             ),
         );

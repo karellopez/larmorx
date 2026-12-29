@@ -371,6 +371,33 @@ PAGES = [
         ],
     ),
     (
+        "/evidence/freesurfer-mris-autodet-gwstats/",
+        "mris_autodet_gwstats",
+        "freesurfer",
+        [
+            ("replica", "freesurfer-mris-autodet-gwstats", "experimental", None, None),
+            ("clean room", "freesurfer-gwstats", "experimental", None, None),
+        ],
+    ),
+    (
+        "/evidence/freesurfer-mris-place-surface/",
+        "mris_place_surface",
+        "freesurfer",
+        [
+            ("replica", "freesurfer-mris-place-surface", "experimental", None, None),
+            ("clean room", "freesurfer-place", "experimental", None, None),
+        ],
+    ),
+    (
+        "/evidence/freesurfer-mris-volmask/",
+        "mris_volmask",
+        "freesurfer",
+        [
+            ("replica", "freesurfer-mris-volmask", "experimental", None, None),
+            ("clean room", "freesurfer-volmask", "experimental", None, None),
+        ],
+    ),
+    (
         "/evidence/freesurfer-ribbon/",
         "The cortex and its regions as volumes",
         "freesurfer",
@@ -484,33 +511,6 @@ PAGES = [
                 None,
             ),
             ("mri_add_new_tp, clean room", "freesurfer-small-volumes", "experimental", None, None),
-        ],
-    ),
-    (
-        "/evidence/freesurfer-mris-autodet-gwstats/",
-        "mris_autodet_gwstats",
-        "freesurfer",
-        [
-            ("replica", "freesurfer-mris-autodet-gwstats", "experimental", None, None),
-            ("clean room", "freesurfer-gwstats", "experimental", None, None),
-        ],
-    ),
-    (
-        "/evidence/freesurfer-mris-place-surface/",
-        "mris_place_surface",
-        "freesurfer",
-        [
-            ("replica", "freesurfer-mris-place-surface", "experimental", None, None),
-            ("clean room", "freesurfer-place", "experimental", None, None),
-        ],
-    ),
-    (
-        "/evidence/freesurfer-mris-volmask/",
-        "mris_volmask",
-        "freesurfer",
-        [
-            ("replica", "freesurfer-mris-volmask", "experimental", None, None),
-            ("clean room", "freesurfer-volmask", "experimental", None, None),
         ],
     ),
 ]

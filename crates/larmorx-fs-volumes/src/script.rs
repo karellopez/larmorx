@@ -13,7 +13,7 @@ use std::sync::{Arc, Mutex};
 
 use larmorx_core::defects::FS_1278;
 use larmorx_fs_core::env::os_bytes;
-use larmorx_fs_core::files::{is_separator, path_of};
+use larmorx_fs_core::files::{Here, as_path, is_separator, path_of};
 use larmorx_fs_core::romp::thread_count;
 use larmorx_fs_core::{Process, Stop, system};
 
@@ -260,7 +260,7 @@ impl<'a> Script<'a> {
         };
         let args: Vec<OsString> = words[1..]
             .iter()
-            .map(|w| path_of(w).into_os_string())
+            .map(|w| as_path(w).into_os_string())
             .collect();
         let mut command = std::process::Command::new(program);
         command
@@ -268,7 +268,10 @@ impl<'a> Script<'a> {
             .stdin(std::process::Stdio::null())
             .env_clear();
         for (name, value) in self.p.env.iter() {
-            command.env(path_of(name), path_of(value));
+            command.env(as_path(name), as_path(value));
+        }
+        if let Some(folder) = Here::now().folder() {
+            command.current_dir(folder);
         }
         match command.output() {
             Err(e) => apart([words[0], b": ", reason(&e).as_bytes(), b".\n"].concat()),
@@ -285,9 +288,9 @@ impl<'a> Script<'a> {
     /// The first executable file of this name on the `PATH`.
     pub fn which(&self, name: &[u8]) -> Option<PathBuf> {
         let path = self.p.env.get("PATH")?;
-        let listed = std::env::split_paths(&path_of(path)).collect::<Vec<_>>();
+        let listed = std::env::split_paths(&as_path(path)).collect::<Vec<_>>();
         listed.into_iter().find_map(|folder| {
-            let plain = folder.join(path_of(name));
+            let plain = folder.join(as_path(name));
             let windows = plain.with_extension("exe");
             let there = |p: &Path| p.is_file() && executable(p);
             if there(&plain) {

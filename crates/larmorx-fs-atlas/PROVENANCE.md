@@ -77,6 +77,12 @@ The last three options follow the specification's §4.12 to §4.14 (relay 48): s
 then settled what the text left open: a voxel's class point is the one that holds its rounded prior point, the grid's
 faces keep their own direction in the ventricles' descent and in the new start's own steps, the change of a step is
 taken in single precision, and the first number of a ventricles' call is measured with the whole smoothness.
+Runs on whole heads (relay 49, `.../freesurfer-cleanroom-careg/tools/ventricles/`) settled where the ventricles are looked
+for: `v.mgz` is FreeSurfer's voxel for voxel in every call once the voxels follow the affine's own map, a class without
+training counts as none, a label's prior is read at the prior point that the node's place maps to, and a label not listed there
+counts `0.01 / total`. The other terms keep their weights in those descents, and a search along a direction that is no gradient
+tries every size until one lowers the energy. Random testing (`difftest/tools/freesurfer_careg_clean_room.py`) found the
+place of `-RH`'s line and the precision of the scale between two tissues.
 
 The prior of a label at a prior point is weighed by `specs/freesurfer-io.md` §132 item 6's rule (an unseen label
 `0.1 / total`; the spec's §3.3 since its relay 29).

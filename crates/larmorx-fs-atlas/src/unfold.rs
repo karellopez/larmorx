@@ -6,6 +6,7 @@
 //! the nodes it moves and those whose volumes that changes, with the same results as rounds over the
 //! whole grid (which this file's tests keep), node for node and bit for bit.
 
+use larmorx_core::defects::FS_2465;
 use larmorx_fs_core::Process;
 use rayon::prelude::*;
 
@@ -128,6 +129,12 @@ impl Reg<'_> {
         if n == 0 {
             return true;
         }
+        if !self.invalid.is_empty() {
+            p.note(
+                &FS_2465,
+                "an unfolding with an earlier morph: the grid's border",
+            );
+        }
         let mut say = |text: String| {
             p.put_out(text.as_bytes());
             p.put_out(b"\n");
@@ -232,10 +239,19 @@ impl Reg<'_> {
         let (a1, a2) = self.node_volumes(&self.pos, i / (ny * nz), (i / nz) % ny, i % nz);
         let (o1, o2) = (self.a1o[i], self.a2o[i]);
         // (a comparison with NaN, a volume the node does not have, is false)
-        let mask = (a1 <= 0.0 && o1 > 0.0) || (a2 <= 0.0 && o2 > 0.0);
+        let mask = (a1 <= 0.0 && o1 > 0.0)
+            || (a2 <= 0.0 && o2 > 0.0)
+            || (self.faces_in_mask && self.on_a_face(i));
         let below = a1 < 0.0 || a2 < 0.0;
         let negative = self.counts(i) && is_negative(a1, a2, o1, o2);
         u8::from(negative) * NEGATIVE + u8::from(mask) * MASK + u8::from(below) * BELOW
+    }
+
+    /// Whether node `i` lies on one of the grid's six faces.
+    fn on_a_face(&self, i: usize) -> bool {
+        let [nx, ny, nz] = self.dims;
+        let at = [(i / (ny * nz), nx), ((i / nz) % ny, ny), (i % nz, nz)];
+        at.iter().any(|&(v, n)| v == 0 || v + 1 == n)
     }
 
     /// Whether node `i` has neither parallelepiped (§4.4.1: area-invalid).

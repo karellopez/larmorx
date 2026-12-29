@@ -176,6 +176,10 @@ the clean-room generator; the user, decision log "No waiting for permissions").
   kept (`larmorx fetch fsl-standard` fetches ahead; `specs/bet.md` §5.4,
   `specs/standard_space_roi.md`); the main package ships none of them, and FSL's terms then bind
   the files' use, in either implementation.
+- **Every file fetched from outside** (2026-12-28; [api/fetch.md](api/fetch.md)): `larmorx_core::assets::table` names each one's owner and licence,
+  `larmorx fetch` and each download's line say them, and a `MANIFEST.tsv` lies beside the files in the data cache. The packages
+  hold none of them. The Talairach atlas's four files come without a licence statement: they are fetched from FreeSurfer's
+  server only, by the person who runs the program.
 - **FSL's `topup` settings files** (the user's decision of 2026-11-09; decision log, "FSL's
   `topup` settings files, a replica and a clean-room original"): `larmorx-nc`'s wheel also carries
   FSL 6.0.7.23's six `topup` settings files, `b02b0.cnf`, `b02b0_1.cnf`, `b02b0_2.cnf`,

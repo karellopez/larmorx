@@ -62,12 +62,12 @@ def step(ctx: core.Context, tool: str, program: str, case: str, run: str, which:
 
 
 def comparisons(ctx: core.Context, program: str, sides: list[Side], outs: list[Out], values: dict[str, dict[str, np.ndarray]],
-                effect: tuple[str, str] | None, tune: Callable[[list[dict]], list[dict]] | None = None, judge: Callable[[dict], dict | None] | None = None,
-                compact: bool = False) -> list[dict]:  # fmt: skip
+                effect: tuple[str, str] | None, compact: bool = False, tune: Callable[[list[dict]], list[dict]] | None = None,
+                judge: Callable[[dict], dict | None] | None = None) -> list[dict]:  # fmt: skip
     """Every comparison with its numbers and its maps, an output each. ``values``: run -> output -> array;
-    ``effect``: the words of FreeSurfer's output less its input (the run ``in``). ``tune``: a page's own list of comparisons, made of
-    the usual one; ``judge``: its verdict and reason (none: the usual ones) for a comparison with numbers that differ; ``compact``: a
-    distance's map is computed by the viewer, from the two surfaces."""
+    ``effect``: the words of FreeSurfer's output less its input (the run ``in``); ``compact``: a distance's map is computed
+    by the viewer, from the two surfaces. ``tune``: a page's own list of comparisons, made of the usual one; ``judge``: its
+    verdict and reason (none: the usual ones) for a comparison with numbers that differ."""
     diffs = fs.comparisons(program, sides, "fs")
     if tune:
         diffs = tune(diffs)
@@ -105,14 +105,14 @@ def example(ctx: core.Context, *, ex_id: str, program: str, tool: str, entry, si
             source: tuple[str, str, dict, str], outs: list[Out], runs: dict[str, dict[str, np.ndarray]], effect: tuple[str, str] | None,
             shape: str, paint: str, title: str, summary: str, shows: str | Callable[[dict], str], command: str, note: str, caption: str,
             facts: list[dict], side: str = "lateral", zoom: float = 1.0, vertex: int | None = None, lines: dict | None = None,
-            tables: list | None = None, tune: Callable[[list[dict]], list[dict]] | None = None, judge: Callable[[dict], dict | None] | None = None,
-            where: dict | None = None, times: str = "", names: dict[str, tuple[str, str]] | None = None, shown: tuple[list[str], list[str]] = ([], []),
-            cut: surface_cut.Cut | None = None) -> dict:  # fmt: skip
+            tables: list | None = None, cut: surface_cut.Cut | None = None, tune: Callable[[list[dict]], list[dict]] | None = None,
+            judge: Callable[[dict], dict | None] | None = None, where: dict | None = None, times: str = "",
+            names: dict[str, tuple[str, str]] | None = None, shown: tuple[list[str], list[str]] = ([], [])) -> dict:  # fmt: skip
     """The example's JSON. ``source``: the input panel's name, its line, its arrays and the shape it is drawn on; ``runs``:
-    a run's arrays (its outputs and its own paints); ``shows``: the sentence, or a function of the comparisons. ``tune`` and ``judge``:
+    a run's arrays (its outputs and its own paints); ``shows``: the sentence, or a function of the comparisons; ``cut``: the
+    image cut through the chosen vertex, with these surfaces' lines (a panel's or ``shapes:<id>``). ``tune`` and ``judge``:
     see :func:`comparisons`; ``where`` and ``times``: the facts on the call and its seconds when it is no recorded step; ``names``: a run's
-    own name and second line; ``shown``: further runs and comparisons that the page shows at first; ``cut``: the
-    image cut through the chosen vertex, with these surfaces' lines (a panel's or ``shapes:<id>``)."""
+    own name and second line; ``shown``: further runs and comparisons that the page shows at first."""
     info = entry.info()
     name, sub, arrays, on = source
     sf.add("in", "input", name, sub, arrays, shape=on)
@@ -120,7 +120,7 @@ def example(ctx: core.Context, *, ex_id: str, program: str, tool: str, entry, si
         label, line = (names or {}).get(s.label) or fs.label(program, s)
         sf.add(s.label, s.who, label, line, runs[s.label])
     diffs = comparisons(
-        ctx, program, sides, outs, {"in": arrays, **runs}, effect, tune, judge, sf.compact
+        ctx, program, sides, outs, {"in": arrays, **runs}, effect, sf.compact, tune, judge
     )
     by = {x["id"]: x for x in diffs}
     ports = [s.label for s in sides if s.who != "original" and s.mode == "fix"]

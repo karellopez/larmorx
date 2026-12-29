@@ -1,0 +1,40 @@
+{
+ "calls": {
+  "mri_watershed": {
+   "call": "mri_watershed -T1 -brain_atlas average/RB_all_withskull_2020_01_02.gca transforms/talairach_with_skull.lta T1.mgz out.mgz",
+   "load": 2.5205078125,
+   "threads": {
+    "1": {
+     "freesurfer": [
+      7536.074657924473,
+      7507.974
+     ],
+     "larmorx": [
+      1551.2582501396537,
+      1617.1449999999995
+     ]
+    },
+    "4": {
+     "freesurfer": [
+      7579.429717967287,
+      10116.726999999999
+     ],
+     "larmorx": [
+      1126.6733049415052,
+      1808.6710000000032
+     ]
+    },
+    "8": {
+     "freesurfer": [
+      7569.051128812134,
+      13191.909000000005
+     ],
+     "larmorx": [
+      1048.5346608329564,
+      1875.1260000000066
+     ]
+    }
+   }
+  }
+ }
+}

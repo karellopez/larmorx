@@ -237,7 +237,7 @@ pub fn max_prior_labels(atlas: &Atlas) -> Vec<u16> {
 }
 
 /// The first class of `label` at node-grid point `n` with at least one training sample.
-fn trained_class(atlas: &Atlas, n: usize, label: u16) -> Option<usize> {
+pub(crate) fn trained_class(atlas: &Atlas, n: usize, label: u16) -> Option<usize> {
     (atlas.class_start[n] as usize..atlas.class_start[n + 1] as usize)
         .find(|&c| atlas.class_label[c] == label && atlas.class_ntrain[c] >= 1)
 }

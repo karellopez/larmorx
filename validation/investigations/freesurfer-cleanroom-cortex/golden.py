@@ -1,9 +1,9 @@
 # SPDX-License-Identifier: Apache-2.0
-"""The golden cases of ``crates/larmorx-fs-cortex/tests/segreg.rs``, ``vol2surf.rs``, ``surf2surf.rs``, ``label2vol.rs``, ``preproc.rs`` and ``surfcluster.rs`` beside FreeSurfer's programs: the test writes each case's subject,
+"""The golden cases of ``crates/larmorx-fs-cortex/tests/segreg.rs``, ``vol2surf.rs``, ``surf2surf.rs``, ``label2vol.rs``, ``preproc.rs``, ``surfcluster.rs`` and ``fwhm.rs`` beside FreeSurfer's programs: the test writes each case's subject,
 volumes, words and answers into a folder, FreeSurfer's program (a black box) runs on the same files, and its status, every line and every
 file are compared (what the machine and the moment say aside).
 
-    FS_CORTEX_GOLDEN_DUMP=<folder> cargo test --release -p larmorx-fs-cortex --test segreg --test vol2surf --test surf2surf --test label2vol --test preproc --test surfcluster golden
+    FS_CORTEX_GOLDEN_DUMP=<folder> cargo test --release -p larmorx-fs-cortex --test segreg --test vol2surf --test surf2surf --test label2vol --test preproc --test surfcluster --test fwhm golden
     PYTHONPATH=validation/src python -P golden.py <folder>
 """
 
@@ -16,6 +16,7 @@ import tempfile
 from pathlib import Path
 
 from larmorx_validation.parity.freesurfer_file_names import official
+from larmorx_validation.parity.freesurfer_fwhm import report
 from larmorx_validation.parity.freesurfer_lines import capped
 
 OWN = ("cd ", "sysname ", "hostname ", "machine ", "user ", "SynthSeed ", "OptimizationTime ",
@@ -23,6 +24,10 @@ OWN = ("cd ", "sysname ", "hostname ", "machine ", "user ", "SynthSeed ", "Optim
 
 #: What the table of ``mri_surfcluster`` says of the machine and the moment.
 TABLE = (b"# CreationTime ", b"# cmdline ", b"# cwd ", b"# sysname ", b"# hostname ", b"# machine ")
+
+
+#: What ``mri_fwhm``'s report says of them.
+REPORT = (b"FREESURFER_HOME ", b"cwd ", b"cmdline ", b"timestamp ", b"sysname ", b"hostname ", b"machine ", b"user ")  # fmt: skip
 
 
 def numbers(line: str) -> list[str] | None:
@@ -144,6 +149,8 @@ def main() -> int:
             a = a.replace(folder.encode(), b"@")
             if a.startswith(b"# Cluster Growing Summary"):
                 a = b"".join(x for x in a.splitlines(True) if not x.startswith(TABLE))
+            if a.startswith(b"\n8.2.0\n"):
+                a = b"".join(x for x in report(a).splitlines(True) if not x.startswith(REPORT))
             bad += [name] if a != mine[name] else []
         wrong += bool(bad)
         print(case.name, repr(words), ", ".join(bad) or "the same")

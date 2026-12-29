@@ -175,7 +175,7 @@ Any other argument: `ERROR: Flag <flag> unrecognized.`, then all the arguments, 
 - **FS-1279**: a relative `--log` or `--tmpdir` (or a relative `SUBJECTS_DIR`, from which their
   defaults come) is read again in the subject's mri folder after step 4: log lines after it go to
   another file (or fail with tee's message, and a failing step's pipeline then fails), the
-  conformation answer (step 5) is looked for there (not found: the second path). By default both
+  conformation answer (step 5) is looked for there (not found: the second path, whose `mri_binarize --o <tmp>/ccbin.mgh` cannot be written there either: `ERROR: mri_binarize ...`, status 1). By default both
   names are taken from the folder seg2cc starts in.
 - **FS-1280**: a relative `SUBJECTS_DIR` reaches the programs run in the subject's mri folder as it
   is (mri_cc does not find the subject). By default the programs get its absolute name (the log's

@@ -1,11 +1,11 @@
 # SPDX-License-Identifier: Apache-2.0
 """The clean rooms of ``crates/larmorx-fs-cortex`` under random testing: `mri_segreg`, `bbregister`, `tkregister2_cmdl`, `mri_vol2surf`,
-`mri_surf2surf`, `mri_label2vol`, `mris_preproc` and `mri_surfcluster`, by their implementers (FreeSurfer's programs are run, never opened).
+`mri_surf2surf`, `mri_label2vol`, `mris_preproc`, `mri_surfcluster` and `mri_fwhm`, by their implementers (FreeSurfer's programs are run, never opened).
 
 A case is a line of options as the program's suite draws them, in a folder made for the case from a seed: another moving volume (its
 grid's size, voxels, axes, turn and centre, its contrast, noise, frames and the type of its values), other registrations to begin with,
 for `tkregister2_cmdl` other targets, for `mri_vol2surf` volumes of any grid and type and another subject's sphere, for `mri_label2vol` any grid, labels, regions and segmentations, for `mris_preproc` other measures, maps, volumes and spheres of a group,
-for `mri_surfcluster` other maps, masks, surfaces and simulations. The suite's own comparison decides
+for `mri_surfcluster` other maps, masks, surfaces and simulations, for `mri_fwhm` a series of any grid, voxel size, length and roughness, its masks and regressors. The suite's own comparison decides
 (:func:`larmorx_validation.parity.freesurfer_lines.compare`): with ``reproduce`` everything as FreeSurfer's, by default the same
 or the defect named.
 """
@@ -289,6 +289,13 @@ def _clustered(folder: Path, r: np.random.Generator) -> None:
         suite.simulations(folder / f"{name}.csd", r, count, 10 ** r.uniform(0, 4.5), k + 1, **said)
 
 
+def _series(folder: Path, r: np.random.Generator) -> None:
+    """Another series for `mri_fwhm` in every type, with its masks and regressors: its grid, its voxels, its length and how rough it is."""
+    grid = tuple(int(n) for n in r.integers(5, 26, 3))
+    sizes = tuple(np.round(r.uniform(0.7, 4.5, 3) if r.random() < 0.6 else np.full(3, r.uniform(0.7, 4)), 3))  # fmt: skip
+    _suite("freesurfer_fwhm").volumes(folder, r, grid, sizes, int(r.integers(10, 24)), float(r.uniform(0, 1.5)))  # fmt: skip
+
+
 def _tool(name: str, title: str, module: str, world, weight: float, timeout: float) -> Tool:
     def draw(d: gen.Draw) -> dict:
         seed = int(d.rng.integers(2**31))
@@ -302,7 +309,7 @@ def _tool(name: str, title: str, module: str, world, weight: float, timeout: flo
             if w.startswith("--"):
                 groups.append([])
             groups[-1].append(w)
-        kept = ("--mov", "--out-reg", "--reg", "--s", "--regheader", "--init-reg", "--bold", "--t1", "--targ", "--hemi", "--o", "--srcsubject", "--trgsubject", "--srchemi", "--trghemi", "--sval", "--tval", "--tval-xyz", "--temp", "--seg", "--annot", "--identity", "--fill-ribbon", "--defects", "--f", "--fsgd", "--qdec", "--iv", "--is", "--meas", "--label", "--cache-in", "--in", "--subject", "--surfpath", "--thmin", "--fdr", "--csd", "--sum")  # fmt: skip
+        kept = ("--mov", "--out-reg", "--reg", "--s", "--regheader", "--init-reg", "--bold", "--t1", "--targ", "--hemi", "--o", "--srcsubject", "--trgsubject", "--srchemi", "--trghemi", "--sval", "--tval", "--tval-xyz", "--temp", "--seg", "--annot", "--identity", "--fill-ribbon", "--defects", "--f", "--fsgd", "--qdec", "--iv", "--is", "--meas", "--label", "--cache-in", "--in", "--subject", "--surfpath", "--thmin", "--fdr", "--csd", "--sum", "--i", "--so")  # fmt: skip
         return {
             "groups": [(required if g[0] in kept else group)(g[0].lstrip("-"), *g) for g in groups],
             "options": [g[0] for g in groups],
@@ -344,7 +351,7 @@ def _tool(name: str, title: str, module: str, world, weight: float, timeout: flo
 
 
 def _suite_name(module: str) -> str:
-    return {"freesurfer_segreg": "freesurfer-segreg", "freesurfer_bbregister": "freesurfer-bbr", "freesurfer_tkregister2": "freesurfer-tkreg", "freesurfer_vol2surf": "freesurfer-vol2surf", "freesurfer_surf2surf": "freesurfer-surf2surf", "freesurfer_label2vol": "freesurfer-label2vol", "freesurfer_mris_preproc": "freesurfer-preproc", "freesurfer_surfcluster": "freesurfer-surfcluster"}[module]  # fmt: skip
+    return {"freesurfer_segreg": "freesurfer-segreg", "freesurfer_bbregister": "freesurfer-bbr", "freesurfer_tkregister2": "freesurfer-tkreg", "freesurfer_vol2surf": "freesurfer-vol2surf", "freesurfer_surf2surf": "freesurfer-surf2surf", "freesurfer_label2vol": "freesurfer-label2vol", "freesurfer_mris_preproc": "freesurfer-preproc", "freesurfer_surfcluster": "freesurfer-surfcluster", "freesurfer_fwhm": "freesurfer-fwhm"}[module]  # fmt: skip
 
 
 SEGREG = _tool("freesurfer-mri-segreg-clean-room", "mri_segreg (the clean room)", "freesurfer_segreg", _functional, 1.0, 600)  # fmt: skip
@@ -355,3 +362,4 @@ SURF2SURF = _tool("freesurfer-mri-surf2surf-clean-room", "mri_surf2surf (the cle
 LABEL2VOL = _tool("freesurfer-mri-label2vol-clean-room", "mri_label2vol (the clean room)", "freesurfer_label2vol", _labelled, 1.0, 300)  # fmt: skip
 PREPROC = _tool("freesurfer-mris-preproc-clean-room", "mris_preproc (the clean room)", "freesurfer_mris_preproc", _group, 1.0, 600)  # fmt: skip
 SURFCLUSTER = _tool("freesurfer-mri-surfcluster-clean-room", "mri_surfcluster (the clean room)", "freesurfer_surfcluster", _clustered, 1.0, 300)  # fmt: skip
+FWHM = _tool("freesurfer-mri-fwhm-clean-room", "mri_fwhm (the clean room)", "freesurfer_fwhm", _series, 1.0, 300)  # fmt: skip

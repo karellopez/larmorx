@@ -13,9 +13,24 @@ It is in `main` and comes with the next release: 0.1.0rc1 does not have it.
 ## Ports
 
 It has **a replica**, FreeSurfer's program translated to Rust, in the package `larmorx-freesurfer` (FreeSurfer's licence: research
-use only; [licensing](../licensing.md)), which larmorx runs as a program of its own. Without that package the function raises
-`larmorx.ReplicaNotFoundError` and the command ends with status 127; both say how to install it. A clean room is to be written from
-[`specs/mri_watershed.md`](../../specs/mri_watershed.md). How the replica was compared with FreeSurfer's program: [the record](../validation/freesurfer-mri-watershed.md).
+use only; [licensing](../licensing.md)), which larmorx runs as a program of its own.
+How it was compared with FreeSurfer's program: [the record](../validation/freesurfer-mri-watershed.md).
+
+It has **a clean room** too (`crates/larmorx-fs-volumes`, Apache-2.0), in `pip install larmorx`, written from
+[`specs/mri_watershed.md`](../../specs/mri_watershed.md) and runs of FreeSurfer's program only
+([PROVENANCE](../../crates/larmorx-fs-volumes/PROVENANCE.md); [the record](../validation/freesurfer-watershed.md)).
+`implementation="auto"` (the default) takes the replica where its package is installed, and the clean room everywhere else.
+
+The brain, the surfaces, the labels and every line of its report are FreeSurfer's, bit for bit, with `reproduce` and by default: recon-all's call on every
+recorded head and every option of `specs/mri_watershed.md`. By default it differs only where a defect below is corrected; two of them can meet recon-all's
+call: a brain region without fluid (FS-1663) and a registration that leaves the atlas (FS-1661). The result is the same for any number of threads.
+
+**Speed.** First estimates on a busy machine (a load of 23), whole program, each program on the same number of threads: recon-all's call 2.1 s on one
+thread, 1.4 on four and 1.5 on eight (FreeSurfer 13.4, 10.6 and 11.0), in 0.19 GB (FreeSurfer 0.81). `atlas`, whose search turns the template 2,916
+times, takes 8 s on one thread.
+
+Without `wat` it reads two spheres and a template of FreeSurfer's (`lib/bem/ic4.tri`, `ic5.tri` and `average/rigidly_aligned_brain_template.tif`
+under `FREESURFER_HOME`).
 
 ## Python
 
@@ -89,7 +104,7 @@ The command takes every option of FreeSurfer's program, spelled as its own. An a
 | `-debug_voxel`, `-surf_debug` | | What the program says and writes to look into it. |
 | `-help`, `-usage`, `--help`, `--usage` | | FreeSurfer's help. |
 | `--n-threads`, `OMP_NUM_THREADS` | `n_threads` | The threads, 0 every processor; the result does not depend on it. |
-| `--implementation`, `LARMORX_IMPLEMENTATION` | `implementation` | `auto` or `replica`. |
+| `--implementation`, `LARMORX_IMPLEMENTATION` | `implementation` | `auto`, `replica` or `clean-room`. |
 | `--rounding`, `LARMORX_ROUNDING` | `rounding` | `auto`, `exact` or `original`: whose last bits the exponentials, sines and the like have ([architecture](../architecture.md)). |
 | `--upstream-defects`, `LARMORX_UPSTREAM_DEFECTS` | `upstream_defects` | `fix` (default) or `reproduce`. |
 
@@ -98,6 +113,7 @@ The command takes every option of FreeSurfer's program, spelled as its own. An a
 What larmorx does about each, and FreeSurfer's behaviour with `upstream_defects="reproduce"`:
 
 - **FS-578**: MRImaxsegment (mri_watershed), when it removes small segments during its scan, renumbers the segments it keeps but not the voxels already scanned: the voxels scanned next join the wrong segment or start a new one, so a connected region can be split or joined to another.
+- **FS-2399**: mri_watershed's analysis of the basins beside the brain's: a basin that is not taken for brain, but whose first voxel was marked as looking like white matter, goes into the brain's basin from that voxel on in the order of the voxels, its voxels before it do not; larmorx leaves the whole basin outside by default (rule A), noted; reproduce: the part that FreeSurfer takes.
 - **FS-1829**: recon-all's error file names another command than the one that failed: mri_watershed for the mri_em_register before it (-skullstrip), the command before for bbregister, mri_convert, mri_normalize and mri_mask on a second image (-T2pial, -FLAIRpial); corrected: the command that failed.
 - **FS-1835**: recon-all loses the expert options of a program when they are -n alone (mri_tessellate -n, mri_watershed -n): the program runs without them; corrected: it gets -n.
 - **FS-1650**: mri_watershed with a brain radius (estimated, or given with -r) too large for the volume's size: the white matter statistics are taken in a cube that starts outside the volume, and FreeSurfer reads outside it (memory it does not own); larmorx stops with an error by default and in reproduce (mri_watershed Error: the brain radius is too large for the volume's size (use -r), status 1), noted.
@@ -122,5 +138,6 @@ What larmorx does about each, and FreeSurfer's behaviour with `upstream_defects=
 - **FS-1669**: mri_watershed -brain_atlas with a nonlinear morph (.m3z) as the transform: FreeSurfer reads it as a linear transform and crashes; larmorx ends with an error by default, noted; reproduce: the crash's status, 139.
 - **FS-1670**: mri_watershed -dark with a negative number: the last iterations count down from it and go on for hours; larmorx ends with an error in both modes (rule B), noted.
 - **FS-1671**: mri_watershed with more than 20 exclusion masks (-xmask, or -sa-xmask's): FreeSurfer writes past its table of 20 and crashes when it applies them; larmorx applies them all by default, noted; reproduce: the crash's status, 139.
+- **FS-1851**: mri_watershed on a volume that it has to conform first: the surfaces are fitted and written in coordinates in which the conformed volume's centre lies at the scanner's origin, so the files of -surf, -brainsurf, -shk_br_surf lie off by the volume's centre (their voxels are the right ones, the brain differs by last bits); larmorx writes them in the volume's own scanner space by default (rule A), noted; reproduce: FreeSurfer's coordinates.
 
 Those of FreeSurfer's library that every program shares are in [the register](../findings/upstream-defects.md).

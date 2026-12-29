@@ -172,6 +172,11 @@ pub(crate) fn draw(
     };
     let together = Weights {
         l_smoothness: 0.0,
+        // (the ways between the nodes are not counted here)
+        extra: Extra {
+            distance: 0.0,
+            ..s.extra
+        },
         ..whole
     };
     // the nodes' own steps: drawn, smooth and unfolded, whatever the image says

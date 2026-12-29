@@ -80,6 +80,8 @@ pub struct Options {
     pub mask: Option<Vec<u8>>,
     pub brain_mask: Option<Vec<u8>>,
     pub colours: Option<Vec<u8>>,
+    /// The file of the parcellation's own colours, for as long as the program runs.
+    pub temporary: Option<super::on_surface::Temporary>,
     pub atlas: Option<Vec<u8>>,
     pub frame: i32,
     pub subject: Option<Vec<u8>>,

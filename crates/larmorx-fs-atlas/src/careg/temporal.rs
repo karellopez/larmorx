@@ -35,15 +35,13 @@ impl Points {
     }
 }
 
-/// The points of the file `name` (none after its message where it does not open), with the program's line; the
-/// first image is white matter there from here on: the mean of the class that the atlas has there for the white
-/// matter of the side whose labels' priors there have the larger sum (right where they are equal), 100 without one. `l`: the image's voxels to the atlas's; `aligned`: whether a transform gave it.
+/// The points of the file `name` (none after its message where it does not open), with the program's line. `aligned`:
+/// whether a transform laid the atlas on the image.
 pub(crate) fn read(
     p: &mut Process,
     name: &[u8],
-    input: &mut Mri,
-    atlas: &Atlas,
-    (l, aligned): (&Rows, bool),
+    input: &Mri,
+    aligned: bool,
     place: &Place,
 ) -> Result<Points, End> {
     p.flush();
@@ -85,7 +83,14 @@ pub(crate) fn read(
             return Err(End::Status(139));
         }
     }
-    let point = map::prior_points_linear(l, dims, atlas);
+    Ok(Points { marked, dims })
+}
+
+/// The first image made white matter at the points: the mean of the class that the atlas has there for the white
+/// matter of the side whose labels' priors there have the larger sum (right where they are equal), 100 without one.
+/// `l`: the image's voxels to the atlas's.
+pub(crate) fn fill(points: &Points, input: &mut Mri, atlas: &Atlas, l: &Rows) {
+    let point = map::prior_points_linear(l, points.dims, atlas);
     let white = |o: usize| -> f32 {
         let at = point[o] as usize;
         if at >= atlas.priors() {
@@ -111,13 +116,12 @@ pub(crate) fn read(
     };
     let size = (input.bytes_per_vox as usize).max(1);
     if let Some(voxels) = input.voxels.as_deref_mut() {
-        for (o, _) in marked.iter().enumerate().filter(|(_, m)| **m) {
+        for (o, _) in points.marked.iter().enumerate().filter(|(_, m)| **m) {
             let mut value = Vec::new();
             intensity::store(&mut value, white(o), input.kind);
             voxels[o * size..][..size].copy_from_slice(&value[..size]);
         }
     }
-    Ok(Points { marked, dims })
 }
 
 /// The points carried to the atlas through the morph's positions `pos` (`specs/freesurfer-io.md` §157, the nearest

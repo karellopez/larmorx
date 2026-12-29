@@ -11,7 +11,7 @@ use larmorx_fs_core::files::{file_exists, is_separator, path_of};
 use larmorx_fs_core::{Environment, Process, Stop, system};
 
 use crate::shell::{Clocked, Folders, date, echo, folder_of, listed, parts_of, real, uname, why};
-use crate::steps::{Ended, Name, Stream, known, launch_called};
+use crate::steps::{Ended, Name, Stream, known, launch, launch_called};
 
 /// What the scripts give as their version: the mark that the version system would have replaced.
 pub(crate) const VERSION: &[u8] = b"$Id$";
@@ -264,6 +264,34 @@ pub(crate) fn programs(p: &Process) -> Environment {
         }
     }
     env
+}
+
+/// A program with the script's own streams, nothing logged: its status, after what the script's shell says of a crash. `said`: a piece of its
+/// text as the script's reader sees it.
+pub(crate) fn plainly(
+    p: &mut Process,
+    argv: &[Vec<u8>],
+    env: &Environment,
+    said: impl Fn(&[u8]) -> Vec<u8>,
+) -> Result<i32, Stop> {
+    p.flush();
+    let mode = p.mode();
+    let ended = launch(argv, env, mode, |from, text| match from {
+        Stream::Out => p.put_out(&said(text)),
+        Stream::Err => p.put_err(&said(text)),
+    });
+    let Some(ended) = ended else {
+        return Err(lacking(p, argv));
+    };
+    match ended.signal() {
+        Some(11) => p.put_err(b"Segmentation fault\n"),
+        Some(6) => p.put_err(b"Abort\n"),
+        _ => {}
+    }
+    for n in ended.notices {
+        p.note(n.defect, n.detail);
+    }
+    Ok(ended.status)
 }
 
 /// The end at a program that has no clean room yet.

@@ -176,6 +176,51 @@ pub(super) fn depth(
     Ok(Some(v.curvature))
 }
 
+/// The first and the last of the features compared one after the other (0: the inflated surface's curvature, 1: the depth, 2: the
+/// curvature); the last below the first: none.
+fn features(o: &Options) -> [i32; 2] {
+    let first = match o {
+        _ if o.no_depth => 2,
+        _ if o.inflated => 0,
+        _ => 1,
+    };
+    let mut last = 2;
+    if o.surfaces > 0 {
+        last = last.min(o.surfaces - 1);
+    }
+    if !o.bend {
+        // (without the depth there is nothing left)
+        last = last.min(if o.no_depth { 1 } else { first });
+    }
+    [first, last]
+}
+
+/// The frames of the average brain's map that a registration reads: a feature's mean and its variance, three frames a feature. (Fields have
+/// their own places, looked at where they are read.)
+pub(super) fn frames_needed(o: &Options) -> usize {
+    if !o.fields.is_empty() {
+        return 0;
+    }
+    let of = |o: &Options| match features(o) {
+        [first, last] if first <= last => 3 * last as usize + 2,
+        _ => 0,
+    };
+    if o.scales <= 0 {
+        return of(o);
+    }
+    // (the scales' rounds, then the curvature alone)
+    let rounds = Options {
+        bend: false,
+        ..o.clone()
+    };
+    let end = Options {
+        bend: true,
+        no_depth: true,
+        ..o.clone()
+    };
+    of(&rounds).max(of(&end))
+}
+
 impl<'a> Registration<'a> {
     pub fn new(
         shape: Shape,
@@ -324,22 +369,10 @@ impl<'a> Registration<'a> {
         self.reach(p, &mut s)?;
         let settings = first_settings(p, &self.steps, &o.weights, s.hops, self.extra);
         p.put_err(settings.as_bytes());
-        let first = if o.no_depth {
+        if o.no_depth {
             p.put_err(b"will not use the sulcal depth map\nwill not rigidly align the surface\n");
-            2
-        } else if o.inflated {
-            0
-        } else {
-            1
-        };
-        let mut last = 2;
-        if o.surfaces > 0 {
-            last = last.min(o.surfaces - 1);
         }
-        if !o.bend {
-            // (without the depth there is nothing left)
-            last = last.min(if o.no_depth { 1 } else { first });
-        }
+        let [first, last] = features(&o);
         // (without a feature nothing divides the distances' pull but the ring that is in use)
         if first <= last && !p.env.is_set("MRIS_REGISTER_NEW_BEHAVIOR") {
             s.mean_neighbours = mean;

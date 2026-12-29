@@ -30,11 +30,12 @@ from larmorx_validation.parity.freesurfer_inflate import sphere, surface, told
 from larmorx_validation.parity.freesurfer_lines import Lines, folder
 from larmorx_validation.parity.freesurfer_make_uchar import mgh
 from larmorx_validation.parity.freesurfer_mri_info import recorded
+from larmorx_validation.parity.freesurfer_paint import tiff
 from larmorx_validation.parity.harness import SKIPPED, Case, CheckList, Outcome, Suite
 
 SUITE = "freesurfer-register"
 PROGRAM = "mris_register"
-MEMORY = ("FS-121", "FS-167")
+MEMORY = ("FS-121", "FS-167", "FS-1615", "FS-2342")
 
 
 def mask(text: str) -> str:
@@ -110,12 +111,26 @@ def pictures(rng: np.random.Generator, where: Path) -> None:
         ("long", [one(np.tile(v, 2), "SHAPE")]),
         ("bad", [one(v, "SHAPE"), one(v[:9], "SHAPE")]),
         ("vec", [one(np.zeros((len(v), 3), np.float32), "VECTOR")]),
+        # (the vertices of the numbers, last to first; the same after the numbers)
+        ("node", [one(np.arange(len(v), dtype=np.int32)[::-1], "NODE_INDEX"), one(v, "SHAPE")]),
+        ("late", [one(v, "SHAPE"), one(np.arange(len(v), dtype=np.int32), "NODE_INDEX")]),
     ):
         nib.save(GiftiImage(darrays=arrays), where / "label" / f"lh.{name}.gii")
+    for name in ("ov", "node", "late"):
+        shutil.copyfile(where / "label" / f"lh.{name}.gii", where / "a" / f"lh.{name}.gii")
     for name, k in (("ov", 1), ("big", 4)):
         mgh.write(where / "label" / f"lh.{name}.mgh", mgh.mgh(np.tile(v, k).reshape(-1, 1, 1), kind=mgh.FLOAT))  # fmt: skip
     subject(rng, where / "d", 3, 9.0)
     keep(np.random.default_rng(1), where, "d", 60)
+
+
+def maps(where: Path) -> None:
+    """The average brain's map as pictures of several kinds: pages of floats in strips and in tiles, two pages before it, bytes, and no picture at all."""
+    pages = np.moveaxis(np.asarray(nib.load(where / "m.mgh").dataobj), (0, 1, 2), (2, 1, 0)).astype("<f4")  # fmt: skip
+    for name, what in (("m.tif", tiff(list(pages))), ("two.tiff", tiff([*pages[:2], *pages])), ("tiles.tif", tiff(list(pages), tile=16)), ("top.SVS", tiff(list(pages), orientation=1)), ("bytes.tif", tiff(list(pages), bits=8))):  # fmt: skip
+        (where / name).write_bytes(what)
+    for name in ("m.xyz", "plain", "m.rgb"):
+        (where / name).write_bytes((where / "m.tif").read_bytes())
 
 
 def transform(kind: int, source: tuple[float, ...], destination: tuple[float, ...]) -> str:
@@ -201,6 +216,7 @@ def fill(where: Path) -> None:
     pictures(np.random.default_rng(6), where)
     for name, features, subjects in (("m1.mgh", 1, 40), ("m2.mgh", 2, 40), ("m4.mgh", 4, 40), ("one.mgh", 1, 1)):  # fmt: skip
         mgh.write(where / name, atlas(rng, 32, features, subjects))
+    maps(where)
     own, other = (1, 2, 3), (5, 6, 7)  # (the surfaces' own volume, another one)
     for name, kind, ends in (("ras", 1, (own, other)), ("back", 1, (other, own)), ("same", 1, (own, own)), ("none", 1, (other, (9, 9, 9))), ("vox", 0, (own, other)), ("reg", 14, (own, other))):  # fmt: skip
         (where / f"{name}.lta").write_text(transform(kind, *ends))
@@ -241,13 +257,16 @@ LINES: dict[str, tuple[str, list[str]]] = {
         f"-curv -threads 1 {F}", f"-curv -threads 1 {R}", f"{SHORT} e/lh.sphere m.mgh lh.o", "-n 3 -a 16 b/lh.sphere m.mgz lh.o", "-n 5 -a 64 f/lh.sphere m.mgz lh.o", f"-n 4 -a 1 {F}", f"{SHORT} -nosulc {F}", f"{SHORT} -remove_negative 0 {F}")]),
     "transform": ("the rotation of a transform first (-reg)", [
         *(f"-n 1 -a 1 -norot -reg {k}.lta {A}" for k in ("ras", "back", "same", "none", "vox", "reg", "lost")), f"{SHORT} -reg ras.lta {A}"]),
+    "templates": ("the average brain's map in other files, and with too few frames (larmorx: an error, FreeSurfer: memory past the map)", [told_all(f"-n 1 -a 1 -norot {x} lh.o") for x in (
+        *(f"a/lh.sphere {name}" for name in ("m.tif", "m.tif#1", "m.tif#-3", "two.tiff#2", "tiles.tif", "top.SVS", "m.tif#x", "m.tif#3", "m.tif#8", "m.tif#9", "m.tif#12", "none.tif#1", "bytes.tif", "m.xyz", "m.xyz#1", "m.xyz#-2", "plain", "plain#1.tif", "none.xyz#1", "m.rgb", "m1.mgh", "m2.mgh")),
+        "-nocurv a/lh.sphere m2.mgh", "-nsurfaces 2 a/lh.sphere m2.mgh", "-nocurv a/lh.sphere m1.mgh", "-nosulc a/lh.sphere m2.mgh", "-nosulc -nocurv a/lh.sphere m1.mgh", "-multi_scale 1 a/lh.sphere m2.mgh")]),
     "fields": ("several fields: files by their numbers, overlays, distances, each with a place in the atlas and its weights", [told_all(f"-n 1 -a 1 -dist 0 {x}") for x in (
         *(f"-norot -sigma 2 {o} a/lh.sphere m4.mgh lh.o" for o in (
             "-addframe 1 1 1 0", "-addframe 1 1 1 0 -addframe 3 2 0.5 0 -addframe 8 3 2 0", "-addframe 3 0 1 0.5", "-addframe 5 1 1 0", "-addframe 15 1 1 0 -addframe 4 2 1 0", "-addframe 1 1 0 0", "-addframe 1 1 -2 -1",
             "-addframe 1 1 1 0 -addframe 1 2 1 0", "-addframe 16 1 1 0", "-addframe -1 1 1 0", "-addframe 3 1 1 0 -addframe 1 1 1 0", "-keep-label a/lh.keep.label -addframe 3 1 1 0 -addframe 8 2 1 0", "-lap 0.4 -vsmooth -addframe 3 1 1 0",
             "-topology -addframe 3 1 1 0.2", "-median -addframe 3 1 1 0", "-nonorm -addframe 4 1 0.1 0", "-multi_scale 2 -addframe 3 1 1 0", "-init -addframe 3 1 1 0 -addframe 8 2 1 0", "-init -addframe 8 0 1 0")),
         "-nangles 2 -min_degrees 8 -sigma 2 -init -addframe 3 0 1 0 -addframe 1 3 2 0 a/lh.sphere m4.mgh lh.o", "-sigma 3 -sigma 1 -min_degrees 16 -nangles 4 -addframe 1 1 1 0 a/lh.sphere m4.mgh lh.o", "-norot -sigma 2 -overlay ov 0 a/lh.sphere m1.mgh lh.o",
-        "-norot -sigma 2 -overlay ov 0 a/lh.sphere one.mgh lh.o", "-norot -sigma 2 -distance di 0 -ocorr 3 -overlay ov 0 a/lh.sphere m2.mgh lh.o", "-norot -sigma 2 -overlay-dir a -overlay graymid 0 a/lh.sphere m1.mgh lh.o", *(f"-norot -sigma 2 -overlay {name} 0 a/lh.sphere m1.mgh lh.o" for name in ("lost", "ov.gii", "two.gii", "long.gii", "bad.gii", "vec.gii", "lost.gii", "ov.mgh", "big.mgh")),
+        "-norot -sigma 2 -overlay ov 0 a/lh.sphere one.mgh lh.o", "-norot -sigma 2 -distance di 0 -ocorr 3 -overlay ov 0 a/lh.sphere m2.mgh lh.o", "-norot -sigma 2 -overlay-dir a -overlay graymid 0 a/lh.sphere m1.mgh lh.o", *(f"-norot -sigma 2 -overlay {name} 0 a/lh.sphere m1.mgh lh.o" for name in ("lost", "ov.gii", "two.gii", "long.gii", "bad.gii", "vec.gii", "node.gii", "late.gii", "lost.gii", "ov.mgh", "big.mgh")),
         "-norot -overlay ov 0 a/lh.sphere m2.mgh lh.o", "-norot -sigma 2 -1 -s 0.25 -overlay ov 0 -distance di 0 a/lh.sphere a/lh.sphere lh.o", "-norot -1 -overlay lost 0 a/lh.sphere a/lh.sphere lh.o")] + ["-n 1 -a 1 -norot -addframe 1 1 1 0 a/lh.sphere m4.mgh lh.o"]),
     "regions": ("the medial wall left out (-annot), labels a classifier holds in place (-L, -E)", [told_all(x) for x in (
         *(f"{SHORT} -annot a/{o} {A}" for o in ("wall.annot", "half.annot", "wall.annot -keep-label a/lh.keep.label", "wall.annot -jacobian jac -nonmax", "wall.annot -multi_scale 1", "wall.annot -topology", "wall.annot -lap 1 -reverse", "none")),
@@ -260,7 +279,8 @@ LINES: dict[str, tuple[str, list[str]]] = {
     "unasked": ("the exact way without an energy told: it then works out only what a step needs", [
         f"{SHORT} {o} {d}" for o in ("-median", "-dist 3", "-spring 0.2", "-m 0.5", "-search", "-corr 2 -area 0.3", "-rotate 1 2 3") for d in (A, F)]),
     "files": ("names, and what cannot be written", [f"-n 0 -norot {x}" for x in (
-        "a/lh.sphere m.mgh a/out", "r/rh.sphere m.mgh rh.x.y", "a/lh.sphere m.mgh no/lh.o", "a/lh.sphere m.mgh lh.o.gii", "./a/lh.sphere ./m.mgh ./lh.o", "-jacobian no/jac a/lh.sphere m.mgh lh.o", "a/lh.sphere m.mgh lh.o more")]),
+        "a/lh.sphere m.mgh a/out", "r/rh.sphere m.mgh rh.x.y", "a/lh.sphere m.mgh no/lh.o", "a/lh.sphere m.mgh lh.o.gii", "./a/lh.sphere ./m.mgh ./lh.o", "-jacobian no/jac a/lh.sphere m.mgh lh.o", "a/lh.sphere m.mgh lh.o more")]
+        + [told_all(f"-n 1 -a 1 -norot -nocurv -sulc {name}.gii {A}") for name in ("ov", "node", "late")]),
 }  # fmt: skip
 #: Seeded subjects of each tier, each with one line: their count and seed.
 RANDOM = {"smoke": (6, 1), "standard": (150, 2)}

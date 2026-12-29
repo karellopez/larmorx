@@ -42,3 +42,12 @@ rh_table = { is = "stats: The right hemisphere's.", path = "{subjects_dir}/{subj
 "--mgh, --mgz, --nii.gz" = "the maps' format (`.mgh` here)"
 "--trilin, --trilinear" = "what it does without `nearest`"
 "--tmp, --tmpdir, --nocleanup, --nolog, --debug" = "for looking at its work"
+
+[clean_room]
+crate = "larmorx-fs-scripts"
+record = "freesurfer-pctsurfcon-clean-room"
+about = """
+The script is a function here: no shell and no other program is started. The map is FreeSurfer's in every value on the recorded heads of both streams, and so is every line of the
+table but those that describe the run.
+
+**Speed**, a first estimate on a busy machine: a hemisphere of a recorded head in 0.9, 0.7 and 0.5 s on 1, 4 and 8 threads (FreeSurfer: 3 s)."""

@@ -282,7 +282,7 @@ impl Shell<'_> {
             };
         }
         let missing =
-            std::fs::metadata(self.stack[0].join(larmorx_fs_core::files::path_of(&name))).is_err();
+            std::fs::metadata(self.stack[0].join(larmorx_fs_core::files::as_path(&name))).is_err();
         // (a word that is an operator too names a folder only when there is one)
         let read_as_operator = matches!(&first[..], b"!" | b"(" | b")")
             || operator(first).is_some_and(|o| !matches!(o, b"/" | b"|" | b"||" | b"&" | b"&&"));

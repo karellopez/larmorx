@@ -1,0 +1,231 @@
+{
+ "defect": null,
+ "description": "-MAP's energy leaves the label nodes out, so the steps end where FreeSurfer's do",
+ "expect": "pass",
+ "found": {
+  "detail": "reproduce: FreeSurfer's: o.m3z: nodes 0.0873 voxel away on average; fix, without a notice: o.m3z: nodes 0.0873 voxel away on average",
+  "n": 141,
+  "seed": "20261228",
+  "shrink_moves": [
+   "tool move 0",
+   "tool move 0",
+   "tool move 1",
+   "tool move 2",
+   "tool move 2",
+   "tool move 3",
+   "tool move 2",
+   "dropped -N (-N 4)",
+   "dropped -levels (-levels 1)",
+   "tool move 0",
+   "tool move 0",
+   "dropped -FIXED (-FIXED)",
+   "tool move 0",
+   "dropped start (-T h.lta)"
+  ],
+  "signature": [
+   "fix, without a notice",
+   "reproduce: FreeSurfer's"
+  ]
+ },
+ "id": "map-at-label-nodes",
+ "implementations": [
+  "clean-room"
+ ],
+ "reason": "",
+ "recipe": {
+  "extra": {
+   "head": {
+    "dtype": "uint8",
+    "fall": -11,
+    "gain": 99,
+    "kind": "one",
+    "larger": 5,
+    "noise": 2,
+    "seed": 1152265518,
+    "spots": 30
+   }
+  },
+  "features": {
+   "area": 1,
+   "atlas sigma": 4,
+   "averages": 4,
+   "blur": 0.5,
+   "distance": 1,
+   "dt": 0.1,
+   "dtype": "uint8",
+   "exp_k": 10,
+   "extreme": false,
+   "fall": -11,
+   "folds": 1,
+   "gain": 99,
+   "head": "one",
+   "intensities": "j.txt",
+   "jacobian": 0,
+   "label": 2,
+   "larger ventricles": 5,
+   "levels": 1,
+   "likelihood": 0,
+   "longest": 2,
+   "map": 0.5,
+   "momentum": 0,
+   "noise": 2,
+   "option -A": false,
+   "option -B": true,
+   "option -DIST": false,
+   "option -DT": false,
+   "option -GSMOOTH": false,
+   "option -J": false,
+   "option -K": false,
+   "option -LIKELIHOOD": false,
+   "option -LL": false,
+   "option -L_LABEL": false,
+   "option -M": false,
+   "option -MAP": true,
+   "option -MAX_GRAD": false,
+   "option -NEG": false,
+   "option -NOCEREBELLUM": false,
+   "option -REGULARIZE": false,
+   "option -REGULARIZE_MEAN": false,
+   "option -RELABEL": false,
+   "option -RENORM": false,
+   "option -RESET": false,
+   "option -S": false,
+   "option -SMOOTHNESS": false,
+   "option -TWM": true,
+   "option -USEVAR": false,
+   "option -WM": false,
+   "option -area": false,
+   "option -mask": false,
+   "option -no-re-init": true,
+   "option -ri": false,
+   "option -scale_smoothness": false,
+   "option -secondpassrenorm": false,
+   "option -side": true,
+   "option -uncompress": false,
+   "option -write_gca": false,
+   "option way": false,
+   "own likelihood": 0.5,
+   "ratio": false,
+   "regular means": 0.5,
+   "regular variances": 0.1,
+   "scaled": 0,
+   "searched steps": false,
+   "side": "-RH",
+   "sigma": 3,
+   "smoothness": 1,
+   "spots": 30,
+   "start": "-T",
+   "steps": 4,
+   "way": "-align-after"
+  },
+  "groups": [
+   {
+    "args": [
+     "-levels",
+     "1"
+    ],
+    "name": "-levels",
+    "optional": false
+   },
+   {
+    "args": [
+     "-N",
+     "4"
+    ],
+    "name": "-N",
+    "optional": false
+   },
+   {
+    "args": [
+     "-FIXED"
+    ],
+    "name": "-FIXED",
+    "optional": false
+   },
+   {
+    "args": [
+     "-VF",
+     "v.txt"
+    ],
+    "name": "-VF",
+    "optional": true
+   },
+   {
+    "args": [
+     "-B",
+     "0.5"
+    ],
+    "name": "-B",
+    "optional": true
+   },
+   {
+    "args": [
+     "-RH"
+    ],
+    "name": "-side",
+    "optional": true
+   },
+   {
+    "args": [
+     "-TWM",
+     "points.dat"
+    ],
+    "name": "-TWM",
+    "optional": true
+   },
+   {
+    "args": [
+     "-MAP",
+     "0.5"
+    ],
+    "name": "-MAP",
+    "optional": true
+   },
+   {
+    "args": [
+     "-no-re-init"
+    ],
+    "name": "-no-re-init",
+    "optional": true
+   },
+   {
+    "args": [
+     "-T",
+     "h.lta"
+    ],
+    "name": "start",
+    "optional": false
+   },
+   {
+    "args": [
+     "h.mgh",
+     "a.gca",
+     "o.m3z"
+    ],
+    "name": "files",
+    "optional": false
+   }
+  ],
+  "inputs": {},
+  "n": 141,
+  "options": [
+   "-B",
+   "-FIXED",
+   "-MAP",
+   "-N",
+   "-TWM",
+   "-VF",
+   "-levels",
+   "-no-re-init",
+   "-side",
+   "start"
+  ],
+  "seed": "20261228",
+  "tool": "freesurfer-mri-ca-register"
+ },
+ "rule": null,
+ "status": "fixed",
+ "suite": "freesurfer-mri-ca-register-clean-room",
+ "tier": "smoke",
+ "tool": "freesurfer-mri-ca-register"
+}

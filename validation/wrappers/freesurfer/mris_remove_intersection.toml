@@ -27,3 +27,14 @@ output = { is = "surface: The surface without crossing triangles.", out = true, 
 "-map, -notches, -remove-hah" = "programs of their own: a map of the crossings, and two repairs of thin places; use the command line"
 "-V" = "a vertex to report on"
 "--help, --usage, --version, -?, -H, -U" = "FreeSurfer's texts"
+
+[clean_room]
+crate = "larmorx-fs-topology"
+record = "freesurfer-remove-intersection"
+about = """
+With `upstream_defects="reproduce"` it gives FreeSurfer's surface and every printed line. By default the same but for an output that cannot be written
+(FS-1509, FS-1512, FS-1515), values that are missing, no numbers or do not fit (FS-1510, FS-1511, FS-1513, FS-1514), which are errors told clearly.
+`-map`, `-notches` and `-remove-hah` are in the command too.
+
+**Speed**, first estimates on a busy machine, one thread: recon-all's call on recorded heads 0.1 to 0.3 s where nothing or little crosses (FreeSurfer
+3 to 6 s), 0.6 to 2 s where many steps are needed (FreeSurfer 20 to 57 s): after the first look only the faces near vertices that moved are looked at."""

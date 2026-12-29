@@ -11,9 +11,18 @@ It is in `main` and comes with the next release: 0.1.0rc1 does not have it.
 ## Ports
 
 It has **a replica**, FreeSurfer's program translated to Rust, in the package `larmorx-freesurfer` (FreeSurfer's licence: research
-use only; [licensing](../licensing.md)), which larmorx runs as a program of its own. Without that package the function raises
-`larmorx.ReplicaNotFoundError` and the command ends with status 127; both say how to install it. A clean room is to be written from
-[`specs/pctsurfcon.md`](../../specs/pctsurfcon.md). How the replica was compared with FreeSurfer's program: [the record](../validation/freesurfer-pctsurfcon.md).
+use only; [licensing](../licensing.md)), which larmorx runs as a program of its own.
+How it was compared with FreeSurfer's program: [the record](../validation/freesurfer-pctsurfcon.md).
+
+It has **a clean room** too (`crates/larmorx-fs-scripts`, Apache-2.0), in `pip install larmorx`, written from
+[`specs/pctsurfcon.md`](../../specs/pctsurfcon.md) and runs of FreeSurfer's program only
+([PROVENANCE](../../crates/larmorx-fs-scripts/PROVENANCE.md); [the record](../validation/freesurfer-pctsurfcon-clean-room.md)).
+`implementation="auto"` (the default) takes the replica where its package is installed, and the clean room everywhere else.
+
+The script is a function here: no shell and no other program is started. The map is FreeSurfer's in every value on the recorded heads of both streams, and so is every line of the
+table but those that describe the run.
+
+**Speed**, a first estimate on a busy machine: a hemisphere of a recorded head in 0.9, 0.7 and 0.5 s on 1, 4 and 8 threads (FreeSurfer: 3 s).
 
 ## Python
 
@@ -69,7 +78,7 @@ The command takes every option of FreeSurfer's program, spelled as its own. An a
 | `--tmp`, `--tmpdir`, `--nocleanup`, `--nolog`, `--debug` | | For looking at its work. |
 | `SUBJECTS_DIR` | `subjects_dir` | The folder of the subjects. |
 | `--n-threads`, `OMP_NUM_THREADS` | `n_threads` | The threads, 0 every processor; the result does not depend on it. |
-| `--implementation`, `LARMORX_IMPLEMENTATION` | `implementation` | `auto` or `replica`. |
+| `--implementation`, `LARMORX_IMPLEMENTATION` | `implementation` | `auto`, `replica` or `clean-room`. |
 | `--rounding`, `LARMORX_ROUNDING` | `rounding` | `auto`, `exact` or `original`: whose last bits the exponentials, sines and the like have ([architecture](../architecture.md)). |
 | `--upstream-defects`, `LARMORX_UPSTREAM_DEFECTS` | `upstream_defects` | `fix` (default) or `reproduce`. |
 
@@ -78,5 +87,6 @@ The command takes every option of FreeSurfer's program, spelled as its own. An a
 What larmorx does about each, and FreeSurfer's behaviour with `upstream_defects="reproduce"`:
 
 - **FS-2023**: FreeSurfer's scripts (bbregister, mri_nu_correct.mni, vertexvol, pctsurfcon, seg2cc and others) and mri_vol2vol, mri_surf2surf and mri_label2label end at once where FREESURFER_HOME is not set (mri_vol2vol and mri_label2vol also without SUBJECTS_DIR), or the folder holds no sources.csh, although most calls read nothing there; larmorx asks for a folder only where it reads one of its files by default, without a notice (reproduce: FreeSurfer's messages and status 1).
+- **FS-1852**: mri_segstats --annot writes the regions' colours into a new file tmp.XXXXXX.ctab of the temporary folder and leaves it there, one for every call (recon-all's pctsurfcon makes two); larmorx removes it at its end by default (rule A), not noted, as no result changes; reproduce: it stays.
 
 Those of FreeSurfer's library that every program shares are in [the register](../findings/upstream-defects.md).

@@ -60,6 +60,8 @@ TOOLS: dict[str, str] = {
     "freesurfer-mris-smooth": "freesurfer_mris_smooth",
     "freesurfer-mris-curvature": "freesurfer_mris_curvature",
     "freesurfer-mris-sphere": "freesurfer_mris_sphere",
+    "freesurfer-mris-place-surface": "freesurfer_mris_place_surface",
+    "freesurfer-mris-volmask": "freesurfer_mris_volmask",
     "freesurfer-ribbon": "freesurfer_ribbon",
     "freesurfer-surface-labels": "freesurfer_surface_labels",
     "freesurfer-surface-measures": "freesurfer_surface_measures",
@@ -67,8 +69,6 @@ TOOLS: dict[str, str] = {
     "freesurfer-volumes-compared": "freesurfer_volumes_compared",
     "freesurfer-transforms": "freesurfer_transforms",
     "freesurfer-longitudinal": "freesurfer_longitudinal",
-    "freesurfer-mris-place-surface": "freesurfer_mris_place_surface",
-    "freesurfer-mris-volmask": "freesurfer_mris_volmask",
     "dcm2niix": "dcm2niix",
 }
 

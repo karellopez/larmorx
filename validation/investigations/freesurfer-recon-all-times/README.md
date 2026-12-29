@@ -51,10 +51,10 @@ the replica of batch 181. **FreeSurfer 4 h 43 min on one thread, the clean room 
 
 | A server (AMD EPYC 7702P, 64 cores, Linux, nothing else on it) | 1 thread | 4 threads | 8 threads | 16 threads | 64 threads |
 |---|---|---|---|---|---|
-| FreeSurfer 8.2.0 (`-openmp N -itkthreads N`) | 16,999 s | 10,074 s | 9,275 s (`-parallel`: 8,942 s) | 8,680 s | |
+| FreeSurfer 8.2.0 (`-openmp N -itkthreads N`) | 16,999 s | 10,074 s | 9,275 s (`-parallel`: 8,942 s) | 8,680 s | 8,669 s |
 | larmorx's replica | | 2,972 s | 2,337 s | | |
 | larmorx's clean room | 473 s | 185 s | 126 s | 103 s | 129 s |
-| FreeSurfer takes, against the clean room | 36 times as long | 54 times | 74 times | 84 times | |
+| FreeSurfer takes, against the clean room | 36 times as long | 54 times | 74 times | 84 times | 67 times |
 
 | A small Windows 11 laptop (Intel i5-1335U, 2 fast and 8 slow cores, 16 GB) | 1 thread | 4 threads | 8 threads | 12 threads |
 |---|---|---|---|---|
@@ -64,7 +64,7 @@ the replica of batch 181. **FreeSurfer 4 h 43 min on one thread, the clean room 
 
 - **The same brain everywhere.** Twelve result files (the segmentations, `norm.mgz`, the ribbon, both white surfaces, the thickness, a registered sphere,
   labels and tables) hold the same numbers on the server at 1, 4, 8, 16 and 64 threads and on Windows. The outer surfaces were not among them.
-- FreeSurfer's five runs went side by side, each on cores of its own, as did the replica's two; the clean room's runs were alone. One run each.
+- FreeSurfer's runs on 1 to 16 threads went side by side, each on cores of its own, as did the replica's two; its run on 64 threads and all of the clean room's were alone. One run each.
 - FreeSurfer has no native Windows version. The replica took `-i C:\...` for a relative name there; it was given a relative one.
 
 **What these figures are not.**

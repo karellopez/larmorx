@@ -302,9 +302,11 @@ impl LabelTerm {
                 }
                 let found_by_hand = manual && best <= label_dist;
                 // the refinement by the white matter's own log-density
-                let m = atlas.class_mean[gwm * atlas.ninputs] as f64;
-                let v = atlas.class_cov[gwm * atlas.ncov()] as f64;
-                let logd = |x: f64| -0.5 * larmorx_core::math::log(v) - 0.5 * (x - m) * (x - m) / v;
+                // (its squared distance in single precision, as every density's)
+                let white = Form::new(
+                    atlas.class_mean[gwm * atlas.ninputs],
+                    atlas.class_cov[gwm * atlas.ncov()],
+                );
                 let mut refine = |from: f64, to: f64, points: bool| -> Option<f64> {
                     let mut bt: Option<(f64, f64)> = None;
                     // (both ends in single precision: from 0.0000019 the tenth place on, 1.0000019, is the last one)
@@ -322,7 +324,7 @@ impl LabelTerm {
                                 Some(forms) if reg.several() => {
                                     -0.5 * (forms.logdet[gwm] + forms.squared(gwm, &values(yv)))
                                 }
-                                _ => logd(at(yv)),
+                                _ => white.log_density(at(yv)),
                             }
                         };
                         if bt.is_none_or(|(_, b)| s > b) {

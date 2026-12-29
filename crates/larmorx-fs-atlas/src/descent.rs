@@ -297,7 +297,7 @@ impl Reg<'_> {
         let single = f64::from(r as f32);
         let ulp = f64::from((r as f32).next_up()) - single;
         let to_the_middle = 0.5 * ulp - (r - single).abs();
-        if to_the_middle >= NEAR * r && !experiment("SETTLEALL") {
+        if to_the_middle >= NEAR * r {
             return;
         }
         let was = e.total;
@@ -609,14 +609,9 @@ impl Reg<'_> {
                         break;
                     }
                 }
-                // (the folding step and each retry were taken back from where they led, not by the saved places)
+                // (the folding step goes back to the saved places; each retry after it is taken back from where it led)
                 let mut from = std::mem::take(&mut self.buf_scratch);
-                from.resize(n, [0.0; 3]);
-                (from.par_iter_mut().zip(&saved).zip(&delta))
-                    .with_min_len(4096)
-                    .for_each(|((p, at), d)| {
-                        *p = std::array::from_fn(|a| (at[a] + f64::from(d[a])) - f64::from(d[a]));
-                    });
+                copy_par(&mut from, &saved);
                 drift(&mut from, &g, &undone);
                 self.take_step(&from, &g, dt, None, &mut delta);
                 self.buf_scratch = from;

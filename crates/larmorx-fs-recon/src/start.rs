@@ -2,7 +2,7 @@
 //! The checks before anything runs (`specs/recon-all.md` §3), the subject's folders, and what a call sets up before its first step.
 
 use larmorx_core::defects::{
-    FS_1809, FS_1810, FS_1811, FS_1812, FS_1813, FS_1815, FS_1820, FS_2450,
+    FS_1809, FS_1810, FS_1811, FS_1812, FS_1813, FS_1815, FS_1820, FS_2450, FS_2452,
 };
 use larmorx_fs_core::files::path_of;
 use larmorx_fs_core::{Environment, Process, Stop, system as machine};
@@ -440,7 +440,6 @@ fn files(p: &mut Process, o: &mut Options) -> Result<(), Stop> {
             &mut o.xmask,
             &mut o.emreg_mask,
             &mut o.expert,
-            &mut o.twm,
         ]
         .into_iter()
         .flatten()
@@ -457,6 +456,24 @@ fn files(p: &mut Process, o: &mut Options) -> Result<(), Stop> {
             return Err(early_exit(p, subject.as_deref(), None));
         }
         *name = physical(name);
+    }
+    if let Some(name) = o.twm.clone() {
+        if !path_of(&name).exists() {
+            p.put_out(&text![b"ERROR: cannot find ", name, b"\n"]);
+            return Err(early_exit(p, subject.as_deref(), None));
+        }
+        if !whole(&name) {
+            let reproduce = p.mode().reproduce();
+            let told = if reproduce {
+                "looked for from the subject's folder"
+            } else {
+                "from the folder of the call"
+            };
+            p.note(&FS_2452, told);
+        }
+        if !p.mode().reproduce() {
+            o.twm = Some(physical(&name));
+        }
     }
     if let Some(name) = &mut o.notify {
         *name = physical(name);

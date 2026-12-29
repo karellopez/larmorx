@@ -176,7 +176,12 @@ impl Stage<'_> {
         } else {
             words!["cp", "aseg.presurf.mgz", "aseg.presurf.hypos.mgz"]
         };
-        self.step(&line)?;
+        self.show(&line);
+        if line[0] == b"cp" {
+            self.clocked(&line)?;
+        } else {
+            self.work(&line)?;
+        }
         self.touch("relabelhypos", &line);
         Ok(())
     }

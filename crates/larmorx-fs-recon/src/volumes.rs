@@ -140,10 +140,10 @@ impl Stage<'_> {
             count += 1;
         }
         for (file, name) in [
-            ("pons", "pons"),
-            ("cc", "corpus callosum"),
-            ("lh", "left hemisphere"),
-            ("rh", "right hemisphere"),
+            ("pons", "Pons"),
+            ("cc", "CC"),
+            ("lh", "LH"),
+            ("rh", "RH"),
             ("ws", "watershed"),
         ] {
             let file = self.at(&format!("scripts/seed-{file}.crs.man.dat"));
@@ -160,8 +160,9 @@ impl Stage<'_> {
                 count += 1;
             }
         }
+        let own = self.o.expert.clone();
         for name in [
-            self.at("scripts/expert-options"),
+            own.unwrap_or_else(|| self.at("scripts/expert-options")),
             text![self.subjects, b"/global-expert-options.txt"],
         ] {
             if path_of(&name).exists() {
@@ -1222,10 +1223,12 @@ impl Stage<'_> {
                     if !reproduce {
                         return Err(self.failed());
                     }
-                    if last.is_empty() || last.iter().any(|c| c.is_ascii_alphabetic()) {
-                        self.p.put_err(b"if: Expression Syntax.\n");
-                        return Err(Stop::Exit(1));
-                    }
+                }
+                let number =
+                    last == b"nan" || !last.is_empty() && !last.iter().any(u8::is_ascii_alphabetic);
+                if self.mode().reproduce() && !number {
+                    self.p.put_err(b"if: Expression Syntax.\n");
+                    return Err(Stop::Exit(1));
                 }
                 if self.mode().reproduce() && last.contains(&b'.') {
                     // (the shell compares whole numbers alone)
@@ -1283,7 +1286,7 @@ impl Stage<'_> {
             self.title(EM, "EM Registration");
             self.go("mri");
         }
-        if self.o.steps.has(Step::GcaReg) && !self.o.emreg_aseg {
+        if self.o.steps.has(Step::GcaReg) && !self.o.emreg_aseg && !self.long() {
             let (inner, outer) = (
                 crate::system::real(&self.at("mri/transforms")),
                 crate::system::real(&self.folder),
@@ -1299,13 +1302,14 @@ impl Stage<'_> {
         }
         if self.o.steps.has(Step::GcaReg) && self.o.emreg_aseg && !self.long() {
             let base = self.o.base.is_some();
-            let one = side.clone().map(|h| {
+            let one = side.clone().into_iter().flat_map(|h| {
                 if base {
                     words![h]
                 } else {
                     words![h, ["-spacing", "4", "-s", "7"]]
                 }
             });
+            let one: crate::words::Line = one.collect();
             let from = if base { "norm_template.mgz" } else { "nu.mgz" };
             let line = words![
                 "mri_em_register",
@@ -1498,7 +1502,8 @@ impl Stage<'_> {
         if self.o.steps.has(Step::CcSeg) {
             self.title(CA, "CC Seg");
             self.enter("mri");
-            self.step(&words!["seg2cc", "--s", &self.subject, self.side_option()])?;
+            let side = self.side_option();
+            self.step(&words!["seg2cc", "--s", &self.subject, side])?;
         }
         if self.o.steps.has(Step::AsegMerge) {
             self.title(CA, "Merge ASeg");
@@ -1899,12 +1904,17 @@ impl Stage<'_> {
                 ])
             ]
         });
+        let only: crate::words::Line = self
+            .side_option()
+            .into_iter()
+            .map(|h| text![h, b"only"])
+            .collect();
         let line = words![
             "mri_fill",
             ["-a", "../scripts/ponscc.cut.log"],
             self.seeds(),
             xform,
-            self.o.one_side().map(|h| format!("-{h}only")),
+            only,
             self.o
                 .use_aseg
                 .then(|| words!["-segmentation", segmentation]),

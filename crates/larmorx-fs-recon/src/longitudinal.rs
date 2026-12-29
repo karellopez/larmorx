@@ -171,10 +171,12 @@ impl Stage<'_> {
         let to = self.at("mri/transforms/talairach.auto.xfm");
         let line = words!["cp", from, to];
         self.show(&line);
-        self.say(
-            To::ALL,
-            "talairach_avi log file is transforms/talairach_avi.log...",
-        );
+        if !self.o.mritotal {
+            self.say(
+                To::ALL,
+                "talairach_avi log file is transforms/talairach_avi.log...",
+            );
+        }
         self.clocked(&line)
     }
 

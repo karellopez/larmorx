@@ -890,15 +890,16 @@ impl Stage<'_> {
             self.title(0, &format!("area and vertex vol {h}"));
             self.told_folder("mri");
             let areas = words![surf("area"), surf("area.pial")];
+            let line = words![
+                "vertexvol",
+                "--s",
+                &self.subject,
+                format!("--{h}"),
+                "--th3",
+                self.x("vertexvol")
+            ];
+            self.last = line.join(&b' ');
             if self.needed(surf("volume"), &sources) || self.needed(surf("area.mid"), &areas) {
-                let line = words![
-                    "vertexvol",
-                    "--s",
-                    &self.subject,
-                    format!("--{h}"),
-                    "--th3",
-                    self.x("vertexvol")
-                ];
                 self.work(&line)?;
             } else {
                 self.say(To::ALL, "   Update not needed");

@@ -22,8 +22,10 @@ pub(crate) struct Options {
     pub t2pial: bool,
     pub flairpial: bool,
     pub sides: Vec<&'static str>,
+    /// The hemispheres that were asked for alone, the later one the one that counts.
+    pub only: Vec<&'static str>,
     /// `-autorecon-hemi`: the texts have the hemisphere's name.
-    pub own_texts: bool,
+    pub own_texts: Option<&'static str>,
     pub threads: Option<Vec<u8>>,
     pub itk_threads: Option<Vec<u8>>,
     pub parallel: bool,
@@ -245,7 +247,8 @@ impl Options {
             t2pial: false,
             flairpial: false,
             sides: vec!["lh", "rh"],
-            own_texts: false,
+            only: Vec::new(),
+            own_texts: None,
             threads: None,
             itk_threads: None,
             parallel: false,
@@ -348,6 +351,12 @@ impl Options {
             v8: false,
             check_version: true,
         }
+    }
+
+    /// One hemisphere alone.
+    fn alone(&mut self, side: &'static str) {
+        self.sides = vec![side];
+        self.only.push(side);
     }
 
     /// The hemisphere of a call for one.
@@ -508,8 +517,8 @@ fn switch(o: &mut Options, flag: &[u8]) -> bool {
         b"-FLAIRpial" | b"-flairpial" => o.flairpial = true,
         b"-noFLAIRpial" | b"-no-FLAIRpial" | b"-no-flairpial" => o.flairpial = false,
 
-        b"-lh" | b"-lh-only" => o.sides = vec!["lh"],
-        b"-rh" | b"-rh-only" => o.sides = vec!["rh"],
+        b"-lh" | b"-lh-only" => o.alone("lh"),
+        b"-rh" | b"-rh-only" => o.alone("rh"),
         b"-parallel" => o.parallel = true,
         b"-dontrun" => o.dry = true,
         b"-force-update" => o.force = true,
@@ -745,10 +754,14 @@ fn valued(p: &mut Process, o: &mut Options, flag: &[u8], v: &mut Values) -> Resu
         b"-T2" => (o.t2, o.t2pial) = (Some(v.one(p, flag)?), true),
         b"-FLAIR" => (o.flair, o.flairpial) = (Some(v.one(p, flag)?), true),
         b"-xmask" => o.xmask = Some(v.one(p, flag)?),
-        b"-hemi" => o.sides = vec![side(p, o, flag, v)?],
+        b"-hemi" => {
+            let one = side(p, o, flag, v)?;
+            o.alone(one);
+        }
         b"-autorecon-hemi" => {
-            o.sides = vec![side(p, o, flag, v)?];
-            o.own_texts = true;
+            let one = side(p, o, flag, v)?;
+            o.alone(one);
+            o.own_texts = o.sides.first().copied();
             ONE_SIDE.0.iter().for_each(|s| o.steps.with(Steps::of(s)));
             o.steps.without(Steps::of(ONE_SIDE.1));
         }

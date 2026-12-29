@@ -655,8 +655,22 @@ impl Stage<'_> {
     }
 
     /// The options of a hemisphere for the programs of the volume steps: `-lh` where the call is for one.
-    pub fn side_option(&self) -> Option<String> {
-        self.o.one_side().map(|h| format!("-{h}"))
+    /// (the script gives both where a call names one and then the other, FS-2453).
+    pub fn side_option(&mut self) -> Line {
+        let both = ["lh", "rh"].iter().all(|h| self.o.only.contains(h));
+        if both {
+            let reproduce = self.mode().reproduce();
+            let told = if reproduce {
+                "both hemispheres' flags"
+            } else {
+                "the last one's flag"
+            };
+            self.p.note(&larmorx_core::defects::FS_2453, told);
+            if reproduce {
+                return words![["-lh", "-rh"]];
+            }
+        }
+        words![self.o.one_side().map(|h| format!("-{h}"))]
     }
 
     /// `-seed 1234`, unless the call asks for chance.

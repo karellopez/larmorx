@@ -146,11 +146,8 @@ impl Stage<'_> {
 
     /// The names of the three texts, and the texts opened (`recon-all-lh.log` ... for `-autorecon-hemi`).
     pub fn open(&mut self) {
-        let side = if self.o.own_texts {
-            format!("-{}", self.o.sides[0])
-        } else {
-            String::new()
-        };
+        let side = self.o.own_texts.map(|h| format!("-{h}"));
+        let side = side.unwrap_or_default();
         let own = |s: &Stage, given: &Option<Vec<u8>>, name: String| {
             given.clone().unwrap_or_else(|| s.at(&name))
         };

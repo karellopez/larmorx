@@ -119,9 +119,9 @@ def hide(text: str) -> str:
 def draw(rng: np.random.Generator, where: Path) -> str:
     del where
     pick = lambda *v: str(rng.choice(v))  # noqa: E731
-    more = ["--force-update", "--no-force-update", f"--cc {pick('new', 'aseg.auto', 'x-y')}", f"--nocc {pick('norm', GIVEN[:-4], 'none')}", f"--n {pick('norm', 'none', GIVEN[:-4])}", "--ctab c", "--threads 4", f"--expert {pick('none', 'x1', 'x2')}", f"--log {pick('my.log', '@D/my.log')}", "--nolog", "--tmp @D/t", "--nocleanup", "--cleanup", pick("-bogus", "--lh-only")]  # fmt: skip
+    more = ["--force-update", "--no-force-update", f"--cc {pick('new', 'aseg.auto', 'x-y')}", f"--nocc {pick('norm', GIVEN[:-4], 'none')}", f"--n {pick('norm', 'none', GIVEN[:-4])}", f"--ctab {pick('c', 'my.ctab', '@D/my.ctab')}", "--threads 4", f"--expert {pick('none', 'x1', 'x2')}", f"--log {pick('my.log', '@D/my.log')}", "--nolog", f"--tmp {pick('@D/t', '@D/t', 'mytmp')}", "--nocleanup", "--cleanup", pick("-bogus", "--lh-only")]  # fmt: skip
     chosen = rng.choice(len(more), rng.integers(0, 5), replace=False)
-    words = [f"--s {pick('s1', 's1', 'done', 'old', 'norm', 'bare', 'bad')}", pick("-lh", "-rh"), *(more[k] for k in chosen)]  # fmt: skip
+    words = [f"--s {pick('s1', 's1', 'done', 'old', 'norm', 'bare', 'bad', 'conf', 'conf')}", pick("-lh", "-rh"), *(more[k] for k in chosen)]  # fmt: skip
     return lines(" ".join(str(w) for w in rng.permutation(words)))[0]
 
 

@@ -253,7 +253,8 @@ def cases(tier: str) -> list[Case]:
     if available():
         return []
     smoke = tier == "smoke"
-    heads = [h for h in recorded() if "1thread" not in str(h)]
+    # (version 8 and the steps of a base and a longitudinal head do not run it)
+    heads = [h for h in recorded() if "1thread" not in str(h) and logged_calls(h, PROGRAM)]
     lines = [
         c for c in LINES_OF.cases(tier) if not smoke or c.id in SMOKE or c.id == "random-smoke"
     ]

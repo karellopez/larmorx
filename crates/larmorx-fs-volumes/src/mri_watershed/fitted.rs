@@ -101,7 +101,7 @@ pub fn fitted(
     let (tissues, csf) =
         tissues::measure(p, o, &coarse, &source, found, &regions, split.is_some())?;
     let outside = coarse.outside(0.0);
-    outside.places().for_each(|k| source[k] = 0);
+    outside.wipe(&mut source, threads);
     p.put_out(b"\n      mri_strip_skull: done peeling brain");
     let (mut fine, middle) = finer(p, &coarse)?;
     // (the centre is kept in voxels)
@@ -442,11 +442,8 @@ fn held_by(p: &mut Process, b: &Balloon, input: &[u8], g: &VolGeom) -> Vec<u8> {
     let outside = b.outside(0.0);
     p.put_out(b"\n      mri_strip_skull: done peeling brain");
     let mut to = input.to_vec();
-    let mut n = to.len();
-    for k in outside.places() {
-        to[k] = 0;
-        n -= 1;
-    }
+    outside.wipe(&mut to, b.threads);
+    let n = to.len() - outside.count() as usize;
     let voxel = f64::from(g.xsize * g.ysize * g.zsize);
     p.put_out(&doubles(
         &format!("\n\nBrain Size = {n} voxels, voxel volume = %2.3f mm3\n           = %.0f mmm3 = %.3f cm3\n"),

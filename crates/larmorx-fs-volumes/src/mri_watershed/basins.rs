@@ -12,6 +12,7 @@ use super::options::Options;
 use super::white::{self, White};
 use super::{CRASHED, Size, error};
 use super::{alike, flood};
+use crate::segmentation::parallel;
 use crate::text::doubles;
 
 /// Outside every basin.
@@ -464,7 +465,7 @@ fn from_atlas(
         let mut values: Vec<u8> = Vec::new();
         let mut sure: Vec<[usize; 3]> = Vec::new();
         let mut places = vec![Place::default(); w];
-        for y in 0..h {
+        for y in (0..h).filter(|&y| guide.meets(w, y, z, &guide.boxes[1])) {
             guide.row(y, z, &mut places);
             for (x, place) in places.iter().enumerate() {
                 let prior = guide.white_cerebellum[place.held()];
@@ -478,8 +479,7 @@ fn from_atlas(
         }
         (values, sure)
     };
-    let slices: Vec<_> =
-        crate::segmentation::parallel(threads, || (0..d).into_par_iter().map(slice).collect());
+    let slices: Vec<_> = parallel(threads, || (0..d).into_par_iter().map(slice).collect());
     let (mut n, mut sum, mut squares) = (0u32, 0f32, 0f32);
     for &v in slices.iter().flat_map(|s| &s.0) {
         let v = f32::from(v);
@@ -557,21 +557,36 @@ impl Watershed {
             p.put_out(b"Basin Prior\n");
             let tops = self.tops();
             let mut priors = vec![0f64; self.basins.len()];
-            let mut places = vec![Place::default(); size[0]];
-            for (row, range) in inner(size) {
-                let of = &self.of[range];
-                if of.iter().all(|&b| b <= MAIN) {
-                    continue;
-                }
-                guide.row(row % size[1], row / size[1], &mut places);
-                for (&b, place) in of.iter().zip(&places[2..]) {
-                    let top = tops[b as usize];
-                    if top > MAIN
-                        && let Some(k) = place.strict()
+            // (each slice's basins and priors, then their sums in the volume's order)
+            let rows: Vec<_> = inner(size).collect();
+            let some = |rows: &[(usize, std::ops::Range<usize>)]| {
+                let mut found: Vec<(u32, f32)> = Vec::new();
+                let mut places = vec![Place::default(); size[0]];
+                for (row, range) in rows {
+                    let (y, z) = (row % size[1], row / size[1]);
+                    let of = &self.of[range.clone()];
+                    if of.iter().all(|&b| b <= MAIN) || !guide.meets(size[0], y, z, &guide.boxes[0])
                     {
-                        priors[top as usize] += f64::from(guide.brain[k]);
+                        continue;
+                    }
+                    guide.row(y, z, &mut places);
+                    for (&b, place) in of.iter().zip(&places[2..]) {
+                        let top = tops[b as usize];
+                        if top > MAIN
+                            && let Some(k) = place.strict()
+                            && guide.brain[k] > 0.0
+                        {
+                            found.push((top, guide.brain[k]));
+                        }
                     }
                 }
+                found
+            };
+            let found: Vec<_> = parallel(threads, || {
+                rows.par_chunks(size[1].max(5) - 4).map(some).collect()
+            });
+            for &(top, prior) in found.iter().flatten() {
+                priors[top as usize] += f64::from(prior);
             }
             let mut merged = 0;
             for k in MAIN + 1..self.basins.len() as u32 {

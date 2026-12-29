@@ -12,7 +12,7 @@ use larmorx_fs_surf::{Shape, Surface, read};
 
 use super::guide::Rows;
 use super::{Size, error};
-use crate::bits::Bits;
+use crate::bits::{Bits, share};
 
 /// A point or a direction.
 pub type V3 = [f32; 3];
@@ -363,7 +363,6 @@ impl Balloon {
 
     /// The voxels that the triangles go through, the surface moved by `h` along its normals.
     pub fn drawn(&self, h: f32) -> Bits {
-        let mut bits = Bits::none(self.grid.size);
         let at: Vec<V3> = (0..self.vertices())
             .map(|v| {
                 let x = three(&self.shape.at[v]);
@@ -374,7 +373,7 @@ impl Balloon {
                 }
             })
             .collect();
-        for f in self.shape.mesh.faces() {
+        let draw = |bits: &mut Bits, f: [u32; 3]| {
             let [a, b, c] = f.map(|v| at[v as usize]);
             let less = |p: V3, q: V3| [0, 1, 2].map(|k| p[k] - q[k]);
             let sides = [length(less(b, a)), length(less(c, b)), length(less(a, c))];
@@ -392,8 +391,21 @@ impl Balloon {
                     }
                 }
             }
-        }
-        bits
+        };
+        let faces = self.shape.mesh.faces();
+        let mut of = vec![Bits::none(self.grid.size); self.threads.max(1)];
+        let some = faces.chunks(faces.len().div_ceil(of.len()).max(1));
+        let parts = of.iter_mut().zip(some).collect();
+        share(
+            self.threads,
+            parts,
+            |(bits, faces): (&mut Bits, &[[u32; 3]])| {
+                faces.iter().for_each(|&f| draw(bits, f));
+            },
+        );
+        let (first, others) = of.split_at_mut(1);
+        others.iter().for_each(|bits| first[0].join(bits));
+        of.swap_remove(0)
     }
 
     /// The surface drawn into a volume of bytes (`-surf_debug`): its triangles, then its vertices.

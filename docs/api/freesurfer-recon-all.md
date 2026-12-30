@@ -49,7 +49,7 @@ and 2 min 47 s with eight; with four threads and one step after the other 3 min 
 (`validation/investigations/freesurfer-recon-all-times`). What is left is mostly one program, `mri_ca_register`, beside which nothing can run.
 On four threads a head with a FLAIR image takes 4 min 16 s and 2.1 GiB, one whose voxels of 0.8 mm are kept (`-hires`) 5 min 17 s and 1.5 GiB.
 
-**How near.** Nine heads from their images alone beside FreeSurfer's own runs, by default: `aseg.mgz` differs in 0.22 to 0.39 % of the voxels on seven of them, the
+**How near.** (Measured before `mri_ca_register`'s quick way of 2026-12-30, which lies a little nearer to FreeSurfer's morph; to be measured again with it.) Nine heads from their images alone beside FreeSurfer's own runs, by default: `aseg.mgz` differs in 0.22 to 0.39 % of the voxels on seven of them, the
 white surface lies 0.07 to 0.16 mm from FreeSurfer's on average and the outer one 0.09 to 0.22 mm (from a point to the nearest place on the other surface), the
 thickness of a region differs by 0.02 to 0.06 mm. FreeSurfer's own surfaces lie 0.09 and 0.11 mm apart, and its regions 0.03 mm, when 1 % of the image's voxels
 are one gray level brighter or darker (measured on one of the heads). Two heads that moved in the scanner lie farther away (white surface 0.45 to 0.50 and 0.23 to 0.26 mm),

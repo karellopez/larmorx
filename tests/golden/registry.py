@@ -15559,7 +15559,8 @@ def _fs_atlases(where: Path) -> None:
     average.mkdir()
     atlases = ["RB_all_2020-01-02.gca", "RB_all_withskull_2020_01_02.gca"]
     parcellations = ["DKaparc.atlas.acfb40.noaparc.i12.2016-08-02", "CDaparc.atlas.acfb40.noaparc.i12.2016-08-02", "DKTaparc.atlas.acfb40.noaparc.i12.2016-08-02"]  # fmt: skip
-    for name in [*atlases, *(f"{h}.{p}.gcs" for h in ("lh", "rh") for p in parcellations)]:
+    folds = [f"{h}.folding.atlas.acfb40.noaparc.i12.2016-08-02.tif" for h in ("lh", "rh")]
+    for name in [*atlases, *folds, *(f"{h}.{p}.gcs" for h in ("lh", "rh") for p in parcellations)]:
         (average / name).write_bytes(b"")
 
 

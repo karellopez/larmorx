@@ -296,7 +296,11 @@ number of threads, on a machine that other jobs were using (2026-12-22):
 These times are of an earlier build (2026-12-21). The present one (2026-12-30), a run of each in turns on one head
 (ds000005), on a machine that other jobs were using, so a first estimate:
 
-@@TIMES@@
+| Threads | the build of 2026-12-28 | larmorx, by default | larmorx, `reproduce` |
+|---|---|---|---|
+| 1 | 129 s | 68 s | 187 s |
+| 4 | 44 s | 27 s | 66 s |
+| 8 | 36 s | 24 s | 56 s |
 
 The time went from four places. A look at the nodes' places gives their energy and the direction of the next step in one
 pass, as both need the same volumes and brightnesses. A search for a step's size tries several sizes in one pass: along a line the

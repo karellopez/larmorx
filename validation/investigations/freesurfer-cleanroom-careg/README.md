@@ -297,7 +297,13 @@ FreeSurfer's own arithmetic costs time: near the end of a search every energy is
 `--upstream-defects reproduce` asks for, and recon-all's options go a quick way by default (`crates/larmorx-fs-atlas/src/quick/`). Seconds of recon-all's call on
 ds000005, four threads, the programs in turns on a busy machine (first estimates):
 
-@@README@@
+| Threads | relay 49's program | by default | with `reproduce` |
+|---|---|---|---|
+| 1 | 128.8 | 68.3 | 187.5 |
+| 4 (medians of 2) | 44.1 | 26.9 | 65.8 |
+| 8 (medians of 2) | 35.9 | 23.9 | 56.4 |
+
+(Load 10 to 17 beside them. FreeSurfer's program took 64 min on four threads on such a machine.)
 
 What the quick way does otherwise, and what it brought: one pass for a place's energy and its direction (the next step begins where the last one's energy was
 looked for); the sizes of a search in one pass, a cell's volume along the line being a cubic in the size; the smoothness energy as `-2 sum d . (sum of the neighbours - 26 d)`, the

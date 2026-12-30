@@ -32,7 +32,7 @@ from typing import Any, Literal
 
 from larmorx import __version__
 from larmorx._defects import UpstreamDefectWarning
-from larmorx.pipelines.larmorprepx import anatomy, functional, reconall, surfaces
+from larmorx.pipelines.larmorprepx import anatomy, functional, precomputed, reconall, surfaces
 from larmorx.pipelines.larmorprepx.derivatives import Derivatives
 from larmorx.pipelines.larmorprepx.distortion import Fieldmap
 from larmorx.pipelines.larmorprepx.functional import OnCortex, Options, Plan, Target
@@ -45,6 +45,7 @@ from larmorx.pipelines.larmorprepx.participants import (
     groups,
     read_filters,
 )
+from larmorx.pipelines.larmorprepx.precomputed import Found
 from larmorx.pipelines.larmorprepx.settings import Settings
 from larmorx.pipelines.larmorprepx.templates import (
     BoldTemplate,
@@ -94,7 +95,8 @@ class Request:
     ``submillimetre`` those of small voxels at their own size (:func:`.reconall.reconstruct`); ``contrasts``: which other images of the
     head are used with a reconstruction (``"t2w"``, ``"flair"``); ``cifti``: write CIFTI files of this kind (``"91k"``, ``"170k"``);
     ``folds``: refine the way to fsLR by the folds, and how much that may stretch (``None``: FreeSurfer's registration alone);
-    ``command``: the words the run was started with, for its record."""
+    ``derivatives``: folders of earlier runs with their names, whose anatomical files are taken in the place of the stages that would make
+    them (:mod:`.precomputed`; a later one goes before an earlier); ``command``: the words the run was started with, for its record."""
 
     dataset: Path
     output: Path
@@ -121,6 +123,7 @@ class Request:
     cifti: str | None = None
     folds: Literal["gentle", "moderate"] | None = "gentle"
     stop_on_error: bool = False
+    derivatives: tuple[tuple[str, Path], ...] = ()
     command: tuple[str, ...] = ()
 
 
@@ -159,6 +162,14 @@ def run(request: Request) -> list[Outcome]:
                 heads[g.name] = _reconstruction(r, r.reconstructions, g)
             except surfaces.ReconstructionError as exc:
                 problems[g.name] = str(exc)
+        before: dict[str, Found] = {}
+        for g in found:
+            if g.name in problems or not r.derivatives:
+                continue
+            try:
+                before[g.name] = _before(r, g)
+            except precomputed.PrecomputedError as exc:
+                problems[g.name] = str(exc)
         todo = [g for g in found if g.name not in problems]
         if not todo:
             raise ParticipantError("; ".join(f"{k}: {v}" for k, v in problems.items()))
@@ -189,7 +200,7 @@ def run(request: Request) -> list[Outcome]:
     r.output.mkdir(parents=True, exist_ok=True)
     describe(r)
     if spaces.labels is not None:
-        Derivatives(r.output, r.templates, r.settings, r.dataset).names_of_labels(spaces.labels)
+        _out(r).names_of_labels(spaces.labels)
     name = f"{time.strftime('%Y%m%d-%H%M%S')}_{uuid.uuid4()}"
     _LOGGER.info(
         "larmorprepx %s, %s threads: %s",
@@ -201,7 +212,10 @@ def run(request: Request) -> list[Outcome]:
     outcomes = [Outcome(k, 0.0, error=v) for k, v in problems.items()]
     for k, v in problems.items():
         _LOGGER.warning("%s is left out: %s", k, v)
-    cases = {g.name: _Case(r, g, plans.get(g.name), heads.get(g.name), spaces, name) for g in todo}
+    cases = {
+        g.name: _Case(r, g, plans.get(g.name), heads.get(g.name), spaces, before.get(g.name), name)
+        for g in todo
+    }
     made: list[Outcome] = []
 
     def then(task: Task, result: Result) -> Sequence[Task]:
@@ -338,6 +352,21 @@ def _reconstruction(
     return made
 
 
+def _before(r: Request, group: Group) -> Found:
+    """What earlier runs left of the participant's anatomy (``--derivatives``)."""
+    alone = group.sessions is not None and len(group.sessions) == 1
+    session = group.sessions[0] if alone and group.sessions is not None else None
+    spaces = [s.name for s in _registered(r)]
+    made = precomputed.find(dict(r.derivatives), group.participant, session, spaces)
+    names = [*made.files, *(["the sphere on fsLR"] if made.folds is not None else [])]
+    if names:
+        _LOGGER.info("%s: from earlier runs (--derivatives): %s", group.name, ", ".join(names))
+    else:
+        folders = ", ".join(name for name, _ in r.derivatives)
+        _LOGGER.warning("%s: --derivatives (%s) hold nothing of its anatomy", group.name, folders)
+    return made
+
+
 def _contrasts(r: Request, group: Group) -> tuple[tuple[Path, ...], tuple[Path, ...]]:
     """The participant's T2w and FLAIR images, those that are used."""
     t2w, flair = (group.images.get(k, ()) if k in r.contrasts else () for k in ("t2w", "flair"))
@@ -371,11 +400,16 @@ class _Spaces:
     labels: Path | None = None
 
 
+def _registered(r: Request) -> tuple[Space, ...]:
+    """The templates every head is registered to."""
+    also = (BELOW,) if r.cifti is not None else ()
+    return tuple({s.name: s for s in (*r.spaces, ALWAYS, *also)}.values())
+
+
 def _spaces(r: Request) -> _Spaces:
     """Every template file the run reads, fetched now."""
     written = tuple(dict.fromkeys(r.spaces)) if r.level == "full" else ()
-    also = (BELOW,) if r.cifti is not None else ()
-    registered = tuple({s.name: s for s in (*r.spaces, ALWAYS, *also)}.values())
+    registered = _registered(r)
     finest = 2 if r.settings.sloppy else 1
     atlas = (r.skull_strip_template,) if r.skull_strip != "skip" else ()
     for s in (*registered, *written, *atlas):
@@ -494,9 +528,11 @@ class _Case:
         plan: Plan | None,
         head: surfaces.Reconstruction | reconall.ToMake | None,
         spaces: _Spaces,
+        before: Found | None,
         name: str,
     ) -> None:
         self.r, self.group, self.plan, self.head, self.spaces = r, group, plan, head, spaces
+        self.before = before
         folder = r.output / f"sub-{group.participant}"
         if group.sessions is not None and len(group.sessions) == 1:
             folder /= f"ses-{group.sessions[0]}"
@@ -520,7 +556,8 @@ class _Case:
         _LOGGER.log(level, text, *words, extra={"group": self.group.name})
 
     def first(self) -> Task:
-        g, words = self.group, (self.r, self.group, self.head, self.plan, self.spaces, self.work)
+        g = self.group
+        words = (self.r, g, self.head, self.plan, self.spaces, self.before, self.work)
         return Task(
             g.name,
             _anatomy_first,
@@ -623,6 +660,9 @@ class _Case:
                 and kind in ("t1w", "roi", *(r.contrasts if self.head is not None else ()))
             }
             | ({} if plan is None else _runs_read(r, plan)),
+            "Derivatives": {}
+            if self.before is None
+            else {k: self.hide(os.fspath(p)) for k, p in self.before.files.items()},
             "UpstreamDefects": {
                 "Mode": r.settings.upstream_defects,
                 "Entries": defects,
@@ -712,7 +752,7 @@ def _one_run(
     """One functional run, perhaps in a process of its own."""
     assert r.functional is not None
     settings, work = replace(r.settings, n_threads=n_threads), Work(folder)
-    out = Derivatives(r.output, r.templates, settings, r.dataset)
+    out = _out(replace(r, settings=settings))
     facts: dict[str, Any] = {}
     with _warnings_as_messages() as defects:
         written = functional.process_run(
@@ -728,6 +768,7 @@ def _anatomy_first(
     head: surfaces.Reconstruction | reconall.ToMake | None,
     plan: Plan | None,
     spaces: _Spaces,
+    before: Found | None,
     folder: Path,
     *,
     n_threads: int,
@@ -737,10 +778,10 @@ def _anatomy_first(
     work, maps = Work(folder), dict[str, Fieldmap]()
     with _warnings_as_messages() as defects:
         _LOGGER.info("%s: the anatomy", group.name)
-        made, files = _anatomy(r, group, head, spaces, work)
+        made, files = _anatomy(r, group, head, spaces, before, work)
         if plan is not None:
             assert r.functional is not None
-            out = Derivatives(r.output, r.templates, r.settings, r.dataset)
+            out = _out(r)
             maps, more = functional.field_maps(plan, made, out, work, r.functional, r.settings)
             files += more
     head = made.reference
@@ -760,6 +801,7 @@ def _anatomy(
     group: Group,
     head: surfaces.Reconstruction | reconall.ToMake | None,
     spaces: _Spaces,
+    before: Found | None,
     work: Work,
 ) -> tuple[anatomy.Anatomy, tuple[Path, ...]]:
     images = group.images["t1w"]
@@ -785,8 +827,9 @@ def _anatomy(
         cifti=r.cifti is not None,
         t2w=_contrasts(r, group)[0],
         flair=_contrasts(r, group)[1],
+        found=before,
     )
-    out = Derivatives(r.output, r.templates, r.settings, r.dataset)
+    out = _out(r)
     made, written = out.anatomy(made)
     made, of_cortex = out.cortex(made)
     files = [*written.files.values(), *of_cortex.files.values()]
@@ -806,6 +849,10 @@ def _anatomy(
 
 
 # -- the output folder's own files --------------------------------------------------------------
+
+
+def _out(r: Request) -> Derivatives:
+    return Derivatives(r.output, r.templates, r.settings, r.dataset, dict(r.derivatives))
 
 
 def describe(r: Request) -> None:
@@ -835,6 +882,11 @@ def describe(r: Request) -> None:
             "the JSON files name the raw images as bids:raw:...; dataset_description.json does not say where that "
             "is, as it would tell this computer's folders: add DatasetLinks.raw to publish them"
         )
+    for name, folder in r.derivatives:
+        if there := _link(folder, r.output):
+            links[name] = there
+        else:
+            _LOGGER.info("the JSON files name files of --derivatives as bids:%s:...: add DatasetLinks.%s to publish them", name, name)  # fmt: skip
     about["DatasetLinks"] = links
     _write(r.output / "dataset_description.json", about)
     ignore = r.output / ".bidsignore"
@@ -873,6 +925,7 @@ def _hidden(r: Request) -> Callable[[str], str]:
         folders["<templates>"] = r.templates.folder
     if r.reconstructions is not None:
         folders["<freesurfer>"] = r.reconstructions
+    folders |= {f"<{name}>": folder for name, folder in r.derivatives}
     folders["~"] = Path.home()
     pairs = []
     for word, folder in folders.items():

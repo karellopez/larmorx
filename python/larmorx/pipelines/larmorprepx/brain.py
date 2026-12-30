@@ -61,8 +61,8 @@ class Brain:
     t1w: Path
     mask: Path
     brain: Path
-    bias: Path
-    labels: Path
+    bias: Path | None = None
+    labels: Path | None = None
     tools: tuple[Tool, ...] = ()
 
 
@@ -218,18 +218,7 @@ def mask_stripped_brain(t1w: Path, *, out_dir: Path, settings: Settings) -> Brai
     an image): niworkflows' ``init_n4_only_wf``."""
     image = read(t1w, settings.n_threads)
     values = np.asarray(image.data, dtype=np.float32)
-    threshold = 2.0
-    top = float(np.percentile(values[values > 0], 99)) if (values > 0).any() else 0.0
-    if top < 100:
-        detail = f"{Path(t1w).name}: its intensities reach {top:.4g}; brain above "
-        if settings.reproduce:
-            detail += "2 as niworkflows does, whatever the image's units"
-        else:
-            threshold = 0.02 * top
-            detail += f"{threshold:.4g} (niworkflows: 2, whatever the image's units)"
-        _defects.warn(
-            [("PIPE-93", "niworkflows init_n4_only_wf", settings.upstream_defects, detail)]
-        )
+    threshold = brightness_of_a_brain(values, Path(t1w).name, settings)
     first_mask = Image((values > threshold).astype(np.uint8), image.affine, image.header)
     corrected = ants.n4_bias_field_correction(
         t1w,
@@ -245,6 +234,23 @@ def mask_stripped_brain(t1w: Path, *, out_dir: Path, settings: Settings) -> Brai
     return dataclasses.replace(
         brain, mask=mask, tools=own("N4BiasFieldCorrection", "Atropos", "ImageMath")
     )
+
+
+def brightness_of_a_brain(values: np.ndarray, name: str, settings: Settings) -> float:
+    """What is brighter is brain, in an image without its skull (PIPE-93)."""
+    threshold = 2.0
+    top = float(np.percentile(values[values > 0], 99)) if (values > 0).any() else 0.0
+    if top < 100:
+        detail = f"{name}: its intensities reach {top:.4g}; brain above "
+        if settings.reproduce:
+            detail += "2 as niworkflows does, whatever the image's units"
+        else:
+            threshold = 0.02 * top
+            detail += f"{threshold:.4g} (niworkflows: 2, whatever the image's units)"
+        _defects.warn(
+            [("PIPE-93", "niworkflows init_n4_only_wf", settings.upstream_defects, detail)]
+        )
+    return threshold
 
 
 def refine_brain(

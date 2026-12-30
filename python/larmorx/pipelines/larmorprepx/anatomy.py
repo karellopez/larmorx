@@ -34,8 +34,8 @@ from __future__ import annotations
 
 import os
 import shutil
-from collections.abc import Sequence
-from dataclasses import dataclass, replace
+from collections.abc import Mapping, Sequence
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Literal
 
@@ -52,10 +52,12 @@ from larmorx.pipelines.larmorprepx.brain import (
     mask_stripped_brain,
 )
 from larmorx.pipelines.larmorprepx.conform import conform, template_dimensions
+from larmorx.pipelines.larmorprepx.precomputed import Found, take
 from larmorx.pipelines.larmorprepx.reconall import ToMake, contrast, obtain
 from larmorx.pipelines.larmorprepx.settings import Settings
 from larmorx.pipelines.larmorprepx.surfaces import (
     Cortex,
+    HeadWay,
     Reconstruction,
     SecondContrast,
     fit_cortex,
@@ -77,6 +79,7 @@ __all__ = [
     "anatomical_reference",
     "astray",
     "fit_anatomy",
+    "given_reference",
     "memory",
     "normalize",
     "programs",
@@ -149,6 +152,31 @@ def anatomical_reference(
         header_note=checked.warning,
         tools=tools,
     )
+
+
+@stage("given", version=1)
+def given_reference(
+    t1w: Path, images: Sequence[Path], *, out_dir: Path, settings: Settings
+) -> Reference:
+    """A T1w whose bias field an earlier run took out (``--derivatives``), in the place of :func:`anatomical_reference`'s: its header
+    checked as there. ``images``: the raw ones, by whose names the files are called."""
+    from larmorx.niworkflows import validate_image
+
+    out = Path(out_dir)
+    checked = validate_image(
+        t1w, out_dir=out, upstream_defects=settings.upstream_defects, n_threads=settings.n_threads
+    )
+    (out / "report.html").unlink()
+    result = out / "reference.nii.gz"
+    if (made := Path(checked.out_file)) != Path(t1w):
+        made.replace(result)
+    else:
+        shutil.copyfile(t1w, result)
+    image = read(result)
+    assert image.header is not None
+    x, y, z = (float(v) for v in image.header.pixdim[1:4])
+    i, j, k = image.shape[:3]
+    return Reference(result, tuple(images), (), (), (x, y, z), (i, j, k), checked.warning)
 
 
 def _denoised(image: Path, path: Path, settings: Settings) -> Path:
@@ -527,6 +555,8 @@ class Anatomy:
     cortex: Cortex | None = None
     #: The T2w image on the T1w's grid (with FreeSurfer's reconstruction).
     t2w: SecondContrast | None = None
+    #: What an earlier run made and this one took (:mod:`.precomputed`), by the names of :class:`.derivatives.Written`: not written again.
+    found: Mapping[str, Path] = field(default_factory=dict)
 
     def normalization(self, space: Space) -> Normalization:
         """The registration to ``space``'s template."""
@@ -572,6 +602,7 @@ def fit_anatomy(
     cifti: bool = False,
     t2w: Sequence[Path] = (),
     flair: Sequence[Path] = (),
+    found: Found | None = None,
 ) -> Anatomy:
     """sMRIPrep's ``init_anat_fit_wf``.
 
@@ -582,7 +613,8 @@ def fit_anatomy(
     (:mod:`.reconall`): its brain refines the mask, which the tissues and the registrations then use, and its surfaces are the ``cortex``; ``fslr``: their
     template's files; ``distortion``: how much the way there that is refined by the folds may stretch; ``cifti``: the surfaces and maps of CIFTI files too.
     ``t2w``, ``flair``: the participant's images of these kinds: with a reconstruction the T2w is laid on the T1w, and one that is
-    made here has its outer surface refined by one of them (:func:`.reconall.contrast`)."""
+    made here has its outer surface refined by one of them (:func:`.reconall.contrast`). ``found``: what an earlier run made, taken in the
+    place of the stages that would make it."""
     if skull_strip not in ("auto", "force", "skip"):
         raise ValueError(f"skull_strip must be 'auto', 'force' or 'skip', not {skull_strip!r}")
     paths = tuple(Path(i).absolute() for i in images)
@@ -593,15 +625,30 @@ def fit_anatomy(
     quality = 2 if settings.sloppy else 1
     heads = {s.name: templates.head(s, quality) for s in reversed(spaces)}
 
-    reference = work.run(anatomical_reference, paths, longitudinal=longitudinal, settings=settings)
+    given = found or Found()
+    if (t1w := given.get("t1w")) is None:
+        reference = work.run(
+            anatomical_reference, paths, longitudinal=longitudinal, settings=settings
+        )
+    else:
+        reference = work.run(given_reference, t1w, paths, settings=settings)
     stripped = skull_strip == "skip" or (
         skull_strip == "auto"
         and all(is_skull_stripped(p, settings.upstream_defects) for p in paths)
     )
-    if stripped:
+    if t1w is not None and (given.get("mask") is not None or stripped):
+        taken = work.run(take, reference.image, given.get("mask"), settings=settings)
+        brain = Brain(reference.image, taken.mask, taken.brain)
+    elif (mask := given.get("mask")) is not None:
+        taken = work.run(take, reference.image, mask, settings=settings)
+        brain = work.run(mask_stripped_brain, taken.brain, settings=settings)
+        brain = replace(brain, mask=mask)
+    elif stripped:
         brain = work.run(mask_stripped_brain, reference.image, settings=settings)
     else:
         brain = work.run(extract_brain, reference.image, brain_template, settings=settings)
+        if t1w is not None:  # its bias field was taken out before
+            brain = replace(brain, t1w=reference.image)
     way = None
     if isinstance(reconstruction, ToMake):
         by_t2w, by_flair = contrast(t2w, flair)
@@ -610,17 +657,30 @@ def fit_anatomy(
         )  # fmt: skip
     if reconstruction is not None:
         head = reconstruction["mri/T1.mgz"]
-        way = work.run(register_reconstruction, head, reference.image, settings=settings)
-        refined = work.run(
-            refine_brain_mask, brain.t1w, brain.labels, reconstruction["mri/aseg.mgz"], head, way.to_t1w,
-            settings=settings,
-        )  # fmt: skip
-        brain = replace(
-            brain, mask=refined.mask, brain=refined.brain, tools=(*brain.tools, *refined.tools)
-        )
-    tissues = work.run(segment_tissues, brain.brain, settings=settings)
+        if (known := given.both("fsnative")) is not None:
+            way = HeadWay(known[1], known[0])
+        else:
+            way = work.run(register_reconstruction, head, reference.image, settings=settings)
+        if brain.labels is not None and given.get("mask") is None:
+            refined = work.run(
+                refine_brain_mask, brain.t1w, brain.labels, reconstruction["mri/aseg.mgz"], head, way.to_t1w,
+                settings=settings,
+            )  # fmt: skip
+            brain = replace(
+                brain, mask=refined.mask, brain=refined.brain, tools=(*brain.tools, *refined.tools)
+            )
+    labels, maps = given.get("segmentation"), given.probabilities
+    if labels is None or maps is None:
+        tissues = work.run(segment_tissues, brain.brain, settings=settings)
+        tissues = replace(tissues, segmentation=labels or tissues.segmentation)
+        if maps is not None:
+            tissues = replace(tissues, gm=maps[0], wm=maps[1], csf=maps[2])
+    else:
+        tissues = Tissues(labels, *maps)
     ways = [
-        work.run(
+        Normalization(head.space, *known, "")
+        if (known := given.both(head.space)) is not None
+        else work.run(
             normalize,
             brain.t1w,
             brain.mask,
@@ -637,6 +697,7 @@ def fit_anatomy(
         cortex = fit_cortex(
             reconstruction, way, brain.t1w, fslr, work, settings,
             lesion=None if lesion is None else Path(lesion).absolute(), distortion=distortion, cifti=cifti,
+            refined=given.folds if fslr.folds is not None else None,
         )  # fmt: skip
     second = None
     if t2w and reconstruction is not None and way is not None:
@@ -645,4 +706,4 @@ def fit_anatomy(
             second_contrast, average.image, reconstruction, way.to_t1w, brain.t1w, average.sources, settings=settings
         )  # fmt: skip
         second = replace(second, tools=(*average.tools, *second.tools))
-    return Anatomy(reference, brain, tissues, tuple(ways), stripped, cortex, second)
+    return Anatomy(reference, brain, tissues, tuple(ways), stripped, cortex, second, given.files)

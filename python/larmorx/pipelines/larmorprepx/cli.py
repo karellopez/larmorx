@@ -16,6 +16,7 @@ from __future__ import annotations
 import argparse
 import logging
 import os
+import re
 import sys
 import tomllib
 from collections.abc import Sequence
@@ -58,7 +59,6 @@ NO_MEANING: dict[tuple[str, ...], int | str] = {
 }
 #: fMRIPrep's options larmorprepx does not have (yet).
 NOT_THERE: dict[tuple[str, ...], int | str] = {
-    ("-d", "--derivatives"): "+",
     ("--boilerplate-only", "--boilerplate_only"): 0,
     ("--debug",): "+",
     ("--aggregate-session-reports",): 1,
@@ -116,6 +116,27 @@ def config_words(path: Path) -> list[str]:
             else:
                 words += [option, *(str(value).split() if name == "output_spaces" else [str(value)])]  # fmt: skip
     return words
+
+
+class _Folders(argparse.Action):
+    """fMRIPrep's ``--derivatives``: folders, each with a name (its own unless ``NAME=`` is before it)."""
+
+    def __call__(
+        self, parser: Any, namespace: Any, values: Any, option_string: str | None = None
+    ) -> None:
+        found: dict[str, Path] = {}
+        for text in values:
+            name, equals, folder = text.partition("=")
+            path = Path(folder if equals else text).absolute()
+            name = name if equals else path.name
+            if not path.is_dir():
+                parser.error(f"{option_string}: there is no folder {folder if equals else text}")
+            if not re.fullmatch(r"[A-Za-z0-9._+-]+", name) or name in ("raw", "templateflow"):
+                parser.error(f"{option_string}: {name!r} cannot be a name here: give another one, NAME={text.rpartition('=')[2]}")  # fmt: skip
+            if name in found:
+                parser.error(f"{option_string}: two folders have the name {name}: give NAME=FOLDER")
+            found[name] = path
+        setattr(namespace, self.dest, found)
 
 
 class _Said(argparse.Action):
@@ -212,6 +233,12 @@ def build_parser() -> argparse.ArgumentParser:
     g.add_argument(
         "--bids-filter-file", type=Path, metavar="FILE",
         help='a JSON file that chooses among the images: {"t1w": {"acquisition": "highres"}}',
+    )  # fmt: skip
+    g.add_argument(
+        "-d", "--derivatives", action=_Folders, nargs="+", default={}, metavar="NAME=FOLDER",
+        help="take what an earlier run (larmorprepx's, fMRIPrep's or sMRIPrep's) left of the anatomy in FOLDER/sub-01/anat, in the place of making "
+        "it: the T1w without its bias field, the brain mask, the tissues, the ways to the templates and to FreeSurfer's head, the sphere on "
+        "fsLR. Of several folders a later one goes before. The functional images are processed anew",
     )  # fmt: skip
     g.add_argument(
         "--config-file", type=Path, metavar="FILE",
@@ -586,6 +613,7 @@ def _request(args: argparse.Namespace, words: Sequence[str]) -> Any:
         cifti=args.cifti_output,
         folds=None if args.msm is False else args.fslr_distortion,
         stop_on_error=args.stop_on_first_crash,
+        derivatives=tuple(args.derivatives.items()),
         command=("larmorprepx", *words),
     )
 

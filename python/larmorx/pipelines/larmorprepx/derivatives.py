@@ -36,7 +36,7 @@ import os
 import re
 import shutil
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any
 
@@ -83,6 +83,8 @@ class Derivatives:
     templates: Templates
     settings: Settings
     dataset: Path | None = None
+    #: The folders of earlier runs whose files are taken (``--derivatives``), by their names.
+    links: Mapping[str, Path] = field(default_factory=dict)
 
     def write(
         self,
@@ -124,6 +126,7 @@ class Derivatives:
         places = {"bids:templateflow:": self.templates.root, "bids::": Path(self.folder)}
         if self.dataset is not None:
             places["bids:raw:"] = Path(self.dataset)
+        places |= {f"bids:{name}:": Path(folder) for name, folder in self.links.items()}
         found = [
             (len(file.relative_to(folder).parts), word + file.relative_to(folder).as_posix())
             for word, folder in places.items()
@@ -170,83 +173,52 @@ class Derivatives:
     def anatomy(self, made: Anatomy) -> tuple[Anatomy, Written]:
         """The anatomy in the T1w's own space. Returns the files, and the anatomy with the
         derivatives in place of the working folder's files: what the stages after it read, as
-        in fMRIPrep."""
+        in fMRIPrep. What an earlier run had made (``made.found``) is not written again: its files stand for these."""
         reference, brain, tissues = made.reference, made.brain, made.tissues
         sources = reference.sources
-        if made.skull_stripped:  # PIPE-99
+        files: dict[str, Path] = {}
+
+        def add(name: str, file: Path, of: Sequence[Path], tools: Sequence[Tool], **more: Any) -> None:  # fmt: skip
+            if name not in made.found:
+                files[name] = self.write(file, of, tools, **more)
+
+        if made.skull_stripped and "t1w" not in made.found:  # PIPE-99
             mode = self.settings.upstream_defects
             detail = f"{sources[0].name} came without its skull, and its JSON file says "
             detail += "it has one" if self.settings.reproduce else "so (sMRIPrep's: it has one)"
             _defects.warn([("PIPE-99", "sMRIPrep init_ds_template_wf", mode, detail)])
-        files = {
-            "t1w": self.write(
-                brain.t1w,
-                sources,
-                (*reference.tools, *brain.tools),
-                metadata={"SkullStripped": made.skull_stripped and not self.settings.reproduce},
-                compress=True,
-                desc="preproc",
-            ),
-            "mask": self.write(
-                brain.mask,
-                sources,
-                (*reference.tools, *brain.tools),
-                metadata={"Type": "Brain", "RawSources": self._raw(sources)},
-                compress=True,
-                desc="brain",
-                suffix="mask",
-            ),
-            "segmentation": self.write(
-                tissues.segmentation,
-                sources,
-                tissues.tools,
-                compress=True,
-                dismiss=("desc",),
-                suffix="dseg",
-            ),
-        }
+        both = (*reference.tools, *brain.tools)
+        stripped = made.skull_stripped and not self.settings.reproduce
+        add("t1w", brain.t1w, sources, both, metadata={"SkullStripped": stripped}, compress=True, desc="preproc")  # fmt: skip
+        about = {"Type": "Brain", "RawSources": self._raw(sources)}
+        add("mask", brain.mask, sources, both, metadata=about, compress=True, desc="brain", suffix="mask")  # fmt: skip
+        plain: dict[str, Any] = {"compress": True, "dismiss": ("desc",)}
+        add("segmentation", tissues.segmentation, sources, tissues.tools, suffix="dseg", **plain)
         if (t2w := made.t2w) is not None:
-            about = {"SkullStripped": False}
-            files["t2w"] = self.write(t2w.image, t2w.sources, t2w.tools, metadata=about, compress=True, desc="preproc")  # fmt: skip
+            add("t2w", t2w.image, t2w.sources, t2w.tools, metadata={"SkullStripped": False}, compress=True, desc="preproc")  # fmt: skip
         for label in ("GM", "WM", "CSF"):
-            files[label.lower()] = self.write(
-                getattr(tissues, label.lower()),
-                sources,
-                tissues.tools,
-                compress=True,
-                dismiss=("desc",),
-                suffix="probseg",
-                label=label,
-            )
+            name = label.lower()
+            add(name, getattr(tissues, name), sources, tissues.tools, suffix="probseg", label=label, **plain)  # fmt: skip
+        common: dict[str, Any] = {"mode": "image", "suffix": "xfm"}
         for source, transform in zip(sources, reference.transforms, strict=False):
-            files[f"from {source.name}"] = self.write(
-                transform,
-                [source],
-                reference.tools,
-                from_="orig",
-                to="T1w",
-                mode="image",
-                suffix="xfm",
-                extension="txt",
-            )
-        ways = []
+            add(f"from {source.name}", transform, [source], reference.tools, from_="orig", to="T1w", extension="txt", **common)  # fmt: skip
+        common["dismiss"] = ("desc",)
         for way in made.normalizations:
-            common = {"mode": "image", "suffix": "xfm", "dismiss": ("desc",)}
-            there = self.write(
-                way.to_template, sources, way.tools, from_="T1w", to=way.space, **common
-            )
-            back = self.write(
-                way.from_template, sources, way.tools, from_=way.space, to="T1w", **common
-            )
-            files[f"to {way.space}"], files[f"from {way.space}"] = there, back
-            ways.append(replace(way, to_template=there, from_template=back))
+            add(f"to {way.space}", way.to_template, sources, way.tools, from_="T1w", to=way.space, **common)  # fmt: skip
+            add(f"from {way.space}", way.from_template, sources, way.tools, from_=way.space, to="T1w", **common)  # fmt: skip
+        there = {**files, **made.found}
         written = replace(
             made,
-            brain=replace(brain, t1w=files["t1w"], mask=files["mask"]),
+            brain=replace(brain, t1w=there["t1w"], mask=there["mask"]),
             tissues=Tissues(
-                *(files[k] for k in ("segmentation", "gm", "wm", "csf")), tissues.tools
+                *(there[k] for k in ("segmentation", "gm", "wm", "csf")), tissues.tools
             ),
-            normalizations=tuple(ways),
+            normalizations=tuple(
+                replace(
+                    w, to_template=there[f"to {w.space}"], from_template=there[f"from {w.space}"]
+                )
+                for w in made.normalizations
+            ),
         )
         return written, Written(files)
 
@@ -257,12 +229,15 @@ class Derivatives:
             return made, Written({})
         files: dict[str, Path] = {}
         common: dict[str, Any] = {"mode": "image", "suffix": "xfm", "extension": "txt"}
-        files["to fsnative"] = self.write(
-            c.way.from_t1w, sources, c.way.tools, from_="T1w", to="fsnative", **common
-        )
-        files["from fsnative"] = self.write(
-            c.way.to_t1w, sources, c.way.tools, from_="fsnative", to="T1w", **common
-        )
+        ways = {k: made.found[k] for k in ("to fsnative", "from fsnative") if k in made.found}
+        if not ways:
+            files["to fsnative"] = self.write(
+                c.way.from_t1w, sources, c.way.tools, from_="T1w", to="fsnative", **common
+            )
+            files["from fsnative"] = self.write(
+                c.way.to_t1w, sources, c.way.tools, from_="fsnative", to="T1w", **common
+            )
+            ways = {k: files[k] for k in ("to fsnative", "from fsnative")}
         by = c.made.tools
         maker = (*by, *c.way.tools)
         for name, path, desc in (("aseg", c.aseg, "aseg"), ("aparc", c.aparc, "aparcaseg")):
@@ -343,7 +318,7 @@ class Derivatives:
                 )  # fmt: skip
         placed = replace(
             c,
-            way=replace(c.way, to_t1w=files["from fsnative"], from_t1w=files["to fsnative"]),
+            way=replace(c.way, to_t1w=ways["from fsnative"], from_t1w=ways["to fsnative"]),
             aseg=files["aseg"],
             aparc=files["aparc"],
             surfaces=there,

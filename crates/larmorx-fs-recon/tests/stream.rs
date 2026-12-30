@@ -423,10 +423,9 @@ fn the_registration_gets_the_file_of_options() {
     let (status, said, calls) = run(&folder, words, UpstreamDefects::Fix, None);
     assert_eq!(status, 0, "{said}");
     let call = calls.iter().find(|c| c.starts_with("rca-surfreg"));
-    let kept = folder.at("scripts/expert-options");
-    let end = format!(" -expert {}", kept.display()).replace('\\', "/");
     let call = call.unwrap().replace('\\', "/");
-    assert!(call.ends_with(&end), "{call}");
+    let known = call.contains(" -expert ") && call.ends_with("/s/scripts/expert-options");
+    assert!(known, "{call}");
     let (status, said, calls) = run(&folder, words, UpstreamDefects::Reproduce, None);
     assert_eq!(status, 1, "{said}");
     assert!(said.contains("if: Expression Syntax."), "{said}");

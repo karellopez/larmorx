@@ -1,8 +1,8 @@
 {
  "tool": "recon-all (part), its helpers, mri_seg_diff",
  "status": "experimental",
- "date": "2026-12-27",
- "commit": "72b2a342734d",
+ "date": "2026-12-30",
+ "commit": "1630c661eb7a",
  "system": "Linux x86_64",
  "reference": "FreeSurfer 8.2.0 (freesurfer-linux-ubuntu22_x86_64-8.2.0-20260314-d932c45), tcsh 6.21.00",
  "sets": {
@@ -357,6 +357,24 @@
    "official_sha256_quick": "b9a9987b7303634e51201a462603ab99958757eef12e075bf5768092a6ea5034",
    "fix_sha256": "b6e9e167c46569f81a57f9eb5094f74dc9d6c9f975cf76f1d983fe4f3686cae8",
    "fix_sha256_quick": "680124ed441fe0389afcb3ef2fa8dd0ca6c75ec1387546028877873bb36886e7"
+  },
+  "sbatch": {
+   "cases": 20,
+   "counts": {
+    "fs_time's lines: the same": 20,
+    "the files' modes: the same": 20,
+    "reproduce: identical": 20,
+    "default: different with a notice": 15,
+    "default: identical": 5
+   },
+   "defects": {
+    "FS-2300": 14,
+    "FS-1826": 1
+   },
+   "official_sha256": "b4e8122826efdc601026f85ba427932a7d0e050c82b78cb048fef712c8eb75bd",
+   "official_sha256_quick": "eb54559fe058f5aab33c84c7da5efe1e995ebded105b9eba8aa4e0da0c8599c3",
+   "fix_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+   "fix_sha256_quick": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
   },
   "calls": {
    "cases": 148,
@@ -1680,11 +1698,11 @@
   {
    "head": "ds000005-sub-01",
    "call": "equal",
-   "official_s": 6.59,
+   "official_s": 4.55,
    "official_status": 0,
-   "reproduce_s": 1.24,
+   "reproduce_s": 0.71,
    "reproduce_status": 0,
-   "fix_s": 1.83,
+   "fix_s": 0.75,
    "fix_status": 0,
    "reproduce": true,
    "fix": true
@@ -1692,11 +1710,11 @@
   {
    "head": "ds000005-sub-01",
    "call": "diff",
-   "official_s": 8.27,
+   "official_s": 5.8,
    "official_status": 0,
-   "reproduce_s": 2.34,
+   "reproduce_s": 1.22,
    "reproduce_status": 0,
-   "fix_s": 1.45,
+   "fix_s": 0.98,
    "fix_status": 0,
    "reproduce": true,
    "fix": true
@@ -1704,11 +1722,11 @@
   {
    "head": "ds000005-sub-01",
    "call": "merge",
-   "official_s": 5.59,
+   "official_s": 4.28,
    "official_status": 0,
-   "reproduce_s": 0.97,
+   "reproduce_s": 1.14,
    "reproduce_status": 0,
-   "fix_s": 1.0,
+   "fix_s": 1.2,
    "fix_status": 0,
    "reproduce": true,
    "fix": true
@@ -1716,11 +1734,11 @@
   {
    "head": "ds000228-sub-pixar008",
    "call": "equal",
-   "official_s": 3.9,
+   "official_s": 5.53,
    "official_status": 0,
-   "reproduce_s": 0.75,
+   "reproduce_s": 0.68,
    "reproduce_status": 0,
-   "fix_s": 0.8,
+   "fix_s": 0.96,
    "fix_status": 0,
    "reproduce": true,
    "fix": true
@@ -1728,23 +1746,23 @@
   {
    "head": "ds000228-sub-pixar008",
    "call": "diff",
-   "official_s": 4.16,
+   "official_s": 5.95,
+   "official_status": 0,
+   "reproduce_s": 1.16,
+   "reproduce_status": 0,
+   "fix_s": 1.23,
+   "fix_status": 0,
+   "reproduce": true,
+   "fix": true
+  },
+  {
+   "head": "ds000228-sub-pixar008",
+   "call": "merge",
+   "official_s": 6.35,
    "official_status": 0,
    "reproduce_s": 1.0,
    "reproduce_status": 0,
-   "fix_s": 0.93,
-   "fix_status": 0,
-   "reproduce": true,
-   "fix": true
-  },
-  {
-   "head": "ds000228-sub-pixar008",
-   "call": "merge",
-   "official_s": 4.29,
-   "official_status": 0,
-   "reproduce_s": 1.18,
-   "reproduce_status": 0,
-   "fix_s": 1.01,
+   "fix_s": 1.05,
    "fix_status": 0,
    "reproduce": true,
    "fix": true
@@ -1752,21 +1770,9 @@
   {
    "head": "ds002422-sub-02",
    "call": "equal",
-   "official_s": 3.41,
+   "official_s": 4.48,
    "official_status": 0,
-   "reproduce_s": 0.8,
-   "reproduce_status": 0,
-   "fix_s": 0.65,
-   "fix_status": 0,
-   "reproduce": true,
-   "fix": true
-  },
-  {
-   "head": "ds002422-sub-02",
-   "call": "diff",
-   "official_s": 3.51,
-   "official_status": 0,
-   "reproduce_s": 0.9,
+   "reproduce_s": 0.83,
    "reproduce_status": 0,
    "fix_s": 0.85,
    "fix_status": 0,
@@ -1775,48 +1781,60 @@
   },
   {
    "head": "ds002422-sub-02",
-   "call": "merge",
-   "official_s": 3.22,
-   "official_status": 0,
-   "reproduce_s": 1.05,
-   "reproduce_status": 0,
-   "fix_s": 1.16,
-   "fix_status": 0,
-   "reproduce": true,
-   "fix": true
-  },
-  {
-   "head": "ds004173-sub-603309",
-   "call": "equal",
-   "official_s": 3.89,
-   "official_status": 0,
-   "reproduce_s": 0.69,
-   "reproduce_status": 0,
-   "fix_s": 0.98,
-   "fix_status": 0,
-   "reproduce": true,
-   "fix": true
-  },
-  {
-   "head": "ds004173-sub-603309",
    "call": "diff",
-   "official_s": 3.33,
+   "official_s": 4.46,
    "official_status": 0,
-   "reproduce_s": 0.94,
+   "reproduce_s": 1.03,
    "reproduce_status": 0,
-   "fix_s": 0.9,
+   "fix_s": 0.99,
    "fix_status": 0,
    "reproduce": true,
    "fix": true
   },
   {
-   "head": "ds004173-sub-603309",
+   "head": "ds002422-sub-02",
    "call": "merge",
-   "official_s": 3.94,
+   "official_s": 5.16,
    "official_status": 0,
    "reproduce_s": 1.19,
    "reproduce_status": 0,
-   "fix_s": 1.02,
+   "fix_s": 1.48,
+   "fix_status": 0,
+   "reproduce": true,
+   "fix": true
+  },
+  {
+   "head": "ds004173-sub-603309",
+   "call": "equal",
+   "official_s": 5.35,
+   "official_status": 0,
+   "reproduce_s": 0.77,
+   "reproduce_status": 0,
+   "fix_s": 0.92,
+   "fix_status": 0,
+   "reproduce": true,
+   "fix": true
+  },
+  {
+   "head": "ds004173-sub-603309",
+   "call": "diff",
+   "official_s": 5.42,
+   "official_status": 0,
+   "reproduce_s": 1.16,
+   "reproduce_status": 0,
+   "fix_s": 0.99,
+   "fix_status": 0,
+   "reproduce": true,
+   "fix": true
+  },
+  {
+   "head": "ds004173-sub-603309",
+   "call": "merge",
+   "official_s": 5.45,
+   "official_status": 0,
+   "reproduce_s": 1.28,
+   "reproduce_status": 0,
+   "fix_s": 1.21,
    "fix_status": 0,
    "reproduce": true,
    "fix": true
@@ -1824,11 +1842,11 @@
   {
    "head": "ds005003-sub-RS001",
    "call": "equal",
-   "official_s": 4.02,
+   "official_s": 5.92,
    "official_status": 0,
-   "reproduce_s": 0.86,
+   "reproduce_s": 0.82,
    "reproduce_status": 0,
-   "fix_s": 0.81,
+   "fix_s": 0.97,
    "fix_status": 0,
    "reproduce": true,
    "fix": true
@@ -1836,11 +1854,11 @@
   {
    "head": "ds005003-sub-RS001",
    "call": "diff",
-   "official_s": 4.51,
+   "official_s": 6.14,
    "official_status": 0,
-   "reproduce_s": 1.28,
+   "reproduce_s": 1.25,
    "reproduce_status": 0,
-   "fix_s": 1.02,
+   "fix_s": 1.11,
    "fix_status": 0,
    "reproduce": true,
    "fix": true
@@ -1848,11 +1866,11 @@
   {
    "head": "ds005003-sub-RS001",
    "call": "merge",
-   "official_s": 4.09,
+   "official_s": 6.88,
    "official_status": 0,
-   "reproduce_s": 1.13,
+   "reproduce_s": 1.08,
    "reproduce_status": 0,
-   "fix_s": 1.03,
+   "fix_s": 1.3,
    "fix_status": 0,
    "reproduce": true,
    "fix": true
@@ -1860,9 +1878,9 @@
   {
    "head": "ds005454-sub-16",
    "call": "equal",
-   "official_s": 3.66,
+   "official_s": 6.32,
    "official_status": 0,
-   "reproduce_s": 0.73,
+   "reproduce_s": 0.7,
    "reproduce_status": 0,
    "fix_s": 0.71,
    "fix_status": 0,
@@ -1872,11 +1890,11 @@
   {
    "head": "ds005454-sub-16",
    "call": "diff",
-   "official_s": 3.51,
+   "official_s": 4.84,
    "official_status": 0,
-   "reproduce_s": 1.0,
+   "reproduce_s": 1.07,
    "reproduce_status": 0,
-   "fix_s": 0.99,
+   "fix_s": 1.11,
    "fix_status": 0,
    "reproduce": true,
    "fix": true
@@ -1884,20 +1902,21 @@
   {
    "head": "ds005454-sub-16",
    "call": "merge",
-   "official_s": 3.69,
+   "official_s": 5.83,
    "official_status": 0,
-   "reproduce_s": 0.96,
+   "reproduce_s": 1.14,
    "reproduce_status": 0,
-   "fix_s": 0.96,
+   "fix_s": 0.98,
    "fix_status": 0,
    "reproduce": true,
    "fix": true
   }
  ],
  "memory": [
-  "mri_seg_diff diff (reproduce): larmorx 201.5 MiB, FreeSurfer 205.8",
-  "mri_seg_diff diff (fix): larmorx 201.8 MiB, FreeSurfer 205.8",
-  "mri_seg_diff merge (reproduce): larmorx 201.5 MiB, FreeSurfer 205.8",
-  "mri_seg_diff merge (fix): larmorx 201.0 MiB, FreeSurfer 205.8"
+  "mri_seg_diff diff (reproduce): larmorx 200.5 MiB, FreeSurfer 205.8",
+  "mri_seg_diff diff (fix): larmorx 200.5 MiB, FreeSurfer 205.8",
+  "mri_seg_diff merge (reproduce): larmorx 200.0 MiB, FreeSurfer 205.8",
+  "mri_seg_diff merge (fix): larmorx 200.8 MiB, FreeSurfer 205.8",
+  "recon-all's last 29 programs: larmorx 652 MiB, FreeSurfer 822"
  ]
 }

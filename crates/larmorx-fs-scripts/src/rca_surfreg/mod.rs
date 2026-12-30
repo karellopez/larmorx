@@ -16,7 +16,8 @@ use crate::frame::{
     words,
 };
 use crate::outside;
-use crate::shell::{folder_of, number, outdated, whole, why};
+use crate::shell::{Clocked, folder_of, number, outdated, whole, why};
+use crate::steps::{Before, Kept, together};
 use options::{ATLAS, Options, count, parse};
 
 const PROGRAM: &str = "rca-surfreg";
@@ -66,6 +67,12 @@ struct Work {
     threads: Vec<u8>,
     /// The options that files give the program.
     more: Vec<Vec<u8>>,
+}
+
+/// A registration that has run beside the other hemisphere's, before its turn.
+struct Turn {
+    clock: Option<Clocked>,
+    kept: Kept,
 }
 
 impl Work {
@@ -162,9 +169,7 @@ impl Work {
                 f.timed(&argv, &env)?;
             }
         } else {
-            for side in self.sides() {
-                self.hemisphere(&mut f, side, &env)?;
-            }
+            self.hemispheres(&mut f, &env)?;
         }
         f.tail();
         Ok(0)
@@ -179,33 +184,89 @@ impl Work {
         env
     }
 
+    /// Each hemisphere in its turn; the two registrations, all of the work, at once where the threads allow it.
+    fn hemispheres(&self, f: &mut Frame, env: &Environment) -> Result<(), Stop> {
+        let sides = self.sides();
+        let due = |side: &&str| self.o.force || outdated(&self.made(side), &self.sources(side));
+        let both = sides.len() == 2 && !self.o.dry && sides.iter().all(due);
+        let mut runs: Vec<Option<Turn>> = sides.iter().map(|_| None).collect();
+        let mut before = None;
+        if both {
+            let argvs: Vec<_> = sides.iter().map(|side| self.command(f.p, side)).collect();
+            let lines: Vec<&[Vec<u8>]> = argvs.iter().map(Vec::as_slice).collect();
+            let old = Before::of(&self.made(sides[1]));
+            let clocks: Vec<_> = lines.iter().map(|argv| Clocked::start(f.p, argv)).collect();
+            if let Some(kept) = together(&lines, env, f.p.mode()) {
+                before = Some(old);
+                let turns = clocks.into_iter().zip(kept);
+                runs = turns
+                    .map(|(clock, kept)| Some(Turn { clock, kept }))
+                    .collect();
+            }
+        }
+        for (k, side) in sides.into_iter().enumerate() {
+            let done = self.hemisphere(f, side, env, runs[k].take());
+            if done.is_err()
+                && k == 0
+                && let Some(before) = before.take()
+            {
+                // (the script ends before the second hemisphere)
+                before.back();
+            }
+            done?;
+        }
+        Ok(())
+    }
+
+    /// The registered sphere that is made.
+    fn made(&self, side: &str) -> Vec<u8> {
+        self.surface(&self.subject, side, "sphere.reg")
+    }
+
+    /// The sphere that is registered.
+    fn from(&self, side: &str) -> Vec<u8> {
+        match &self.o.base {
+            Some(base) => self.surface(base, side, "sphere.reg"),
+            None => self.surface(&self.subject, side, "sphere"),
+        }
+    }
+
+    /// What a registration is made from.
+    fn sources(&self, side: &str) -> [Vec<u8>; 4] {
+        let own = |name| self.surface(&self.subject, side, name);
+        [own("curv"), own("sulc"), own("smoothwm"), self.from(side)]
+    }
+
     /// One hemisphere (§5).
-    fn hemisphere(&self, f: &mut Frame, side: &str, env: &Environment) -> Result<(), Stop> {
+    fn hemisphere(
+        &self,
+        f: &mut Frame,
+        side: &str,
+        env: &Environment,
+        turn: Option<Turn>,
+    ) -> Result<(), Stop> {
         f.tell(&[b"#--------------------------------------------"]);
         let now = f.p.now();
         let now = crate::shell::date(f.p, now);
         f.tell(&[b"#@# Surf Reg ", side.as_bytes(), b" ", &now]);
-        let made = self.surface(&self.subject, side, "sphere.reg");
-        let from = match &self.o.base {
-            Some(base) => self.surface(base, side, "sphere.reg"),
-            None => self.surface(&self.subject, side, "sphere"),
-        };
-        let own = |name| self.surface(&self.subject, side, name);
-        let sources = [own("curv"), own("sulc"), own("smoothwm"), from.clone()];
-        if !self.o.force && !outdated(&made, &sources) {
+        // (a registration that has run already was due)
+        if turn.is_none() && !self.o.force && !outdated(&self.made(side), &self.sources(side)) {
             return Ok(());
         }
-        let argv = self.command(f.p, side, from, made);
+        let argv = self.command(f.p, side);
         f.show(&argv);
         if self.o.dry {
             return Ok(());
         }
-        f.timed(&argv, env)?;
+        match turn {
+            Some(Turn { clock, kept }) => f.timed_or(Some(kept), clock, &argv, env)?,
+            None => f.timed(&argv, env)?,
+        }
         self.linked(f, side, env)
     }
 
     /// `mris_register`'s command line.
-    fn command(&self, p: &mut Process, side: &str, from: Vec<u8>, made: Vec<u8>) -> Vec<Vec<u8>> {
+    fn command(&self, p: &mut Process, side: &str) -> Vec<Vec<u8>> {
         let mut argv = words(&["mris_register", "-curv", "-threads"]);
         argv.push(self.threads.clone());
         if self.o.unfold {
@@ -218,12 +279,12 @@ impl Work {
         if p.mode().fix() || more.is_empty() {
             argv.append(&mut more);
         }
-        argv.push(from);
+        argv.push(self.from(side));
         argv.append(&mut more);
         let atlases = self.o.atlases.as_deref().unwrap_or_default();
         let atlas = self.o.atlas.as_deref().unwrap_or(ATLAS);
         argv.push([atlases, b"/", side.as_bytes(), b".", atlas].concat());
-        argv.push(made);
+        argv.push(self.made(side));
         argv
     }
 

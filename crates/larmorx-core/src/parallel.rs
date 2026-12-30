@@ -4,6 +4,7 @@
 //! Every larmorx entry point takes `n_threads` (CLAUDE.md rule 5): there is no global thread
 //! setting and no environment variable. `0` means "all logical CPUs".
 
+use std::cell::Cell;
 use std::collections::HashMap;
 use std::num::NonZeroUsize;
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -36,8 +37,37 @@ pub fn at_most(limit: Option<usize>) {
     LIMIT.store(limit.unwrap_or(0), Ordering::Relaxed);
 }
 
+thread_local! {
+    /// What [`sharing`] set for what this thread starts; 0: no limit of its own.
+    static SHARE: Cell<usize> = const { Cell::new(0) };
+}
+
+/// Runs `f` with at most `limit` threads for each of its calls, beside whatever other threads of this process do ([`at_most`] is for all of them):
+/// two pieces of work side by side then share a machine's threads. The limit is this thread's; one that `f` starts takes it over with [`share`].
+pub fn sharing<R>(limit: Option<usize>, f: impl FnOnce() -> R) -> R {
+    struct Back(usize);
+    impl Drop for Back {
+        fn drop(&mut self) {
+            SHARE.set(self.0);
+        }
+    }
+    let _back = Back(SHARE.replace(limit.unwrap_or(0)));
+    f()
+}
+
+/// The limit that [`sharing`] set for this thread.
+pub fn share() -> Option<usize> {
+    Some(SHARE.get()).filter(|&n| n > 0)
+}
+
 /// The threads a call may use of those it asks for.
 pub fn allowed(n_threads: usize) -> usize {
+    let all = of_process(n_threads);
+    share().map_or(all, |own| all.min(own))
+}
+
+/// What [`at_most`] leaves of them.
+fn of_process(n_threads: usize) -> usize {
     match LIMIT.load(Ordering::Relaxed) {
         0 => n_threads,
         limit => n_threads.min(limit),
@@ -54,7 +84,8 @@ where
     R: Send,
     F: FnOnce() -> R + Send,
 {
-    Ok(pool(allowed(resolve_threads(n_threads)))?.install(f))
+    // (two pieces of work side by side are in one pool, and share its threads: their own [`share`] says nothing here)
+    Ok(pool(of_process(resolve_threads(n_threads)))?.install(f))
 }
 
 /// The pools started so far, by size.
@@ -107,6 +138,12 @@ mod tests {
         assert_eq!(super::allowed(7), 7);
         at_most(None);
         assert_eq!(super::allowed(100_000), 100_000);
+        // (a thread's own, given back at the end)
+        let inside = sharing(Some(3), || {
+            (super::allowed(100_000), super::allowed(2), share())
+        });
+        assert_eq!(inside, (3, 2, Some(3)));
+        assert_eq!((super::allowed(100_000), share()), (100_000, None));
     }
 
     #[test]

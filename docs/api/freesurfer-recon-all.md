@@ -27,7 +27,8 @@ The classic stream (`v8=False`) on larmorx's own clean rooms: no FreeSurfer prog
 and what is made again when a file is newer are FreeSurfer's; by default it differs only where a defect is corrected.
 
 **Side by side.** recon-all's steps are a table here: what each reads and writes, how much work it is and how much memory it takes. A step waits for the steps
-that make what it reads, and no longer: the two hemispheres, the tables and the labels run beside each other. They share the threads of the call (`openmp`),
+that make what it reads, and no longer: the two hemispheres, the tables and the labels run beside each other. They share the threads of the call (`openmp`; for the
+command also `larmorx --n-threads`, where neither `-openmp` nor `-parallel` is given),
 and what runs at once holds no more memory than FreeSurfer's largest program and a tenth. What is printed and written into the log stands in FreeSurfer's
 order all the same, and every file is the one that the steps give one after the other. With one thread they run one after the other;
 `LARMORX_RECON_ALL_AT_ONCE=1` asks for that with any number. A step that fails ends the run at its place in the order; what was begun beside it is let run to
@@ -61,8 +62,11 @@ flags whose programs have no clean room yet (`-flirt-motioncor` with several ima
 `-label-exvivo-ec-avg`, `-stopmask-scm`, `-subfields`); each message names the program. A subject cannot be named `.` or `..` (FreeSurfer makes a subject's
 folders in `SUBJECTS_DIR` itself or above it, FS-2450). `-mail` does nothing here but say so.
 
+**A file of options for single programs** (`-expert`, which larmorprepx gives for voxels below 1 mm) reaches every program that it names, the registration of the
+surfaces too: FreeSurfer's own recon-all ends before that step when there is such a file (FS-1834, FS-2458).
+
 **On a cluster**: `-sbatch <partition>` gives the call to SLURM (`sbatch`, with the account of `-sbatch-account` or `FS_SBATCH_ACCOUNT` and as many processors as the call has
-threads) and ends; the job is this larmorx's own command, as the printed line says. `sbatch` itself has to be there; what the job prints goes to `<subjects>/sbatch/`.
+threads) and ends; the job is this larmorx's own command with its own options (`--n-threads`, `--upstream-defects`), as the printed line says. `sbatch` itself has to be there; what the job prints goes to `<subjects>/sbatch/`.
 
 **`-restart <file>`** is not needed to go on after a run that stopped (a call with the steps that are left does that): it keeps the folder `mri` as it is after the atlas'
 labels, and a second call with the same file begins from there, to try the later steps again and again (a `tar` file, the same as FreeSurfer's).
@@ -189,6 +193,7 @@ What larmorx does about each, and FreeSurfer's behaviour with `upstream_defects=
 - **FS-2455**: recon-all -restart <file> puts the folder of the last step before the corpus callosum into its file: with no step of the volumes in the call that is the whole subject, which the next call unpacks into the subject's mri; corrected: the folder mri.
 - **FS-2456**: recon-all -restart <file> that goes on from its file ends at the first table of mri_segstats (-wmparc, -segstats, -aparc+aseg-stats, so -all) with the shell's 'synthsegtiv: Undefined variable.', status 1, and leaves IsRunning behind; corrected: the tables are made.
 - **FS-2457**: recon-all -restart <file> with -dontrun writes or unpacks the file for real, and a file that is no archive is passed over: the run goes on with what lies in the folder and ends with status 0; corrected: nothing is written with -dontrun, and a file that cannot be read is an error.
+- **FS-2458**: recon-all -surfreg gives rca-surfreg the expert-options file as --expert, which that script does not know (it takes -expert: 'ERROR: Flag --expert unrecognized.', status 1), so that a run which gets past FS-1834 ends there; corrected: -expert (reproduce: FS-1834's end comes first).
 - **FS-2467**: recon-all takes the points of an earlier -twm (tmp/twm.dat) for control points in every later call: mri_normalize is asked for a tmp/control.dat that is not there and ends the run, and mri_ca_register is not given the points; corrected: they count for mri_ca_register alone, as in the call that gave them.
 
 Those of FreeSurfer's library that every program shares are in [the register](../findings/upstream-defects.md).

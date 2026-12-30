@@ -15568,7 +15568,8 @@ def _fs_atlases(where: Path) -> None:
 def _(ctx: Context) -> dict[str, Any]:
     """``larmorx freesurfer recon-all``: the commands of the whole classic stream on a new subject and with ``reproduce`` on one that has
     surfaces, of one hemisphere side by side with flags of steps, of a base and of its time point (none run); three steps on a surface of
-    a hundred vertices, in the workers that run its programs; messages."""
+    a hundred vertices, in the workers that run its programs; the registration of a small sphere with a file of expert options (FS-1834, FS-2458);
+    messages."""
     from larmorx.cli import own_program
 
     _fs_subject(ctx.dir)
@@ -15612,15 +15613,16 @@ def _(ctx: Context) -> dict[str, Any]:
             "", "-version", "-s s -all", "-s s -no-v8", "-s none -no-v8 -all", "-s s -no-v8 -samseg -all", "-s s -no-v8 -all -T9", "-s b -no-v8 -all", "-long none b -no-v8 -all", f"-s s -all {dry} -hemi lh -parallel",
             f"-s new -i s/surf/lh.sphere -all {dry} -openmp 3", f"!-s s -all {dry} -expert x2.txt -no-isrunning", f"-s s -autorecon2-wm -nofix -cw256 -T2pial {dry} -hemi rh", f"-base base -tp s -tp b -all {dry}", f"-long s b -all {dry}",
             "-s s -no-v8 -smooth1 -inflate1 -qsphere -hemi lh -xopts-overwrite -expert x2.txt -openmp 2",
-        ], ["*/scripts/recon-all*.cmd", "s/surf/*.smoothwm.nofix", "s/surf/*.inflated.nofix", "s/surf/*.qsphere.nofix"])  # fmt: skip
+            "FS_V8_XOPTS=0 -s s -no-v8 -surfreg -hemi lh -xopts-overwrite -expert x.txt -avgcurvtifpath at -avgcurvtif map.mgh",
+        ], ["*/scripts/recon-all*.cmd", "s/surf/*.smoothwm.nofix", "s/surf/*.inflated.nofix", "s/surf/*.qsphere.nofix", "s/surf/*.sphere.reg"])  # fmt: skip
     finally:
         del os.environ["LARMORX_PROGRAM"]
     out: dict[str, Any] = {}
     here = {os.fspath(p) for d in (ctx.dir, ctx.dir.resolve()) for p in (d, d.as_posix())}
     day = r"\b(?:Mon|Tue|Wed|Thu|Fri|Sat|Sun) \w{3} [ \d]\d [\d:]{8} UTC \d{4}"
     for name, value in told.items():
-        # (the last call runs programs, whose texts are their own cases')
-        if name.endswith(".log") or name == "15:stdout":
+        # (the last two calls run programs, whose texts are their own cases')
+        if name.endswith(".log") or name in ("15:stdout", "16:stdout"):
             continue
         if name.endswith(".cmd"):
             value = value.tobytes().decode()

@@ -17,7 +17,7 @@
 
 use larmorx_core::wide::Kernel;
 
-use super::lanes::{V, cells, cross, dot, plus, sum_lanes};
+use super::lanes::{Aligned, V, cells, cross, dot, plus, sum_lanes};
 use crate::reg::{D3, P3};
 
 const L: usize = 16;
@@ -26,11 +26,10 @@ const L: usize = 16;
 ///
 /// (A list a component would do for the arithmetic. But lists of a slab's size begin at the same place of a memory page
 /// each, so the same row of a dozen of them would fall into the same few places of the processor's first cache and push
-/// each other out. Rows side by side do not, and `skip` sets a slab's apart from another's.)
+/// each other out. Rows side by side do not, and `skip` sets a slab's apart from another's in memory.)
 #[derive(Default)]
 pub struct Rows<T> {
-    v: Vec<T>,
-    skip: usize,
+    v: Aligned<T>,
     n: usize,
 }
 
@@ -38,45 +37,44 @@ impl<T: Copy + Default> Rows<T> {
     /// `rows` rows of `n` nodes, the `k`-th of a task's fields.
     fn size(&mut self, rows: usize, n: usize, k: usize) {
         self.n = n;
-        self.skip = (k * 5 % 16) * (256 / size_of::<T>());
-        self.v.resize(self.skip + 3 * rows * n, T::default());
+        (self.v).size_from(3 * rows * n, (k * 5 % 16) * (256 / size_of::<T>()));
     }
 
     #[inline(always)]
     fn row(&self, y: usize) -> [&[T]; 3] {
         let n = self.n;
-        let v = &self.v[self.skip + 3 * y * n..][..3 * n];
+        let v = &self.v[3 * y * n..][..3 * n];
         [&v[..n], &v[n..2 * n], &v[2 * n..]]
     }
 
     #[inline(always)]
     fn row_mut(&mut self, y: usize) -> [&mut [T]; 3] {
         let n = self.n;
-        three(&mut self.v[self.skip + 3 * y * n..][..3 * n], n)
+        three(&mut self.v[3 * y * n..][..3 * n], n)
     }
 
     /// Row `y`'s three components in one.
     #[inline(always)]
     fn whole(&self, y: usize) -> &[T] {
-        &self.v[self.skip + 3 * y * self.n..][..3 * self.n]
+        &self.v[3 * y * self.n..][..3 * self.n]
     }
 
     #[inline(always)]
     fn whole_mut(&mut self, y: usize) -> &mut [T] {
-        &mut self.v[self.skip + 3 * y * self.n..][..3 * self.n]
+        &mut self.v[3 * y * self.n..][..3 * self.n]
     }
 
     /// Row `y` and the one after it.
     #[inline(always)]
     fn two_rows(&mut self, y: usize) -> [[&mut [T]; 3]; 2] {
         let n = self.n;
-        let (a, b) = self.v[self.skip + 3 * y * n..][..6 * n].split_at_mut(3 * n);
+        let (a, b) = self.v[3 * y * n..][..6 * n].split_at_mut(3 * n);
         [three(a, n), three(b, n)]
     }
 
     /// All rows, from the first on.
     fn all(&mut self) -> &mut [T] {
-        &mut self.v[self.skip..]
+        &mut self.v
     }
 }
 
@@ -473,8 +471,8 @@ pub struct Task {
     /// The edges from the row before, to the next row; along the row, the one to its first node before them.
     y: [Rows<f32>; 2],
     z: Vec<f32>,
-    volume: Vec<f32>,
-    w: Vec<f32>,
+    volume: Aligned<f32>,
+    w: Aligned<f32>,
     beside: Rows<f32>,
     /// The directions of the slab before, of this one, of the next one, as far as their cells are visited.
     acc: [Rows<f32>; 3],
@@ -511,7 +509,7 @@ impl Task {
         self.beside.size(1, nz + 1, 14);
         self.z.resize(3 * nz + 1, 0.0);
         for v in [&mut self.volume, &mut self.w] {
-            v.resize(nz, 0.0);
+            v.size(nz);
         }
     }
 
@@ -999,9 +997,9 @@ pub struct LineTask {
     x: [Rows<f32>; 2],
     y: [Rows<f32>; 2],
     z: [Vec<f32>; 2],
-    cubic: [Vec<f32>; 4],
-    volume: Vec<f32>,
-    w: Vec<f32>,
+    cubic: [Aligned<f32>; 4],
+    volume: Aligned<f32>,
+    w: Aligned<f32>,
     sums: Vec<Barriers>,
 }
 
@@ -1021,7 +1019,7 @@ impl LineTask {
         }
         let more = [&mut self.volume, &mut self.w];
         for v in self.cubic.iter_mut().chain(more) {
-            v.resize(nz, 0.0);
+            v.size(nz);
         }
     }
 

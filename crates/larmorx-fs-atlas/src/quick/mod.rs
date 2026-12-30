@@ -24,7 +24,7 @@ use rayon::prelude::*;
 use crate::descent::{
     RegSettings, bracket, experiment, parabola_minimum, refinement_sizes, trace_search,
 };
-use crate::image::{convolve_axis_into, convolve_slowest_swapped, gaussian_kernel};
+use crate::image::gaussian_kernel;
 use crate::reg::{D3, Energy, P3, Pool, Reg, Weights, total};
 use cells::{
     Bend, BendFill, BendTask, Cells, Displaced, Fill, FillLine, Finish, Gap, LineTask, Part, Slab,
@@ -60,6 +60,7 @@ pub struct Quick {
 
 /// How the directions of a level are smoothed.
 enum Smoothing {
+    None,
     Coarse(Coarse),
     Plain(Vec<f32>),
 }
@@ -223,7 +224,7 @@ impl Reg<'_> {
         }
         let pt = crate::prof::start();
         let [nx, ny, nz] = self.dims;
-        let mut spool = std::mem::take(self.spool());
+        let spool = std::mem::take(self.spool());
         let mut g = self.direction_buffer();
         g.resize(self.pos.len(), [0.0; 3]);
         if !q.smoothings.iter().any(|(a, _)| *a == averages) {
@@ -232,30 +233,24 @@ impl Reg<'_> {
         let how = q.smoothings.iter().find(|(a, _)| *a == averages);
         let how = &how.expect("the level's smoothing").1;
         match how {
+            Smoothing::None => {
+                let [c0, c1, c2, _] = &spool;
+                let plane = ny * nz;
+                (g.par_chunks_mut(plane).zip(c0.par_chunks(plane)))
+                    .zip(c1.par_chunks(plane).zip(c2.par_chunks(plane)))
+                    .for_each(|((g, x), (y, z))| {
+                        for (((v, &x), &y), &z) in g.iter_mut().zip(x).zip(y).zip(z) {
+                            *v = [x, y, z];
+                        }
+                    });
+            }
             Smoothing::Coarse(k) => {
                 let [c0, c1, c2, _] = &spool;
                 smoothing::smooth([c0, c1, c2], [nx, ny, nz], k, &mut q.bufs, &mut g);
             }
             Smoothing::Plain(k) => {
-                let [c0, c1, c2, t] = &mut spool;
-                if averages > 0 {
-                    let gd = [nz, ny, nx];
-                    for c in [&mut *c0, &mut *c1, &mut *c2] {
-                        convolve_slowest_swapped(c, gd, k, t);
-                        convolve_slowest_swapped(t, [gd[0], gd[2], gd[1]], k, c);
-                        convolve_axis_into(c, gd, k, 0, t);
-                        std::mem::swap(c, t);
-                    }
-                }
-                let plane = ny * nz;
-                (g.par_chunks_mut(plane).zip(c0.par_chunks(plane)))
-                    .zip(c1.par_chunks(plane))
-                    .zip(c2.par_chunks(plane))
-                    .for_each(|(((g, a), b), c)| {
-                        for (((v, &a), &b), &c) in g.iter_mut().zip(a).zip(b).zip(c) {
-                            *v = [a, b, c];
-                        }
-                    });
+                let [c0, c1, c2, _] = &spool;
+                smoothing::plain([c0, c1, c2], [nx, ny, nz], k, &mut q.bufs, &mut g);
             }
         }
         *self.spool() = spool;
@@ -631,7 +626,7 @@ impl Line<'_> {
 impl Smoothing {
     fn of(averages: i32) -> Smoothing {
         if averages <= 0 {
-            return Smoothing::Plain(vec![1.0]);
+            return Smoothing::None;
         }
         let sigma = (2.0 * averages as f64 / std::f64::consts::PI).sqrt();
         let kernel = gaussian_kernel(sigma);
@@ -1008,6 +1003,23 @@ mod tests {
                     nz,
                 });
             });
+            for averages in [256, 64, 16, 4, 1, 0] {
+                reg.quick.cells = Cells::new(w.exp_k, &reg.a1o, &reg.a2o);
+                reg.quick.likely = reg.likelihood_lists();
+                let mut best = f64::INFINITY;
+                for _ in 0..4 {
+                    reg.look(&w);
+                    let t = std::time::Instant::now();
+                    let g = reg.looked(&w, averages);
+                    best = best.min(t.elapsed().as_secs_f64());
+                    reg.recycle(g);
+                }
+                let n = reg.pos.len() as f64;
+                eprintln!(
+                    "{:7.2} ns a node  the direction smoothed, {averages} averages",
+                    best * 1e9 / n
+                );
+            }
             let g = vec![[0.01f32, 0.02, -0.01]; plane];
             let sizes = [0.1f32, 0.4, 1.6, 6.4];
             for m in [1usize, 4] {

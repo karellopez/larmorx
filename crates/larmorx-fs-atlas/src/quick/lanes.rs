@@ -85,3 +85,47 @@ pub fn sum_lanes(mut s: [f64; 16]) -> f64 {
     }
     s[0]
 }
+
+/// A list that begins where a cache line does: a vector that lies across two lines costs two loads.
+#[derive(Default)]
+pub struct Aligned<T> {
+    v: Vec<T>,
+    skip: usize,
+    n: usize,
+}
+
+impl<T: Copy + Default> Aligned<T> {
+    /// `n` numbers, those kept from before or 0, `more` numbers after the first line's beginning.
+    pub fn size_from(&mut self, n: usize, more: usize) {
+        const LINE: usize = 64;
+        self.v
+            .resize(n + more + LINE / size_of::<T>(), T::default());
+        // (where the list lies in memory changes no number)
+        let to_a_line = self
+            .v
+            .as_ptr()
+            .align_offset(LINE)
+            .min(LINE / size_of::<T>());
+        (self.skip, self.n) = (to_a_line + more, n);
+    }
+
+    pub fn size(&mut self, n: usize) {
+        self.size_from(n, 0);
+    }
+}
+
+impl<T> std::ops::Deref for Aligned<T> {
+    type Target = [T];
+
+    #[inline(always)]
+    fn deref(&self) -> &[T] {
+        &self.v[self.skip..self.skip + self.n]
+    }
+}
+
+impl<T> std::ops::DerefMut for Aligned<T> {
+    #[inline(always)]
+    fn deref_mut(&mut self) -> &mut [T] {
+        &mut self.v[self.skip..self.skip + self.n]
+    }
+}

@@ -12,6 +12,7 @@
 use larmorx_core::wide::{self, Kernel};
 use rayon::prelude::*;
 
+use super::lanes::Aligned;
 use crate::reg::D3;
 
 /// The coarse nodes a node's value is made of, along one axis.
@@ -121,10 +122,10 @@ impl Coarse {
 /// Buffers kept between calls.
 #[derive(Default)]
 pub struct Bufs {
-    once: Vec<f32>,
-    twice: Vec<f32>,
+    once: Aligned<f32>,
+    twice: Aligned<f32>,
     /// The coarse directions' components.
-    coarse: [Vec<f32>; 3],
+    coarse: [Aligned<f32>; 3],
 }
 
 /// The field whose components are `c` (extents `dims`, the last axis fastest) smoothed, into `out`.
@@ -144,7 +145,7 @@ pub fn smooth(
     for (c, coarse) in c.into_iter().zip(coarse.iter_mut()) {
         slowest(c, [nz, ny, nx], k, once);
         slowest(once, [nz, mx, ny], k, twice);
-        coarse.resize(mx * my * mz, 0.0);
+        coarse.size(mx * my * mz);
         (coarse.par_chunks_mut(mz))
             .zip(twice.par_chunks(nz))
             .with_min_len(32)
@@ -170,12 +171,185 @@ pub fn smooth(
         });
 }
 
+/// The field whose components are `c` smoothed by `kernel` itself, for one of few taps: along the slowest axis for a row
+/// of all slabs at a time, then along the other two for a slab at a time.
+///
+/// (The rows that a sum reads lie a power of two apart in memory and would push each other out of the caches: they are
+/// brought together first, 64 KB on a head's grid.)
+pub fn plain(
+    c: [&[f32]; 3],
+    [nx, ny, nz]: [usize; 3],
+    kernel: &[f32],
+    bufs: &mut Bufs,
+    out: &mut [D3],
+) {
+    let once = &mut bufs.once;
+    once.size(3 * nx * ny * nz);
+    (once.par_chunks_mut(3 * nx * nz).enumerate()).for_each_init(
+        Aligned::default,
+        |rows, (y, out)| {
+            wide::run(Slowest {
+                c,
+                dims: [nx, ny, nz],
+                kernel,
+                y,
+                rows,
+                out,
+            });
+        },
+    );
+    let once = &*once;
+    (out.par_chunks_mut(ny * nz).enumerate()).for_each_init(SlabBufs::default, |b, (x, out)| {
+        wide::run(PlainSlab {
+            once,
+            dims: [nx, ny, nz],
+            kernel,
+            x,
+            b,
+            out,
+        });
+    });
+}
+
+/// Row `y` of every slab smoothed along the slowest axis: the first component's rows, slab after slab, then the others'.
+struct Slowest<'a> {
+    c: [&'a [f32]; 3],
+    dims: [usize; 3],
+    kernel: &'a [f32],
+    y: usize,
+    rows: &'a mut Aligned<f32>,
+    out: &'a mut [f32],
+}
+
+/// The place of tap `q` for the output `at` along an axis of `n`: the nearest one past the ends.
+#[inline(always)]
+fn near(at: usize, q: usize, half: usize, n: usize) -> usize {
+    (at + q).saturating_sub(half).min(n - 1)
+}
+
+impl Kernel for Slowest<'_> {
+    type Out = ();
+
+    #[inline(always)]
+    fn run<const BYTES: usize>(self) {
+        let Slowest {
+            c,
+            dims: [nx, ny, nz],
+            kernel,
+            y,
+            rows,
+            out,
+        } = self;
+        let half = kernel.len() / 2;
+        rows.size(nx * nz);
+        for (c, out) in c.into_iter().zip(out.chunks_exact_mut(nx * nz)) {
+            for (x, row) in rows.chunks_exact_mut(nz).enumerate() {
+                row.copy_from_slice(&c[(x * ny + y) * nz..][..nz]);
+            }
+            for (x, out) in out.chunks_exact_mut(nz).enumerate() {
+                whole_run(rows, |q| near(x, q, half, nx) * nz, kernel, out);
+            }
+        }
+    }
+}
+
+/// One thread's slab, the same after the second axis, and a row of each component after the third.
+#[derive(Default)]
+struct SlabBufs {
+    slab: Aligned<f32>,
+    twice: Aligned<f32>,
+    padded: Vec<f32>,
+    fine: [Aligned<f32>; 3],
+}
+
+struct PlainSlab<'a> {
+    once: &'a [f32],
+    dims: [usize; 3],
+    kernel: &'a [f32],
+    x: usize,
+    b: &'a mut SlabBufs,
+    out: &'a mut [D3],
+}
+
+/// The sums over the taps, in their order from 0, of runs of neighbouring numbers: tap `q`'s run begins at `from(q)` in
+/// `src`; as many as fit in blocks of `N` from place `i` on. The first place left.
+#[inline(always)]
+fn runs<const N: usize>(
+    src: &[f32],
+    from: impl Fn(usize) -> usize,
+    kernel: &[f32],
+    out: &mut [f32],
+    mut i: usize,
+) -> usize {
+    while i + N <= out.len() {
+        let mut sum = [0.0f32; N];
+        for (q, &k) in kernel.iter().enumerate() {
+            let v: &[f32; N] = src[from(q) + i..].first_chunk().expect("a run");
+            for l in 0..N {
+                sum[l] += v[l] * k;
+            }
+        }
+        out[i..i + N].copy_from_slice(&sum);
+        i += N;
+    }
+    i
+}
+
+#[inline(always)]
+fn whole_run(src: &[f32], from: impl Fn(usize) -> usize + Copy, kernel: &[f32], out: &mut [f32]) {
+    let i = runs::<64>(src, from, kernel, out, 0);
+    let i = runs::<16>(src, from, kernel, out, i);
+    runs::<1>(src, from, kernel, out, i);
+}
+
+impl Kernel for PlainSlab<'_> {
+    type Out = ();
+
+    #[inline(always)]
+    fn run<const BYTES: usize>(self) {
+        let PlainSlab {
+            once,
+            dims: [nx, ny, nz],
+            kernel,
+            x,
+            b,
+            out,
+        } = self;
+        let (plane, half) = (ny * nz, kernel.len() / 2);
+        b.slab.size(plane);
+        b.twice.size(3 * plane);
+        for (a, twice) in b.twice.chunks_exact_mut(plane).enumerate() {
+            for (y, row) in b.slab.chunks_exact_mut(nz).enumerate() {
+                row.copy_from_slice(&once[((3 * y + a) * nx + x) * nz..][..nz]);
+            }
+            for (y, out) in twice.chunks_exact_mut(nz).enumerate() {
+                whole_run(&b.slab, |q| near(y, q, half, ny) * nz, kernel, out);
+            }
+        }
+        for fine in &mut b.fine {
+            fine.size(nz);
+        }
+        for (y, out) in out.chunks_exact_mut(nz).enumerate() {
+            for (twice, fine) in b.twice.chunks_exact(plane).zip(&mut b.fine) {
+                let row = &twice[y * nz..(y + 1) * nz];
+                b.padded.clear();
+                b.padded.resize(half, row[0]);
+                b.padded.extend_from_slice(row);
+                b.padded.resize(nz + kernel.len(), row[nz - 1]);
+                whole_run(&b.padded, |q| q, kernel, fine);
+            }
+            let [x, y, z] = &b.fine;
+            together([x, y, z], out);
+        }
+    }
+}
+
 /// The coarse values along the slowest axis of `data` (extents `[w, h, d]`, the first fastest) into `out` with the two
 /// slower axes exchanged (extents `[w, coarse, h]`).
-fn slowest(data: &[f32], [w, h, d]: [usize; 3], k: &Coarse, out: &mut Vec<f32>) {
+fn slowest(data: &[f32], [w, h, d]: [usize; 3], k: &Coarse, out: &mut Aligned<f32>) {
     let m = k.count(d);
-    out.resize(w * m * h, 0.0);
-    (out.par_chunks_mut(w * m).enumerate()).for_each_init(Vec::new, |buf, (y, out)| {
+    out.size(w * m * h);
+    (out.par_chunks_mut(w * m).enumerate()).for_each_init(Aligned::default, |buf, (y, out)| {
         wide::run(Columns {
             src: &data[y * w..],
             stride: w * h,
@@ -202,7 +376,7 @@ struct Columns<'a> {
     w: usize,
     k: &'a Coarse,
     out: &'a mut [f32],
-    buf: &'a mut Vec<f32>,
+    buf: &'a mut Aligned<f32>,
 }
 
 impl Kernel for Columns<'_> {
@@ -210,10 +384,12 @@ impl Kernel for Columns<'_> {
 
     #[inline(always)]
     fn run<const BYTES: usize>(mut self) {
+        // (four vectors of sums at a time: an addition waits for the one before it)
         let mut x = 0;
         if BYTES == 64 {
-            x = self.blocks::<32>(x);
+            x = self.blocks::<64>(x);
         }
+        x = self.blocks::<32>(x);
         x = self.blocks::<16>(x);
         self.blocks::<1>(x);
     }
@@ -228,7 +404,7 @@ impl Columns<'_> {
         let all = (m - 1) * k.step + k.taps.len();
         while x + N <= w {
             // the block's inputs side by side, the ends repeated
-            self.buf.resize(all * N, 0.0);
+            self.buf.size(all * N);
             for (at, to) in self.buf.as_chunks_mut::<N>().0.iter_mut().enumerate() {
                 let from = input(0, at, k, self.lines) * self.stride + x;
                 to.copy_from_slice(&self.src[from..from + N]);
@@ -314,7 +490,7 @@ struct Between {
 
 /// Slab `x` of the fine directions.
 struct Finer<'a> {
-    coarse: &'a [Vec<f32>; 3],
+    coarse: &'a [Aligned<f32>; 3],
     k: &'a Coarse,
     dims: [usize; 2],
     coarse_dims: [usize; 2],
@@ -453,6 +629,47 @@ mod tests {
                         }
                     }
                     first = Some(out);
+                }
+            }
+            wide::limit(wide::Width::Avx512);
+        }
+    }
+
+    /// The kernel itself a slab at a time gives the plain passes' numbers, every bit, in every copy.
+    #[test]
+    fn a_slab_at_a_time() {
+        let mut s = 0x2545_f491_4f6c_dd1du64;
+        for (averages, dims) in [
+            (16.0f64, [21, 30, 70]),
+            (1.0, [9, 5, 19]),
+            (4.0, [6, 40, 33]),
+        ] {
+            let kernel = gaussian_kernel((2.0 * averages / std::f64::consts::PI).sqrt());
+            let n = dims.iter().product();
+            let c: [Vec<f32>; 3] = std::array::from_fn(|_| {
+                (0..n)
+                    .map(|_| {
+                        s ^= s << 13;
+                        s ^= s >> 7;
+                        s ^= s << 17;
+                        ((s >> 40) as f32 / (1u32 << 23) as f32) - 1.0
+                    })
+                    .collect()
+            });
+            let [nx, ny, nz] = dims;
+            let by_axis = |c: &Vec<f32>, axis| convolve_axis(c, [nz, ny, nx], &kernel, axis);
+            let want = c
+                .each_ref()
+                .map(|c| by_axis(&by_axis(&by_axis(c, 2), 1), 0));
+            for w in wide::widths() {
+                wide::limit(w);
+                let mut out = vec![[0.0f32; 3]; n];
+                let c = c.each_ref().map(|c| &c[..]);
+                plain(c, dims, &kernel, &mut Bufs::default(), &mut out);
+                for (i, o) in out.iter().enumerate() {
+                    for a in 0..3 {
+                        assert_eq!(o[a].to_bits(), want[a][i].to_bits(), "{averages} {i} {w:?}");
+                    }
                 }
             }
             wide::limit(wide::Width::Avx512);

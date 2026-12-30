@@ -1,18 +1,20 @@
 # SPDX-License-Identifier: Apache-2.0
 """Whether larmorx's morphs lie inside FreeSurfer's own spread: every run of ``runs.py`` in ``WORK`` of one head and call.
 
-    python -P spread.py <head> '<options>' [--labeller <mri_ca_label>]
+    python -P spread.py <head> '<options>' [--labeller <mri_ca_label>] [--json <file> --name '<the head in words>']
 
 The mean distance of the nodes between each two runs (the affine's seventh digit changed), within FreeSurfer's runs,
 within larmorx's, and between them; the energy distance ``2 between - FreeSurfer's - ours`` and how many of all ways to
 call so many of the runs FreeSurfer's give as large a one. With ``--labeller`` the labels larmorx's ``mri_ca_label``
-gives on each morph, their dice the same way.
+gives on each morph, their dice the same way. With ``--json`` every pair's distance goes into the file's row of the head (the evidence
+page's curves: ``results/ventricles-pairs.json``).
 """
 
 from __future__ import annotations
 
 import argparse
 import itertools
+import json
 import os
 import re
 import shlex
@@ -45,6 +47,8 @@ def main() -> None:
     ap.add_argument("head")
     ap.add_argument("options")
     ap.add_argument("--labeller")
+    ap.add_argument("--json", type=Path)
+    ap.add_argument("--name", default="")
     args = ap.parse_args()
     tag = re.sub(r"[^A-Za-z0-9.]+", "_", args.options).strip("_")
     files = sorted(WORK.glob(f"*-{args.head}-*-{tag}.npz"))
@@ -63,6 +67,16 @@ def main() -> None:
         print(f"{names[i]} - {names[j]}: {e.mean():.4f} voxel, in the brain {e[inside].mean():.4f}, farthest {e.max():.3f}")  # fmt: skip
     told("every node", whole, official)
     told("nodes in the brain", brain, official)
+    if args.json:
+        of = {(True, True): "freesurfer", (False, False): "larmorx"}
+        pairs: dict[str, list[float]] = {"freesurfer": [], "larmorx": [], "between": []}
+        for i, j in itertools.combinations(range(len(names)), 2):
+            pairs[of.get((bool(official[i]), bool(official[j])), "between")].append(round(float(whole[i, j]), 5))  # fmt: skip
+        doc = json.loads(args.json.read_text(encoding="utf-8")) if args.json.exists() else {"options": args.options, "heads": []}  # fmt: skip
+        rows = [h for h in doc["heads"] if h["head"] != args.head]
+        row = {"head": args.head, "name": args.name or args.head, "pairs": pairs}
+        doc["heads"] = sorted([*rows, row], key=lambda h: h["head"])
+        args.json.write_text(json.dumps(doc, indent=1) + "\n", encoding="utf-8")
     if args.labeller:
         labels = {}
         for name in names:

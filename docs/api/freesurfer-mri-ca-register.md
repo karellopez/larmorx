@@ -32,11 +32,11 @@ raises `larmorx.ReplicaNotFoundError` in Python and ends the command with exit s
 It has two ways to the morph:
 
 - **By default** it goes a quick way of its own: FreeSurfer's model, terms, schedule and rules, with sums and
-  roundings made for speed. Its morphs lie as far from FreeSurfer's as FreeSurfer's own lie from each other: @@LOW@@ to
-  @@HIGH@@ mm on average in the brain on six heads, where FreeSurfer's runs lie @@FSLOW@@ to @@FSHIGH@@ mm apart when a quarter of the
-  head's voxels change by one unit. After it @@AGREE@@ % of the voxels get the same label.
+  roundings made for speed. Its morphs lie as far from FreeSurfer's as FreeSurfer's own lie from each other: 0.32 to
+  0.55 mm on average in the brain on six heads, where FreeSurfer's runs lie 0.42 to 0.66 mm apart when a quarter of the
+  head's voxels change by one unit. After it 99.6 to 99.8 % of the voxels get the same label.
 - **With `upstream_defects="reproduce"`** (`--upstream-defects reproduce`) it makes every number as FreeSurfer makes it, and
-  its morph is FreeSurfer's, every node to the last bit, in @@EXACT@@ of 42 whole registrations: recon-all's call on the
+  its morph is FreeSurfer's, every node to the last bit, in 40 of 42 whole registrations: recon-all's call on the
   same six heads, each as recorded and with its voxels changed by one unit in six ways. It takes about three times
   as long as the quick way.
 
@@ -201,10 +201,11 @@ far their runs lie apart when the seventh digit of the linear transform changes 
 
 | Head | FreeSurfer with itself | larmorx with itself | between the two |
 |---|---|---|---|
-| ds004173 (noise added; 3 and 8 runs) | 0.174 | 0.172 | 0.180 |
-| ds002422, ventricles of 154 mL (3 and 8 runs) | 0.447 | 0.651 | 0.586 |
+| ds004173 (noise added; 3 and 8 runs) | 0.174 | 0.245 | 0.211 |
+| ds002422, ventricles of 154 mL (3 and 8 runs) | 0.447 | 0.439 | 0.400 |
 
-The two programs differ no more than each does from itself. Where their nodes stand alike they find the
+A run of each lies no farther from the other than larmorx's own runs lie from each other; of all ways to call three of the eleven runs
+FreeSurfer's, 36 % and 98 % set the two groups as far apart as they are. Where their nodes stand alike they find the
 same ventricles in the head (`v.mgz`), voxel for voxel.
 
 ### Examples of `mri_ca_register`

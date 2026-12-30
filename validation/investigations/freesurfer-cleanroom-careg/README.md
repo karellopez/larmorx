@@ -310,3 +310,11 @@ denormal number (`max` does not); sums over sixteen lanes in single precision be
 
 How near it comes: on small heads with recon-all's options the nodes lie within one last place of single precision from FreeSurfer's (`small.py --mode fix`); after a whole schedule in fixed steps 6e-6 voxel on average;
 after twenty searched steps 0.05 voxel, for the size of a searched step hangs on five sums' last digits. Whole registrations: the trial below, as FreeSurfer's own runs on heads changed by one unit.
+
+**`-bigventricles` once more** (`tools/ventricles/spread.py`, the program of relay 51 with `reproduce`, eight new runs a head beside FreeSurfer's three; every pair's distance: `results/ventricles-pairs.json`): the mean
+distance of the nodes within FreeSurfer's runs, within larmorx's and between them 0.174, 0.245 and 0.211 voxel on ds004173 with noise (in the brain 0.265, 0.302, 0.279), 0.447, 0.439 and 0.400 on ds002422 (0.440, 0.423, 0.397). As large an
+energy distance in 36 % and 98 % of all 165 ways to shuffle the runs: no difference between the programs.
+
+**The trials** (`compare.py trial`): `r51`, the default, six heads with seven runs each: **PASS**. From FreeSurfer's morph on the same input 0.425, 0.411, 0.474, 0.455, 0.548 and 0.318 mm on average in the brain (ds000005, ds000228,
+ds002422, ds004173, ds005003, ds005454; the limits 0.634, 0.581, 0.746, 0.823, 0.874, 0.435); 9 structures outside in all, at most 4 on a head; first steps 6 of 6. FreeSurfer's own seven morphs of a head lie 0.42 to 0.66 mm apart on average. `r51e`, the same calls
+with `reproduce`: @@EXACTTRIAL@@

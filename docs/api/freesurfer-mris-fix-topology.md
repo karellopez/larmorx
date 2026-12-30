@@ -24,7 +24,8 @@ It has **a clean room** too (`crates/larmorx-fs-topology`, Apache-2.0), in `pip 
 `implementation="auto"` (the default) takes the replica where its package is installed, and the clean room everywhere else.
 
 With `upstream_defects="reproduce"` it gives FreeSurfer's corrected surface bit for bit and its three defect files byte for byte: recon-all's call on
-the twelve recorded hemispheres, every line of these runs too, and every option on small made subjects. By default it weighs an obtuse corner of a
+the twelve recorded hemispheres, every line of these runs too, and every option on small made subjects (a face of the sphere in more than 10,000
+voxels too, which FreeSurfer's list has no room for: FS-911). By default it weighs an obtuse corner of a
 face by its own angle where FreeSurfer takes it for a right one (FS-2207), which leads its search to other patches, as fit and as near to
 FreeSurfer's as those of FreeSurfer's own runs with other seeds are to each other; and it draws the faces that still cut each other apart, which
 FreeSurfer's file keeps (FS-1756): no two faces of the file cross. That moves few

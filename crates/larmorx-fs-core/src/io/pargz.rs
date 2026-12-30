@@ -101,6 +101,7 @@ fn read_at(file: &File, b: &mut [u8], at: u64) -> Option<usize> {
 
 /// `work` on `threads` threads, this one among them.
 pub(super) fn on_threads(threads: usize, work: &(dyn Fn() + Sync)) {
+    let threads = larmorx_core::parallel::allowed(threads);
     let here = Here::now();
     std::thread::scope(|s| {
         for _ in 1..threads {

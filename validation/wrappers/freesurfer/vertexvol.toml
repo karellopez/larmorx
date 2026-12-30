@@ -38,7 +38,7 @@ record = "freesurfer-vertexvol-clean-room"
 about = """
 The script is a function here: no shell and no other program is started. Both files are FreeSurfer's, byte for byte, on the recorded heads of both streams.
 
-**Speed**, a first estimate on a busy machine: a hemisphere of a recorded head in 0.2 s (FreeSurfer: 2 s).
+**Speed**: a hemisphere of a recorded head in 0.07 s (FreeSurfer: 0.7 to 0.9 s on the same quiet machine).
 
-With GIFTI's names (`FS_GII=.gii`) the area cannot be written yet: the script says so and ends. A `subjects_dir` that is not a whole path works (FS-1976: from
-the folder that FreeSurfer's script goes to, it leads nowhere)."""
+With GIFTI's names (`FS_GII=.gii`) the area and the volume are GIFTI files. A `subjects_dir` that is not a whole path works (FS-1976: from
+the folder that FreeSurfer's script goes to, it leads nowhere), and so does an absolute name in `--o` (FS-2464)."""

@@ -56,13 +56,13 @@ Every option and message is FreeSurfer's (`--help` gives its text), but `--debug
 first run over translations alone needs a schedule of FSL's, FreeSurfer's copy or that of `$FSLDIR`; without either it is left out, with a line that says so. `--verbose` is compared in the open probe
 alone.
 
-**What they need of FreeSurfer:** nothing. `mni152reg` needs FSL's brain. Without `FREESURFER_HOME` the logs name the script alone and the version larmorx follows.
-
-**Not done yet:** `seg2cc` on a segmentation that is not a cube of voxels as small as its smallest size (recon-all's always is one): it says so and ends with status 1.
+**What they need of FreeSurfer:** nothing. Without `FREESURFER_HOME` the logs name the script alone and the version larmorx follows. `seg2cc` puts FreeSurfer's colour table
+(`FreeSurferColorLUT.txt`) into a segmentation that is not a cube of voxels as small as its smallest size: without FreeSurfer it comes from larmorx's data cache, fetched at the first use
+(`larmorx fetch`), or from `--ctab`. `mni152reg` needs FSL's brain.
 
 ## Speed
 
-First estimates on a busy machine, on a recorded head, on one thread: `seg2cc` 1.4 s (FreeSurfer: 23 s); `fscalc` with three operations on volumes of 256³ voxels 0.8 s of the
+On a quiet machine, on a recorded head: `seg2cc` 0.7 s on one thread, 0.6 s on four or eight (FreeSurfer: 15 to 17 s). First estimates on a busy machine, on one thread: `fscalc` with three operations on volumes of 256³ voxels 0.8 s of the
 processor's time (FreeSurfer: 7 s); `mergeseg --segid` 0.9 s (FreeSurfer: 11 s). On one, four and eight threads: `make_upright` 7.8, 3.9 and 3.4 s (FreeSurfer: 40, 31 and
 30 s); a time point begun again from its base (`rca-long-tp-init`, with `longmc` in it) 2.5, 1.0 and 0.6 s (FreeSurfer: 12, 11 and 11 s). `fslregister` of a BOLD reference: 11.8 s on one
 thread, 7 to 9 s on four (FreeSurfer: 12 to 16 s).
@@ -73,6 +73,7 @@ By default larmorx does what the script means to do and says so; with `--upstrea
 
 - **FS-1274**: a word that holds `-help` or `-version` anywhere (a subject called `a-help`) is taken for the option.
 - **FS-1275**: `seg2cc --expert` always ends the script. Here its file is checked, and used by nothing.
+- **FS-1276**: `seg2cc --ctab` has no effect. Here its table goes into the segmentation, where the script puts one in.
 - **FS-1279**, **FS-1280**: `seg2cc` with a relative `SUBJECTS_DIR`, `--log` or `--tmp` looks for them again from the subject's folder.
 - **FS-1341**: `mergeseg` ends where `SUBJECTS_DIR` is not set, though it reads nothing there.
 - **FS-1679**: `extract_talairach_avi_QA.awk` prints `0,00000` for the quality where the machine's language writes a comma; here the numbers have a point.

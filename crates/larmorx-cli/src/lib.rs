@@ -21,6 +21,7 @@
 
 pub mod fetch;
 pub mod freesurfer;
+pub mod recon;
 pub mod replica;
 
 use std::io::{self, Write};
@@ -1164,13 +1165,13 @@ mod tests {
             err.starts_with("error: unknown freesurfer tool 'no-such-program' (available: "),
             "{err}"
         );
-        // a program with a replica only: its clean room asked for, or no program of its package
-        let (code, _, err) = run_capture(&["lx", "freesurfer", "recon-all"]);
-        assert_eq!(code, replica::EXIT_NOT_FOUND);
+        // recon-all itself: its usage without a word, as the script's
+        let (code, out, _) = run_capture(&["lx", "freesurfer", "recon-all"]);
+        assert_eq!(code, 1);
         assert!(
-            err.contains("larmorx has no clean-room original of freesurfer recon-all yet")
-                && err.contains("larmorx-freesurfer"),
-            "{err}"
+            out.contains("USAGE: recon-all"),
+            "{}",
+            &out[..out.len().min(200)]
         );
         // only a freesurfer command and the surface registration's named standard ask for data
         let args = ["lx", "fsl", "bet", "in", "out"].map(str::to_owned);

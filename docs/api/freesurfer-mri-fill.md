@@ -23,9 +23,8 @@ corrected.
 
 Every option is there. **With an atlas** (`-atlas`, no call of recon-all) a head took 4.8 seconds instead of FreeSurfer's 69, with a quarter of its
 memory (238 against 916 MB; one thread, a first measurement on a busy machine). **Without a
-segmentation** (no call of recon-all or fMRIPrep) a head takes 1.3 seconds of the processor's time instead of FreeSurfer's 27, and one seeded volume in about two thousand is cut through the pons elsewhere
-than FreeSurfer cuts it; with one, a voxel of the corpus callosum that lies as far from both sides, but for the last bit, went
-to the other side once in two thousand volumes.
+segmentation** (no call of recon-all or fMRIPrep) a head takes 1.3 seconds of the processor's time instead of FreeSurfer's 27; 3,000 small volumes made by chance
+gave FreeSurfer's result in every byte.
 
 **A `wm.mgz` that other software wrote** (nibabel, for example, after an edit by hand) no longer names the transform to
 Talairach space, as `aseg.presurf.mgz` does. FreeSurfer's program then ends with `free(): double free detected`, exit status

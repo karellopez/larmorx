@@ -15,9 +15,50 @@ It is in `main` and comes with the next release: 0.1.0rc1 does not have it.
 ## Ports
 
 It has **a replica**, FreeSurfer's program translated to Rust, in the package `larmorx-freesurfer` (FreeSurfer's licence: research
-use only; [licensing](../licensing.md)), which larmorx runs as a program of its own. Without that package the function raises
-`larmorx.ReplicaNotFoundError` and the command ends with status 127; both say how to install it. A clean room is to be written from
-[`specs/recon-all.md`](../../specs/recon-all.md). How the replica was compared with FreeSurfer's program: [the record](../validation/freesurfer-recon-all.md).
+use only; [licensing](../licensing.md)), which larmorx runs as a program of its own.
+How it was compared with FreeSurfer's program: [the record](../validation/freesurfer-recon-all.md).
+
+It has **a clean room** too (`crates/larmorx-fs-recon`, Apache-2.0), in `pip install larmorx`, written from
+[`specs/recon-all.md`](../../specs/recon-all.md) and runs of FreeSurfer's program only
+([PROVENANCE](../../crates/larmorx-fs-recon/PROVENANCE.md); [the record](../validation/freesurfer-recon-all-clean-room.md)).
+`implementation="auto"` (the default) takes the replica where its package is installed, and the clean room everywhere else.
+
+The classic stream (`v8=False`) on larmorx's own clean rooms: no FreeSurfer program, no shell. The steps, their words, the files, the records in `scripts/`
+and what is made again when a file is newer are FreeSurfer's; by default it differs only where a defect is corrected.
+
+**Side by side.** recon-all's steps are a table here: what each reads and writes, how much work it is and how much memory it takes. A step waits for the steps
+that make what it reads, and no longer: the two hemispheres, the tables and the labels run beside each other. They share the threads of the call (`openmp`),
+and what runs at once holds no more memory than FreeSurfer's largest program and a tenth. What is printed and written into the log stands in FreeSurfer's
+order all the same, and every file is the one that the steps give one after the other. With one thread they run one after the other;
+`LARMORX_RECON_ALL_AT_ONCE=1` asks for that with any number. A step that fails ends the run at its place in the order; what was begun beside it is let run to
+its end, so a file of a later step may be there already.
+
+Each program runs in a worker, a process of larmorx's own that is used again for the next step: a program that crashes is a failed step, and its memory goes
+back to the system.
+
+**Without a FreeSurfer.** Where `FREESURFER_HOME` is not set, larmorx takes the 110 files that the stream reads (atlases, colour tables, meshes, `fsaverage`'s
+labels) from its own data cache, and fetches those that are not there once: 757 MB to download, 447 MB kept (`larmorx fetch freesurfer` brings them ahead).
+
+**The log.** Under `program versions used` FreeSurfer writes a line about the build of each of its programs. None of them runs here: larmorx's log has its own
+version there and the names of the programs that are its own.
+
+**A whole head** (ds000005), from its image to the last table, first estimates on a machine busy with other work: 6 min 42 s with one thread, 3 min 26 s with four
+and 2 min 47 s with eight; with four threads and one step after the other 3 min 40 s, run at the same moment. All its processes together hold 0.9 to 1.6 GiB
+(FreeSurfer's largest program alone: 2.1 GB). FreeSurfer's own steps take 9,304, 5,307 and 4,710 s on a quiet machine, where larmorx's add up to 264, 102 and 79 s
+(`validation/investigations/freesurfer-recon-all-times`). What is left is mostly one program, `mri_ca_register`, beside which nothing can run.
+
+**How near.** Nine heads from their images alone beside FreeSurfer's own runs, by default: `aseg.mgz` differs in 0.22 to 0.39 % of the voxels on seven of them, the
+white surface lies 0.07 to 0.16 mm from FreeSurfer's on average and the outer one 0.09 to 0.22 mm (from a point to the nearest place on the other surface), the
+thickness of a region differs by 0.02 to 0.06 mm. FreeSurfer's own surfaces lie 0.09 and 0.11 mm apart, and its regions 0.03 mm, when 1 % of the image's voxels
+are one gray level brighter or darker (measured on one of the heads). Two heads that moved in the scanner lie farther away (white surface 0.45 to 0.50 and 0.23 to 0.26 mm),
+and one region table of a head whose right side is hard to segment (0.19 mm on average): there larmorx's own answer moves as much when the image is
+changed in the same way (0.42 to 0.64 and 0.18 to 0.20 mm; 0.20 mm). The table:
+`validation/investigations/freesurfer-cleanroom-recon-all/README.md`.
+
+**Refused**, before anything is written: FreeSurfer 8's own stream and its networks (`implementation="replica"` runs them with your own FreeSurfer), and the
+flags whose programs have no clean room yet (`-deface`, `-gcut`, `-multistrip`, `-rmneck`, `-use-mritotal`, `-high-myelin`, `-conf2hires`, `-lgi`, `-label-v1`,
+`-label-exvivo-ec-avg`, `-stopmask-scm`, `-subfields`); each message names the program. A subject cannot be named `.` or `..` (FreeSurfer makes a subject's
+folders in `SUBJECTS_DIR` itself or above it, FS-2450). `-mail` and `-sbatch` do nothing here but say so.
 
 ## Python
 
@@ -75,7 +116,7 @@ The command takes every option of FreeSurfer's program, spelled as its own. An a
 | `-help` | | FreeSurfer's texts. |
 | `SUBJECTS_DIR` | `subjects_dir` | The folder of the subjects. |
 | `--n-threads`, `OMP_NUM_THREADS` | `n_threads` | The threads, 0 every processor; the result does not depend on it. |
-| `--implementation`, `LARMORX_IMPLEMENTATION` | `implementation` | `auto` or `replica`. |
+| `--implementation`, `LARMORX_IMPLEMENTATION` | `implementation` | `auto`, `replica` or `clean-room`. |
 | `--rounding`, `LARMORX_ROUNDING` | `rounding` | `auto`, `exact` or `original`: whose last bits the exponentials, sines and the like have ([architecture](../architecture.md)). |
 | `--upstream-defects`, `LARMORX_UPSTREAM_DEFECTS` | `upstream_defects` | `fix` (default) or `reproduce`. |
 
@@ -132,5 +173,10 @@ What larmorx does about each, and FreeSurfer's behaviour with `upstream_defects=
 - **FS-1852**: mri_segstats --annot writes the regions' colours into a new file tmp.XXXXXX.ctab of the temporary folder and leaves it there, one for every call (recon-all's pctsurfcon makes two); larmorx removes it at its end by default (rule A), not noted, as no result changes; reproduce: it stays.
 - **FS-2322**: mri_ca_register -TWM with points but without -T (with -L or -X too, so in recon-all's longitudinal call) crashes where it looks for the points in the atlas.
 - **FS-2136**: rca-surfreg outside recon-all takes the v8 options (FS_V8_XOPTS not set counts as 1) and then ends with 'FREESURFER: Undefined variable.' (status 1), as only recon-all sets FREESURFER; corrected: FREESURFER_HOME taken for it.
+- **FS-2449**: recon-all -dontrun in a subjects folder without fsaverage tells the link to FreeSurfer's fsaverage and does not make it, then misses the average subject's labels behind it and ends with an error ('ERROR: Label BA1_exvivo does not exist in SUBJECTS_DIR fsaverage!', status 1) before the last steps are listed; corrected: the list goes on to its end.
+- **FS-2450**: recon-all takes '.' and '..' for subjects' names: it makes a subject's folders and files (mri, surf, scripts, ...) in SUBJECTS_DIR itself or in the folder above it, and works on what lies there; corrected: an error, status 1, before anything is written (rule B).
+- **FS-2451**: recon-all parts every argument at its blanks and loses an empty one (-s 'a b' ends with 'ERROR: Flag b unrecognized.', -s '' takes the next flag for the subject), and a subject's name that begins with a dash gives an empty one after basename's own message; corrected: each argument as it was given, and an error for a name that is missing.
+- **FS-2452**: recon-all -twm <file> looks for a name given relative to the starting folder from the subject's folder, where it is not: 'cp: cannot stat', the error exit; corrected: from the starting folder, as its other files.
+- **FS-2453**: recon-all with one hemisphere and then the other in a call (-hemi lh -autorecon-hemi rh): the surface steps run the last one, mri_ca_label, mri_em_register, seg2cc and mri_relabel_hypointensities get both flags (-lh -rh); corrected: the last one's alone.
 
 Those of FreeSurfer's library that every program shares are in [the register](../findings/upstream-defects.md).

@@ -91,15 +91,6 @@ fn text(format: &str, v: f64) -> String {
     .into_owned()
 }
 
-/// The end of a call that asks for something not written yet.
-fn later(p: &mut Process, what: &str) -> Stop {
-    let t = format!("{PROGRAM}: larmorx does not do {what} yet");
-    match p.error_exit(codes::UNSUPPORTED, t.as_bytes()) {
-        Err(stop) => stop,
-        Ok(()) => Stop::Exit(1),
-    }
-}
-
 /// A line made of texts and names.
 fn say(p: &mut Process, parts: &[&[u8]]) {
     let mut line = parts.concat();
@@ -175,7 +166,7 @@ pub(crate) fn program(p: &mut Process, argv: &[Vec<u8>]) -> Result<i32, Stop> {
     if let Some(name) = &o.cover {
         // (no new line after it: observed)
         p.put_out(&[b"Reading in ", &name[..]].concat());
-        cover = Some(needed(p.mri_read_whole(name)?)?);
+        cover = Some(needed(crate::volumes::read_whole(p, name)?)?);
     }
     if o.ventricles.is_some() && o.segmentation.is_none() {
         return Err(refuse(p, "--fill-lat-vents requires a segmentation"));
@@ -458,7 +449,7 @@ fn placed(
     let refined = o.refine.as_ref().and(whole.clone());
     if let Some((name, contrast)) = &o.second {
         say(p, &[b"Reading in multimodal volume ", name]);
-        let volume = needed(p.mri_read_whole(name)?)?;
+        let volume = needed(crate::volumes::read_whole(p, name)?)?;
         p.put_out(b"Using multi modal weights \n");
         if o.weights.intensity.is_some_and(|w| w > 0.0) {
             p.note(&FS_2195, "one volume pulled towards the other's values");
@@ -625,7 +616,7 @@ fn write_flags(p: &mut Process, flags: &[bool], kind: i32, name: &[u8]) -> Resul
         _ => f32::from(u8::from(*f)).to_le_bytes(),
     };
     m.voxels = Some(flags.iter().flat_map(number).collect());
-    p.mri_write(&mut m, name, 0)
+    crate::volumes::write(p, &mut m, name, 0)
 }
 
 /// The positions of a surface's file, one that has the placed surface's faces; `None` after a message.
@@ -745,8 +736,11 @@ fn detected(p: &mut Process, o: &Options, threads: usize) -> Result<Stats, Stop>
     let folder = p.env.get("SUBJECTS_DIR").unwrap_or(b"(null)").to_vec();
     let side = o.side_name.clone().unwrap_or(b"(null)".to_vec());
     let path = |parts: &[&[u8]]| [&folder[..], b"/", subject, b"/", &parts.concat()].concat();
-    let mut t1 = needed(p.mri_read_whole(&path(&[b"mri/brain.finalsurfs.mgz"]))?)?;
-    let mut wm = needed(p.mri_read_whole(&path(&[b"mri/wm.mgz"]))?)?;
+    let mut t1 = needed(crate::volumes::read_whole(
+        p,
+        &path(&[b"mri/brain.finalsurfs.mgz"]),
+    )?)?;
+    let mut wm = needed(crate::volumes::read_whole(p, &path(&[b"mri/wm.mgz"]))?)?;
     let surface = needed(read::mris_read(
         p,
         &path(&[b"surf/", &side, b".orig"]),

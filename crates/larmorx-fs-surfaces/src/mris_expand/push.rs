@@ -10,6 +10,9 @@ use larmorx_fs_surf::face_table::FaceTable;
 use larmorx_fs_surf::shape::{Four, Shape};
 use larmorx_fs_surf::threads::{each, filled, pieces};
 
+use super::watch;
+use crate::mris_curvature::text;
+
 /// How far ahead a face is looked for, and from how near it pushes, mm.
 const AHEAD: f64 = 0.2;
 const NEAR: f64 = 0.1;
@@ -150,6 +153,29 @@ pub(super) fn push(p: &mut Process, s: &Shape, d: &mut [Four], weight: f64, wide
     if maths.differed() {
         p.note_glibc07("exp");
     }
+    tell(p, s, &table, weight, wide.into());
+}
+
+/// What is told about the watched vertex: how far ahead a face lies, how strongly it pushes, which way.
+fn tell(p: &mut Process, s: &Shape, table: &FaceTable, weight: f64, wide: f64) {
+    let Some(v) = watch::watched(p, s.vertices()).filter(|&v| !s.is_ripped(v)) else {
+        return;
+    };
+    let Some(far) = ahead(s, table, v, wide) else {
+        return;
+    };
+    let maths = Libm::of(p.mode().reproduce(), false);
+    let by = (weight * maths.exp(1.0 / (20.0 * (1.0 - (NEAR - far) / NEAR)))).min(MOST);
+    let vector = s.normal[v].map(|n| (-by * f64::from(n)) as f32);
+    p.put_out(
+        format!(
+            "v {v} surface self intersection at distance {}\n\t intersection scale {}, vector {}\n",
+            text("%2.3f", far),
+            text("%2.2f", by),
+            watch::triple("%2.2f", &vector)
+        )
+        .as_bytes(),
+    );
 }
 
 /// The pull of every vertex towards its farthest neighbour.

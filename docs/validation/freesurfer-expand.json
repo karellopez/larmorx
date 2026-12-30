@@ -2,7 +2,7 @@
  "environment": {
   "cpu": "AMD Ryzen 9 7945HX with Radeon Graphics",
   "larmorx": "0.1.0rc1",
-  "larmorx_commit": "a43679a1934b",
+  "larmorx_commit": "d67e341bb41f",
   "larmorx_testdata_commit": "c9e326c56e38",
   "logical_cpus": 32,
   "os": "Linux-6.8.0-138-generic-x86_64-with-glibc2.35",
@@ -15,11 +15,11 @@
  "oracle_cache": {
   "differences": 0,
   "fresh": {
-   "never cached: the key does not hold the folder's files": 233
+   "never cached: the key does not hold the folder's files": 259
   },
   "location": "<workspace>/oracles/cache",
   "mode": "use",
-  "ran": 233,
+  "ran": 259,
   "saved_seconds": 2885.0,
   "served": 3
  },
@@ -38,7 +38,7 @@
    "reported": {
     "how they compare": 21
    },
-   "seconds": 270.653,
+   "seconds": 316.317,
    "status": "pass"
   },
   {
@@ -54,7 +54,7 @@
    "reported": {
     "how they compare": 10
    },
-   "seconds": 104.798,
+   "seconds": 105.241,
    "status": "pass"
   },
   {
@@ -70,7 +70,7 @@
    "reported": {
     "how they compare": 22
    },
-   "seconds": 43.495,
+   "seconds": 41.187,
    "status": "pass"
   },
   {
@@ -86,7 +86,7 @@
    "reported": {
     "how they compare": 16
    },
-   "seconds": 61.799,
+   "seconds": 59.186,
    "status": "pass"
   },
   {
@@ -102,7 +102,7 @@
    "reported": {
     "how they compare": 6
    },
-   "seconds": 17.1,
+   "seconds": 16.555,
    "status": "pass"
   },
   {
@@ -118,7 +118,7 @@
    "reported": {
     "how they compare": 6
    },
-   "seconds": 63.444,
+   "seconds": 80.244,
    "status": "pass"
   },
   {
@@ -128,13 +128,13 @@
    "checks_total": 2,
    "failed_checks": [],
    "measured": {
-    "9 lines": 0
+    "13 lines": 0
    },
    "reason": "",
    "reported": {
-    "how they compare": 8
+    "how they compare": 11
    },
-   "seconds": 40.475,
+   "seconds": 71.233,
    "status": "pass"
   },
   {
@@ -150,7 +150,7 @@
    "reported": {
     "how they compare": 5
    },
-   "seconds": 1.801,
+   "seconds": 2.336,
    "status": "pass"
   },
   {
@@ -166,7 +166,7 @@
    "reported": {
     "how they compare": 18
    },
-   "seconds": 10.816,
+   "seconds": 15.143,
    "status": "pass"
   },
   {
@@ -182,7 +182,7 @@
    "reported": {
     "how they compare": 4
    },
-   "seconds": 2.792,
+   "seconds": 4.135,
    "status": "pass"
   },
   {
@@ -198,7 +198,7 @@
    "reported": {
     "how they compare": 71
    },
-   "seconds": 347.639,
+   "seconds": 469.44,
    "status": "pass"
   },
   {
@@ -208,7 +208,7 @@
    "checks_total": 2,
    "failed_checks": [],
    "reason": "",
-   "seconds": 36.695,
+   "seconds": 43.958,
    "status": "pass"
   },
   {
@@ -218,7 +218,7 @@
    "checks_total": 2,
    "failed_checks": [],
    "reason": "",
-   "seconds": 32.936,
+   "seconds": 40.361,
    "status": "pass"
   },
   {
@@ -228,7 +228,7 @@
    "checks_total": 2,
    "failed_checks": [],
    "reason": "",
-   "seconds": 26.21,
+   "seconds": 34.34,
    "status": "pass"
   }
  ],

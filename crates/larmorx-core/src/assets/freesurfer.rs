@@ -10,7 +10,7 @@ const MNI: &str = "the MNI's notice";
 /// its own, so its text is here.
 const BUILD_STAMP: &str = "freesurfer-linux-ubuntu22_x86_64-8.2.0-20260314-d932c45\n";
 
-/// The archive of the standard subject `fsaverage`, of which only the labels are kept.
+/// The archive of the standard subject `fsaverage`, of which the labels and the surfaces they lie on are kept.
 pub(super) const FSAVERAGE: Archive = Archive {
     name: "fsaverage",
     whose: "FreeSurfer's",
@@ -164,6 +164,13 @@ pub(super) const ATLASES: &[File] = &[
         None,
     ),
     file(
+        "etc/global-expert-options.v8.txt",
+        454,
+        "e93998087b2122cb20c0b2265659e62d04e99e1409ca0013de3b66ddd62def58",
+        Source::FreeSurferSource("distribution/etc/global-expert-options.v8.txt"),
+        None,
+    ),
+    file(
         "etc/recon-config.yaml",
         6_117,
         "029ffc80d3d614d3236eab302e736e2f708cd7c537a170321455b75ef96818c5",
@@ -288,8 +295,8 @@ pub(super) const TALAIRACH: &[File] = &[
     ),
 ];
 
-/// `fsaverage`'s labels.
-pub(super) const LABELS: &[File] = &[
+/// `fsaverage`: its labels, and the surfaces they lie on (`mri_label2label` takes them to a person with these).
+pub(super) const FSAVERAGE_FILES: &[File] = &[
     file(
         "subjects/fsaverage/label/lh.BA1_exvivo.label",
         166_374,
@@ -804,6 +811,34 @@ pub(super) const LABELS: &[File] = &[
             &FSAVERAGE,
             "fsaverage/label/rh.perirhinal_exvivo.thresh.label",
         ),
+        None,
+    ),
+    file(
+        "subjects/fsaverage/surf/lh.white",
+        5_898_808,
+        "11b39bd38090b504142d3fd23be422046fac4f44d6e73eb7097af58ba3e2f0cc",
+        Source::Archive(&FSAVERAGE, "fsaverage/surf/lh.white"),
+        None,
+    ),
+    file(
+        "subjects/fsaverage/surf/lh.sphere.reg",
+        5_898_546,
+        "fddcf0eeecc6e0f62142164f7c0ac24fda1f0be8cb653d3f037970184c5ba98f",
+        Source::Archive(&FSAVERAGE, "fsaverage/surf/lh.sphere.reg"),
+        None,
+    ),
+    file(
+        "subjects/fsaverage/surf/rh.white",
+        5_898_808,
+        "108a3bcfb74a3b63f5e461266e489d58333a200378d82beca7ea8487272df011",
+        Source::Archive(&FSAVERAGE, "fsaverage/surf/rh.white"),
+        None,
+    ),
+    file(
+        "subjects/fsaverage/surf/rh.sphere.reg",
+        5_898_546,
+        "fddcf0eeecc6e0f62142164f7c0ac24fda1f0be8cb653d3f037970184c5ba98f",
+        Source::Archive(&FSAVERAGE, "fsaverage/surf/rh.sphere.reg"),
         None,
     ),
 ];

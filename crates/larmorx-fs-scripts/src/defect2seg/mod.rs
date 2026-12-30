@@ -12,6 +12,7 @@ use crate::frame::{
     undefined, words,
 };
 use crate::shell::parts_of;
+use crate::steps::{Before, together};
 use crate::temporary;
 use options::{Options, Side, parse};
 
@@ -81,9 +82,7 @@ pub(crate) fn program(p: &mut Process, argv: &[Vec<u8>]) -> Result<i32, Stop> {
         template,
     };
     let env = f.programs();
-    for argv in work.steps() {
-        work.step(&mut f, &argv, &env)?;
-    }
+    work.go(&mut f, &env)?;
     if !work.o.kept {
         let _ = std::fs::remove_dir_all(path_of(&temporary));
     }
@@ -236,9 +235,36 @@ impl Work {
         steps
     }
 
-    fn step(&self, f: &mut Frame, argv: &[Vec<u8>], env: &Environment) -> Result<(), Stop> {
-        f.tell_words(&argv.iter().map(Vec::as_slice).collect::<Vec<_>>());
-        f.run(argv, env)
+    /// The steps, one after the other; the two labels, most of the work, at once where the threads allow it.
+    fn go(&self, f: &mut Frame, env: &Environment) -> Result<(), Stop> {
+        let steps = self.steps();
+        let labels: Vec<usize> = (0..steps.len())
+            .filter(|&k| steps[k][0] == b"mri_label2label")
+            .collect();
+        let argvs: Vec<&[Vec<u8>]> = labels.iter().map(|&k| &steps[k][..]).collect();
+        let mut before = Some(Before::of(&self.cortex.labels[1]));
+        let kept = together(&argvs, env, f.p.mode());
+        let early = kept.is_some();
+        let mut kept = kept.unwrap_or_default().into_iter();
+        for (k, argv) in steps.iter().enumerate() {
+            f.tell_words(&argv.iter().map(Vec::as_slice).collect::<Vec<_>>());
+            let turn = if labels.contains(&k) {
+                kept.next()
+            } else {
+                None
+            };
+            let done = f.run_or(turn, argv, env);
+            if done.is_err()
+                && early
+                && Some(&k) < labels.last()
+                && let Some(before) = before.take()
+            {
+                // (the script ends before the second label)
+                before.back();
+            }
+            done?;
+        }
+        Ok(())
     }
 
     /// The last lines.

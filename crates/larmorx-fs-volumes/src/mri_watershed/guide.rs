@@ -63,6 +63,22 @@ pub struct Guide {
     pub white_cerebellum: Vec<f32>,
     pub cerebellum: Vec<f32>,
     regions: Vec<u8>,
+    /// Where on the grid each of the first two is above 0.
+    pub boxes: [Reach; 2],
+}
+
+/// The first and the last place along each axis.
+pub type Reach = [[usize; 2]; 3];
+
+/// Where a map on the grid of priors is above 0.
+fn reach(map: &[f32], [_, h, d]: [usize; 3]) -> Reach {
+    let mut of = [[usize::MAX, 0]; 3];
+    for (k, _) in map.iter().enumerate().filter(|(_, v)| **v > 0.0) {
+        for (of, at) in of.iter_mut().zip([k / d / h, k / d % h, k % d]) {
+            *of = [of[0].min(at), of[1].max(at)];
+        }
+    }
+    of
 }
 
 fn apply(m: &Rows, [x, y, z]: [f32; 3]) -> [f32; 3] {
@@ -184,6 +200,7 @@ impl Guide {
             white_cerebellum: Vec::with_capacity(count),
             cerebellum: Vec::with_capacity(count),
             regions: Vec::with_capacity(count),
+            boxes: [[[0; 2]; 3]; 2],
         };
         for k in 0..count {
             let of = atlas.prior_start[k] as usize..atlas.prior_start[k + 1] as usize;
@@ -209,6 +226,7 @@ impl Guide {
             g.cerebellum.push(sums[2]);
             g.regions.push(best.1.map_or(region::NONE, region_of));
         }
+        g.boxes = [&g.brain, &g.white_cerebellum].map(|map| reach(map, g.dims));
         Ok(g)
     }
 
@@ -220,6 +238,21 @@ impl Guide {
             z: z as f32,
             to,
         });
+    }
+
+    /// Whether a row of `width` of the head's voxels may come by the priors within `of`, held in the grid or not.
+    pub fn meets(&self, width: usize, y: usize, z: usize, of: &Reach) -> bool {
+        let ends = [0, width - 1].map(|x| {
+            let at = apply(&self.steps[0], [x, y, z].map(|v| v as f32));
+            apply(&self.steps[1], at)
+        });
+        (0..3).all(|a| {
+            // (a line between its ends, and a voxel for what the numbers are rounded by)
+            let held = |v: f32| v.clamp(0.0, (self.dims[a] - 1) as f32);
+            let low = held(ends[0][a].min(ends[1][a]) - 1.0);
+            let high = held(ends[0][a].max(ends[1][a]) + 1.0);
+            low <= of[a][1] as f32 && high >= of[a][0] as f32
+        })
     }
 
     /// §3.0: each voxel by how likely it is brain, `weight` of it kept whatever that is.

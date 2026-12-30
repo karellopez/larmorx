@@ -5,10 +5,10 @@
 - **Validated:** larmorx freesurfer mris_curvature (the clean room, crates/larmorx-fs-surfaces)
 - **Reference:** FreeSurfer 8.2.0's mris_curvature, run beside larmorx in a folder made for the case; recon-all's own files and log
 - **Test data:** larmorx-testdata `c9e326c56e38`, tier `standard`
-- **Generated:** 2026-12-28 on Linux x86_64, with `python -m larmorx_validation parity freesurfer-curvature --tier standard`
-- **Original programs:** 601 runs: 0 from the oracle cache, 601 run (601 never cached: the original varies); cache `<workspace>/oracles/cache`, mode `use`
+- **Generated:** 2026-12-29 on Linux x86_64, with `python -m larmorx_validation parity freesurfer-curvature --tier standard`
+- **Original programs:** 599 runs: 0 from the oracle cache, 599 run (599 never cached: the original varies); cache `<workspace>/oracles/cache`, mode `use`
 
-**Compared:** 339 chosen lines on 10 made surfaces, seeded surfaces with seeded options, and recon-all's calls on the recorded heads: exit status, both streams and every file written.
+**Compared:** 337 chosen lines on 10 made surfaces, seeded surfaces with seeded options, and recon-all's calls on the recorded heads: exit status, both streams and every file written.
 
 ## Thresholds
 
@@ -30,7 +30,7 @@
 
 | Component | Version |
 |---|---|
-| larmorx | 0.1.0rc1 (906e8e844688) |
+| larmorx | 0.1.0rc1 (b14ccfe395eb) |
 | larmorx-testdata | c9e326c56e38 |
 | Python | 3.12.16 |
 | Platform | Linux x86_64 (Linux-6.8.0-138-generic-x86_64-with-glibc2.35) |

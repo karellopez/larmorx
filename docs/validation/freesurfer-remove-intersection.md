@@ -5,7 +5,7 @@
 - **Validated:** larmorx freesurfer mris_remove_intersection (the clean room, crates/larmorx-fs-topology)
 - **Reference:** FreeSurfer 8.2.0's mris_remove_intersection, run beside larmorx in a folder made for the case; recon-all's own surfaces
 - **Test data:** larmorx-testdata `c9e326c56e38`, tier `standard`
-- **Generated:** 2026-12-28 on Linux x86_64, with `python -m larmorx_validation parity freesurfer-remove-intersection --tier standard`
+- **Generated:** 2026-12-29 on Linux x86_64, with `python -m larmorx_validation parity freesurfer-remove-intersection --tier standard`
 - **Original programs:** 471 runs: 0 from the oracle cache, 471 run (471 never cached: the original varies); cache `<workspace>/oracles/cache`, mode `use`
 
 **Compared:** 152 chosen lines and seeded ones of every option on small made surfaces, and recon-all's calls on the recorded heads, on one and on four threads.
@@ -30,7 +30,7 @@
 
 | Component | Version |
 |---|---|
-| larmorx | 0.1.0rc1 (e41712cad085) |
+| larmorx | 0.1.0rc1 (afa7db04d083) |
 | larmorx-testdata | c9e326c56e38 |
 | Python | 3.12.16 |
 | Platform | Linux x86_64 (Linux-6.8.0-138-generic-x86_64-with-glibc2.35) |

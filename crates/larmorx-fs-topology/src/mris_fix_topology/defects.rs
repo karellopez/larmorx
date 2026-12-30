@@ -1,16 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The defects: where the surface, spread over the sphere, folds over itself (`specs/mris_fix_topology.md` §3, steps 3 to 7).
 
-use larmorx_core::defects::FS_1524;
+use std::collections::HashMap;
+
+use larmorx_core::defects::{FS_911, FS_1524};
 use larmorx_fs_core::process::codes;
 use larmorx_fs_core::{Process, Stop};
 use larmorx_fs_surf::Mesh;
 use larmorx_fs_surf::closeby::{Bounds, Closeby};
-use larmorx_fs_surf::crossing::{Voxel, corners, voxels_of};
+use larmorx_fs_surf::crossing::{Voxel, corners};
 use larmorx_fs_surf::shape::Four;
 use larmorx_fs_surf::threads::{each, pieces};
 
 use super::arcs::Arc;
+use super::walk;
+use crate::listed::{any_too_large, cut_short};
 
 /// A region of the surface that is taken out and spanned anew.
 #[derive(Clone, Debug, Default)]
@@ -79,6 +83,15 @@ pub(crate) fn folded(
     threads: usize,
 ) -> Result<Folded, Stop> {
     let faces = mesh.faces();
+    // (a face in more than 10,000 voxels is not in all of them there)
+    let mut short = HashMap::new();
+    if any_too_large(faces, at) {
+        p.note(&FS_911, "a face in more than 10,000 voxels of the sphere");
+        if p.mode().reproduce() {
+            short = cut_short(p, mesh, at);
+        }
+    }
+    p.put_err(b"marking ambiguous vertices...\n");
     let mut marked = vec![false; mesh.vertices()];
     mark_odd_edges(mesh, &mut marked);
     // arcs that cross do so on the sphere, a little above both faces' boxes
@@ -101,7 +114,6 @@ pub(crate) fn folded(
     let found = close.pairs(&apart, threads, |pairs, to: &mut Vec<[u32; 2]>| {
         let mut arcs = [Arc::default(); 3];
         let mut last = u32::MAX;
-        let mut list = Vec::new();
         for &[f, g] in pairs {
             let (a, b) = (faces[f as usize], faces[g as usize]);
             let edge = |t: &[u32; 3], k: usize| [t[k], t[(k + 1) % 3]];
@@ -128,16 +140,18 @@ pub(crate) fn folded(
                 continue;
             }
             let (t, u) = (corners(at, &a), corners(at, &b));
-            let mut seen = |walker: &[[f64; 3]; 3], listed: &[[f64; 3]; 3]| {
+            let seen = |walker: &[[f64; 3]; 3], (g, listed): (u32, &[[f64; 3]; 3])| {
                 let [low, high] = walked(walker);
-                voxels_of(listed, &mut list);
-                list.iter()
-                    .any(|v| (0..3).all(|k| low[k] <= v[k] && v[k] <= high[k]))
+                let within = |v: &Voxel| (0..3).all(|k| low[k] <= v[k] && v[k] <= high[k]);
+                match short.get(&g) {
+                    Some(list) => list.iter().any(within),
+                    None => walk::meets(listed, &low, &high),
+                }
             };
-            if there && seen(&t, &u) {
+            if there && seen(&t, (g, &u)) {
                 to.push([f, g]);
             }
-            if back && seen(&u, &t) {
+            if back && seen(&u, (f, &t)) {
                 to.push([g, f]);
             }
         }
@@ -162,9 +176,23 @@ pub(crate) fn folded(
 
 /// The connected regions of the marked vertices, each with the ring around it.
 pub(crate) fn segments(p: &mut Process, mesh: &Mesh, marked: &[bool]) -> Result<Vec<Defect>, Stop> {
+    let all = segments_and(p, mesh, marked.to_vec(), |_, _| Ok(()))?;
+    if all.len() > 25_000 {
+        p.note(&FS_1524, "more than 25,000 defects, all kept");
+    }
+    Ok(all)
+}
+
+/// The same, each region changed as soon as it is found: the vertices it takes in are looked at no more.
+pub(crate) fn segments_and(
+    p: &mut Process,
+    mesh: &Mesh,
+    mut marked: Vec<bool>,
+    mut change: impl FnMut(&mut Process, &mut Defect) -> Result<(), Stop>,
+) -> Result<Vec<Defect>, Stop> {
     const MOST_VERTICES: usize = 899_999;
     let near = mesh.neighbours();
-    let mut open = marked.to_vec();
+    let mut open = marked.clone();
     let mut met = vec![u32::MAX; marked.len()];
     let mut all = Vec::new();
     for v in 0..marked.len() {
@@ -202,10 +230,12 @@ pub(crate) fn segments(p: &mut Process, mesh: &Mesh, marked: &[bool]) -> Result<
             }
         }
         d.kept = vec![true; d.vertices.len()];
+        change(p, &mut d)?;
+        for &u in &d.vertices {
+            marked[u as usize] = true;
+            open[u as usize] = false;
+        }
         all.push(d);
-    }
-    if all.len() > 25_000 {
-        p.note(&FS_1524, "more than 25,000 defects, all kept");
     }
     Ok(all)
 }

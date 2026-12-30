@@ -20,7 +20,7 @@ use levels::Levels;
 use crate::mesh::{Lists, Mesh, Order};
 use crate::real::{Exact, Real};
 use crate::shape::{Four, Shape};
-use crate::threads::each;
+use crate::threads::{each, filled, pieces};
 
 /// The vertices of a block.
 pub const BLOCK: usize = 4096;
@@ -526,6 +526,17 @@ fn one(s: &Shape, from: &[Four], v: usize, divided: bool) -> Option<Four> {
     })
 }
 
+/// Whether every number is one.
+fn all_finite(values: &[Four], threads: usize) -> bool {
+    const SOME: usize = 8192;
+    let mut good = vec![true; values.len().div_ceil(SOME)];
+    each(threads, pieces(&mut good, 1), |(k, to)| {
+        let some = values[k * SOME..].iter().take(SOME).flatten();
+        to[0] = some.fold(true, |a, c| a & c.is_finite());
+    });
+    !good.contains(&false)
+}
+
 /// The vertices that do not take part, and the arrangement of those that do (each of the others a mean of itself alone).
 type Part = (Vec<bool>, Arc<Arrangement>);
 
@@ -550,23 +561,22 @@ impl Shape {
     }
 
     fn smooth(&self, values: &mut Vec<Four>, passes: usize, divided: bool) {
-        let plain = values.iter().flatten().all(|c| c.is_finite());
-        if plain && passes > 0 {
-            let start = values.clone();
+        let (n, threads) = (values.len(), self.threads);
+        if passes > 0 && all_finite(values, threads) {
             let part = self.partly();
             let a = part.as_deref();
             let a = a.unwrap_or_else(|| self.mesh.arrangement(&self.at));
-            let mut v = a.order.arranged(values);
+            let (old_of, new_of) = (a.order.old_of(), a.order.new_of());
+            let mut v = filled(threads, n, |i| values[old_of[i] as usize]);
             if divided {
                 a.smooth::<Divided>(&mut v, passes, self.threads);
             } else {
                 a.smooth::<Reciprocal>(&mut v, passes, self.threads);
             }
-            *values = a.order.restored(&v);
-            if values.iter().flatten().all(|c| c.is_finite()) {
+            if all_finite(&v, threads) {
+                *values = filled(threads, n, |i| v[new_of[i] as usize]);
                 return;
             }
-            *values = start;
         }
         // numbers that are none
         for _ in 0..passes {

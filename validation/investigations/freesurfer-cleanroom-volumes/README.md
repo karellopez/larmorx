@@ -76,6 +76,13 @@ threads, by FreeSurfer's programs and larmorx's (`results/white-time.json`):
 (`results/fill-time.json`, `results/watershed-time.json`,
 `results/cc-time.json`), with the same arguments.
 
+**`watershed_heads.py <count> <seed>`**: `mri_watershed` on recorded heads changed by chance (a shading, noise, a lesion, no neck, another
+place, another brightness or kind), each with a line drawn for it, FreeSurfer's program beside larmorx's in both modes; `--without-fluid`: a
+brain in something brighter than any fluid (5 GB for FreeSurfer's program).
+
+**`watershed_order.py <larmorx>`**: FS-1853, the brains of the recorded heads' scanner files with the transform that belongs to them, beside the conformed
+volume's (Dice): FreeSurfer's product of the two matrices 0.77 to 0.96, larmorx's default 0.994 to 0.999.
+
 **`convert_time.py`**: the same for `mri_convert`, and with `mri_vol2vol` after the arguments for that program: recon-all's
 and fMRIPrep's calls and the slowest options (`results/convert-time.json`, `results/vol2vol-time.json`).
 

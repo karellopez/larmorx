@@ -8,6 +8,7 @@
 use std::collections::HashMap;
 
 use larmorx_core::defects::{FS_1453, FS_1456, FS_1457, FS_1460};
+use larmorx_fs_core::files::path_of;
 use larmorx_fs_core::labels::{Label, LabelPoint};
 use larmorx_fs_core::mri::types;
 use larmorx_fs_core::process::codes;
@@ -68,6 +69,29 @@ fn icosahedron(p: &mut Process, order: i32) -> Result<Surface, Stop> {
     };
     scale(&mut s, RADIUS);
     Ok(s)
+}
+
+/// The registration surface of FreeSurfer's average subject where only its labels are there, as in larmorx's data cache: its vertices are the
+/// seventh icosahedron's, 100 times as far out, to the last bit. `None` for every other source, and with `reproduce`, where a missing file is an
+/// error.
+fn average_registration(
+    p: &mut Process,
+    o: &Options,
+    folder: &[u8],
+) -> Result<Option<Surface>, Stop> {
+    let there = |name: &[u8]| path_of(name).exists();
+    let average = o.source.as_deref() == Some(b"fsaverage")
+        && o.source_registration_file.is_none()
+        && o.source_registration.is_none()
+        && o.registration == b"sphere.reg";
+    if !average || !p.mode().fix() || there(&source_registration_file(o, folder)) {
+        return Ok(None);
+    }
+    let home = p.env.non_empty("FREESURFER_HOME").unwrap_or_default();
+    if !there(&[home, b"/lib/bem/ic7.tri"].concat()) {
+        return Ok(None);
+    }
+    icosahedron(p, 7).map(Some)
 }
 
 /// `<folder>/<subject>/surf/<name>`.
@@ -352,6 +376,17 @@ pub(super) fn map(
     let hemi = o.source_hemisphere.clone().unwrap_or_default();
     let from = if is_ico(&o.source) {
         icosahedron(p, o.source_order)?
+    } else if let Some(mut s) = average_registration(p, o, folder)? {
+        let n = s.position.len() as i32;
+        if source.points().iter().any(|q| q.vno < 0 || q.vno >= n) {
+            // (points without their vertices need the average subject's white surface)
+            let white = in_subject(folder, &o.source, &[&hemi, b".white"]);
+            return Err(unread(p, &white, false));
+        }
+        if o.paint.is_none() {
+            rescale(p, &mut s);
+        }
+        s
     } else {
         let mut s = source_registration(p, o, folder, true, &mut ahead)?;
         let white = in_subject(folder, &o.source, &[&hemi, b".white"]);

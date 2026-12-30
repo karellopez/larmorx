@@ -74,7 +74,7 @@ unless said otherwise.
    - `-s i j k`: a seed point; 30 already: `Error("\ntoo many seed points\n")`; fewer than six
      arguments from the option on: `Error("\n-s option needs 3 seed points, input, output
      argument\n")`; a negative coordinate: `Error("\nseed value 'i' out of range 0-255 \n")` (`j`,
-     `k`); a coordinate beyond the volume: FS-1652.
+     `k`); a coordinate beyond the volume: FS-1652 (the voxels, and that bound, are the CONFORMED volume's).
    - `-c i j k`: `Mode:          Brain Center manually specified`, the centre (six arguments
      needed, else `Error("\n-c option needs 3 coordinate of the brain center, input, and output
      argument\n")`).
@@ -91,7 +91,7 @@ unless said otherwise.
    - `-t t`: the analysis threshold; `Mode:          Threshold changed to <t>` (four arguments,
      else `Error("\n-t needs threshold, input, and output argument.\n")`).
    - anything else: `Mode:          unknown option <arg>`, the help, status 1.
-   An option whose values run past the arguments: FS-1654.
+   An option whose values run past the arguments: FS-1654 (`-brain_atlas` reads the atlas before it asks for the transform's name; `-rusage` without a value goes on with the name `(null)`; `-sa-xmask` with fewer than two crashes).
 3. Fewer than two arguments left: the help, status 1. The input and the output are the last two
    arguments (others before them are ignored). Then
    `\n*********************************************************\nThe input file is <in>\nThe
@@ -156,7 +156,7 @@ pre-weight is set (§3.0).
    transform T is the atlas prior grid's RAS-to-voxel matrix times its Talairach grid's
    voxel-to-RAS matrix times the transform's voxel-to-voxel matrix, multiplied in `float` (each
    element as `((a0 b0 + a1 b1) + a2 b2) + a3 b3`, starting from the first product). A voxel
-   (x, y, z) goes to the prior voxel `floor` of T (x, y, z, 1) (each coordinate, in `float`).
+   (x, y, z) goes to the prior voxel `floor` of T (x, y, z, 1) (each coordinate, in `float`). **In two steps, here and wherever a voxel of the head is looked up in the prior grid** (seeds, basin prior, regions; relay 60, the fourth chain's): first the atlas volume's place (each row's three products and the translation, `float`), then the prior grid's place from that one: the one joined matrix has other last bits (9 voxels on one call, a whole fit on another).
    Each voxel: its prior voxel clamped to the grid; when all three coordinates are above 0 and
    below 128, the value times `w + (1 - w) p` (in `float`; w the pre-weight, p the brain map's
    value there), else 0; written back as a byte: clamped, and rounded **with a half going up** (`floor(v + 0.5)`). The place and the value left to right in `float`: a program of these lines gives all
@@ -199,9 +199,9 @@ pre-weight is set (§3.0).
    the others 0 (counts of whole numbers, sums and the table in `double`; the voxels of 1000 count
    in the sums like the others). **The variance summed per rounded mean is the block's own**, not the mean of 27 (that one only finds the smallest). For a T1 volume the white matter values are fixed (intensity, half
    bounds, max, min 110, variance 5); otherwise §3.3a finds them in the table. White matter darker
-   than c: a box of stars, `White matter intensity <w> is
-   lower than CSF intensity <c>.`, `Please examine input images.  Will terminate ...`, and the
-   strip fails (§2.6). The variance and the last word on the minimum: §3.3a, 6. Too dark (intensity + variance below 80): the volume scaled so that the
+   than c (a head whose commonest mean is 0 too): four line ends, three lines of 43, 47 and 47 stars, `White matter intensity <w> is
+   lower than CSF intensity <c>.`, `Please examine input images.  Will terminate ...`, three lines of 47 stars, and the
+   strip fails (§2.6). (§3.2's `T1-weighted MRI image` has no blank after its line's end.) The variance and the last word on the minimum: §3.3a, 6. Too dark (intensity + variance below 80): the volume scaled so that the
    white matter's maximum becomes 160 (`\nmean intensity too low !`, `\nModification of the image:
    intensity*<scale %2.2f>`; each voxel `min(255, scale v)` truncated) and §3.2 again; already
    scaled (scale within 0.1 % of 1): the strip fails.
@@ -380,7 +380,7 @@ with normal n and its 1-hop neighbours x_j (in the surface's order, k of them):
 - the step is `0.8 previous + 0.9 D` (the previous step 0 at first), divided by its length when it is
   longer than 1; the vertex moves by it.
 
-**Convergence.** After pass i (from 0), with n vertices: l = (sum of d) / n and e = (sum over the
+**Convergence.** After pass i (from 0), with n vertices: l = (sum of d, a `double` sum) / n and e = (sum over the
 vertices of a quarter of the squared distances of their last four positions, before each move
 (zeros at first), to those positions' mean, in `double`) / n. The last ten l and the last ten e
 (zeros at first) are kept; V(t) = the sum of the squared differences of ten values to their mean
@@ -423,7 +423,7 @@ or 73, 75, 78, 81, 83, 96; right: any other brain label.
    each side (`\n^^^^^^^^ couldn't find WM with original limits - expanding ^^^^^^\n`, always
    printed) and the same counts are added a second time.
 3. **Each region's fluid** (regions with more than 10 counts above value 0; the others take the
-   whole brain's bounds; the whole brain with fewer than 10: `Error("\n GLOBAL region of the brain
+   whole brain's bounds; the whole brain with fewer than 10 (counts above value 0: 54 zeros are none; with exactly 10 it goes on with what it had): `Error("\n GLOBAL region of the brain
    empty !")`; **both tests belong to the region parameters: without them nothing is tested**, and a brain with nothing but zeros around it goes on). The histogram is smoothed: each entry k from 2 to 253 becomes the sum of the fifths
    (whole numbers) of the five entries around it (k-2 to k+2) as they were; entries 0, 1, 254 and 255
    become 0. The **peak** p: the first largest entry below 3c; the **half maximum** H: the
@@ -440,7 +440,7 @@ or 73, 75, 78, 81, 83, 96; right: any other brain label.
    the largest value itself kept only where a rounding leaves the weight 1: `(unsigned long)(a k + b)`
    with a = 1 / (max - 3c), b = 3c / (3c - max), for k up to 3c; then 0). A place past 255 in these
    searches ends the program: `ERROR<n>: mri_watershed::analyseCSF - k outside array bounds`, status
-   1 (3c above 256). (c is the value before this step, for every region; when the largest value lies at 3c or past it, everything from the largest value on is 0.)
+   1 (3c above 256). (c is the value before this step, for every region; when the largest value lies at 3c or past it, everything from the largest value on is 0, its own count at exactly 3c too.)
    The CSF value becomes the whole brain's peak. One line per region:
    `\n <name>   CSF_MIN=.., CSF_intensity=.., CSF_MAX=.. , nb = <counts>` (names `  GLOBAL   `,
    ` RIGHT_CER `, ` LEFT_CER  `, `RIGHT_BRAIN`, `LEFT_BRAIN `, `   OTHER   `; FS-1660).
@@ -452,7 +452,7 @@ or 73, 75, 78, 81, 83, 96; right: any other brain label.
    fluid half maximum (either may pass the surface: -1). For each depth from h'' to h' - 1, the nine
    values across that lie above a quarter of the white matter's minimum and below its minimum less
    half its variance are counted (the whole brain's and the region's).
-5. **Each region's grey matter** (more than 10 counts; else the whole brain's; in the order GLOBAL,
+5. **Each region's grey matter** (more than 10 counts above value 0, else the whole brain's; the whole brain with fewer than 10: the same error as in 3; both tests with the region parameters alone; in the order GLOBAL,
    1 to 5), from its histogram G, its fluid's F (as step 3 left it) and the **basins' histogram** B
    (§3.6's counts of the main basins' values; it is changed by every region in turn):
    **c is now the whole brain's peak, for every region.** G is smoothed (as in 3); r = (the sum of G at c-2..c+2) / (that of F); G below c becomes 0, from c
@@ -460,8 +460,8 @@ or 73, 75, 78, 81, 83, 96; right: any other brain label.
    looked at (the last vertex, the last h it tried); of B, c itself at -1 and 0 at -2.) The peak g of B and its half minimum (the last entry of the run down from g, above 0, at
    half its count or more; 0 when g is 0): a line through B from there to g gives the least grey
    value (`(int) max(0, -b / a)`) or `\n Problem with the least square interpolation in GM_MIN
-   calculation.`. When B's sum is under 100,000 every entry of B becomes 1. T = B G (products of
-   whole numbers, in `double`): the grey value becomes T's first largest entry below the white
+   calculation.`. When B's sum (a `float` sum of its entries: it does not wrap, 226 entries of 2^63 are not under it) is under 100,000 every entry of B becomes 1. T = B G (products of
+   whole numbers of 64 bits, **which wrap**: 2^63 times an even count is 0; then a `double`): the grey value becomes T's first largest entry below the white
    matter's minimum (kept when T is 0 there); L = one less than the last entry of the run down from it
    at a quarter of its count or more (T's own numbers are `double`s: the quarter is not cut to a whole number; the peak is looked for with the largest so far kept as a `float`); L' = max(0, 3 L / 2 - g / 2) (whole-number quotients); a line
    through T from L' to g gives the least grey value again (`\n (2) Problem ...` when it cannot).
@@ -497,7 +497,7 @@ every vertex is the whole brain's. D = 0.8 St + q Sn + f n (St limited to 1, the
   layer's centre: v = 0: -0.25; v <= M: -0.1; v < t: 0; else, with the layer means M_h: when M_1 and
   M_2 are below t: -0.1 if 100 M_0 > 90 M_1 and 100 M_1 > 90 M_2, else 0; else with G layers of mean g
   or more and T layers of mean below t: T >= 3: -0.2; G >= 3 and M_0 > t: 0.7; G = 2 and M_0 > t: 0.5;
-  T = 0: 0.3; else over the 36 samples, G those at g or more, T those below t, N the rest: T >= 18:
+  T = 0: 0.3; else over the 36 samples, G those at g or more, T those below t, N the rest (a sample that is both, where a vertex without a region has t above g (FS-1661), counts as G; in the layers' means' question above it counts in both): T >= 18:
   -0.3; G >= 18: 0.5; G >= 15: 0.3; G > 9 and T < 9: 0.5; N > 30: 0.1; else 0.
 
 The passes end as the first fit's, with 1 in place of 5 and 100 in place of 150.
@@ -513,7 +513,7 @@ last.
 `\n\n*********************VALIDATION*********************\n`.
 
 1. The **template sphere**: `ic5.tri` read again, centred on its vertices' mean, scaled so that its
-   root-mean-square radius is 100.
+   root-mean-square radius (a `float`; 100 over it in `double`) is 100.
 2. A copy of the surface is **smoothed** ten times (each vertex to the mean of itself and its
    neighbours' mean, all at once). Its **curvature field**: the mean curvature of the second
    fundamental form over the 2-hop neighbourhoods, averaged 20 times over the neighbours (here, in the distances, the pulls and the darkest point's e alike: a `float` sum, the vertex's own number first, then its neighbours in order, over their `float` count),
@@ -532,7 +532,7 @@ last.
    / no registration)`. With it: `\nRigid alignment...`, for the ranges R = 32, 16, 8, 4 degrees the
    rotation of the sphere (three angles a, b, g from -R to R in steps of R/4, nine each, a outermost, g innermost; R in radians a `float`) with the
    least error (the two fields' mean; the first of equals), kept when it beats no rotation (`\n      scanning <R %5.2f> degree nbhd, min sse =
-   <%5.2f> at (<%5.2f>, <%5.2f>, <%5.2f>)`), the fields' positions turned by it, **for good: the next range starts there**; `\ndone`. The turn: with the sines and cosines of the three angles as `float`s, `x' = (x cacb + z (-cacgsb - sasg)) + y (cgsa - casbsg)`, `y' = (-x cbsa + z (cgsasb - casg)) + y (cacg + sasbsg)`, `z' = (z cbcg + x sb) + y cbsg` (`cacgsb` is ca cg sb, and so on: products from left to right, everything `float`). The
+   <%5.2f> at (<%5.2f>, <%5.2f>, <%5.2f>)`, printed in every case: the angles 0 and the error so far where nothing is better), the fields' positions turned by it, **for good: the next range starts there**; `\ndone`. The turn: with the sines and cosines of the three angles as `float`s, `x' = (x cacb + z (-cacgsb - sasg)) + y (cgsa - casbsg)`, `y' = (-x cbsa + z (cgsasb - casg)) + y (cacg + sasbsg)`, `z' = (z cbcg + x sb) + y cbsg` (`cacgsb` is ca cg sb, and so on: products from left to right, everything `float`). The
    template's four fields are sampled at the vertices' (turned) positions. `\n      before rotation:
    sse = <%2.2f>, sigma = <%2.2f>\n      after  rotation: sse = .., sigma = ..` (sigma the root of the
    variance).
@@ -571,7 +571,7 @@ last.
 
 1. For each vertex, at the distances e = 10, 9.5, ... , -9.5 mm along its normal, the input's
    trilinear samples at e, one mm further in (g) and one further out (f): where f < sample < g, f <
-   min(2c, M) (M the whole brain's) and g > c, the image's derivative inwards (Gaussian-weighted
+   min(2c, M) (M the whole brain's) and g > c, the image's derivative inwards (its direction one for a vertex: the place `V(x) - V(x + n)` in `float`, not divided by its length and not made anew for each e; the sample's own place is `V(x + e n)` in `float`; Gaussian-weighted
    differences, deviation 1 voxel, `specs/freesurfer-volume.md`): the steepest above 0 gives the
    vertex's fluid value f, grey value g and distance e. Kept when its derivative is above 5.
 2. When fewer than three quarters of the vertices lack one: c = (int)((c + mean f) / 2), and the whole
@@ -603,7 +603,7 @@ centre's search). D = 0.8 St (`double`) + q Sn + f n (+ the atlas's two pulls):
   before it are both below t (a refused shape only): -0.1; both above X: -0.2; else as §5.5's
   comparison of the layers with t and g, the last 0.1 being 0.15.
 - With `-atlas` (weight w = 0.25; 1 for a refused shape) two pulls along n: p1 = (0.25 w (template distance - distance)) /
-  variance in `double`, stored as `float` (the distance to the mean of the places the pass starts from, **not** averaged), then averaged twice over the neighbours; p2 = (-0.0002 w (template curvature - curvature)) / variance, that difference a `float`, the rest `double`, stored as `float` (the curvature at the pass's places, averaged 20 times as in §5.6.2), not averaged. They stand last in D: (((0.8 St + q Sn) + n f) + n p1) + n p2, each `n p` a `float` product. After the passes of number 10, 20, ... (from 0), with the places they
+  variance in `double` (the distance too, unrounded), stored as `float` (the distance to the mean of the places the pass starts from, **not** averaged), then averaged twice over the neighbours; p2 = (-0.0002 w (template curvature - curvature)) / variance, that difference a `float`, the rest `double`, stored as `float` (the curvature at the pass's places, averaged 20 times as in §5.6.2), not averaged. They stand last in D: (((0.8 St + q Sn) + n f) + n p1) + n p2, each `n p` a `float` product. After the passes of number 10, 20, ... (from 0), with the places they
   leave: the scaling of §5.6.6 (distance, then curvature; from the scaled fields as they stand) and all of §5.7 again (c and the grey value move on from their last values); at the 30th a refused
   shape is checked again (§5.6), with its message.
 
@@ -611,7 +611,7 @@ The pass that meets 10000 times the measure below 1 past pass 10, or past pass 1
 `<n> iterations\n`.
 
 Then **the darkest point**, `-dark` passes (10): at x + e n, e = -1, -0.5, 0, 0.5, 1, the input's
-trilinear sample (1000 outside); e of the first darkest (0 when all are outside), averaged twice
+trilinear sample (1000 outside: a coordinate below 0 or at the dimension or beyond; between half a voxel past the last voxel's middle and the dimension the sampler's own outside value, 0, the darkest there is); e of the first darkest (0 when all are outside), averaged twice
 over the neighbours, held within ±0.5: D = 0.8 St (`double`) + 0.5 Sn + e n (`0.5 Sn` and `e n` `float` products).
 
 ### 5.9 The surfaces' files
@@ -623,6 +623,8 @@ its ending.
 - `-brainsurf <name>`: `<name>_brain_surface`, the last surface.
 - `-shk_br_surf <h> <name>`: the same, smoothed 5 times (as §5.6.2) and moved in by h mm along its
   normals.
+- `-brainsurf`, `-surf` and `-shk_br_surf` share ONE name, the last given. With `-shk_br_surf` the surfaces of `-surf` start from the shrunk one (smoothed 5 times, moved in, then moved out by 3 mm for the inner skull).
+- With `-wat+temp` (the first fit alone): `-brainsurf`, `-shk_br_surf` and `-surf_debug` work on the first fit's surface (2,562 vertices); `-surf` and `-LABEL` write the brain's and the inner skull's from it, then always fail: `\n      outer skin surface matching...`, `Problem in find normal`, status 1, no volume (both modes).
 - `-surf <name>` (and `-LABEL`): `_brain_surface` smoothed 5 times; `_inner_skull_surface`: that moved
   out by 3 mm, smoothed 5 times; `_outer_skin_surface`: `ic5.tri` scaled by 1.8 times the radius at
   the brain's centre, `\n      outer skin surface matching...`, fitted to the input (below), smoothed 3
@@ -638,10 +640,10 @@ its ending.
   mm and its inside filled (§5.2) with 1 (skin), 2 (outer skull), 3 (inner skull), 4 (brain), in that
   order; after the second, `\n\nSkull Size = <n %ld> voxels, voxel volume = <v %2.3f> mm3\n           =
   <%2.0f> mmm3 = <%2.3f> cm3\n`. Then a voxel of 4 whose input is below (2M + t)/3 becomes 3, above (g +
-  W)/2 becomes 5; a voxel of 2 above (g + W)/2 becomes 6 (whole numbers, the whole brain's values). The
+  W)/2 becomes 5; a voxel of 2 above (g + W)/2 becomes 6 (whole numbers, the whole brain's values; W the white matter's **widened least value**, 10 lower). The
   result is this volume. **FS-1665**: the files hold scanner coordinates, and reading one back gives tkregister coordinates (`specs/freesurfer-surfio.md`'s reader); FreeSurfer puts **those** through the scanner map (§5.0), so every label lies off by the volume's centre; that is `reproduce`. By default they go through the tkregister map. With `-useSRAS` both are one. (The normals the surfaces are moved along are those of the surface as read back.)
 - `-surf_debug`: the result is the input with the surfaces drawn: after the first fit, after the last
-  one, and each of `-surf`'s: 255 at the triangles' points (§5.2), 80 at the vertices' voxels.
+  one, and each of `-surf`'s but its smoothed brain surface: 255 at the triangles' points (§5.2), 80 at the vertices' voxels. With `-LABEL` too the drawing is the result, not the labels.
 
 ## 6. Labels
 

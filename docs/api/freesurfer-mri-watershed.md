@@ -25,12 +25,16 @@ The brain, the surfaces, the labels and every line of its report are FreeSurfer'
 recorded head and every option of `specs/mri_watershed.md`. By default it differs only where a defect below is corrected; two of them can meet recon-all's
 call: a brain region without fluid (FS-1663) and a registration that leaves the atlas (FS-1661). The result is the same for any number of threads.
 
-**Speed.** First estimates on a busy machine (a load of 23), whole program, each program on the same number of threads: recon-all's call 2.1 s on one
-thread, 1.4 on four and 1.5 on eight (FreeSurfer 13.4, 10.6 and 11.0), in 0.19 GB (FreeSurfer 0.81). `atlas`, whose search turns the template 2,916
-times, takes 8 s on one thread.
+An image that is not FreeSurfer's conformed volume (a scanner's own file) is conformed first. With `brain_atlas` FreeSurfer then joins the transform
+the wrong way round (FS-1853): on the scanners' files of five recorded heads the brain overlapped the right one by 0.77 to 0.96 (Dice), by default it is
+0.994 to 0.999.
 
-Without `wat` it reads two spheres and a template of FreeSurfer's (`lib/bem/ic4.tri`, `ic5.tri` and `average/rigidly_aligned_brain_template.tif`
-under `FREESURFER_HOME`).
+**Speed.** Whole program on a quiet machine, each program on the same number of threads: recon-all's call 1.6 s on one thread, 1.1 on four and eight
+(FreeSurfer 7.5 on any), in 0.24 GB (FreeSurfer 0.81); the flooding has become faster since. `atlas`, whose search turns the template 2,916 times, takes
+8 s on one thread (a busy machine).
+
+Without `wat` it reads two spheres and a template of FreeSurfer's (`lib/bem/ic4.tri`, `ic5.tri` and `average/rigidly_aligned_brain_template.tif`): the
+installation's that `FREESURFER_HOME` names, or larmorx's own copies, fetched once at the first use.
 
 ## Python
 
@@ -139,5 +143,6 @@ What larmorx does about each, and FreeSurfer's behaviour with `upstream_defects=
 - **FS-1670**: mri_watershed -dark with a negative number: the last iterations count down from it and go on for hours; larmorx ends with an error in both modes (rule B), noted.
 - **FS-1671**: mri_watershed with more than 20 exclusion masks (-xmask, or -sa-xmask's): FreeSurfer writes past its table of 20 and crashes when it applies them; larmorx applies them all by default, noted; reproduce: the crash's status, 139.
 - **FS-1851**: mri_watershed on a volume that it has to conform first: the surfaces are fitted and written in coordinates in which the conformed volume's centre lies at the scanner's origin, so the files of -surf, -brainsurf, -shk_br_surf lie off by the volume's centre (their voxels are the right ones, the brain differs by last bits); larmorx writes them in the volume's own scanner space by default (rule A), noted; reproduce: FreeSurfer's coordinates.
+- **FS-1853**: mri_watershed -brain_atlas on a volume that it has to conform first: the matrix from the conformed volume to the input and the transform from the input to the atlas are multiplied the wrong way round, so the atlas lies elsewhere than the transform says (a head turned by its scanner, or stored in other axes, gets another brain, without a word); larmorx takes a conformed voxel to the input's, then to the atlas's by default (rule A), noted; reproduce: FreeSurfer's product.
 
 Those of FreeSurfer's library that every program shares are in [the register](../findings/upstream-defects.md).

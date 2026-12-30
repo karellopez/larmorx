@@ -359,8 +359,8 @@ fn set(p: &mut Process, o: &mut Options, name: &[u8], values: &[Vec<u8>]) -> Res
             }
         }
         b"--ctab-default" => {
-            let home = p.env.get("FREESURFER_HOME").unwrap_or(b"(null)");
-            let table = [home, b"/FreeSurferColorLUT.txt"].concat();
+            let table = crate::of_freesurfer::file(p, "FreeSurferColorLUT.txt");
+            let table = table.unwrap_or_else(|| b"(null)/FreeSurferColorLUT.txt".to_vec());
             p.put_out(&[b"Using defalt ctab ", &table[..], b"\n"].concat());
             o.colours = Some(table);
         }

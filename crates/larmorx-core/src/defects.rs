@@ -5287,6 +5287,8 @@ defects! {
         "mri_watershed on a volume that it has to conform first: the surfaces are fitted and written in coordinates in which the conformed volume's centre lies at the scanner's origin, so the files of -surf, -brainsurf, -shk_br_surf lie off by the volume's centre (their voxels are the right ones, the brain differs by last bits); larmorx writes them in the volume's own scanner space by default (rule A), noted; reproduce: FreeSurfer's coordinates";
     FS_1852 = "FS-1852", "FreeSurfer", true,
         "mri_segstats --annot writes the regions' colours into a new file tmp.XXXXXX.ctab of the temporary folder and leaves it there, one for every call (recon-all's pctsurfcon makes two); larmorx removes it at its end by default (rule A), not noted, as no result changes; reproduce: it stays";
+    FS_1853 = "FS-1853", "FreeSurfer", true,
+        "mri_watershed -brain_atlas on a volume that it has to conform first: the matrix from the conformed volume to the input and the transform from the input to the atlas are multiplied the wrong way round, so the atlas lies elsewhere than the transform says (a head turned by its scanner, or stored in other axes, gets another brain, without a word); larmorx takes a conformed voxel to the input's, then to the atlas's by default (rule A), noted; reproduce: FreeSurfer's product";
     FS_1648 = "FS-1648", "FreeSurfer", true,
         "mris_label2annot takes a label's vertex number equal to the surface's number of vertices (one past the last) for a vertex and writes outside its memory (an abort, or what it holds of the first vertex changed, as its memory falls); larmorx ends with the program's own message for a vertex out of range and status 1 by default (reproduce: the point left out)";
     FS_1649 = "FS-1649", "FreeSurfer", true,
@@ -5317,6 +5319,8 @@ defects! {
         "mri_ca_register with an atlas that holds the image's derivatives does not make them: it registers with the first image's values alone, or crashes with several images";
     FS_2460 = "FS-2460", "FreeSurfer", true,
         "mri_ca_register -align (without -no-re-init) draws the nodes to where their structures' affines put them, but loses those places after its first linear step: a tenth of one affine is all the new start makes; larmorx keeps them by default (reproduce: loses them)";
+    FS_2464 = "FS-2464", "FreeSurfer", true,
+        "vertexvol --th3 with an absolute name in --o asks for that name inside the subject's surf folder (<surf folder>/<absolute name>), which mris_convert cannot write: status 1; corrected: the volume is written where the name says, and looked for there";
     FS_2465 = "FS-2465", "FreeSurfer", true,
         "mri_ca_register with an earlier morph (-L, -X): the nodes on the grid's six faces have no volume but an original one, so every unfolding takes them for folded and draws the border inwards round after round; larmorx leaves them where they are by default (reproduce: draws them in), noted";
     FS_2335 = "FS-2335", "FreeSurfer", true,
@@ -5665,6 +5669,16 @@ defects! {
         "mris_convert never measures the surface of --splitgifti's file, nor two surfaces as one (--combinesurfs): the normals it writes (-n, an STL file) are zeros, and with the first a change that needs its measures (--to-scanner, --to-tkr, -s, --upsample) crashes; corrected: as for any surface";
     FS_2448 = "FS-2448", "FreeSurfer", true,
         "mris_convert writes the normals (-n, an STL file) of the place where the surface was before -t, --left-right-rev, --to-surf or, for a patch, -o: not those of the surface it writes; corrected: the surface's own";
+    FS_2449 = "FS-2449", "FreeSurfer", true,
+        "recon-all -dontrun in a subjects folder without fsaverage tells the link to FreeSurfer's fsaverage and does not make it, then misses the average subject's labels behind it and ends with an error ('ERROR: Label BA1_exvivo does not exist in SUBJECTS_DIR fsaverage!', status 1) before the last steps are listed; corrected: the list goes on to its end";
+    FS_2450 = "FS-2450", "FreeSurfer", true,
+        "recon-all takes '.' and '..' for subjects' names: it makes a subject's folders and files (mri, surf, scripts, ...) in SUBJECTS_DIR itself or in the folder above it, and works on what lies there; corrected: an error, status 1, before anything is written (rule B)";
+    FS_2451 = "FS-2451", "FreeSurfer", true,
+        "recon-all parts every argument at its blanks and loses an empty one (-s 'a b' ends with 'ERROR: Flag b unrecognized.', -s '' takes the next flag for the subject), and a subject's name that begins with a dash gives an empty one after basename's own message; corrected: each argument as it was given, and an error for a name that is missing";
+    FS_2452 = "FS-2452", "FreeSurfer", true,
+        "recon-all -twm <file> looks for a name given relative to the starting folder from the subject's folder, where it is not: 'cp: cannot stat', the error exit; corrected: from the starting folder, as its other files";
+    FS_2453 = "FS-2453", "FreeSurfer", true,
+        "recon-all with one hemisphere and then the other in a call (-hemi lh -autorecon-hemi rh): the surface steps run the last one, mri_ca_label, mri_em_register, seg2cc and mri_relabel_hypointensities get both flags (-lh -rh); corrected: the last one's alone";
     FS_2462 = "FS-2462", "FreeSurfer", true,
         "mris_convert --combinesurfs to a FreeSurfer surface file writes the old quadrangle format, which loses faces when it is read again (7,669 of 10,240 of two surfaces come back); corrected: the triangle file, as every other output of this program";
     FS_2490 = "FS-2490", "FreeSurfer", true,

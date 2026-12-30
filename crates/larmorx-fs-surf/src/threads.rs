@@ -9,6 +9,7 @@ use rayon::prelude::*;
 /// `work` done by a team of `threads` threads that stays together: every [`each`] inside it finds them waiting, where it otherwise starts
 /// its own. For programs of many short loops.
 pub fn team<T: Send>(threads: usize, work: impl FnOnce() -> T + Send) -> T {
+    let threads = larmorx_core::parallel::allowed(threads);
     if threads <= 1 {
         return work();
     }
@@ -39,7 +40,7 @@ pub fn each<J: Send>(threads: usize, jobs: Vec<J>, work: impl Fn(J) + Sync) {
         jobs.into_par_iter().with_max_len(1).for_each(&work);
         return;
     }
-    let many = threads.min(jobs.len());
+    let many = larmorx_core::parallel::allowed(threads).min(jobs.len());
     let left = Mutex::new(jobs.into_iter());
     let run = || {
         loop {

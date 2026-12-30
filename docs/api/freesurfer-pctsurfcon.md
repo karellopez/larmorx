@@ -22,7 +22,7 @@ It has **a clean room** too (`crates/larmorx-fs-scripts`, Apache-2.0), in `pip i
 The script is a function here: no shell and no other program is started. The map is FreeSurfer's in every value on the recorded heads of both streams, and so is every line of the
 table but those that describe the run.
 
-**Speed**, a first estimate on a busy machine: a hemisphere of a recorded head in 0.9, 0.7 and 0.5 s on 1, 4 and 8 threads (FreeSurfer: 3 s).
+**Speed**: a hemisphere of a recorded head in 0.3 s on one thread and 0.2 s on four or eight (FreeSurfer: 1.3 to 1.6 s on the same quiet machine).
 
 ## Python
 

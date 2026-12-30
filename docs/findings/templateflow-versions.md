@@ -22,3 +22,7 @@ What follows from it:
   were fetched so on 2026-12-28, and their bytes are those of the copies here. A table with SHA-256, as larmorx's for every other
   file from outside ([fetch.md](../api/fetch.md)), can therefore name one version for good; the plain address would fail its check
   after TemplateFlow's next change.
+- Decided on 2026-12-28 and done on 2026-12-29: larmorprepx's templates are in that table (the set `templateflow-larmorprepx`, 50 files,
+  105 MB), the volumes in the versions of 2025-11, which these comparisons used, the surfaces of fsaverage and fsLR in those of 2026-12
+  (`validation/investigations/templateflow-versions/pin.py` finds each version and writes the table's rows). fsLR's files of the
+  middle wall (`desc-nomedialwall_dparc`) changed on 2026-12-11: the same labels, stored as integers instead of fractions, with their names.

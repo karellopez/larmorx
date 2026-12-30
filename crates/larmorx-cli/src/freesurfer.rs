@@ -222,6 +222,10 @@ const CLEAN_ROOMS: &[CleanRoom] = &[
     script("rca-config2csh"),
     script("rca-long-tp-init"),
     script("rca-surfreg"),
+    CleanRoom {
+        run: recon_all,
+        ..volumes("recon-all")
+    },
     script("seg2cc"),
     cortex("tkregister2_cmdl"),
     surfaces("mris_smooth"),
@@ -582,6 +586,11 @@ fn topology_program(tool: &str, run: &Run, mode: UpstreamDefects, (out, mut err)
     }
     let args = bytes(run.args);
     larmorx_fs_topology::run(tool, &args, run.env.clone(), mode, out, err).unwrap_or(1)
+}
+
+/// `recon-all` (`crates/larmorx-fs-recon`), whose programs run in workers ([`crate::recon`]).
+fn recon_all(_: &str, run: &Run, mode: UpstreamDefects, (out, err): Streams) -> i32 {
+    crate::recon::run(run, mode, out, err)
 }
 
 fn talairach_avi(tool: &str, run: &Run, mode: UpstreamDefects, (out, err): Streams) -> i32 {

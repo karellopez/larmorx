@@ -71,9 +71,13 @@ The brain, the surfaces, the labels and every line of its report are FreeSurfer'
 recorded head and every option of `specs/mri_watershed.md`. By default it differs only where a defect below is corrected; two of them can meet recon-all's
 call: a brain region without fluid (FS-1663) and a registration that leaves the atlas (FS-1661). The result is the same for any number of threads.
 
-**Speed.** First estimates on a busy machine (a load of 23), whole program, each program on the same number of threads: recon-all's call 2.1 s on one
-thread, 1.4 on four and 1.5 on eight (FreeSurfer 13.4, 10.6 and 11.0), in 0.19 GB (FreeSurfer 0.81). `atlas`, whose search turns the template 2,916
-times, takes 8 s on one thread.
+An image that is not FreeSurfer's conformed volume (a scanner's own file) is conformed first. With `brain_atlas` FreeSurfer then joins the transform
+the wrong way round (FS-1853): on the scanners' files of five recorded heads the brain overlapped the right one by 0.77 to 0.96 (Dice), by default it is
+0.994 to 0.999.
 
-Without `wat` it reads two spheres and a template of FreeSurfer's (`lib/bem/ic4.tri`, `ic5.tri` and `average/rigidly_aligned_brain_template.tif`
-under `FREESURFER_HOME`)."""
+**Speed.** Whole program on a quiet machine, each program on the same number of threads: recon-all's call 1.6 s on one thread, 1.1 on four and eight
+(FreeSurfer 7.5 on any), in 0.24 GB (FreeSurfer 0.81); the flooding has become faster since. `atlas`, whose search turns the template 2,916 times, takes
+8 s on one thread (a busy machine).
+
+Without `wat` it reads two spheres and a template of FreeSurfer's (`lib/bem/ic4.tri`, `ic5.tri` and `average/rigidly_aligned_brain_template.tif`): the
+installation's that `FREESURFER_HOME` names, or larmorx's own copies, fetched once at the first use."""

@@ -14,7 +14,7 @@ use std::process::{Command, Stdio};
 
 use larmorx_core::defects::{ENV, UpstreamDefects};
 use larmorx_fs_core::env::os_bytes;
-use larmorx_fs_core::files::path_of;
+use larmorx_fs_core::files::{Here, as_path, path_of};
 use larmorx_fs_core::{Environment, Process, Stop};
 use larmorx_fs_scripts::Body;
 
@@ -28,16 +28,19 @@ fn place(name: &[u8]) -> Option<Vec<u8>> {
     Some([&folder[..], b"/bin/", name].concat())
 }
 
-/// Starts it, both its streams given on; as one stream with `STAND_IN_ONE_PIPE`, where their order counts.
+/// Starts it in the folder that the script is in, both its streams given on; as one stream with `STAND_IN_ONE_PIPE`, where their order counts.
 fn started(p: &mut Process, argv: &[Vec<u8>]) -> Result<i32, Stop> {
     let program = place(&argv[0]).unwrap_or_default();
     let mut command = Command::new(path_of(&program));
     command
-        .args(argv[1..].iter().map(|a| path_of(a)))
+        .args(argv[1..].iter().map(|a| as_path(a)))
         .stdin(Stdio::null());
+    if let Some(folder) = Here::now().folder() {
+        command.current_dir(folder);
+    }
     // (a program may say its own name)
     #[cfg(unix)]
-    std::os::unix::process::CommandExt::arg0(&mut command, path_of(&argv[0]));
+    std::os::unix::process::CommandExt::arg0(&mut command, as_path(&argv[0]));
     if std::env::var_os("STAND_IN_ONE_PIPE").is_some() {
         return Ok(together(p, command).unwrap_or(127));
     }

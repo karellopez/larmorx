@@ -103,4 +103,4 @@ def export(ctx: core.Context) -> dict:
     )  # fmt: skip
     heads = page.heads_table(rep, clean, PROGRAM, "values", "Four calls a run: the white surface and the inflated one of each hemisphere, two files each. A call counts when both hold FreeSurfer's values, every byte, "
                              "and the exit status is the same.")  # fmt: skip
-    return page.document(ctx, TOOL, PROGRAM, replica=REPLICA_RECORD, clean=CLEAN_RECORD, cases=cases, examples=exs, entries=entries, tables=[heads])  # fmt: skip
+    return page.document(ctx, TOOL, PROGRAM, replica=REPLICA_RECORD, clean=CLEAN_RECORD, cases=cases, examples=exs, entries=entries, tables=[heads], both=True)  # fmt: skip

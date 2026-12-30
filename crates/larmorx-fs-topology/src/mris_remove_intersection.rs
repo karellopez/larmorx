@@ -24,7 +24,7 @@ use larmorx_fs_surf::surface::Ripped;
 use larmorx_fs_surf::{Shape, Surface, read, write};
 use larmorx_fs_volumes::formats::AnyFormat;
 
-use crate::bubble::bubble;
+use crate::bubble::{Order, bubble};
 use crate::crossed::{Crossings, Untangling};
 use crate::folds::{Edge, edges, sharp_edges};
 use crate::groups::{Groups, fill_holes};
@@ -207,6 +207,7 @@ fn untangle(
     let how = Untangling {
         fill: area.as_deref(),
         watched: p.gdiag_no,
+        order: Order::Read,
         threads,
     };
     let mesh = s.mesh.clone();
@@ -291,6 +292,7 @@ fn map(p: &mut Process, values: &Values, fill: bool) -> Result<i32, Stop> {
     let how = Untangling {
         fill: area.as_deref(),
         watched: p.gdiag_no,
+        order: Order::Read,
         threads: shape.threads,
     };
     let found = Crossings::of(p, &s.mesh, &at, taken_out(&s), shape.threads)?;
@@ -347,6 +349,7 @@ fn notches(p: &mut Process, values: &Values) -> Result<i32, Stop> {
     let how = Untangling {
         fill: Some(&area),
         watched: p.gdiag_no,
+        order: Order::Read,
         threads: shape.threads,
     };
     let found = Crossings::of(p, &s.mesh, &at, taken_out(&s), shape.threads)?;
@@ -634,6 +637,7 @@ fn remove_sharp_folds(p: &mut Process, values: &Values) -> Result<i32, Stop> {
                 &s.mesh,
                 &mut at,
                 &free,
+                Order::Read,
                 rounds,
                 p.gdiag_no,
                 shape.threads,

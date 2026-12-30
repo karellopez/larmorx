@@ -5,7 +5,7 @@
 - **Validated:** larmorx freesurfer make_upright, longmc, rca-base-init, rca-long-tp-init (the clean rooms, crates/larmorx-fs-scripts)
 - **Reference:** FreeSurfer 8.2.0's scripts, run beside larmorx in a folder made for the case; recon-all's recording of a time point
 - **Test data:** larmorx-testdata `c9e326c56e38`, tier `standard`
-- **Generated:** 2026-12-28 on Linux x86_64, with `python -m larmorx_validation parity freesurfer-longitudinal-clean-room --tier standard`
+- **Generated:** 2026-12-29 on Linux x86_64, with `python -m larmorx_validation parity freesurfer-longitudinal-clean-room --tier standard`
 - **Original programs:** 166 runs: 0 from the oracle cache, 166 run (166 never cached: the original varies); cache `<workspace>/oracles/cache`, mode `use`
 
 **Compared:** 106 chosen lines and drawn ones on small made heads with FreeSurfer's own programs: the exit status, both streams, every volume, transform and log; and how recon-all began a recorded time point.
@@ -31,7 +31,7 @@ Among them a base of one, two and three time points with its registrations, a ti
 
 | Component | Version |
 |---|---|
-| larmorx | 0.1.0rc1 (01a9f1a21d92) |
+| larmorx | 0.1.0rc1 (67764474e085) |
 | larmorx-testdata | c9e326c56e38 |
 | Python | 3.12.16 |
 | Platform | Linux x86_64 (Linux-6.8.0-138-generic-x86_64-with-glibc2.35) |

@@ -13,6 +13,8 @@ import nibabel as nib
 import nibabel.freesurfer as nf
 import numpy as np
 
+from larmorx_validation.parity.freesurfer_file_names import official
+
 STATS = """hemicode           1
 white_border_hi    {0:f}
 white_border_low   {1:f}
@@ -86,6 +88,25 @@ def radius(u: np.ndarray, base: float, folds: float) -> np.ndarray:
     return base * (
         1 + folds * (4 * x * y * (3 * z * z - 1) + 6 * x * z * (x * x - 3 * y * y) + y * z)
     )
+
+
+def converted(where: Path, volumes: tuple[str, ...], endings: tuple[str, ...]) -> None:
+    """Volumes (``.mgz``) of a folder in other formats too, by FreeSurfer's own converter; NRRD, which it does not write, by hand."""
+    for name, ending in ((n, e) for n in volumes for e in endings):
+        if ending != "nrrd":
+            official("mri_convert", [f"{name}.mgz", f"{name}.{ending}"], where, {})
+            continue
+        image = nib.load(where / f"{name}.mgz")
+        v, way = np.asanyarray(image.dataobj), image.affine
+        kind = {"uint8": "uint8", "int16": "int16", "float32": "float"}[v.dtype.newbyteorder("=").name]  # fmt: skip
+        place = lambda c: f"({','.join(repr(float(x)) for x in c)})"  # noqa: E731
+        header = [
+            "NRRD0004", f"type: {kind}", "dimension: 3", "space: right-anterior-superior", f"sizes: {' '.join(map(str, v.shape))}",
+            f"space directions: {' '.join(place(way[:3, k]) for k in range(3))}", "kinds: domain domain domain", "endian: little", "encoding: raw",
+            f"space origin: {place(way[:3, 3])}",
+        ]  # fmt: skip
+        body = v.astype(v.dtype.newbyteorder("<")).tobytes("F")
+        (where / f"{name}.nrrd").write_bytes("\n".join([*header, "", ""]).encode() + body)
 
 
 def points(surface: Path, out: Path, space: str, count: int = 12, far: float = 1.2) -> None:

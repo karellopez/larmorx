@@ -9,6 +9,7 @@ mod alike;
 mod balloon;
 mod basins;
 mod fitted;
+mod flood;
 mod guide;
 mod local;
 mod masks;
@@ -18,7 +19,7 @@ mod template;
 mod tissues;
 mod white;
 
-use larmorx_core::defects::{FS_1668, FS_1669, FS_1670};
+use larmorx_core::defects::{FS_1668, FS_1669, FS_1670, FS_1853};
 use larmorx_fs_atlas::gca::Atlas;
 use larmorx_fs_core::io::transform::Map;
 use larmorx_fs_core::maths::Returned;
@@ -119,14 +120,36 @@ pub(crate) fn program(p: &mut Process, argv: &[Vec<u8>]) -> Result<i32, Stop> {
         && (ends(b".mgz") || ends(b".mgh"));
     if !is_conformed(p, &m.geom) {
         p.put_out(b"conforming input...\n");
-        let to_input = match &space {
-            Some(_) => p.mri_get_conform_matrix(&mut m)?,
-            None => None,
+        let scanner = match &space {
+            // (an input without a place in the scanner gets one here)
+            Some(_) if p.mri_get_conform_matrix(&mut m)?.is_some() => {
+                Some(p.extract_i_to_r(&m.geom)?)
+            }
+            _ => None,
         };
         m = p.mri_conform(&m)?.ok_or(CRASHED)?;
-        if let (Some(space), Some(to_input)) = (&mut space, to_input) {
+        if let (Some(space), Some(scanner)) = (&mut space, scanner) {
+            // (the product's sums in double precision: another last bit moves voxels on the borders of the priors)
+            let from_scanner = p.inverse_of(&scanner)?.ok_or(Stop::Exit(1))?;
+            let conformed = p.extract_i_to_r(&m.geom)?;
+            let to_input = p.matrix_multiply_d(Some(&from_scanner), Some(&conformed), None)?;
+            let Returned::New(to_input) = to_input else {
+                return Err(Stop::Exit(1));
+            };
             p.put_out(b"updating LTA to account for conformation\n");
-            space.matrix = product(p, &to_input, &space.matrix)?;
+            // (the way of a conformed voxel: to the input's, then to the atlas's)
+            let reproduce = p.mode().reproduce();
+            let what = if reproduce {
+                "the two the other way round"
+            } else {
+                "from the conformed volume to the input, then to the atlas"
+            };
+            p.note(&FS_1853, what);
+            space.matrix = if reproduce {
+                product(p, &to_input, &space.matrix)?
+            } else {
+                product(p, &space.matrix, &to_input)?
+            };
         }
         o.conformed = true;
         again = true;

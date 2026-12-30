@@ -433,7 +433,7 @@ impl Points {
                 held[d.vertex as usize] = 1;
             }
             m.voxels = Some(held);
-            good &= p.mri_write(&mut m, name, 0)? == 0;
+            good &= crate::volumes::write(p, &mut m, name, 0)? == 0;
         }
         if let Some(name) = &files.ways {
             if crashes && self.exact {

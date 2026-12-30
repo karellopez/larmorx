@@ -20,8 +20,8 @@ With `upstream_defects="reproduce"` it gives FreeSurfer's exit status, output, m
 ([the record](../validation/freesurfer-segstats.md)); recon-all's tables of 17 recorded runs are the same in every digit,
 in both modes. By default it differs only where a defect below is corrected.
 
-**Not there yet** (one line says so, exit status 1): the brain's volumes when the subject has no `stats/brainvol.stats` or with `--no-cached` (they are measured on its
-surfaces; recon-all has written the file by then).
+The brain's volumes (`--surf-wm-vol`, `--brain-vol-from-seg`, ...) come from the subject's `stats/brainvol.stats`, which recon-all has written by then; a subject without
+it, or `--no-cached`, has them worked out from its surfaces and its segmentation, and the file is written for the next call.
 
 **Speed.** FreeSurfer goes through the volume again for every label, and at each voxel on a label's border through the
 3,375 voxels around it. larmorx makes one pass for all labels; a border voxel's share is worked out once, and the sums

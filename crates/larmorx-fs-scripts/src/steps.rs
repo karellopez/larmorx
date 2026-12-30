@@ -6,11 +6,14 @@
 //! has them. A program that crashes loses what it held. `validation/investigations/freesurfer-cleanroom-scripts/order.py` compares the
 //! order with FreeSurfer's, program by program.
 
+use std::borrow::Cow;
 use std::io::Write;
+use std::path::PathBuf;
 use std::sync::{Arc, Mutex, OnceLock, PoisonError, mpsc};
 
 use larmorx_core::defects::{Notice, UpstreamDefects};
-use larmorx_fs_core::files::Here;
+use larmorx_fs_core::env::os_bytes;
+use larmorx_fs_core::files::{Here, path_of};
 use larmorx_fs_core::romp::thread_count;
 use larmorx_fs_core::strings::file_name_only;
 use larmorx_fs_core::{Environment, Process, Stop};
@@ -85,21 +88,17 @@ pub(crate) enum Stream {
     Err,
 }
 
-/// A name that a step is given whole, and what it is called in its texts: FreeSurfer's script has gone to a folder and gives it from
-/// there, larmorx's stays where it is.
-pub(crate) type Name = (Vec<u8>, Vec<u8>);
-
-/// A text with the whole names called as the script calls them.
-pub(crate) fn called(text: &[u8], names: &[Name]) -> Vec<u8> {
+/// The text with every `folder` in it, and the separator behind it, parted by `/`.
+fn parted(text: &[u8], folder: &[u8]) -> Vec<u8> {
     let mut out = text.to_vec();
-    for (whole, short) in names {
-        let mut rest = std::mem::take(&mut out);
-        while let Some(at) = rest.windows(whole.len()).position(|w| w == &whole[..]) {
-            out.extend_from_slice(&rest[..at]);
-            out.extend_from_slice(short);
-            rest.drain(..at + whole.len());
+    let mut from = 0;
+    while let Some(at) = out[from..].windows(folder.len()).position(|w| w == folder) {
+        let end = from + at + folder.len();
+        let end = end + usize::from(out.get(end) == Some(&b'\\'));
+        for c in out[from + at..end].iter_mut().filter(|c| **c == b'\\') {
+            *c = b'/';
         }
-        out.append(&mut rest);
+        from = end;
     }
     out
 }
@@ -109,18 +108,23 @@ pub(crate) fn called(text: &[u8], names: &[Name]) -> Vec<u8> {
 struct Pipe {
     held: Arc<Mutex<Vec<u8>>>,
     to: mpsc::Sender<(Stream, Vec<u8>)>,
-    names: Arc<[Name]>,
+    /// The folder that the program runs in, where the system parts the folders of a name otherwise than a script does (Windows, by `\`): a name that a
+    /// program has made whole is told with the script's separators.
+    folder: Option<Arc<[u8]>>,
 }
 
 impl Pipe {
+    fn spelled<'t>(&self, text: &'t [u8]) -> Cow<'t, [u8]> {
+        match &self.folder {
+            Some(folder) => parted(text, folder).into(),
+            None => text.into(),
+        }
+    }
+
     /// Adds to it, and lets go of what `free` says of its length then.
     fn pass(&self, b: &[u8], free: impl FnOnce(usize) -> usize) {
         let mut held = self.held.lock().unwrap_or_else(PoisonError::into_inner);
-        if self.names.is_empty() {
-            held.extend_from_slice(b);
-        } else {
-            held.append(&mut called(b, &self.names));
-        }
+        held.extend_from_slice(&self.spelled(b));
         let free = free(held.len());
         if free > 0 {
             // (the receiver outlives the step)
@@ -174,7 +178,7 @@ impl Write for Told {
         let text = if b.ends_with(UNSEEDED) {
             [&self.program[..], UNSEEDED].concat()
         } else {
-            called(b, &self.pipe.names)
+            self.pipe.spelled(b).into_owned()
         };
         let _ = self.pipe.to.send((Stream::Err, text));
         Ok(b.len())
@@ -191,17 +195,6 @@ pub(crate) fn launch(
     argv: &[Vec<u8>],
     env: &Environment,
     mode: UpstreamDefects,
-    text: impl FnMut(Stream, &[u8]),
-) -> Option<Ended> {
-    launch_called(argv, env, mode, &[], text)
-}
-
-/// [`launch`] with names that the texts give in another form.
-pub(crate) fn launch_called(
-    argv: &[Vec<u8>],
-    env: &Environment,
-    mode: UpstreamDefects,
-    names: &[Name],
     mut text: impl FnMut(Stream, &[u8]),
 ) -> Option<Ended> {
     let body = body(argv.first()?)?;
@@ -212,7 +205,10 @@ pub(crate) fn launch_called(
             let pipe = Pipe {
                 held: Arc::default(),
                 to,
-                names: names.into(),
+                folder: here
+                    .folder()
+                    .filter(|_| cfg!(windows))
+                    .map(|f| os_bytes(f.as_os_str()).into()),
             };
             let mut program = file_name_only(&argv[0]);
             program.truncate(PROCESS_NAME);
@@ -246,17 +242,149 @@ pub(crate) fn launch_called(
     })
 }
 
+/// Runs these programs side by side, each on its part of the threads that `env` gives, where it gives more than one; none is run on one thread
+/// (`None`: each then runs when its turn comes). They must not read what another of them writes.
+pub(crate) fn together(
+    all: &[&[Vec<u8>]],
+    env: &Environment,
+    mode: UpstreamDefects,
+) -> Option<Vec<Kept>> {
+    let threads = thread_count(env.get("OMP_NUM_THREADS"));
+    if threads < 2 || all.len() < 2 || !all.iter().all(|argv| known(&argv[0])) {
+        return None;
+    }
+    let mut env = env.clone();
+    let part = (threads / all.len()).max(1).to_string();
+    env.set(b"OMP_NUM_THREADS", part.as_bytes());
+    let (env, here) = (&env, Here::now());
+    let run = |argv: &[Vec<u8>]| {
+        here.enter(|| {
+            let mut said = Vec::new();
+            let ended = launch(argv, env, mode, |from, text| {
+                said.push((from, text.to_vec()));
+            })?;
+            Some(Kept { said, ended })
+        })
+    };
+    std::thread::scope(|scope| {
+        let run = &run;
+        let runs: Vec<_> = all
+            .iter()
+            .map(|&argv| scope.spawn(move || run(argv)))
+            .collect();
+        let done = runs.into_iter().map(|one| match one.join() {
+            Ok(kept) => kept,
+            Err(panic) => std::panic::resume_unwind(panic),
+        });
+        done.collect()
+    })
+}
+
+/// A file as it was before a program wrote it before its turn: what a script that ends earlier leaves.
+pub(crate) struct Before {
+    file: PathBuf,
+    held: Option<Vec<u8>>,
+}
+
+impl Before {
+    pub fn of(name: &[u8]) -> Before {
+        let file = path_of(name);
+        let held = std::fs::read(&file).ok();
+        Before { file, held }
+    }
+
+    /// The file as it was.
+    pub fn back(self) {
+        let _ = match self.held {
+            Some(held) => std::fs::write(&self.file, held),
+            None => std::fs::remove_file(&self.file),
+        };
+    }
+}
+
+/// [`launch`], or the turn of a program that has run already.
+pub(crate) fn launch_or(
+    kept: Option<Kept>,
+    argv: &[Vec<u8>],
+    env: &Environment,
+    mode: UpstreamDefects,
+    text: impl FnMut(Stream, &[u8]),
+) -> Option<Ended> {
+    match kept {
+        Some(kept) => Some(kept.told(text)),
+        None => launch(argv, env, mode, text),
+    }
+}
+
+/// A program that has run before its turn: what it said, and how it ended.
+pub(crate) struct Kept {
+    said: Vec<(Stream, Vec<u8>)>,
+    ended: Ended,
+}
+
+impl Kept {
+    /// Its turn: its text as it came, then its end.
+    fn told(self, mut text: impl FnMut(Stream, &[u8])) -> Ended {
+        for (from, piece) in self.said {
+            text(from, &piece);
+        }
+        self.ended
+    }
+}
+
 #[cfg(test)]
 mod tests {
-    use super::called;
+    use super::*;
+
+    /// Two programs at once say what each says alone, and end as it does; on one thread none is run before its turn.
+    #[test]
+    fn side_by_side() {
+        let words = |line: &str| -> Vec<Vec<u8>> {
+            line.split(' ').map(|w| w.as_bytes().to_vec()).collect()
+        };
+        let all = [words("fname2stem a/b.mgz"), words("fname2stem b.txt")];
+        let argvs: Vec<&[Vec<u8>]> = all.iter().map(Vec::as_slice).collect();
+        let env = |threads: &str| {
+            let pair = |k: &str, v: &str| (k.as_bytes().to_vec(), v.as_bytes().to_vec());
+            Environment::from_pairs([
+                pair("OMP_NUM_THREADS", threads),
+                pair("FREESURFER_HOME", "x"),
+            ])
+        };
+        let mode = UpstreamDefects::Fix;
+        assert!(together(&argvs, &env("1"), mode).is_none());
+        for (kept, argv) in together(&argvs, &env("4"), mode)
+            .unwrap()
+            .into_iter()
+            .zip(&all)
+        {
+            let (mut first, mut then) = (Vec::new(), Vec::new());
+            let one = kept.told(|_, text| first.extend_from_slice(text));
+            let two = launch(argv, &env("4"), mode, |_, text| {
+                then.extend_from_slice(text)
+            });
+            assert_eq!((one.status, first), (two.unwrap().status, then));
+        }
+    }
 
     #[test]
-    fn names_as_the_script_gives_them() {
-        let names = [
-            (b"/a/b/c".to_vec(), b"c".to_vec()),
-            (b"/a/.".to_vec(), b".".to_vec()),
-        ];
-        let text = called(b"to /a/b/c and /a/b/c, from /a/./x of /a/b", &names);
-        assert_eq!(text, b"to c and c, from ./x of /a/b");
+    fn a_folder_of_windows() {
+        let text = br"to C:\a b\c\x.gii, C:\a b\c/y\z and C:\a b";
+        let told = parted(text, br"C:\a b\c");
+        assert_eq!(told, br"to C:/a b/c/x.gii, C:/a b/c/y\z and C:\a b");
+    }
+
+    #[test]
+    fn a_file_as_it_was() {
+        let at = tempfile::tempdir().unwrap();
+        let name = |n: &str| at.path().join(n).to_str().unwrap().as_bytes().to_vec();
+        std::fs::write(at.path().join("old"), "held").unwrap();
+        let before = [Before::of(&name("old")), Before::of(&name("new"))];
+        for n in ["old", "new"] {
+            std::fs::write(at.path().join(n), "written").unwrap();
+        }
+        before.into_iter().for_each(Before::back);
+        assert_eq!(std::fs::read(at.path().join("old")).unwrap(), b"held");
+        assert!(!at.path().join("new").exists());
     }
 }

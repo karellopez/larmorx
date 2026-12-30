@@ -50,7 +50,7 @@ An option that takes a value, given last without it: FS-1541.
 
 1. The surface `<SUBJECTS_DIR>/<subject>/surf/<hemi>.<orig_name>` (each such name cut at 1,023 bytes with
    `main: Truncation on line <n>` reported, `n` 198 for this one, 246 and 310 for the sphere, 290 for the input
-   surface) is read with 10 % more room; prints `reading input surface <name>...` first. Unreadable: the read's own
+   surface) is read with 10 % more room (by its own name alone: no `.gii` is looked for, nothing is said of it); prints `reading input surface <name>...` first. Unreadable: the read's own
    messages, then `mris_topo_fixer: could not read input surface <name>` (status 255). A missing subject or
    hemisphere is `(null)` in the name (FS-1542 for both missing). No `SUBJECTS_DIR`:
    `mris_topo_fixer: SUBJECTS_DIR not defined in environment.` (and an empty line; status 252); FS-1543 for a long one.
@@ -63,7 +63,7 @@ An option that takes a value, given last without it: FS-1541.
    component (<n> components)!!`, `   ->   Extracting the largest component of the initial surface`, the current
    positions saved as the original ones, the positions of `<hemi>.qsphere` (beside the input) read (unreadable:
    `mris_topo_fixer: could not read original surface <orig_name>`, status 255) and saved as the canonical ones, the
-   originals back, and only the largest component kept. One: `   The original surface has one component`.
+   originals back, and only the largest component kept (it has no command lines: `<hemi>.input` shows it). One: `   The original surface has one component`.
 5. Unless `-int`: the self-intersection test; intersecting: `The original surface self-intersects!!!`, an empty
    line, `Abort !!!`; status 255. Else `   The original surface does not self-intersect`. Then an empty line.
 6. The positions saved as the original ones and averaged twice (each vertex with its neighbours); unless `-int`, if
@@ -84,7 +84,7 @@ An option that takes a value, given last without it: FS-1541.
       - its vertices and border are forbidden; the other vertices are split into connected regions (1-hop
         neighbours, breadth first, from the lowest-numbered vertex left each time); the largest region (the first of
         equal sizes) is the outside; no region at all ends the program (`0 labels found in
-        mrisSegmentConnectedComponents`, status 252, as every error of this step);
+        mrisSegmentConnectedComponents`, status 252, as every error of this step; each ends with a line end of its own before the NUL and the line end);
       - every vertex of the other regions joins the defect (in vertex order, ahead of the defect's own vertices);
         the defect's vertices count as inside, its border as border;
       - a border vertex `b` stays on the border when, for some 1-hop neighbour `p` that is a border vertex, the faces
@@ -160,16 +160,17 @@ count), all new positions from the old ones. The four disks that close a cut loo
      border or ends): **one loop**, the first of the two above;
    - else that race's faces are a region the front closed round. If their Euler number is 0 or more the region joins the
      front (else the other race's faces do, if that race has ended too): all its faces are taken, their neighbours
-     updated; every other face of the races is far for the races again, and the front goes on (1). A face that joins so
+     updated; every other face of the races is far for the races again, and the front goes on (1). **Who is asked first** (relay 60, the seventh chain's runs, as every note marked so below): the race that ended just now, also one that touched the border, once the other has ended; when its Euler number is below 0 the OTHER one joins, whatever its number. **What the joining faces keep**: the values the race gave them, in the records the front's queue is ordered by: those of them already waiting stand in the queue with
+     keys that no longer fit their places, so other waiting faces come later than their values say; the far ones are taken without ever entering the queue. Not so for a race that touched the border and ended last: its faces have the front's values again. A face that joins so
      while still far has **no way back** (FS-1547, §13).
 3. *The first loop*: the two ways back walked from the clash (each stops after the first face with a corner the other
    way back also has, the common corner of the two clashing faces aside; a face next to an earlier face of its own walk
-   drops what lies between), then the gap between the two clashing faces, and the gap between the two last faces, closed
+   drops what lies between; the way from the clash ends at its first face with a corner the other way has, the clash's common corner aside, the other way at its first face with THAT corner, and the two ends are joined round it; a gap's length leaves out the step to the last face), then the gap between the two clashing faces, and the gap between the two last faces, closed
    by the faces round a corner they share: of the two ways round, the shorter (the sum of centroid distances), the other
    when one is blocked by the loop. No shared corner: `_FindFacePath: could not find the common vertex! `; both ways
    blocked: `_FindFacePath: could not find path!` (both on standard output): this seed finds no loop **(observed: often
    on small surfaces of high genus)**.
-4. *Simplified and ordered*: where a face has all three neighbours in the loop, the branch that does not lead round is
+4. *Simplified and ordered*: where a face has all three neighbours in the loop, the shortest ring through the list's first face is taken (it may be three faces round one vertex) and the branch that does not lead round is
    left out; then the faces are listed one after the other from the first, each time the first neighbour not yet listed.
    Fewer than all listed: `e` on standard output and the end of the list unset (FS-1548; not reached by any input tried).
 5. *The length* of a loop: the centroid distances between consecutive faces, the last to the first included. The
@@ -189,7 +190,7 @@ defect's place plus 1 and the faces whose three corners have it.
   then the surface is cut back to exactly `nv` and `nf`; the vertices (in vertex order, their current positions) and
   the faces (in face order, renumbered) copied, with the maps both ways (-1 where none); each face of the source
   marked when it belongs to the defect. **Topology rebuilt**: every vertex unmarked; each vertex's faces in face
-  order with its corner in each; its neighbours in the order its faces' corners first meet them; the 2- and 3-ring
+  order with its corner in each; its neighbours in the order its faces' corners first meet them (round its faces in order the corner before it, then the one after); the 2- and 3-ring
   counts equal to the 1-ring count.
 - **The fixer's own copy** of a surface (§3) is made from the patch; **back to a FreeSurfer surface**: room as the
   copy's, positions rounded to single precision, each face attached to its corners in face order (the missing edges
@@ -266,16 +267,16 @@ tangent planes and second fundamental form. The weights are the program's option
       spread 3 times to 1-hop neighbours; the listed vertices marked 2; the vertices still marked 1 are the convex
       hull. Marks cleared; with every defect of the list marked: the white, gray, border and gradient histograms and
       the defect statistics (printed, `verbose` not 0: `   computing statistics for defect <n>: <v> vertices` and its
-      location, intensity and curvature lines); unmarked.
-   3. **The defect volume** (unless `l_unmri` is 0): the box of the original positions of the vertices carrying `n`,
+      location, intensity and curvature lines: the location is the mean of its vertices' VOXELS, each as the sampler takes it, summed and divided in `float`, then cut; the average intensity and the two means' scatters are `float` sums, `sqrt(sum b b c / n - m m)`; the histograms leave out the vertices of all defects and this one's border; the vertices added for earlier defects count as 0; the joint table's means and scatters `float`, white outermost; `r = -1 / k`); unmarked.
+   3. **The defect volume** (unless `l_unmri` is below `FLT_EPSILON`; the weights stay `double`, as `atof` reads them): the box of the original positions of the vertices carrying `n`,
       widened by 1 mm each side (`float`), at `s` = 3 voxels per mm: extent `ceil(s (max - min))` in `float`, voxel
       `i` at `min + (float)i / s`; with `-errors` `      defect volume : <w> by <h> by <d> (scale = 3)`. Every voxel: the
-      brain volume sampled (trilinear) at its position, truncated to a byte; the white term `((val - wm) / sigma)²` and
+      brain volume sampled (trilinear) at its position (**not** cut to a byte: relay 60); the white term `((val - wm) / sigma)²` and
       the gray term `((val - gm) / sigma)²` (`sigma = |wm - gm| / 2`, `wm`, `gm` the defect's means; contrast 1: the
       white term 0 when `val > wm`, the gray term 0 when `val < gm`; contrast -1 the reverse; `float` results of
       `double` arithmetic); the wm volume sampled the same way. Two more `float` volumes, the signed distances of the
       current and of the initial patch, start at 0.
-   4. **The patch**: the faces whose three corners carry `n` and their vertices (part 2, §4). No patch (its Euler
+   4. **The patch**: the faces whose three corners carry `n` and their vertices (part 2, §4). It is measured before it is asked whether it cuts itself: a vertex without a normal moves first (`specs/freesurfer-surfio.md` §40). No patch (its Euler
       number 1 or even): the next defect. The source surface's marks and face marks cleared, its triangle properties
       computed.
    5. **The search's bounds**: `max face` the patch's face count `F`; `attempts = nint(0.15 F + 1)` (`-pct`),
@@ -288,7 +289,7 @@ tangent planes and second fundamental form. The weights are the program's option
       [<attempts>,<minimal>]`): up to `attempts` tries (the count read again after every try). With `-errors` each try
       reports `\r      <100 t / attempts, %3.2f>% [<t, %5d>,<attempts, %5d>]`. A try:
       - **A cut copy**: the patch copied into the cutter, its Euler number taken, then cut (part 2's patch cut): try 0
-        in the minimal-loop mode (`minimal attempts` seeds, small disks), the others from a drawn seed (10 attempts,
+        in the minimal-loop mode (`minimal attempts` seeds, small disks; one random number is drawn before those of the seeds), the others from a drawn seed (10 attempts,
         small disks). A failed cut: `\r      PBM: Euler Number incorrect for surface (defect <n>)` and the next try.
         The cut made a surface (the patch's header copied, positions kept as the inflated ones); its Euler number not
         the patch's plus 2: `\r      PBM: Euler Number incorrect for mris (defect <n>)` and the next try. Its lists
@@ -301,15 +302,15 @@ tangent planes and second fundamental form. The weights are the program's option
         matching below with that intersecting patch.
       - Not intersecting: its **fitness** (4); kept (a copy) when no patch is kept yet or it is strictly better; with
         `-warnings` or more `\r      BEST FITNESS (o)is <f, %3.5f> ` and the patch's terms (7 below); with `-write`
-        the patch written as `./defect_<n>_<k>.asc` (`k` a counter of the run, reset to 0 when the kept patch's Euler
-        number is 1).
+        the patch written as `./defect_<n>_<k>.asc` (`k` a counter of the run, reset to 0 at the end of a defect whose kept patch has the Euler
+        number 1, not at the write).
       - Without `-smooth` and `-match` (`-match 0`): the next try. Otherwise **matching**: the vertices the cut added
         marked, marks spread 3 times, the patch's border vertices (its list after the inside ones) unmarked; 40 rounds
         of: each marked vertex, in vertex order, `p` its original position, `n` its normal, `m` the mean of its 1-hop
         neighbours' original positions (`double` sum divided by the count); the brain volume sampled (trilinear) at `p -
         n/2` (white), `p`, `p + n/2` (gray); `g = (white - gray) (mid - mean)` with `mean = (wm + gm) / 2` (`float`);
         `|g| > 0.1`: `g = 0.1 g / |g|` (that expression); the new position `p + 0.5 (0.5 (m - p) + g n)` in `double`,
-        rounded to `float`; all moved after the round, then the face normals of every face of the patch's vertices
+        rounded to `float` (each sampled place goes through `specs/freesurfer-surfio.md` §113: the surface's coordinates rounded to `float`, the voxel's too, and the sample taken there); all moved after the round, then the face normals of every face of the patch's vertices
         (not ripped, once each) and the vertex normals (`specs/mris_fix_topology.md` §4c). Then the current positions
         are the original ones. Counted as a generated patch. Intersecting itself: counted (reported) and the next try.
         Else its fitness; kept (itself) when strictly better or the first: `\r      BEST FITNESS (M) is <f> ` and the
@@ -321,7 +322,7 @@ tangent planes and second fundamental form. The weights are the program's option
    7. The patch put back into the corrected surface (part 2, §4); with `verbose` not 0 (the default): `INITIAL
       FITNESS :  0.00000 ` (always 0), `FINAL FITNESS   :  <f, %3.5f> `, `# generated patches : <g> (<i>
       self-intersecting)`.
-   8. Reports `AFTER CORRECTION, EULER IS <Euler number of all faces> `. The surface's validity (verbose with
+   8. (After EVERY defect, also after `Nothing to correct`.) Reports `AFTER CORRECTION, EULER IS <Euler number of all faces> `. The surface's validity (verbose with
       `-warnings` or more); not valid: (the validity's report repeated verbosely when it was quiet) `The original surface
       is not a valid tessellated manifold anymore!!!\n` printed as a backslash and an `n`, no line end, then `\nAbort
       !!!\n` and `Defect #<d>: The topology correction generated an invalid surface` (`<d>` the third word, -1 without
@@ -353,7 +354,7 @@ tangent planes and second fundamental form. The weights are the program's option
    e_k)`: all three 0 or more: the distance `n_f . ((v0 + v1 + v2) / 3)`; else from 1000, for each edge with `val_k <=
    0` in order: `t = v_k . e_k`; `t < 0`: `|v_k|` signed by the corner's pseudo-normal `. v_k` (positive only above 0);
    `t < |e_k|²`: `sqrt(max(0, |v_k|² - t² / |e_k|²))` signed by the edge's pseudo-normal `. v_k`; else the next
-   corner's `|v_{k+1}|` signed by its pseudo-normal; each the smaller in magnitude with the running one (`float`
+   corner's `|v_{k+1}|` signed by its pseudo-normal; the magnitude is the smallest of the edges asked, **the side the last asked edge's**, whether or not that one was the nearest (`float`
    throughout). The voxel keeps it when its magnitude is below the voxel's. The marks removed. Then: the outer layer
    1000; inside, a value of magnitude times 3 above 1.5 becomes 1000, others times 3 limited to [-1, 1]; then sweeps
    (slice, row, column, in place) until one changes nothing: each inner voxel still 1000 takes 1 or -1 by the sign of
@@ -363,7 +364,7 @@ tangent planes and second fundamental form. The weights are the program's option
    terms at the voxel, the rest `double`); the changed volume `|b - a| / 2` counted on the white side when `b > a`, else
    gray, each side from 0.0001. `E` times `1 / 27` (the voxel volume); `V = -E`; the stored volume term (before 4's
    negation) `E / (white + gray)`.
-7. **The patch's terms** (`-warnings`): `         mri =<(f' + v') / 4, %3.3f>   curv = <(q' + c') / 3, %3.3f> unmri =
+7. **The patch's terms** (`-warnings`; `curv`: `(float)(q' + c')`, then divided by 3 in `double`; `FINAL FITNESS` is the `float`): `         mri =<(f' + v') / 4, %3.3f>   curv = <(q' + c') / 3, %3.3f> unmri =
    <volume, %3.3f>`, then `         ( f=<face> , v=<vertex> , c=<curv> , q= <qcurv>  ) ` and `         ( f=<f'> , v=<v'> ,
    c=<c'> , q= <q'> ) ` (`%2.2f`); the short terms `f'`, `v'` are never set (0).
 
@@ -374,7 +375,7 @@ tangent planes and second fundamental form. The weights are the program's option
    surface does not self-intersect !\n`.
 2. `after topology correction, eno=<e> (nv=<v>, nf=<f>, ne=<n>, g=<(2-e)/2>)`; the orientation changes marked
    (curvatures, their lines and `<p> % of the vertices (<n> vertices) exhibit an orientation change`).
-3. The surface written as `<SUBJECTS_DIR>/<subject>/surf/<hemi>.<out_name>` (`orig_corrected`, `-out_name`), with
+3. The surface (without a name or a side: its text form begins `#!ascii version of ` and nothing, no metadata in GIFTI) written as `<SUBJECTS_DIR>/<subject>/surf/<hemi>.<out_name>` (`orig_corrected`, `-out_name`), with
    `-asc` `.asc` added (the name cut as in §2, `n` 470 and 464); `\n\n`; `topology fixing took <minutes, %2.1f>
    minutes`; status 0.
 
@@ -406,7 +407,7 @@ names was never compared with the official program (a diagnostic level is never 
 - **FS-1546** no face across an edge where §5.5 expects one (`fn1=-1 in defect- should not happen` or `... in source-
   ...`): the official program takes the normal of the other surface's face carrying the face's own number (an
   unrelated face, or beyond that surface's faces). Default: the face's own normal (rule A), noted; `reproduce`: the
-  other surface's face when it exists. Not reached by any closed input **(observed: never printed on the six heads)**.
+  other surface's face when it exists. It cannot come up: §2 step 3 lets only closed surfaces on, and every edge of a patch in a closed surface has a face across it (relay 60) **(observed: never printed on the six heads)**.
 - **FS-1547** a face that joins the front with a closed region while still far (§3, step 2) has no way back of its own:
   a loop traced back through it follows what an earlier seed's search left in its record, or, in the first search of a
   cut, unset memory (the result then depends on the memory; the walk can go round for ever). Default: its way back is

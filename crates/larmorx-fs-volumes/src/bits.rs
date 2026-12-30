@@ -283,6 +283,26 @@ impl Bits {
         }
     }
 
+    /// A volume of bytes made 0 at the set's voxels.
+    pub fn wipe(&self, v: &mut [u8], threads: usize) {
+        let width = self.size[0].max(1) as usize;
+        let slice = self.size[1].max(1) as usize;
+        let slices = v
+            .chunks_mut(width * slice)
+            .zip(self.words.chunks(self.row * slice));
+        share(threads, slices.collect(), |(v, words)| {
+            let rows = v.chunks_mut(width).zip(words.chunks(self.row));
+            for (v, &w) in rows.flat_map(|(v, words)| v.chunks_mut(64).zip(words)) {
+                if w == !0 {
+                    v.fill(0);
+                } else if w != 0 {
+                    let one = |(b, v): (usize, &mut u8)| *v *= u8::from(w >> b & 1 == 0);
+                    v.iter_mut().enumerate().for_each(one);
+                }
+            }
+        });
+    }
+
     /// The voxels of both sets.
     pub fn meet(&mut self, other: &Bits) {
         let words = self.words.iter_mut().zip(&other.words);

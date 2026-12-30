@@ -6,6 +6,7 @@
 
 use std::collections::HashMap;
 use std::num::NonZeroUsize;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
 
 /// The thread pool could not be created.
@@ -26,7 +27,24 @@ pub fn resolve_threads(n_threads: usize) -> usize {
     }
 }
 
-/// Runs `f` inside a pool of exactly `n_threads` threads, so that rayon parallelism within `f`
+/// What [`at_most`] set; 0: no limit.
+static LIMIT: AtomicUsize = AtomicUsize::new(0);
+
+/// Lets this process use at most `limit` threads at once from here on, whatever a call asks for (`None`: no limit), for a process that shares a
+/// machine's threads with others: its programs do their work on fewer threads and say and write what they do for the number that they were given.
+pub fn at_most(limit: Option<usize>) {
+    LIMIT.store(limit.unwrap_or(0), Ordering::Relaxed);
+}
+
+/// The threads a call may use of those it asks for.
+pub fn allowed(n_threads: usize) -> usize {
+    match LIMIT.load(Ordering::Relaxed) {
+        0 => n_threads,
+        limit => n_threads.min(limit),
+    }
+}
+
+/// Runs `f` inside a pool of exactly `n_threads` threads ([`at_most`] may allow fewer), so that rayon parallelism within `f`
 /// uses that many (never the global pool).
 ///
 /// Pools are created on first use and kept for later calls with the same thread count, so
@@ -36,7 +54,7 @@ where
     R: Send,
     F: FnOnce() -> R + Send,
 {
-    Ok(pool(resolve_threads(n_threads))?.install(f))
+    Ok(pool(allowed(resolve_threads(n_threads)))?.install(f))
 }
 
 /// The pools started so far, by size.
@@ -79,6 +97,17 @@ fn pool(n: usize) -> Result<Arc<rayon::ThreadPool>, ThreadPoolError> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_limit_is_kept() {
+        // (no number that another test of this process asks for)
+        assert_eq!(super::allowed(100_000), 100_000);
+        at_most(Some(90_000));
+        assert_eq!(super::allowed(100_000), 90_000);
+        assert_eq!(super::allowed(7), 7);
+        at_most(None);
+        assert_eq!(super::allowed(100_000), 100_000);
+    }
 
     #[test]
     fn pools_have_the_requested_size() {

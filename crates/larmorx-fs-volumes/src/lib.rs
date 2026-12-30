@@ -96,6 +96,7 @@ pub mod mri_vol2vol;
 #[allow(dead_code)]
 pub mod mri_watershed;
 pub mod mris_calc;
+mod of_freesurfer;
 pub mod regrid;
 pub mod removals;
 pub mod robust;
@@ -132,7 +133,6 @@ pub const PROGRAMS: &[(&str, Body)] = &[
     ("getfullpath", getfullpath::program),
     ("lta_convert", lta_convert::program),
     ("mri_add_new_tp", mri_add_new_tp::program),
-    ("mri_watershed", mri_watershed::program),
     ("mri_add_xform_to_header", mri_add_xform_to_header::program),
     ("mri_binarize", mri_binarize::program),
     ("mri_cc", mri_cc::program),
@@ -159,6 +159,7 @@ pub const PROGRAMS: &[(&str, Body)] = &[
     ("mri_segment", mri_segment::program),
     ("mri_segstats", mri_segstats::program),
     ("mri_vol2vol", mri_vol2vol::program),
+    ("mri_watershed", mri_watershed::program),
     ("mris_calc", mris_calc::program),
     ("talairach_afd", talairach_afd::program),
 ];

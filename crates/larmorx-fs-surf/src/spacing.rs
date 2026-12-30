@@ -28,7 +28,7 @@ pub struct Spacer {
     count: u64,
 }
 
-/// A vertex whose faces' unit normals add up to less than this may have none in the sum FreeSurfer makes.
+/// A vertex whose faces' unit normals add up to less than this is asked for the sum FreeSurfer makes.
 const LEAST: f32 = 0.01;
 
 impl Spacer {
@@ -85,9 +85,10 @@ impl Spacer {
         let at = filled(s.threads, s.at.len(), |i| {
             s.at[self.order.old_of()[i] as usize]
         });
+        let directed = |v: usize| s.has_direction(self.order.old_of()[v] as usize);
         if let Some(mean) = self
             .mean(&at, s.threads)
-            .filter(|_| self.have_normals(&at, s.threads))
+            .filter(|_| self.have_normals(&at, s.threads, directed))
         {
             s.forget_distances();
             s.measure_bounds();
@@ -119,8 +120,14 @@ impl Spacer {
         (good && sum < 4_194_304.0).then(|| sum / self.count as f64)
     }
 
-    /// Whether the unit normals of every vertex's faces add up to a direction beyond doubt.
-    fn have_normals(&self, at: &[Four], threads: usize) -> bool {
+    /// Whether the unit normals of every vertex's faces add up to a direction: beyond doubt, or as the measure itself finds it (`directed`; a
+    /// vertex whose faces are folded onto each other).
+    fn have_normals(
+        &self,
+        at: &[Four],
+        threads: usize,
+        directed: impl Fn(usize) -> bool + Sync,
+    ) -> bool {
         let faces = self.mesh.faces();
         let mut normals = vec![[0f32; 4]; faces.len()];
         each(threads, pieces(&mut normals, 8192), |(first, to)| {
@@ -140,7 +147,7 @@ impl Spacer {
                     let own = &normals[c.face()];
                     n = std::array::from_fn(|k| n[k] + own[k]);
                 }
-                n[0] * n[0] + n[1] * n[1] + n[2] * n[2] > LEAST * LEAST
+                n[0] * n[0] + n[1] * n[1] + n[2] * n[2] > LEAST * LEAST || directed(v)
             });
         });
         !good.contains(&false)

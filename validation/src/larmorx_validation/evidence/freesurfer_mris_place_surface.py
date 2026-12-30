@@ -170,4 +170,4 @@ def export(ctx: core.Context) -> dict:
     )  # fmt: skip
     heads = page.heads_table(rep, clean, PROGRAM, "surfaces and maps", "recon-all's calls of a run: the first white surface, the white surface and the pial one of each hemisphere (with a T2, the pial one again), and the maps of curvature, area and "
                              "thickness the same program makes. A call counts when the file it writes holds FreeSurfer's values, every byte but the command line it keeps, and the exit status is the same.")  # fmt: skip
-    return page.document(ctx, TOOL, PROGRAM, replica=REPLICA_RECORD, clean=CLEAN_RECORD, cases=cases, examples=exs, entries=entries, tables=[heads])  # fmt: skip
+    return page.document(ctx, TOOL, PROGRAM, replica=REPLICA_RECORD, clean=CLEAN_RECORD, cases=cases, examples=exs, entries=entries, tables=[heads], both=True)  # fmt: skip

@@ -37,11 +37,11 @@ NOT_FETCHED = (
     "https://www.cognitiveatlas.org/task/",
     "https://groups.google.com/g/",
     "https://pypi.org/project/",
-    # larmorprepx's, until the table has their rows (2026-12-28): the HCP pipelines' files come by the one service already
-    # (`larmorx._fetch.fetch`, size and SHA-256 beside each); TemplateFlow's address stands in a JSON file's words
-    "https://raw.githubusercontent.com/Washington-University/HCPpipelines/v5.0.0/global/templates/standard_mesh_atlases",
-    "https://templateflow.s3.amazonaws.com",
 )
+
+#: The front of an address that larmorprepx's JSON files name a surface by, in fMRIPrep's words: written, never asked. (Matched
+#: whole: an address of a file there is the table's.)
+WRITTEN = ("https://templateflow.s3.amazonaws.com",)
 
 #: A page of a GitHub project (its front, a file as the site shows it, its issues, its releases): a file that
 #: is fetched has another form (``raw``, ``archive``, ``releases/download``).
@@ -107,7 +107,9 @@ def test_every_address_is_in_the_table() -> None:
         f"{name}: {address}"
         for name, found in addresses().items()
         for address in found
-        if not address.startswith(NOT_FETCHED) and not GITHUB_PAGE.match(address)
+        if not address.startswith(NOT_FETCHED)
+        and address not in WRITTEN
+        and not GITHUB_PAGE.match(address)
     ]
     assert not wrong, (
         "addresses outside the table of the files larmorx fetches (put the file into "

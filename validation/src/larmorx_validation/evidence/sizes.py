@@ -97,6 +97,12 @@ PAGE_BUDGETS: dict[str, tuple[int, str]] = {
         "two programs on one page, their labels and areas on whole surfaces of two heads that the "
         "reader turns, at full resolution (10.6 MB)",
     ),
+    "freesurfer-surface-registration": (
+        12_000_000,
+        "the registered spheres of two whole hemispheres, FreeSurfer's own other runs beside the "
+        "clean room's, and the cortex's label on both, on surfaces that the reader turns, at full "
+        "resolution (10.7 MB)",
+    ),
     "freesurfer-surface-measures": (
         10_000_000,
         "four programs on one page, each with a whole surface's map at full resolution (8.3 MB)",

@@ -1,12 +1,12 @@
 # Parity: FreeSurfer mri_fill: the clean room
 
-**All cases agree.** 28 cases on the `standard` tier: 28 pass, 0 rejected by both, 0 expected divergences, 0 failures.
+**All cases agree.** 27 cases on the `standard` tier: 27 pass, 0 rejected by both, 0 expected divergences, 0 failures.
 
 - **Validated:** larmorx freesurfer mri_fill (the clean room, crates/larmorx-fs-volumes)
 - **Reference:** FreeSurfer 8.2.0's mri_fill, run beside larmorx in a folder made for the case
 - **Test data:** larmorx-testdata `c9e326c56e38`, tier `standard`
-- **Generated:** 2026-12-27 on Linux x86_64, with `python -m larmorx_validation parity freesurfer-fill --tier standard`
-- **Original programs:** 1097 runs: 0 from the oracle cache, 1097 run (1097 never cached: the original varies); cache `<workspace>/oracles/cache`, mode `use`
+- **Generated:** 2026-12-29 on Linux x86_64, with `python -m larmorx_validation parity freesurfer-fill --tier standard`
+- **Original programs:** 1094 runs: 0 from the oracle cache, 1094 run (1094 never cached: the original varies); cache `<workspace>/oracles/cache`, mode `use`
 
 **Compared:** 249 chosen lines (every option, kind of volume, segmentation, transform and seed, and the failures), seeded volumes with seeded options: exit status, both streams and every file written.
 Recon-all's call on 12 recordings, against what the recordings kept: every byte of the volumes, in both modes, on one thread and on four, and the log.
@@ -33,13 +33,13 @@ Recon-all's call on 12 recordings, against what the recordings kept: every byte 
 | lines | 7 | 7 | 0 | 0 | 0 |
 | random | 3 | 3 | 0 | 0 | 0 |
 | real | 1 | 1 | 0 | 0 | 0 |
-| recorded | 17 | 17 | 0 | 0 | 0 |
+| recorded | 16 | 16 | 0 | 0 | 0 |
 
 ## Environment
 
 | Component | Version |
 |---|---|
-| larmorx | 0.1.0rc1 (cc1f31165f29) |
+| larmorx | 0.1.0rc1 (3e0e39e7742c) |
 | larmorx-testdata | c9e326c56e38 |
 | Python | 3.12.16 |
 | Platform | Linux x86_64 (Linux-6.8.0-138-generic-x86_64-with-glibc2.35) |
@@ -48,7 +48,7 @@ Recon-all's call on 12 recordings, against what the recordings kept: every byte 
 
 ## Notes
 
-The clean room was written from `specs/mri_fill.md` and runs of FreeSurfer's program. `-atlas`'s ventricles are compared on a recorded head with an atlas and a morph made for the test (FreeSurfer ships none). Without a segmentation (no call of recon-all or fMRIPrep) one volume in about two thousand is cut elsewhere through the pons.
+The clean room was written from `specs/mri_fill.md` and runs of FreeSurfer's program. `-atlas`'s ventricles are compared on a recorded head with an atlas and a morph made for the test (FreeSurfer ships none). Without a segmentation (no call of recon-all or fMRIPrep) 3,000 further seeded volumes agreed (2026-12-29).
 
 ## All cases
 
@@ -68,7 +68,6 @@ The clean room was written from `specs/mri_fill.md` and runs of FreeSurfer's pro
 | `calls-ds000005-sub-01-classic` | pass | 6/6 | recon-all's call on a recorded head |
 | `calls-ds000005-sub-01-v8` | pass | 6/6 | recon-all's call on a recorded head |
 | `calls-ds000114-sub-01-classic-base` | pass | 6/6 | recon-all's call on a recorded head |
-| `calls-ds000114-sub-01-classic-long` | pass | – | recon-all's call on a recorded head |
 | `calls-ds000114-sub-01-classic-tp1` | pass | 6/6 | recon-all's call on a recorded head |
 | `calls-ds000114-sub-01-classic-tp2` | pass | 6/6 | recon-all's call on a recorded head |
 | `calls-ds000228-sub-pixar008-classic` | pass | 6/6 | recon-all's call on a recorded head |

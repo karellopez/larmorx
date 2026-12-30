@@ -274,6 +274,11 @@ impl Shape {
         (s, any)
     }
 
+    /// Whether the corners of a vertex's faces have a direction together: a vertex that has none is moved when the surface is measured.
+    pub(crate) fn has_direction(&self, v: usize) -> bool {
+        length(three(&self.corner_sum(v).0).map(Single)).0 > 0.0
+    }
+
     /// The vertices' normals and areas (§40); the vertices whose faces' corners have no direction together move, up to
     /// five times. The number of vertices that moved.
     ///

@@ -148,16 +148,21 @@ pub fn regions(p: &mut Process, b: &Balloon, guide: Option<&Guide>) -> Vec<u8> {
     out
 }
 
-/// A line through counts by least squares: where it is 0.
-fn zero(counts: impl Iterator<Item = (i32, f64)>) -> Option<f32> {
+/// A line through counts by least squares: where it is 0. `products`: the counts are products, which go into the sums in
+/// double precision.
+fn zero(counts: impl Iterator<Item = (i32, f64)>, products: bool) -> Option<f32> {
     let (mut n, mut x, mut y, mut xx, mut xy) = (0f32, 0f32, 0f32, 0f32, 0f32);
     for (k, c) in counts {
-        let (k, c) = (k as f32, c as f32);
         n += 1.0;
-        x += k;
-        y += c;
-        xx += k * k;
-        xy += k * c;
+        x += k as f32;
+        xx += k as f32 * k as f32;
+        if products {
+            y = (f64::from(y) + c) as f32;
+            xy = (f64::from(xy) + f64::from(k) * c) as f32;
+        } else {
+            y += c as f32;
+            xy += k as f32 * c as f32;
+        }
     }
     let a = (n * xy - y * x) / (n * xx - x * x);
     let b = -(a * x - y) / n;
@@ -389,13 +394,13 @@ fn the_fluid(p: &mut Process, counts: &mut Counts, c3: i32) -> Result<Tissue, St
         p.put_out(b"\n Problem with CSF_MAX\n");
         max -= 2;
     }
-    match zero((peak..=max).map(|k| (k, h[k as usize]))) {
+    match zero((peak..=max).map(|k| (k, h[k as usize])), false) {
         Some(z) if (0.0..=255.0).contains(&z) => max = z as i32,
         Some(_) => p.put_out(b"\n (2) Problem with the least square interpolation for CSF_MAX"),
         None => p.put_out(b"\n Problem with the least square interpolation for CSF_MAX"),
     }
     let mut least = end(&h, peak, -1, whole(h[peak as usize], 10.0), -1).max(0);
-    match zero((least..=peak).map(|k| (k, h[k as usize]))) {
+    match zero((least..=peak).map(|k| (k, h[k as usize])), false) {
         Some(z) => least = ((least as f32 + z.max(0.0)) / 2.0) as i32,
         None => p.put_out(b"\n Problem with the least square interpolation for CSF_MIN"),
     }
@@ -487,7 +492,7 @@ fn the_grey(
         end(basins, peak, -1, (basins[peak as usize] / 2.0).floor(), 0) + 1
     };
     t.grey = peak;
-    match zero((half..=peak).map(|k| (k, basins[k as usize]))) {
+    match zero((half..=peak).map(|k| (k, basins[k as usize])), false) {
         Some(z) => t.grey_least = z.max(0.0) as i32,
         None => {
             p.put_out(b"\n Problem with the least square interpolation in GM_MIN calculation.");
@@ -509,7 +514,7 @@ fn the_grey(
     let g = t.grey;
     let low = end(&both, g, -1, both[g as usize] / 4.0, -1);
     let low = (3 * low / 2 - g / 2).max(0);
-    match zero((low..=g).map(|k| (k, both[k as usize]))) {
+    match zero((low..=g).map(|k| (k, both[k as usize])), true) {
         Some(z) => t.grey_least = z.max(0.0) as i32,
         None => {
             p.put_out(b"\n (2) Problem with the least square interpolation in GM_MIN calculation.");

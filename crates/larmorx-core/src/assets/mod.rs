@@ -17,7 +17,7 @@
 //! ```
 //!
 //! The places, in this order: an installed original (`FREESURFER_HOME`, `FSLDIR`), whose files are used
-//! as they are; larmorx's data cache ([`cache_dir`]); the file's owner's server, from which it is
+//! as they are (but TemplateFlow's: [`table::Installed::exact`]); larmorx's data cache ([`cache_dir`]); the file's owner's server, from which it is
 //! fetched into the cache once. (A folder that a call names is the program's own business: it is then
 //! the only place.) With [`OFFLINE_ENV`] nothing is fetched. A program that reads many files of
 //! FreeSurfer's asks for FreeSurfer's folder ([`freesurfer_home`]): in the cache its files lie as in
@@ -30,6 +30,7 @@ mod archive;
 mod download;
 mod freesurfer;
 pub mod table;
+mod templateflow;
 #[cfg(test)]
 mod tests;
 
@@ -136,7 +137,7 @@ impl fmt::Display for Missing {
             self.why,
             set.name
         )?;
-        if let Some(i) = set.installed {
+        if let Some(i) = set.installed.filter(|i| !i.exact) {
             write!(f, "; or {} names an installed original", i.env)?;
         }
         Ok(())
@@ -270,6 +271,8 @@ pub struct Service<'a> {
     table: &'a [Set],
     tools: Vec<Tool>,
     manners: fn(&str) -> Manners,
+    home: Option<PathBuf>,
+    announced: bool,
 }
 
 impl<'a> Service<'a> {
@@ -280,6 +283,21 @@ impl<'a> Service<'a> {
             table: TABLE,
             tools: tools(),
             manners,
+            home: None,
+            announced: false,
+        }
+    }
+
+    /// The folder of an installed original, whatever its variable says (`None`: what that says).
+    pub fn set_home(&mut self, home: Option<PathBuf>) {
+        self.home = home;
+    }
+
+    /// For a call among several whose [`Service::announce`] has been made.
+    pub fn announced(self) -> Service<'a> {
+        Service {
+            announced: true,
+            ..self
         }
     }
 
@@ -314,8 +332,21 @@ impl<'a> Service<'a> {
     /// The folder where an installed original keeps the set's files.
     pub fn installed(&self, set: &Set) -> Option<PathBuf> {
         let i = set.installed?;
-        let home = (self.env)(i.env).filter(|v| !v.is_empty())?;
-        Some(join(Path::new(&home), i.below))
+        let named = || (self.env)(i.env).filter(|v| !v.is_empty());
+        let home = self.home.clone().or_else(|| Some(named()?.into()))?;
+        Some(join(&home, i.below))
+    }
+
+    /// [`Service::installed`], when it has every file of the set: by their names, and by their sizes where
+    /// only the table's files count.
+    pub fn installed_whole(&self, set: &Set) -> Option<PathBuf> {
+        let exact = set.installed?.exact;
+        let home = self.installed(set)?;
+        let there = |f: &File| {
+            let p = join(&home, f.path);
+            if exact { holds(&p, f) } else { p.is_file() }
+        };
+        set.files.iter().all(there).then_some(home)
     }
 
     /// [`need`].
@@ -336,8 +367,14 @@ impl<'a> Service<'a> {
         let mut looked = Vec::new();
         if let Some(i) = set.installed {
             match self.installed(set).map(|d| join(&d, path)) {
-                Some(p) if p.is_file() => return Ok(p),
-                Some(p) => looked.push(format!("{} {}", i.env, p.display())),
+                Some(p) if i.exact && state(&p, file) == State::Right => return Ok(p),
+                Some(p) if !i.exact && p.is_file() => return Ok(p),
+                Some(p) => {
+                    // (TemplateFlow's folder holds an empty file for each that was not fetched)
+                    let other = std::fs::metadata(&p).is_ok_and(|m| m.is_file() && m.len() > 0);
+                    let other = if other { " (another version)" } else { "" };
+                    looked.push(format!("{} {}{other}", i.env, p.display()));
+                }
                 None => looked.push(format!("{} (not set)", i.env)),
             }
         }
@@ -457,6 +494,72 @@ impl<'a> Service<'a> {
         Ok(folder)
     }
 
+    /// Says how much `sets` lack and how long it takes, where a server wants to be asked slowly: before
+    /// several of them are fetched. (A single call says it itself.)
+    pub fn announce(&mut self, sets: &[&Set]) {
+        self.announced = true;
+        if offline(self.env) {
+            return;
+        }
+        let (mut bytes, mut archives, mut addresses) = (0, Vec::new(), Vec::new());
+        for s in sets {
+            let Ok(folder) = self.folder_of(s) else {
+                return;
+            };
+            for f in s.files.iter().filter(|f| !holds(&join(&folder, f.path), f)) {
+                match f.archive() {
+                    Some(a) if archives.contains(&a) => {}
+                    Some(a) => {
+                        archives.push(a);
+                        let source = self.source_of(a, None);
+                        if local(&source).is_none() {
+                            bytes += a.bytes;
+                            addresses.push(source);
+                        }
+                    }
+                    None => {
+                        if let Some(url) = f.url() {
+                            bytes += f.bytes;
+                            addresses.push(url.into_owned());
+                        }
+                    }
+                }
+            }
+        }
+        if let Some(time) = self.patience(&addresses) {
+            self.talk
+                .say(&format!("{} to fetch in all, {time}", size(bytes)));
+        }
+    }
+
+    /// What the pauses that the servers of `addresses` want cost, in words; `None` under half a minute.
+    fn patience(&self, addresses: &[String]) -> Option<String> {
+        let mut servers: Vec<(&str, u32)> = Vec::new();
+        for h in addresses.iter().map(|a| host(a)) {
+            match servers.iter_mut().find(|(known, _)| *known == h) {
+                Some((_, n)) => *n += 1,
+                None => servers.push((h, 1)),
+            }
+        }
+        // (a server's own pauses: another one's files travel meanwhile at the best)
+        let waits = servers
+            .into_iter()
+            .map(|(h, n)| ((self.manners)(h).pause, h, n));
+        let (pause, host, n) = waits.max_by_key(|(pause, _, n)| *pause * (n - 1))?;
+        let time = (pause * (n - 1)).as_secs();
+        (time >= 30).then(|| {
+            let long = match (time + 30) / 60 {
+                0 | 1 => "a minute".to_owned(),
+                m => format!("{m} minutes"),
+            };
+            format!(
+                "which takes {long} or more: {host} is asked {n} times, with {} seconds between two requests, \
+                 as it refuses a computer that asks quickly",
+                pause.as_secs()
+            )
+        })
+    }
+
     /// Every file of a set in the data cache, its SHA-256 computed again.
     pub fn check(&self, set: &Set) -> Result<Vec<(&'static File, State)>, Failure> {
         let folder = self.folder_of(set)?;
@@ -501,18 +604,19 @@ impl<'a> Service<'a> {
             }
         }
         let single: Vec<&&File> = files.iter().filter(|f| f.archive().is_none()).collect();
-        let mut servers: Vec<String> = Vec::new();
         let from = archives.iter().map(|(_, source)| source.clone());
         let from = from.filter(|source| local(source).is_none());
-        for source in from.chain(single.iter().filter_map(|f| Some(f.url()?.into_owned()))) {
-            let server = host(&source).to_owned();
+        let addresses: Vec<String> = from
+            .chain(single.iter().filter_map(|f| Some(f.url()?.into_owned())))
+            .collect();
+        let mut servers: Vec<&str> = Vec::new();
+        for server in addresses.iter().map(|a| host(a)) {
             if !servers.contains(&server) {
                 servers.push(server);
             }
         }
         // (a file that the table holds itself, or a copy of an archive, needs no network)
-        let travels = single.iter().any(|f| f.url().is_some())
-            || archives.iter().any(|(_, s)| local(s).is_none());
+        let travels = !addresses.is_empty();
         if travels {
             self.may_fetch(folder)?;
         }
@@ -539,6 +643,10 @@ impl<'a> Service<'a> {
                 set.owner,
                 licences.join("; ")
             ));
+            let time = self.patience(&addresses).filter(|_| !self.announced);
+            if let Some(time) = time {
+                self.talk.say(&format!("  {}, {time}", size(bytes)));
+            }
         }
         for (a, source) in archives {
             // (every member that the table knows of, so that it is fetched once)

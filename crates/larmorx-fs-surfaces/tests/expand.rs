@@ -3,7 +3,9 @@
 //! `validation/investigations/freesurfer-cleanroom-expand/golden.py` runs FreeSurfer's program on them), one answer for every number of
 //! threads and every vector width.
 
+use std::io::Write;
 use std::path::Path;
+use std::sync::{Arc, Mutex};
 
 use larmorx_core::defects::UpstreamDefects::Reproduce;
 use larmorx_core::wide::{self, Width};
@@ -164,6 +166,11 @@ const CASES: &[(&str, &str)] = &[
 ];
 
 fn expanded(dir: &Path, words: &str, threads: usize) -> Vec<u8> {
+    told(dir, words, threads, Box::new(std::io::sink()))
+}
+
+/// The same, what the program prints into `out`.
+fn told(dir: &Path, words: &str, threads: usize, out: Box<dyn Write + Send>) -> Vec<u8> {
     let place = |w: &str| {
         if w.starts_with("lh.") || w.ends_with(".mgh") || w.ends_with(".label") {
             dir.join(w).to_str().unwrap().into()
@@ -173,8 +180,8 @@ fn expanded(dir: &Path, words: &str, threads: usize) -> Vec<u8> {
     };
     let args: Vec<Vec<u8>> = words.split(' ').map(place).collect();
     let env = Environment::from_pairs([("OMP_NUM_THREADS", &threads.to_string()[..])]);
-    let sink = || Box::new(std::io::sink());
-    let status = larmorx_fs_surfaces::run("mris_expand", &args, env, Reproduce, sink(), sink());
+    let sink = Box::new(std::io::sink());
+    let status = larmorx_fs_surfaces::run("mris_expand", &args, env, Reproduce, out, sink);
     assert_eq!(status.unwrap(), 0, "{words}");
     std::fs::read(dir.join("lh.out")).unwrap()
 }
@@ -216,4 +223,66 @@ fn every_way() {
         }
     }
     assert!(wrong.is_empty(), "\n{}", wrong.join("\n"));
+}
+
+/// What a program prints, kept.
+#[derive(Clone, Default)]
+struct Kept(Arc<Mutex<Vec<u8>>>);
+
+impl Write for Kept {
+    fn write(&mut self, b: &[u8]) -> std::io::Result<usize> {
+        self.0.lock().unwrap().write(b)
+    }
+    fn flush(&mut self) -> std::io::Result<()> {
+        Ok(())
+    }
+}
+
+/// `-v`: every term says what it does to one vertex, and the surface is the one of the call without it.
+#[test]
+fn one_vertex_told() {
+    let dir = tempfile::tempdir().unwrap();
+    let (at, faces) = surface(8);
+    for (name, b) in given(&at, &faces) {
+        std::fs::write(dir.path().join(name), b).unwrap();
+    }
+    for (words, lines) in [
+        (
+            "-convex 0.1 -spring_norm 0.1 -max_spring 0.05 -navgs 2 1 lh.a 0.5 lh.out",
+            &[
+                "v 40: moving outwards 0.50mm\n",
+                "v40, target - ",
+                "\nl_location: targ (",
+                "\nv 40 spring term:         (",
+                "\nv 40 convexity term: (",
+                "\nv 40 spring norm term: (",
+                "\nv 40 spring max term:     (",
+                "\nbefore averaging 2 times dot = ",
+            ][..],
+        ),
+        (
+            "-thickness -navgs 1 1 -intensity 90 t1.mgh lh.a 1 lh.out",
+            &[
+                "E_parallel: vno = 40, E = ",
+                "\nl_thick_parallel: v 40: E0=",
+                ", orig area ",
+                "v 40: thickness=",
+                "\nv 40: orig (",
+            ],
+        ),
+    ] {
+        let plain = expanded(dir.path(), words, 2);
+        let kept = Kept::default();
+        let watched = told(
+            dir.path(),
+            &format!("-v 40 {words}"),
+            2,
+            Box::new(kept.clone()),
+        );
+        assert!(positions(&plain) == positions(&watched), "{words}");
+        let text = String::from_utf8(kept.0.lock().unwrap().clone()).unwrap();
+        for line in lines {
+            assert!(text.contains(line), "{words}: {line:?} is not in\n{text}");
+        }
+    }
 }

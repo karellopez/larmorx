@@ -90,7 +90,7 @@ impl<'a> Early<'a> {
     }
 
     fn read(&self, name: &[u8]) -> Option<(Mri, i32)> {
-        self.quietly(|p| p.mri_read_whole(name))
+        self.quietly(|p| crate::volumes::read_whole(p, name))
     }
 
     fn read_surface(&self, name: &[u8]) -> Option<(Surface, Shape, i32)> {
@@ -113,7 +113,7 @@ impl<'a> Early<'a> {
             read.lock().unwrap_or_else(PoisonError::into_inner).take()
         });
         let Some((m, errno)) = read else {
-            return p.mri_read_whole(name);
+            return crate::volumes::read_whole(p, name);
         };
         p.errno = errno;
         Ok(Some(m))

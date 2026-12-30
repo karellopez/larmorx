@@ -21,6 +21,7 @@ standalone binary lists them and says they need this package. Data that a comman
 larmorx downloads (FreeSurfer's atlases) are fetched here too, before it runs.
 """
 
+import os
 import sys
 import sysconfig
 from collections.abc import Sequence
@@ -61,8 +62,18 @@ def run(argv: Sequence[str], *, implementation: str | None = None) -> int:
     needed = _core.cli_data_needed(argv)
     if needed is not None:
         _fetch_data(*needed)
+    if "recon-all" in argv[1:]:
+        # (it starts its workers with these words: a program run by its name would be Python here)
+        os.environ.setdefault("LARMORX_PROGRAM", own_program())
     code, _, _ = _core.cli_main(argv, _search_dirs(), implementation, stream=True)
     return code
+
+
+def own_program() -> str:
+    """How this larmorx is started again, its words parted by ``\\x1f``: the clean room of recon-all runs its programs in
+    processes of its own."""
+    words = "import sys; from larmorx.cli import main; sys.argv[0] = 'larmorx'; sys.exit(main())"
+    return "\x1f".join([sys.executable, "-P", "-c", words])
 
 
 def _fetch_data(what: str, folder: str, files: list[tuple[str, str, int, str]]) -> None:

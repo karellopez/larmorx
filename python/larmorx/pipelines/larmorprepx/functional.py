@@ -272,8 +272,10 @@ def process_run(
     cifti: OnCortex | None = None,
     surfaces: Sequence[SurfaceSpace] = (),
     level: str = "full",
+    facts: dict[str, Any] | None = None,
 ) -> dict[str, Path]:
-    """One run from the raw images to its files (by what they are). ``made``: the anatomy, as it was written;
+    """One run from the raw images to its files (by what they are). ``made``: the anatomy, as it was written; ``facts``: filled
+    with what no file of the output says (:func:`_facts`);
     ``native``: write the series in the run's own space; ``in_t1w``: in the T1w's; ``targets``: in these
     templates'; ``cifti``: write the run on the cortex and below it as a CIFTI file; ``surfaces``: on these surfaces of FreeSurfer's;
     ``level``: ``"minimal"`` stops after the fit, ``"resampling"`` after the run's own space."""
@@ -299,6 +301,8 @@ def process_run(
         cortex=made.cortex,
     )
     times = timing(about, options.slice_timing, options.slice_time_ref)
+    if facts is not None:
+        facts |= _facts(run, fit, fieldmap, times, jacobian, options)
     files = RunDerivatives(out, run, times, keep_echo=options.echo is not None)
     fit = files.fit(fit, fieldmap)
     if level == "minimal":
@@ -356,6 +360,51 @@ def process_run(
     )  # fmt: skip
     files.confounds(signals)
     return files.written
+
+
+#: The two ends of each axis of the scanner.
+_ENDS = (("Left", "Right"), ("Posterior", "Anterior"), ("Inferior", "Superior"))
+
+
+def _facts(
+    run: BoldRun, fit: BoldFit, fieldmap: Fieldmap | None, times: Mapping[str, Any], jacobian: bool, options: Options
+) -> dict[str, Any]:  # fmt: skip
+    """What the run's record says of it, for the report: how it was acquired, and what was chosen for it."""
+    from larmorx.io import load_nibabel
+    from larmorx.niworkflows import aff2axcodes
+
+    image, about = load_nibabel(run.file), run.metadata[0]
+    codes = "".join(aff2axcodes(np.asarray(image.affine)))
+    direction, words = about.get("PhaseEncodingDirection"), None
+    if direction:
+        end = codes["ijk".index(direction[0])]
+        far = next(a for a in _ENDS if end in (a[0][0], a[1][0]))
+        near, away = far if far[1][0] == end else far[::-1]
+        words = f"{away}-{near}" if direction.endswith("-") else f"{near}-{away}"
+    way = fit.coregistration
+    return {
+        "Orientation": codes,
+        "Volumes": int(np.asarray(image.data).shape[3]) if np.asarray(image.data).ndim > 3 else 1,
+        "RepetitionTime": about.get("RepetitionTime"),
+        "PhaseEncodingDirection": direction,
+        "PhaseEncoding": words,
+        "TotalReadoutTime": about.get("TotalReadoutTime"),
+        "EchoTimes": [m.get("EchoTime") for m in run.metadata],
+        "SingleBandReference": bool(run.sbref) and options.sbref,
+        "DummyScans": fit.reference.dummy_scans,
+        "DummyScansFound": fit.reference.detected,
+        "SliceTimingCorrected": bool(times.get("SliceTimingCorrected")),
+        "FieldMap": None if fieldmap is None else fieldmap.name,
+        "FieldMapMethod": None if fieldmap is None else fieldmap.method,
+        "BrightnessCorrected": jacobian,
+        "Registration": {
+            "Program": way.method,
+            "DegreesOfFreedom": options.dof,
+            "Cost": way.cost,
+            "FromFirstStep": None if way.distance is None else round(way.distance, 2),
+        },
+        "HeaderNote": fit.reference.header_note,
+    }
 
 
 def _on_surfaces(

@@ -236,6 +236,39 @@ def quiet_table(ctx: core.Context, program: str, rep: dict) -> dict | None:
     }  # fmt: skip
 
 
+#: Every step of one head's recon-all by both programs, one after the other, nothing else running on the machine, on 1, 4 and 8 threads.
+BOTH = "validation/investigations/freesurfer-recon-all-times/ds000005-sub-01.csv"
+BOTH_DAY = "2026-12-28"
+
+
+def both_table(ctx: core.Context, program: str, rep: dict) -> dict | None:
+    """Both programs' times on a quiet machine, on the same numbers of threads, a row a recorded call; ``None`` without this program in them."""
+    import csv
+
+    path = ctx.repo / BOTH
+    with path.open(encoding="utf-8", newline="") as fp:
+        steps = [r for r in csv.DictReader(fp) if r["program"] == program]
+    if not steps:
+        return None
+    cases = [c for c in rep.get("cases", []) if c["id"].startswith(f"{QUIET_RUN}/")]
+    what = {int(c["id"].split("/", 1)[1].split("-")[0]): c["description"] for c in cases}
+    rows = []
+    for r in steps:
+        n = int(r["step"])
+        theirs, ours = ({t: float(r[f"{who}_{t}_s"]) for t in (1, 4, 8)} for who in ("freesurfer", "clean_room"))  # fmt: skip
+        rows.append({"head": what.get(n, program).removeprefix("recon-all's ").capitalize().split(":")[0], "sub": f"step {n}", "cells": [
+            *({"text": f"{v:.0f}" if v >= 100 else f"{v:.1f}"} for v in (*theirs.values(), *ours.values())),
+            *({"text": f"{theirs[t] / ours[t]:.0f} times" if ours[t] >= 0.5 else "–"} for t in (1, 8))]})  # fmt: skip
+    return {
+        "id": "quiet", "title": f"Seconds on a quiet machine, the clean room beside the original: FreeSurfer `{program}` {fs.VERSION}",
+        "columns": [{"label": "recon-all's call on ds000005"}, *({"label": x, "num": True} for x in (
+            "FreeSurfer, 1 thread", "4 threads", "8 threads", "clean room, 1 thread", "4 threads", "8 threads", "faster, on 1", "on 8"))],
+        "rows": rows,
+        "note": f"Seconds for the whole program on one machine (16 cores, AMD Ryzen 9 7945HX) with nothing else to do, {BOTH_DAY}: every step once, by FreeSurfer's program and by the clean room (its default mode) from the same files, on 1, 4 and 8 threads. "
+        "The times are taken to a tenth of a second, so no factor is given where the clean room needs less than half of one.",
+    }  # fmt: skip
+
+
 def heads_table(
     rep: dict,
     clean: dict | None,
@@ -293,8 +326,9 @@ def heads_table(
 
 
 def document(ctx: core.Context, tool: str, program: str, *, replica: str, clean: str, cases: list[dict], examples: list[dict], entries: list,
-             tables: list[dict], notes: dict | None = None) -> dict:  # fmt: skip
-    """The page's JSON. ``replica`` and ``clean``: the two records' names (no clean room yet: "")."""
+             tables: list[dict], notes: dict | None = None, both: bool = False) -> dict:  # fmt: skip
+    """The page's JSON. ``replica`` and ``clean``: the two records' names (no clean room yet: ""); ``both``: the times of
+    both programs on the quiet machine (:func:`both_table`) in place of the clean room's beside recon-all's own."""
     rep = load(ctx, replica)
     dated = {
         **rep,
@@ -303,7 +337,8 @@ def document(ctx: core.Context, tool: str, program: str, *, replica: str, clean:
     }
     records = source(ctx, replica, dated)
     impls = [implementation(cases, "replica", replica, program)]
-    if clean and (quiet := quiet_table(ctx, program, rep)):
+    times = both_table if both else quiet_table
+    if clean and (quiet := times(ctx, program, rep)):
         tables = [*tables, quiet]
     if clean:
         records += source(ctx, clean, load(ctx, clean))

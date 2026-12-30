@@ -26,7 +26,17 @@ The changes on `main` since 0.1.0rc1, for the next release.
   standard images that programs need are fetched by each program at its first use, or all at once by `larmorx fetch all`; `larmorx
   fetch` lists them with their sizes, owners and licences, `--check` computes every checksum again. A stopped download goes on
   where it ended, several programs may ask at once, `LARMORX_OFFLINE=1` forbids downloads. The standalone program fetches too
-  (until now the Python package alone did). FreeSurfer's 109 files of recon-all's classic stream are in it.
+  (until now the Python package alone did). FreeSurfer's 114 files of recon-all's classic stream are in it, and larmorprepx's 50
+  template files, each in one version of TemplateFlow's for good (TemplateFlow changes files under the same names; `--templates` takes
+  another folder's as they are). Where a server wants to be asked slowly, the first line says how long it takes.
+
+- **The scripts that `recon-all` starts, each one program** (`larmorx freesurfer rca-surfreg`, `label-cortex`, `mri_mergelabels`, `pctsurfcon`,
+  `vertexvol`, `seg2cc`, `mergeseg`, `fscalc`, `defect2seg`, `rca-base-init`, `rca-long-tp-init`, `longmc`, `make_upright`, `fslregister`, `mni152reg` and
+  the small ones beside them; [docs/api/freesurfer-scripts.md](docs/api/freesurfer-scripts.md)): clean rooms (`crates/larmorx-fs-scripts`), every option,
+  message and failure of FreeSurfer's scripts, no shell and no other program started. recon-all's calls on the recorded heads give FreeSurfer's files; by
+  default the registration to the folding atlas goes a faster way of its own, as near to FreeSurfer's as its own runs lie to each other. The atlases come from
+  larmorx's data cache where FreeSurfer is not installed. *Experimental*; on a quiet machine, one and eight threads: `rca-surfreg` 9.0 and 2.2 s (FreeSurfer
+  686 and 299 s), `defect2seg` 0.7 and 0.6 s (13 s), `seg2cc` 0.7 and 0.6 s (15 s).
 
 - **FreeSurfer's topology correction** (`larmorx freesurfer mris_fix_topology`, `lx.freesurfer.mris_fix_topology`
   ([docs/api/freesurfer-mris-fix-topology.md](docs/api/freesurfer-mris-fix-topology.md))): the holes and handles of the cortex's first
@@ -44,10 +54,9 @@ The changes on `main` since 0.1.0rc1, for the next release.
   same names in `lx.freesurfer`): the faces of a surface that cut each other found and moved apart, a map of them, the notches and the
   sharp folds; and the handles of a cortex's first surface cut open along loops of its own faces (recon-all's `-use-new-fixer`). Clean
   rooms (`crates/larmorx-fs-topology`), every option of FreeSurfer's programs. With `--upstream-defects reproduce` recon-all's calls of
-  the first give FreeSurfer's file; the second finds FreeSurfer's loops: on small surfaces the same bytes, on six whole hemispheres the
-  same faces and vertices within two last digits, on two others another loop at a few holes, within what another seed changes in FreeSurfer's
-  own surface. *Experimental*; first times on a busy machine: 0.1 to 2 s where FreeSurfer takes 2 to
-  57, and 6 to 24 s a hemisphere on four threads or eight where it takes 112 to 366.
+  the first give FreeSurfer's file; the second finds FreeSurfer's loops: on small surfaces and on eleven whole hemispheres of seven people every
+  file and every line the same. *Experimental*; the first takes 0.1 to 2 s where FreeSurfer takes 2 to 57 (a busy machine), the second
+  14.5, 6.9 and 5.5 s for a hemisphere on one, four and eight threads where it takes 90 (a quiet one).
 
 - **A surface registration of LARMORX's own**, in MSM's place: `larmorx surface register`,
   `lx.surface.register` ([docs/api/surface-register.md](docs/api/surface-register.md)). It lays a person's
@@ -251,9 +260,11 @@ The changes on `main` since 0.1.0rc1, for the next release.
 - **FreeSurfer's `mri_surf2surf`** (`larmorx freesurfer mri_surf2surf`, `lx.freesurfer.mri_surf2surf`): a clean room of the program that takes values from one person's
   cortex to another's or to `fsaverage` and smooths them there: FreeSurfer's values and lines, ten to thirty times faster on as many threads.
 - **FreeSurfer's `mri_vol2surf`** (`larmorx freesurfer mri_vol2surf`, `lx.freesurfer.mri_vol2surf`): a clean room of the program fMRIPrep samples every
-  functional series with: FreeSurfer's values and lines, a whole series five times faster on one thread and some twenty times on eight.
+  functional series with: FreeSurfer's values and lines, a whole series five times faster on one thread and some twenty times on eight. A long series goes by as a stream on any number of
+  threads: a tenth of FreeSurfer's memory for the largest one measured.
 - **FreeSurfer's `bbregister`** (`larmorx freesurfer bbregister`, `lx.freesurfer.bbregister`): a clean room of the script fMRIPrep registers every
-  functional series with: FreeSurfer's files, log and lines, the steps as functions of one program, about thirty times faster on one thread.
+  functional series with: FreeSurfer's files, log and lines, the steps as functions of one program, about thirty times faster on one thread. `--init-fsl` begins with larmorx's own FLIRT,
+  no FSL needed.
 - **FreeSurfer's `tkregister2_cmdl`** (`larmorx freesurfer tkregister2_cmdl`, `lx.freesurfer.tkregister2_cmdl`): a clean room under Apache-2.0 (FreeSurfer's
   own is for non-commercial use): registrations read, made and written in FreeSurfer's, FSL's and MNI's forms.
 - **FreeSurfer's `mris_inflate`** (`larmorx freesurfer mris_inflate`, `lx.freesurfer.mris_inflate`): the first clean room
@@ -309,8 +320,11 @@ The changes on `main` since 0.1.0rc1, for the next release.
   ventricles by an atlas): every option of `mri_fill` is there now. A subsampled robust registration (`--subsample`, sMRIPrep's and
   recon-all's call for several T1-weighted images) takes each voxel's own place, which FreeSurfer halves (FS-1062).
 - **FreeSurfer's `mri_watershed`** (`larmorx freesurfer mri_watershed`, `lx.freesurfer.mri_watershed`): a clean room of recon-all's skull strip,
-  with FreeSurfer's brain, voxel for voxel, its surfaces of the skull and the scalp and its tissue labels, six times faster and in a quarter of
-  its memory.
+  with FreeSurfer's brain, voxel for voxel, its surfaces of the skull and the scalp and its tissue labels, five to seven times faster and in a third of
+  its memory. A scanner's own file is stripped with its atlas in the right place (FS-1853).
+- **FreeSurfer's `mri_segstats`** works out a subject's brain volumes from its surfaces where `stats/brainvol.stats` is not there; **`mri_fill`** without a
+  segmentation cuts the pons where FreeSurfer does in every volume tried; **`mri_robust_register --cost NMI`** (`bbregister --init-rr`) takes a third of the time it
+  took, and `mri_mask -xform` a sixth.
 - **FreeSurfer's `mri_coreg`** (`larmorx freesurfer mri_coreg`): a clean room of the program that starts fMRIPrep's
   registration of a functional run to the anatomy, with FreeSurfer's registration, every number, in about a twenty-fifth of
   its time on the same count of threads. `mri_binarize --surf` writes GIFTI surfaces.
@@ -511,3 +525,9 @@ other records are the port's or the clean-room original's.
 
 [Unreleased]: https://github.com/karellopez/larmorx/compare/v0.1.0rc1...HEAD
 [0.1.0rc1]: https://github.com/karellopez/larmorx/releases/tag/v0.1.0rc1
+
+<!-- the eighth clean-room chain, relay 7: into "Unreleased" -->
+- `larmorx freesurfer recon-all` and `lx.freesurfer.recon_all` have a clean room of the script itself (`crates/larmorx-fs-recon`): the classic stream (`-no-v8`) of a whole head on larmorx's own programs with one command, a base and its time points, the second image, the expert options and the records of FreeSurfer's script. FreeSurfer 8's own stream and its networks are refused with a message that names the replica.
+
+<!-- the eighth clean-room chain, relay 8: into "Unreleased", after relay 7's line -->
+- recon-all's clean room runs a head's steps side by side: every step waits only for the files that it reads, the call's threads (`-openmp`) are shared by all that runs at once, and what is printed and logged keeps FreeSurfer's order. It needs no FreeSurfer on the computer: the files that it reads are fetched once into larmorx's data cache.

@@ -1,0 +1,1332 @@
+{
+ "environment": {
+  "cpu": "AMD Ryzen 9 7945HX with Radeon Graphics",
+  "larmorx": "0.1.0rc1",
+  "larmorx_commit": "d68339d442fc",
+  "larmorx_testdata_commit": "c9e326c56e38",
+  "logical_cpus": 32,
+  "os": "Linux-6.8.0-138-generic-x86_64-with-glibc2.35",
+  "packages": {
+   "numpy": "2.3.5"
+  },
+  "platform": "Linux x86_64",
+  "python": "3.12.16"
+ },
+ "oracle_cache": {
+  "differences": 0,
+  "fresh": {},
+  "location": "<workspace>/oracles/cache",
+  "mode": "use",
+  "ran": 0,
+  "saved_seconds": 0.0,
+  "served": 0
+ },
+ "reference": "FreeSurfer 8.2.0's script, with small stand-ins in the place of the programs, in a folder and a /tmp of its own",
+ "results": [
+  {
+   "case": "b",
+   "category": "calls",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "measured": {
+    "calls that differ": 0
+   },
+   "reason": "",
+   "reported": {
+    "how they compare": 3
+   },
+   "seconds": 4.114,
+   "status": "pass"
+  },
+  {
+   "case": "alone-01",
+   "category": "calls",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "measured": {
+    "calls that differ": 0
+   },
+   "reason": "",
+   "reported": {
+    "how they compare": 20
+   },
+   "seconds": 0.835,
+   "status": "pass"
+  },
+  {
+   "case": "alone-02",
+   "category": "calls",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "measured": {
+    "calls that differ": 0
+   },
+   "reason": "",
+   "reported": {
+    "how they compare": 20
+   },
+   "seconds": 0.851,
+   "status": "pass"
+  },
+  {
+   "case": "alone-03",
+   "category": "calls",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "measured": {
+    "calls that differ": 0
+   },
+   "reason": "",
+   "reported": {
+    "how they compare": 19
+   },
+   "seconds": 0.848,
+   "status": "pass"
+  },
+  {
+   "case": "alone-04",
+   "category": "calls",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "measured": {
+    "calls that differ": 0
+   },
+   "reason": "",
+   "reported": {
+    "how they compare": 19
+   },
+   "seconds": 0.754,
+   "status": "pass"
+  },
+  {
+   "case": "alone-05",
+   "category": "calls",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "measured": {
+    "calls that differ": 0
+   },
+   "reason": "",
+   "reported": {
+    "how they compare": 18
+   },
+   "seconds": 0.671,
+   "status": "pass"
+  },
+  {
+   "case": "alone-06",
+   "category": "calls",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "measured": {
+    "calls that differ": 0
+   },
+   "reason": "",
+   "reported": {
+    "how they compare": 19
+   },
+   "seconds": 0.795,
+   "status": "pass"
+  },
+  {
+   "case": "alone-07",
+   "category": "calls",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "measured": {
+    "calls that differ": 0
+   },
+   "reason": "",
+   "reported": {
+    "how they compare": 20
+   },
+   "seconds": 0.682,
+   "status": "pass"
+  },
+  {
+   "case": "alone-08",
+   "category": "calls",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "measured": {
+    "calls that differ": 0
+   },
+   "reason": "",
+   "reported": {
+    "how they compare": 20
+   },
+   "seconds": 0.674,
+   "status": "pass"
+  },
+  {
+   "case": "alone-09",
+   "category": "calls",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "measured": {
+    "calls that differ": 0
+   },
+   "reason": "",
+   "reported": {
+    "how they compare": 20
+   },
+   "seconds": 0.687,
+   "status": "pass"
+  },
+  {
+   "case": "alone-10",
+   "category": "calls",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "measured": {
+    "calls that differ": 0
+   },
+   "reason": "",
+   "reported": {
+    "how they compare": 20
+   },
+   "seconds": 0.674,
+   "status": "pass"
+  },
+  {
+   "case": "alone-11",
+   "category": "calls",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "measured": {
+    "calls that differ": 0
+   },
+   "reason": "",
+   "reported": {
+    "how they compare": 20
+   },
+   "seconds": 0.651,
+   "status": "pass"
+  },
+  {
+   "case": "alone-12",
+   "category": "calls",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "measured": {
+    "calls that differ": 0
+   },
+   "reason": "",
+   "reported": {
+    "how they compare": 19
+   },
+   "seconds": 0.791,
+   "status": "pass"
+  },
+  {
+   "case": "alone-13",
+   "category": "calls",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "measured": {
+    "calls that differ": 0
+   },
+   "reason": "",
+   "reported": {
+    "how they compare": 18
+   },
+   "seconds": 0.711,
+   "status": "pass"
+  },
+  {
+   "case": "alone-14",
+   "category": "calls",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "measured": {
+    "calls that differ": 0
+   },
+   "reason": "",
+   "reported": {
+    "how they compare": 15
+   },
+   "seconds": 0.739,
+   "status": "pass"
+  },
+  {
+   "case": "alone-15",
+   "category": "calls",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "measured": {
+    "calls that differ": 0
+   },
+   "reason": "",
+   "reported": {
+    "how they compare": 18
+   },
+   "seconds": 0.741,
+   "status": "pass"
+  },
+  {
+   "case": "alone-16",
+   "category": "calls",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "measured": {
+    "calls that differ": 0
+   },
+   "reason": "",
+   "reported": {
+    "how they compare": 18
+   },
+   "seconds": 0.669,
+   "status": "pass"
+  },
+  {
+   "case": "all2-01",
+   "category": "calls",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "measured": {
+    "calls that differ": 0
+   },
+   "reason": "",
+   "reported": {
+    "how they compare": 19
+   },
+   "seconds": 1.344,
+   "status": "pass"
+  },
+  {
+   "case": "all2-02",
+   "category": "calls",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "measured": {
+    "calls that differ": 0
+   },
+   "reason": "",
+   "reported": {
+    "how they compare": 19
+   },
+   "seconds": 1.202,
+   "status": "pass"
+  },
+  {
+   "case": "all2-03",
+   "category": "calls",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "measured": {
+    "calls that differ": 0
+   },
+   "reason": "",
+   "reported": {
+    "how they compare": 20
+   },
+   "seconds": 1.313,
+   "status": "pass"
+  },
+  {
+   "case": "all2-04",
+   "category": "calls",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "measured": {
+    "calls that differ": 0
+   },
+   "reason": "",
+   "reported": {
+    "how they compare": 17
+   },
+   "seconds": 1.039,
+   "status": "pass"
+  },
+  {
+   "case": "all2-05",
+   "category": "calls",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "measured": {
+    "calls that differ": 0
+   },
+   "reason": "",
+   "reported": {
+    "how they compare": 19
+   },
+   "seconds": 1.152,
+   "status": "pass"
+  },
+  {
+   "case": "all2-06",
+   "category": "calls",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "measured": {
+    "calls that differ": 0
+   },
+   "reason": "",
+   "reported": {
+    "how they compare": 16
+   },
+   "seconds": 1.283,
+   "status": "pass"
+  },
+  {
+   "case": "all2-07",
+   "category": "calls",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "measured": {
+    "calls that differ": 0
+   },
+   "reason": "",
+   "reported": {
+    "how they compare": 20
+   },
+   "seconds": 1.328,
+   "status": "pass"
+  },
+  {
+   "case": "all2-08",
+   "category": "calls",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "measured": {
+    "calls that differ": 0
+   },
+   "reason": "",
+   "reported": {
+    "how they compare": 20
+   },
+   "seconds": 1.261,
+   "status": "pass"
+  },
+  {
+   "case": "all2-09",
+   "category": "calls",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "measured": {
+    "calls that differ": 0
+   },
+   "reason": "",
+   "reported": {
+    "how they compare": 20
+   },
+   "seconds": 1.353,
+   "status": "pass"
+  },
+  {
+   "case": "all2-10",
+   "category": "calls",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "measured": {
+    "calls that differ": 0
+   },
+   "reason": "",
+   "reported": {
+    "how they compare": 20
+   },
+   "seconds": 1.35,
+   "status": "pass"
+  },
+  {
+   "case": "all2-11",
+   "category": "calls",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "measured": {
+    "calls that differ": 0
+   },
+   "reason": "",
+   "reported": {
+    "how they compare": 19
+   },
+   "seconds": 1.311,
+   "status": "pass"
+  },
+  {
+   "case": "all2-12",
+   "category": "calls",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "measured": {
+    "calls that differ": 0
+   },
+   "reason": "",
+   "reported": {
+    "how they compare": 18
+   },
+   "seconds": 1.291,
+   "status": "pass"
+  },
+  {
+   "case": "all2-13",
+   "category": "calls",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "measured": {
+    "calls that differ": 0
+   },
+   "reason": "",
+   "reported": {
+    "how they compare": 15
+   },
+   "seconds": 1.167,
+   "status": "pass"
+  },
+  {
+   "case": "all2-14",
+   "category": "calls",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "measured": {
+    "calls that differ": 0
+   },
+   "reason": "",
+   "reported": {
+    "how they compare": 18
+   },
+   "seconds": 1.173,
+   "status": "pass"
+  },
+  {
+   "case": "all2-15",
+   "category": "calls",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "measured": {
+    "calls that differ": 0
+   },
+   "reason": "",
+   "reported": {
+    "how they compare": 16
+   },
+   "seconds": 1.111,
+   "status": "pass"
+  },
+  {
+   "case": "p3-01",
+   "category": "calls",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "measured": {
+    "calls that differ": 0
+   },
+   "reason": "",
+   "reported": {
+    "how they compare": 20
+   },
+   "seconds": 0.987,
+   "status": "pass"
+  },
+  {
+   "case": "p3-02",
+   "category": "calls",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "measured": {
+    "calls that differ": 0
+   },
+   "reason": "",
+   "reported": {
+    "how they compare": 6
+   },
+   "seconds": 0.242,
+   "status": "pass"
+  },
+  {
+   "case": "p4",
+   "category": "calls",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "measured": {
+    "calls that differ": 0
+   },
+   "reason": "",
+   "reported": {
+    "how they compare": 7
+   },
+   "seconds": 0.594,
+   "status": "pass"
+  },
+  {
+   "case": "p5",
+   "category": "calls",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "measured": {
+    "calls that differ": 0
+   },
+   "reason": "",
+   "reported": {
+    "how they compare": 17
+   },
+   "seconds": 3.854,
+   "status": "pass"
+  },
+  {
+   "case": "p6",
+   "category": "calls",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "measured": {
+    "calls that differ": 0
+   },
+   "reason": "",
+   "reported": {
+    "how they compare": 12
+   },
+   "seconds": 9.835,
+   "status": "pass"
+  },
+  {
+   "case": "p7-01",
+   "category": "calls",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "measured": {
+    "calls that differ": 0
+   },
+   "reason": "",
+   "reported": {
+    "how they compare": 18
+   },
+   "seconds": 4.019,
+   "status": "pass"
+  },
+  {
+   "case": "p7-02",
+   "category": "calls",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "measured": {
+    "calls that differ": 0
+   },
+   "reason": "",
+   "reported": {
+    "how they compare": 20
+   },
+   "seconds": 7.112,
+   "status": "pass"
+  },
+  {
+   "case": "p7-03",
+   "category": "calls",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "measured": {
+    "calls that differ": 0
+   },
+   "reason": "",
+   "reported": {
+    "how they compare": 6
+   },
+   "seconds": 1.417,
+   "status": "pass"
+  },
+  {
+   "case": "p8-01",
+   "category": "calls",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "measured": {
+    "calls that differ": 0
+   },
+   "reason": "",
+   "reported": {
+    "how they compare": 17
+   },
+   "seconds": 2.287,
+   "status": "pass"
+  },
+  {
+   "case": "p8-02",
+   "category": "calls",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "measured": {
+    "calls that differ": 0
+   },
+   "reason": "",
+   "reported": {
+    "how they compare": 2
+   },
+   "seconds": 0.332,
+   "status": "pass"
+  },
+  {
+   "case": "p9",
+   "category": "calls",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "measured": {
+    "calls that differ": 0
+   },
+   "reason": "",
+   "reported": {
+    "how they compare": 13
+   },
+   "seconds": 1.354,
+   "status": "pass"
+  },
+  {
+   "case": "age-01",
+   "category": "calls",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "measured": {
+    "calls that differ": 0
+   },
+   "reason": "",
+   "reported": {
+    "how they compare": 20
+   },
+   "seconds": 2.981,
+   "status": "pass"
+  },
+  {
+   "case": "age-02",
+   "category": "calls",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "measured": {
+    "calls that differ": 0
+   },
+   "reason": "",
+   "reported": {
+    "how they compare": 20
+   },
+   "seconds": 2.308,
+   "status": "pass"
+  },
+  {
+   "case": "age-03",
+   "category": "calls",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "measured": {
+    "calls that differ": 0
+   },
+   "reason": "",
+   "reported": {
+    "how they compare": 20
+   },
+   "seconds": 2.736,
+   "status": "pass"
+  },
+  {
+   "case": "age-04",
+   "category": "calls",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "measured": {
+    "calls that differ": 0
+   },
+   "reason": "",
+   "reported": {
+    "how they compare": 1
+   },
+   "seconds": 0.15,
+   "status": "pass"
+  },
+  {
+   "case": "rec",
+   "category": "calls",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "measured": {
+    "calls that differ": 0
+   },
+   "reason": "",
+   "reported": {
+    "how they compare": 7
+   },
+   "seconds": 1.177,
+   "status": "pass"
+  },
+  {
+   "case": "ref-01",
+   "category": "calls",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "measured": {
+    "calls that differ": 0
+   },
+   "reason": "",
+   "reported": {
+    "how they compare": 17
+   },
+   "seconds": 0.687,
+   "status": "pass"
+  },
+  {
+   "case": "ref-02",
+   "category": "calls",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "measured": {
+    "calls that differ": 0
+   },
+   "reason": "",
+   "reported": {
+    "how they compare": 18
+   },
+   "seconds": 5.054,
+   "status": "pass"
+  },
+  {
+   "case": "ref-03",
+   "category": "calls",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "measured": {
+    "calls that differ": 0
+   },
+   "reason": "",
+   "reported": {
+    "how they compare": 13
+   },
+   "seconds": 2.782,
+   "status": "pass"
+  },
+  {
+   "case": "isr",
+   "category": "calls",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "measured": {
+    "calls that differ": 0
+   },
+   "reason": "",
+   "reported": {
+    "how they compare": 7
+   },
+   "seconds": 0.313,
+   "status": "pass"
+  },
+  {
+   "case": "fov",
+   "category": "calls",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "measured": {
+    "calls that differ": 0
+   },
+   "reason": "",
+   "reported": {
+    "how they compare": 15
+   },
+   "seconds": 6.244,
+   "status": "pass"
+  },
+  {
+   "case": "t2",
+   "category": "calls",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "measured": {
+    "calls that differ": 0
+   },
+   "reason": "",
+   "reported": {
+    "how they compare": 3
+   },
+   "seconds": 0.844,
+   "status": "pass"
+  },
+  {
+   "case": "rare-01",
+   "category": "calls",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "measured": {
+    "calls that differ": 0
+   },
+   "reason": "",
+   "reported": {
+    "how they compare": 14
+   },
+   "seconds": 2.583,
+   "status": "pass"
+  },
+  {
+   "case": "rare-02",
+   "category": "calls",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "measured": {
+    "calls that differ": 0
+   },
+   "reason": "",
+   "reported": {
+    "how they compare": 9
+   },
+   "seconds": 1.325,
+   "status": "pass"
+  },
+  {
+   "case": "recorded-ds000005-sub-01-classic",
+   "category": "recorded",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "measured": {
+    "commands of one list alone": 0
+   },
+   "reason": "",
+   "reported": {
+    "commands": 392
+   },
+   "seconds": 0.821,
+   "status": "pass"
+  },
+  {
+   "case": "recorded-ds000005-sub-01-classic-1thread",
+   "category": "recorded",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "measured": {
+    "commands of one list alone": 0
+   },
+   "reason": "",
+   "reported": {
+    "commands": 392
+   },
+   "seconds": 1.895,
+   "status": "pass"
+  },
+  {
+   "case": "recorded-ds000114-sub-01-classic-tp1",
+   "category": "recorded",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "measured": {
+    "commands of one list alone": 0
+   },
+   "reason": "",
+   "reported": {
+    "commands": 392
+   },
+   "seconds": 0.82,
+   "status": "pass"
+  },
+  {
+   "case": "recorded-ds000114-sub-01-classic-tp2",
+   "category": "recorded",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "measured": {
+    "commands of one list alone": 0
+   },
+   "reason": "",
+   "reported": {
+    "commands": 392
+   },
+   "seconds": 0.821,
+   "status": "pass"
+  },
+  {
+   "case": "recorded-ds000228-sub-pixar008-classic",
+   "category": "recorded",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "measured": {
+    "commands of one list alone": 0
+   },
+   "reason": "",
+   "reported": {
+    "commands": 392
+   },
+   "seconds": 0.823,
+   "status": "pass"
+  },
+  {
+   "case": "recorded-ds000228-sub-pixar008-classic-1thread",
+   "category": "recorded",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "measured": {
+    "commands of one list alone": 0
+   },
+   "reason": "",
+   "reported": {
+    "commands": 392
+   },
+   "seconds": 1.898,
+   "status": "pass"
+  },
+  {
+   "case": "recorded-ds000256-sub-CTS203-classic-t2pial",
+   "category": "recorded",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "measured": {
+    "commands of one list alone": 0
+   },
+   "reason": "",
+   "reported": {
+    "commands": 409
+   },
+   "seconds": 0.873,
+   "status": "pass"
+  },
+  {
+   "case": "recorded-ds002422-sub-02-classic",
+   "category": "recorded",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "measured": {
+    "commands of one list alone": 0
+   },
+   "reason": "",
+   "reported": {
+    "commands": 392
+   },
+   "seconds": 0.834,
+   "status": "pass"
+  },
+  {
+   "case": "recorded-ds002422-sub-02-classic-1thread",
+   "category": "recorded",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "measured": {
+    "commands of one list alone": 0
+   },
+   "reason": "",
+   "reported": {
+    "commands": 392
+   },
+   "seconds": 1.909,
+   "status": "pass"
+  },
+  {
+   "case": "recorded-ds004173-sub-603309-classic",
+   "category": "recorded",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "measured": {
+    "commands of one list alone": 0
+   },
+   "reason": "",
+   "reported": {
+    "commands": 392
+   },
+   "seconds": 0.825,
+   "status": "pass"
+  },
+  {
+   "case": "recorded-ds004173-sub-603309-classic-1thread",
+   "category": "recorded",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "measured": {
+    "commands of one list alone": 0
+   },
+   "reason": "",
+   "reported": {
+    "commands": 392
+   },
+   "seconds": 1.91,
+   "status": "pass"
+  },
+  {
+   "case": "recorded-ds005003-sub-RS001-classic",
+   "category": "recorded",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "measured": {
+    "commands of one list alone": 0
+   },
+   "reason": "",
+   "reported": {
+    "commands": 392
+   },
+   "seconds": 0.823,
+   "status": "pass"
+  },
+  {
+   "case": "recorded-ds005003-sub-RS001-classic-1thread",
+   "category": "recorded",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "measured": {
+    "commands of one list alone": 0
+   },
+   "reason": "",
+   "reported": {
+    "commands": 392
+   },
+   "seconds": 1.904,
+   "status": "pass"
+  },
+  {
+   "case": "recorded-ds005454-sub-16-classic",
+   "category": "recorded",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "measured": {
+    "commands of one list alone": 0
+   },
+   "reason": "",
+   "reported": {
+    "commands": 392
+   },
+   "seconds": 0.833,
+   "status": "pass"
+  },
+  {
+   "case": "recorded-ds005454-sub-16-classic-1thread",
+   "category": "recorded",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "measured": {
+    "commands of one list alone": 0
+   },
+   "reason": "",
+   "reported": {
+    "commands": 392
+   },
+   "seconds": 1.897,
+   "status": "pass"
+  },
+  {
+   "case": "random-standard-cross-1",
+   "category": "random",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "measured": {
+    "calls that differ": 0
+   },
+   "reason": "",
+   "reported": {
+    "how they compare": 25
+   },
+   "seconds": 4.929,
+   "status": "pass"
+  },
+  {
+   "case": "random-standard-cross-2",
+   "category": "random",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "measured": {
+    "calls that differ": 0
+   },
+   "reason": "",
+   "reported": {
+    "how they compare": 25
+   },
+   "seconds": 5.358,
+   "status": "pass"
+  },
+  {
+   "case": "random-standard-cross-3",
+   "category": "random",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "measured": {
+    "calls that differ": 0
+   },
+   "reason": "",
+   "reported": {
+    "how they compare": 25
+   },
+   "seconds": 5.871,
+   "status": "pass"
+  },
+  {
+   "case": "random-standard-cross-4",
+   "category": "random",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "measured": {
+    "calls that differ": 0
+   },
+   "reason": "",
+   "reported": {
+    "how they compare": 25
+   },
+   "seconds": 3.785,
+   "status": "pass"
+  },
+  {
+   "case": "random-standard-cross-5",
+   "category": "random",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "measured": {
+    "calls that differ": 0
+   },
+   "reason": "",
+   "reported": {
+    "how they compare": 25
+   },
+   "seconds": 5.202,
+   "status": "pass"
+  },
+  {
+   "case": "random-standard-long-1",
+   "category": "random",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "measured": {
+    "calls that differ": 0
+   },
+   "reason": "",
+   "reported": {
+    "how they compare": 25
+   },
+   "seconds": 6.858,
+   "status": "pass"
+  },
+  {
+   "case": "random-standard-long-2",
+   "category": "random",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "measured": {
+    "calls that differ": 0
+   },
+   "reason": "",
+   "reported": {
+    "how they compare": 25
+   },
+   "seconds": 8.842,
+   "status": "pass"
+  },
+  {
+   "case": "random-standard-long-3",
+   "category": "random",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "measured": {
+    "calls that differ": 0
+   },
+   "reason": "",
+   "reported": {
+    "how they compare": 25
+   },
+   "seconds": 7.597,
+   "status": "pass"
+  },
+  {
+   "case": "random-standard-long-4",
+   "category": "random",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "measured": {
+    "calls that differ": 0
+   },
+   "reason": "",
+   "reported": {
+    "how they compare": 25
+   },
+   "seconds": 7.352,
+   "status": "pass"
+  },
+  {
+   "case": "random-standard-long-5",
+   "category": "random",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "measured": {
+    "calls that differ": 0
+   },
+   "reason": "",
+   "reported": {
+    "how they compare": 25
+   },
+   "seconds": 9.966,
+   "status": "pass"
+  }
+ ],
+ "suite": "freesurfer-recon-all-clean-room",
+ "summary": {
+  "both-error": 0,
+  "expected-divergence": 0,
+  "fail": 0,
+  "pass": 81,
+  "skipped": 0
+ },
+ "tier": "standard"
+}

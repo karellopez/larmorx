@@ -299,10 +299,10 @@ These times are of an earlier build (2026-12-21). The present one (2026-12-30), 
 | Threads | the build of 2026-12-28 | larmorx, by default | larmorx, `reproduce` |
 |---|---|---|---|
 | 1 | 129 s | 68 s | 187 s |
-| 4 | 44 s | 27 s | 66 s |
-| 8 | 36 s | 24 s | 56 s |
+| 4 | 40 s | 24 s | 59 s |
+| 8 | 30 s | 19 s | 48 s |
 
-The time went from four places. A look at the nodes' places gives their energy and the direction of the next step in one
+Four things save the time. A look at the nodes' places gives their energy and the direction of the next step in one
 pass, as both need the same volumes and brightnesses. A search for a step's size tries several sizes in one pass: along a line the
 volume of a cell is a cubic, whose four numbers are made once. A direction that is smoothed over 6 or 13 nodes is made on a coarser grid, and a
 cubic spline puts the rest between, within 0.005 % of the full sum. And a step that is taken back keeps its direction for
@@ -316,5 +316,5 @@ The processor's widest vectors are used where they help (AVX2 on Intel and AMD p
 2017, AVX-512 on many newer ones). The program asks the processor once and takes the copy of its
 loops compiled for it; the result is the same bytes on all of them, and there is nothing to set.
 
-The clean room's peak memory is 876 MiB through the Python command, FreeSurfer's 1,277 MiB (recon-all's
-call at eight threads, shortened to one step per registration).
+The clean room's peak memory is 988 MiB for recon-all's whole call at eight threads (946 MiB at four). FreeSurfer's is
+1,277 MiB at eight threads, for the call shortened to one step per registration.

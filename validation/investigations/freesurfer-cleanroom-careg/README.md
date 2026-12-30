@@ -300,17 +300,17 @@ ds000005, four threads, the programs in turns on a busy machine (first estimates
 | Threads | relay 49's program | by default | with `reproduce` |
 |---|---|---|---|
 | 1 | 128.8 | 68.3 | 187.5 |
-| 4 (medians of 2) | 44.1 | 26.9 | 65.8 |
-| 8 (medians of 2) | 35.9 | 23.9 | 56.4 |
+| 4 (medians of 2) | 39.7 | 23.9 | 59.2 |
+| 8 (medians of 2) | 30.0 | 19.3 | 47.7 |
 
-(Load 10 to 17 beside them. FreeSurfer's program took 64 min on four threads on such a machine.)
+(Load 10 to 14 beside them; at a load of 20 to 25 four threads took 64.2 and 37.6 s. FreeSurfer's program took 64 min on four threads on such a machine.)
 
 What the quick way does otherwise, and what it brought: one pass for a place's energy and its direction (the next step begins where the last one's energy was
 looked for); the sizes of a search in one pass, a cell's volume along the line being a cubic in the size; the smoothness energy as `-2 sum d . (sum of the neighbours - 26 d)`, the
 direction's own sum; the smoothing of a direction on every fourth or second node, a cubic B-spline between them (within 5e-5 of the kernel's sum); moves in place; a direction kept when its step
 is taken back. The label term's classes are looked up where a half step of brightness has one winner for certain (both ways, the same answers).
 
-What the compiler does not say, found by measuring each kernel (`cargo test --release -p larmorx-fs-atlas --lib quick::tests::times -- --ignored --nocapture`): a closure
+The programs in turns: `tools/in_turns.py`; what the compiler made of a loop: `tools/kernels.py`. What the compiler does not say, found by measuring each kernel (`cargo test --release -p larmorx-fs-atlas --lib quick::tests::times -- --ignored --nocapture`): a closure
 given to an array's `map` or `from_fn` is a function of its own, compiled for every processor (three times slower kernels); `if x > c { x } else { c }` squared becomes two squares, of which one may be a
 denormal number (`max` does not); sums over sixteen lanes in single precision become vectors, comparisons gathered with `|` or counted in integers do not.
 

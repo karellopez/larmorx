@@ -3,7 +3,8 @@
 every file, with fMRIPrep's own spread for the same result where the recordings show it.
 
     whole_run.py measure PARTICIPANT OUTPUT --rows FILE [--heads FOLDER ...] [--average FSAVERAGE]
-    whole_run.py table FILE ... [--functional ROWS.jsonl]
+    whole_run.py spread PARTICIPANT OUTPUT ... --rows FILE
+    whole_run.py table FILE ... [--spread FILE ...]
 
 PARTICIPANT: ``ds000228-sub-pixar008``, one with a recorded run ``<PARTICIPANT>-surfaces``. OUTPUT: the command's folder. FILE: one JSON object a line, a
 result each: its ``distance`` from fMRIPrep's record and, for the anatomy, ``spread``, the same distance between every two of fMRIPrep's recordings of this
@@ -13,9 +14,12 @@ makes them of those recordings' T1w and brain (``larmorprepx-recon-all/reconstru
 The distances: of images 1 - r, of masks and labels 1 - Dice (the worst label), of transforms the mean movement of the brain's or a head's points (mm), of
 surfaces the mean distance from one to the other (mm), of maps on them 1 - r on fsaverage's vertices, of tables 1 - r of the worst main column.
 
-``table``: the results of several participants side by side as Markdown, what lies outside the spread in bold. ``--functional``: rows of
-``python -m larmorx_validation prep --steps bold-chain`` (docs/larmorprepx/comparison.md): each run made as fMRIPrep does it (replicas, errors kept) on
-fMRIPrep's own anatomy, where what is left are ANTs' threads: the functional files' spread; and with the defaults on that anatomy.
+``spread``: OUTPUT ... are what ``as_fmriprep.py`` made: what fMRIPrep with surfaces writes for this participant with 1, 2 and 8 threads (and the recorded run
+again, a control). Each file's distances between every two of these and the record; on fsLR between every two of these alone, whose way there is larmorprepx's own, as
+MSM is not there to be run again.
+
+``table``: the results of several participants side by side as Markdown: the distance, and in brackets the nearest and the furthest two of fMRIPrep's own (from
+``--spread`` where it has the file). Bold: further than fMRIPrep's own.
 """
 
 from __future__ import annotations
@@ -64,6 +68,8 @@ def distance(name: str, d: Difference) -> float | None:
             return float(n[key])
     if name.endswith("mask") or name.endswith("dseg"):
         each = n.get("dice_labels") or ({"mask": n["dice"]} if n.get("dice") is not None else {})
+        if len(each) > 3:  # FreeSurfer's structures and parcels: the smallest have some ten voxels
+            return 1 - float(np.mean(list(each.values())))
         return 1 - min(each.values()) if each else None
     if "ncc" in n and n["ncc"] is not None:
         return 1 - float(n["ncc"])
@@ -137,6 +143,29 @@ def _head(c: dict[str, Any]) -> dict[str, float]:
     return out
 
 
+def spread(participant: str, outputs: list[Path], rows: Path) -> None:
+    folder = root()
+    assert folder is not None
+    run = Recorded(f"{participant}-surfaces", folder.parent / YARDSTICK)
+    mask = run.derivative("*_desc-brain_mask.nii.gz")
+    record, made = _files(run.run.root / "out"), [_files(o) for o in outputs]
+    with rows.open("a", encoding="utf-8") as f:
+        for name in sorted(set(record).intersection(*made)):
+            if name.endswith(".json") or (name.endswith(".gii") and "space-fsLR_den" not in name):
+                continue
+            there = [m[name] for m in made]
+            if "space-fsLR" not in name:
+                there.insert(0, record[name])
+            pairs = {}
+            for i, j in combinations(range(len(there)), 2):
+                d = _measured(name, there[i], there[j], mask)
+                pairs[f"{i}-{j}"] = distance(name.split(".")[0], d)
+            row = {"participant": participant, "result": name, "pairs": pairs}
+            f.write(json.dumps(row) + "\n")
+            f.flush()
+            print(name, " ".join(f"{k}: {_number(v)}" for k, v in pairs.items()), flush=True)
+
+
 # ------------------------------------------------------------------------------------------------
 
 
@@ -145,52 +174,33 @@ def _number(v: float | None) -> str:
 
 
 def _run_of(name: str) -> tuple[str, str]:
-    """A functional file's run (``task_rest_run_01``, as the rows of the chain name it) and what it is."""
+    """A functional file's run (``task-rest_run-01``) and what it is."""
     words = name.split("_")
-    keys = ("ses-", "task-", "acq-", "dir-", "run-", "echo-")
-    of = [w for w in words if w.startswith(keys)]
-    return "_".join(of).replace("-", "_"), "_".join(w for w in words if w not in of)
+    of = [w for w in words if w.startswith(("ses-", "task-", "acq-", "dir-", "run-", "echo-"))]
+    return "_".join(of), "_".join(w for w in words if w not in of)
 
 
-def functional(path: Path) -> dict[tuple[str, str, str], tuple[float | None, float | None]]:
-    """Of each participant, run and file: the distance of fMRIPrep's own way and of the defaults, both on fMRIPrep's anatomy."""
-    found: dict[tuple[str, str, str], dict[str, float | None]] = {}
-    for line in path.read_text("utf-8").splitlines():
-        r = json.loads(line)
-        if r["step"] != "bold-chain":
-            continue
-        run, _, name = r["result"].partition(": ")
-        who = r["run"].removesuffix("-surfaces").removesuffix("-noreconall")
-        d = Difference(r["verdict"] == "exact", False, "", r["numbers"])
-        found.setdefault((who, run, name.split(".")[0] + (".json" if name.endswith(".json") else "")), {})[r["mode"]] = distance(name.split(".")[0], d)  # fmt: skip
-    return {k: (v.get("replica reproduce"), v.get("clean-room fix")) for k, v in found.items()}
-
-
-def table(files: list[Path], rows: Path | None) -> None:
+def table(files: list[Path], spreads: list[Path]) -> None:
     said = [json.loads(line) for f in files for line in f.read_text("utf-8").splitlines()]
-    known = functional(rows) if rows is not None else {}
+    known = {
+        (r["participant"], r["result"]): sorted(v for k, v in r["pairs"].items() if v is not None)
+        for f in spreads
+        for r in map(json.loads, f.read_text("utf-8").splitlines())
+    }
     who = list(dict.fromkeys(r["participant"] for r in said))
     lines: dict[str, dict[str, str]] = {}
     for r in said:
-        if "distance" not in r or r["result"].endswith(".json"):
+        if r.get("distance") is None or r["result"].endswith(".json"):
             continue
-        name, p = r["result"], r["participant"]
-        spread, d = r.get("spread") or [], r["distance"]
-        text = _number(d)
-        if name.startswith("freesurfer") or spread:
-            wide = max(spread) if spread else None
-            text += f" ({_number(min(spread))} to {_number(wide)})" if spread else ""
-            if wide is not None and d is not None and d > wide:
-                text = f"**{text}**"
-        else:
-            run, what = _run_of(name)
-            theirs, plain = known.get((p, run, what.split(".")[0]), (None, None))
-            if theirs is not None:
-                text += f" ({_number(theirs)}; {_number(plain)})"
-                text = f"**{text}**" if d is not None and d > theirs else text
-            name = what
-            text = f"{run}: {text}"
-        cell = lines.setdefault(name, {})
+        name, p, d = r["result"], r["participant"], r["distance"]
+        if r.get("numbers") and not r["exact"]:
+            d = distance(name.split(".")[0], Difference(False, False, "", r["numbers"]))
+        own = known.get((p, name)) or r.get("spread") or []
+        text = _number(d) + (f" ({_number(own[0])} to {_number(own[-1])})" if own else "")
+        text = f"**{text}**" if own and d > own[-1] else text
+        run, what = ("", name) if name.startswith("freesurfer") else _run_of(name)
+        cell = lines.setdefault(what if not run else f"functional: {what}", {})
+        text = f"{run}: {text}" if run else text
         cell[p] = f"{cell[p]}<br>{text}" if p in cell else text
     print("| Result | " + " | ".join(who) + " |\n|---|" + "---|" * len(who))
     for name, cells in lines.items():
@@ -208,12 +218,18 @@ def main() -> int:
     m.add_argument("--average", type=Path)
     t = sub.add_parser("table")
     t.add_argument("files", type=Path, nargs="+")
-    t.add_argument("--functional", type=Path)
+    t.add_argument("--spread", type=Path, nargs="*", default=[])
+    s = sub.add_parser("spread")
+    s.add_argument("participant")
+    s.add_argument("outputs", type=Path, nargs="+")
+    s.add_argument("--rows", type=Path, required=True)
     args = p.parse_args()
     if args.what == "measure":
         measure(args.participant, args.output, args.rows, args.heads, args.average)
+    elif args.what == "spread":
+        spread(args.participant, args.outputs, args.rows)
     else:
-        table(args.files, args.functional)
+        table(args.files, args.spread)
     return 0
 
 

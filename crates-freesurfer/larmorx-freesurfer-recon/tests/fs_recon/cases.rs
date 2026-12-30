@@ -3617,15 +3617,15 @@ pub fn quick(case: &Case, k: usize, n: usize) -> bool {
 /// not there.
 pub fn portable(case: &Case) -> bool {
     let has = |a: &str| case.args.iter().any(|x| x == a);
-    let system = case.files.iter().any(|f| f.0.contains("allowed-os"))
-        || case.env.iter().any(|v| v.0 == "SET_FS_CMD_TIMING");
+    let own = |f: &str| f.contains("allowed-os") || f == "bin/sbatch";
+    let system =
+        case.files.iter().any(|f| own(&f.0)) || case.env.iter().any(|v| v.0 == "SET_FS_CMD_TIMING");
     let link = ["-no-emreg", "-no-emreg-aseg", "-no-emreg-strip"]
         .iter()
         .any(|a| has(a));
     !(system
         || has("--test")
-        || (has("-sbatch")
-            && (has("-sbatch-account") || case.env.iter().any(|v| v.0 == "FS_SBATCH_ACCOUNT")))
+        || (has("-sbatch") && case.env.iter().any(|v| v.0 == "FS_SBATCH_ACCOUNT"))
         || has("-termscript")
         || has("-skip-nu-intensity-cor")
         || (has("-restart") && replaced(case))

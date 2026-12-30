@@ -26,7 +26,10 @@ use crate::descent::{
 };
 use crate::image::{convolve_axis_into, convolve_slowest_swapped, gaussian_kernel};
 use crate::reg::{D3, Energy, P3, Pool, Reg, Weights, total};
-use cells::{Cells, Displaced, Fill, FillLine, Finish, Gap, LineTask, Part, Slab, Task, Trial};
+use cells::{
+    Bend, BendFill, BendTask, Cells, Displaced, Fill, FillLine, Finish, Gap, LineTask, Part, Slab,
+    Task, Trial,
+};
 use larmorx_core::wide;
 use pull::{Likely, Places, Pull, Trials};
 use smoothing::Coarse;
@@ -52,6 +55,7 @@ pub struct Quick {
     bufs: smoothing::Bufs,
     tasks: Pool<Task>,
     line_tasks: Pool<LineTask>,
+    bend_tasks: Pool<BendTask>,
 }
 
 /// How the directions of a level are smoothed.
@@ -312,14 +316,14 @@ impl Reg<'_> {
         start: Energy,
     ) -> f64 {
         let pt = crate::prof::start();
-        let [_, b, c] = self.smoothness_line(g);
+        let bend = self.bend(g);
         crate::prof::add(4, pt);
         let pt = crate::prof::start();
         let mut line = Line {
             g,
             w: *w,
             start,
-            bend: [b, c],
+            bend,
             rule,
             tried: Vec::new(),
             tight: false,
@@ -403,6 +407,46 @@ impl Reg<'_> {
             eprintln!("trace quick {:?} best {:.12e}", line.tried.len(), best.0);
         }
         best.0
+    }
+
+    /// How the smoothness bends along `g`: `B` and `C` of its `A + 2 B t + C t^2`.
+    fn bend(&self, g: &[D3]) -> [f64; 2] {
+        let [nx, ny, nz] = self.dims;
+        let plane = ny * nz;
+        let chunk = slabs_a_task(nx);
+        let parts: Vec<Vec<[f64; 2]>> = (0..nx.div_ceil(chunk))
+            .into_par_iter()
+            .map(|c| {
+                let (x0, x1) = (c * chunk, ((c + 1) * chunk).min(nx));
+                let mut t = self.quick.bend_tasks.take(BendTask::default);
+                t.size([ny, nz]);
+                let mut out = Vec::with_capacity(x1 - x0);
+                for x in x0.saturating_sub(1)..=x1 {
+                    if x < nx {
+                        let r = x * plane..(x + 1) * plane;
+                        wide::run(BendFill {
+                            t: &mut t,
+                            p: &self.pos[r.clone()],
+                            orig: &self.orig[r.clone()],
+                            g: &g[r],
+                        });
+                    } else {
+                        t.past_the_last();
+                    }
+                    if x > x0 {
+                        let beside = [x > 1, x < nx];
+                        out.push(wide::run(Bend { t: &t, beside, ny }));
+                    }
+                }
+                self.quick.bend_tasks.put(t);
+                out
+            })
+            .collect();
+        let mut sums = [0.0; 2];
+        for s in parts.into_iter().flatten() {
+            sums = [sums[0] + s[0], sums[1] + s[1]];
+        }
+        sums
     }
 
     /// §4.7's rounds as they are written, but that one ends at its first rise.
@@ -682,14 +726,17 @@ impl Looked<'_, '_> {
     }
 
     /// Slab `x`'s likelihood with either marks; what it and the label term pull the nodes by, added to `out`.
-    fn pulls(&self, x: usize, mut out: [&mut [f32]; 3]) -> [f64; 2] {
+    fn pulls(&self, x: usize, out: &mut [f32]) -> [f64; 2] {
         let reg = self.reg;
-        let plane = reg.dims[1] * reg.dims[2];
+        let nz = reg.dims[2];
+        let plane = reg.dims[1] * nz;
         let slab = x * plane..(x + 1) * plane;
         if let Some((nodes, pulls)) = self.label {
             let first = nodes.partition_point(|&i| i < slab.start);
             for &i in nodes[first..].iter().take_while(|&&i| i < slab.end) {
-                out[1][i - slab.start] += pulls[i] as f32;
+                let at = i - slab.start;
+                // (the second component of the node's row)
+                out[(3 * (at / nz) + 1) * nz + at % nz] += pulls[i] as f32;
             }
         }
         wide::run(Pull {
@@ -702,7 +749,8 @@ impl Looked<'_, '_> {
             },
             marks: self.marks.map(|m| &m[slab.clone()]),
             weight: self.w.l_ll,
-            out: out.each_mut().map(|v| &mut v[..]),
+            out,
+            nz,
         })
     }
 }
@@ -818,11 +866,14 @@ mod tests {
                             }
                         }
                         let bend = reg.smoothness_line(&g);
+                        let quick = reg.bend(&g);
+                        near(quick[0], bend[1], 1e-9);
+                        near(quick[1], bend[2], 1e-9);
                         let mut line = Line {
                             g: &g,
                             w,
                             start: reg.looked_start(),
-                            bend: [bend[1], bend[2]],
+                            bend: quick,
                             rule: 0,
                             tried: Vec::new(),
                             tight: false,
@@ -942,6 +993,7 @@ mod tests {
                     nz,
                 });
             });
+            let mut pulls = vec![0.0f32; 3 * plane];
             let listed: usize = likely.iter().map(|l| l.at.len()).sum();
             show(&format!("pull ({listed} nodes)"), &mut |x| {
                 wide::run(Pull {
@@ -954,7 +1006,8 @@ mod tests {
                     },
                     marks: [&reg.label_node[slab(x)]; 2],
                     weight: 0.2,
-                    out: out.each_mut().map(|v| &mut v[..]),
+                    out: &mut pulls,
+                    nz,
                 });
             });
             let g = vec![[0.01f32, 0.02, -0.01]; plane];

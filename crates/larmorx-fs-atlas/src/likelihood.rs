@@ -76,9 +76,10 @@ impl Nodes {
     }
 
     /// Each slab's nodes, the label term's among them, for the quick way ([`crate::quick`]).
-    pub(crate) fn lists(&self) -> Vec<Likely> {
+    pub(crate) fn lists(&self, nz: usize) -> Vec<Likely> {
         let of = |nodes: &Vec<Node>| Likely {
             at: nodes.iter().map(|n| n.at).collect(),
+            to: (nodes.iter().map(|n| n.at + 2 * (n.at - n.at % nz as u32))).collect(),
             mean: nodes.iter().map(|n| n.mean).collect(),
             share: (nodes.iter().map(|n| (1.0 / f64::from(n.var)) as f32)).collect(),
             logdet: nodes.iter().map(|n| n.logdet).collect(),

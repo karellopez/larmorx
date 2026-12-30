@@ -412,7 +412,7 @@ impl<'a> Reg<'a> {
     }
 
     pub(crate) fn likelihood_lists(&self) -> Vec<Likely> {
-        self.likelihood.lists()
+        self.likelihood.lists(self.dims[2])
     }
 
     /// The direction's components before they are smoothed, and a buffer beside them.

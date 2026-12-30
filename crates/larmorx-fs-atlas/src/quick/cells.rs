@@ -22,23 +22,77 @@ use crate::reg::{D3, P3};
 
 const L: usize = 16;
 
-/// A field's three components, each a list.
-pub type C3<T> = [Vec<T>; 3];
+/// A slab's field of three components: a row of the first, the second and the third, then the next row's.
+///
+/// (A list a component would do for the arithmetic. But lists of a slab's size begin at the same place of a memory page
+/// each, so the same row of a dozen of them would fall into the same few places of the processor's first cache and push
+/// each other out. Rows side by side do not, and `skip` sets a slab's apart from another's.)
+#[derive(Default)]
+pub struct Rows<T> {
+    v: Vec<T>,
+    skip: usize,
+    n: usize,
+}
 
-fn sized<T: Clone + Default>(v: &mut C3<T>, n: usize) {
-    for v in v {
-        v.resize(n, T::default());
+impl<T: Copy + Default> Rows<T> {
+    /// `rows` rows of `n` nodes, the `k`-th of a task's fields.
+    fn size(&mut self, rows: usize, n: usize, k: usize) {
+        self.n = n;
+        self.skip = (k * 5 % 16) * (256 / size_of::<T>());
+        self.v.resize(self.skip + 3 * rows * n, T::default());
+    }
+
+    #[inline(always)]
+    fn row(&self, y: usize) -> [&[T]; 3] {
+        let n = self.n;
+        let v = &self.v[self.skip + 3 * y * n..][..3 * n];
+        [&v[..n], &v[n..2 * n], &v[2 * n..]]
+    }
+
+    #[inline(always)]
+    fn row_mut(&mut self, y: usize) -> [&mut [T]; 3] {
+        let n = self.n;
+        three(&mut self.v[self.skip + 3 * y * n..][..3 * n], n)
+    }
+
+    /// Row `y`'s three components in one.
+    #[inline(always)]
+    fn whole(&self, y: usize) -> &[T] {
+        &self.v[self.skip + 3 * y * self.n..][..3 * self.n]
+    }
+
+    #[inline(always)]
+    fn whole_mut(&mut self, y: usize) -> &mut [T] {
+        &mut self.v[self.skip + 3 * y * self.n..][..3 * self.n]
+    }
+
+    /// Row `y` and the one after it.
+    #[inline(always)]
+    fn two_rows(&mut self, y: usize) -> [[&mut [T]; 3]; 2] {
+        let n = self.n;
+        let (a, b) = self.v[self.skip + 3 * y * n..][..6 * n].split_at_mut(3 * n);
+        [three(a, n), three(b, n)]
+    }
+
+    /// All rows, from the first on.
+    fn all(&mut self) -> &mut [T] {
+        &mut self.v[self.skip..]
     }
 }
 
 #[inline(always)]
-fn row<T>(v: &C3<T>, at: usize, n: usize) -> [&[T]; 3] {
-    v.each_ref().map(|v| &v[at..at + n])
+fn three<T>(v: &mut [T], n: usize) -> [&mut [T]; 3] {
+    let (x, rest) = v.split_at_mut(n);
+    let (y, z) = rest.split_at_mut(n);
+    [x, y, z]
 }
 
+/// The components of a row `n` nodes long whose edges along itself are `z`: those from each node on (`from` 1), or
+/// those to each node (0). (The edge across a component's end belongs to no cell.)
 #[inline(always)]
-fn row_mut<T>(v: &mut C3<T>, at: usize, n: usize) -> [&mut [T]; 3] {
-    v.each_mut().map(|v| &mut v[at..at + n])
+fn along_row(z: &[f32], from: usize, n: usize) -> [&[f32]; 3] {
+    let z = &z[from..from + 3 * n];
+    [&z[..n], &z[n..2 * n], &z[2 * n..]]
 }
 
 /// Every cell's sharpness over its original volume, `k / o`, 0 where a node has no such cell: the first cells, the
@@ -89,16 +143,9 @@ fn components(g: &[D3], [x, y, z]: [&mut [f32]; 3]) {
     }
 }
 
-/// The edges between two rows of places.
+/// The edges between two rows of places, all components in one loop.
 #[inline(always)]
-fn edges(from: [&[f64]; 3], to: [&[f64]; 3], out: [&mut [f32]; 3]) {
-    for ((from, to), out) in from.into_iter().zip(to).zip(out) {
-        between(from, to, out);
-    }
-}
-
-#[inline(always)]
-fn between(from: &[f64], to: &[f64], out: &mut [f32]) {
+fn edges(from: &[f64], to: &[f64], out: &mut [f32]) {
     let n = out.len();
     let (from, to) = (&from[..n], &to[..n]);
     for i in 0..n {
@@ -107,13 +154,11 @@ fn between(from: &[f64], to: &[f64], out: &mut [f32]) {
 }
 
 #[inline(always)]
-fn differences(from: [&[f32]; 3], to: [&[f32]; 3], out: [&mut [f32]; 3]) {
-    for ((from, to), out) in from.into_iter().zip(to).zip(out) {
-        let n = out.len();
-        let (from, to) = (&from[..n], &to[..n]);
-        for i in 0..n {
-            out[i] = to[i] - from[i];
-        }
+fn differences(from: &[f32], to: &[f32], out: &mut [f32]) {
+    let n = out.len();
+    let (from, to) = (&from[..n], &to[..n]);
+    for i in 0..n {
+        out[i] = to[i] - from[i];
     }
 }
 
@@ -235,7 +280,8 @@ fn sixteen(
     for l in 0..L {
         // log(1 + e) = 2 atanh(e / (2 + e))
         let s = e[l] * two[l];
-        let root = if s > 1e-15 { s } else { 1e-15 };
+        // (`max`, not a choice: the compiler would square both and choose then)
+        let root = s.max(1e-15);
         let s2 = root * root;
         let top = 1.0 / 9.0 + s2 * (1.0 / 11.0 + s2 * (1.0 / 13.0));
         let low = 1.0 / 3.0 + s2 * (1.0 / 5.0 + s2 * (1.0 / 7.0 + s2 * top));
@@ -421,23 +467,22 @@ macro_rules! volumes_of {
 #[derive(Default)]
 pub struct Task {
     /// The places of the slab at hand and of the next one.
-    place: [C3<f64>; 2],
-    /// The edges from the slab before to this one.
-    x: C3<f32>,
-    /// The edges to the row before, to the next row; to the next slab; along the row (one before it first).
-    y: [C3<f32>; 2],
-    next: C3<f32>,
-    z: C3<f32>,
+    place: [Rows<f64>; 2],
+    /// The edges from the slab before to this one, from this one to the next.
+    x: [Rows<f32>; 2],
+    /// The edges from the row before, to the next row; along the row, the one to its first node before them.
+    y: [Rows<f32>; 2],
+    z: Vec<f32>,
     volume: Vec<f32>,
     w: Vec<f32>,
-    beside: C3<f32>,
+    beside: Rows<f32>,
     /// The directions of the slab before, of this one, of the next one, as far as their cells are visited.
-    acc: [C3<f32>; 3],
+    acc: [Rows<f32>; 3],
     /// The displacements of the slab before and of this one; the sums over a slab's nine nodes around each node: of the
     /// two slabs before and of this one.
-    d: [C3<f64>; 2],
-    around: [C3<f64>; 3],
-    z_sums: C3<f64>,
+    d: [Rows<f64>; 2],
+    around: [Rows<f64>; 3],
+    z_sums: Rows<f64>,
 }
 
 /// What a task does with a slab.
@@ -452,23 +497,19 @@ pub enum Part {
 
 impl Task {
     pub fn size(&mut self, [ny, nz]: [usize; 2]) {
-        let n = ny * nz;
-        for v in self
-            .place
-            .iter_mut()
-            .chain(&mut self.d)
-            .chain(&mut self.around)
-        {
-            sized(v, n);
+        let fields = self.place.iter_mut().chain(&mut self.d);
+        for (k, v) in fields.chain(&mut self.around).enumerate() {
+            v.size(ny, nz, k);
         }
-        for v in self.acc.iter_mut().chain([&mut self.x]) {
-            sized(v, n);
+        for (k, v) in self.acc.iter_mut().chain(&mut self.x).enumerate() {
+            v.size(ny, nz, k + 7);
         }
-        sized(&mut self.z_sums, 3 * nz);
-        let rows = self.y.iter_mut();
-        for v in rows.chain([&mut self.next, &mut self.z, &mut self.beside]) {
-            sized(v, nz + 1);
+        self.z_sums.size(3, nz, 11);
+        for (k, v) in self.y.iter_mut().enumerate() {
+            v.size(1, nz, k + 12);
         }
+        self.beside.size(1, nz + 1, 14);
+        self.z.resize(3 * nz + 1, 0.0);
         for v in [&mut self.volume, &mut self.w] {
             v.resize(nz, 0.0);
         }
@@ -476,20 +517,21 @@ impl Task {
 
     /// The grid's first slab takes nothing from one before it.
     pub fn nothing_before(&mut self) {
-        self.acc[1].iter_mut().for_each(|v| v.fill(0.0));
+        self.acc[1].all().fill(0.0);
     }
 
     /// The slab done moves on: the next one is at hand.
     pub fn turn(&mut self) {
         self.place.swap(0, 1);
+        self.x.swap(0, 1);
         self.d.swap(0, 1);
         self.around.rotate_left(1);
         self.acc.rotate_left(1);
     }
 
     /// The directions of the slab before the one at hand, for the terms that add to them by node.
-    pub fn directions(&mut self) -> [&mut [f32]; 3] {
-        self.acc[0].each_mut().map(|v| &mut v[..])
+    pub fn directions(&mut self) -> &mut [f32] {
+        self.acc[0].all()
     }
 }
 
@@ -505,8 +547,10 @@ impl Kernel for Fill<'_> {
 
     #[inline(always)]
     fn run<const BYTES: usize>(self) {
-        let to = self.t.place[self.which].each_mut().map(|v| &mut v[..]);
-        places(self.p, to);
+        let to = &mut self.t.place[self.which];
+        for (y, p) in self.p.chunks_exact(to.n).enumerate() {
+            places(p, to.row_mut(y));
+        }
     }
 }
 
@@ -539,61 +583,51 @@ impl Kernel for Slab<'_> {
         let what = if own { For::Both } else { For::Direction };
         let [before_acc, acc, next_acc] = &mut t.acc;
         for y in 0..ny {
-            let r = y * nz;
             let at = (x * ny + y) * nz;
             // the row's edges: along it, to the next row, to the next slab
-            let place = row(&t.place[0], r, nz);
-            for v in &mut t.z {
-                (v[0], v[nz]) = (0.0, 0.0);
-            }
-            let [here, next] = neighbours(place);
-            edges(here, next, row_mut(&mut t.z, 1, nz - 1));
+            let place = t.place[0].whole(y);
+            edges(&place[..3 * nz - 1], &place[1..], &mut t.z[1..3 * nz]);
             t.y.swap(0, 1);
             if y + 1 < ny {
-                let below = row(&t.place[0], r + nz, nz);
-                edges(place, below, row_mut(&mut t.y[1], 0, nz));
+                edges(place, t.place[0].whole(y + 1), t.y[1].whole_mut(0));
             }
             if part != Part::After && x + 1 < nx {
-                let beside = row(&t.place[1], r, nz);
-                edges(place, beside, row_mut(&mut t.next, 0, nz));
+                edges(place, t.place[1].whole(y), t.x[1].whole_mut(y));
             }
             // the second cells: from the nodes before to this one
             if part != Part::Before && x > 0 && y > 0 {
                 let share = &cells.second[at..at + nz];
-                let e = [row(&t.x, r, nz), row(&t.y[0], 0, nz), row(&t.z, 0, nz)];
+                let e = [t.x[0].row(y), t.y[0].row(0), along_row(&t.z, 0, nz)];
                 volumes_of!(BYTES, e, share, &mut t.volume);
                 let how = (what, weight, 200.0);
                 barriers(&t.volume, share, how, &mut t.w, &mut sums);
-                let mut beside = row_mut(before_acc, r, nz);
+                let mut beside = before_acc.row_mut(y);
                 if after {
                     whole_row!(BYTES, second_beside([e[1], e[2]], &t.w, &mut beside));
                 } else {
-                    let [ax, ay, az] = acc.each_mut().map(|v| v[r - nz..r + nz].split_at_mut(nz));
-                    let (mut above, mut own) = ([ax.0, ay.0, az.0], [ax.1, ay.1, az.1]);
-                    let mut back = row_mut(&mut t.beside, 0, nz);
+                    let [mut above, mut own] = acc.two_rows(y - 1);
+                    let mut back = t.beside.row_mut(0);
                     whole_row!(
                         BYTES,
                         second_parts(e, &t.w, &mut own, &mut above, &mut beside, &mut back)
                     );
                     for (own, back) in own.into_iter().zip(back) {
-                        take_away(&mut own[..nz - 1], &back[1..]);
+                        take_away(&mut own[..nz - 1], &back[1..nz]);
                     }
                 }
             }
             // the first ones: from this node to the ones after it
             if part != Part::After && x + 1 < nx {
-                let mut beside = row_mut(next_acc, r, nz);
+                let mut beside = next_acc.row_mut(y);
                 if y + 1 < ny {
                     let share = &cells.first[at..at + nz];
-                    let e = [row(&t.next, 0, nz), row(&t.y[1], 0, nz), row(&t.z, 1, nz)];
+                    let e = [t.x[1].row(y), t.y[1].row(0), along_row(&t.z, 1, nz)];
                     volumes_of!(BYTES, e, share, &mut t.volume);
                     let how = (what, weight, 0.0);
                     barriers(&t.volume, share, how, &mut t.w, &mut sums);
                     if own {
-                        let [ax, ay, az] =
-                            acc.each_mut().map(|v| v[r..r + 2 * nz].split_at_mut(nz));
-                        let (mut own, mut below) = ([ax.0, ay.0, az.0], [ax.1, ay.1, az.1]);
-                        let mut forth = row_mut(&mut t.beside, 0, nz + 1);
+                        let [mut own, mut below] = acc.two_rows(y);
+                        let mut forth = t.beside.row_mut(0);
                         whole_row!(
                             BYTES,
                             first_parts(e, &t.w, &mut own, &mut below, &mut beside, &mut forth)
@@ -606,9 +640,6 @@ impl Kernel for Slab<'_> {
                     }
                 } else {
                     beside.into_iter().for_each(|v| v.fill(0.0));
-                }
-                for (x, next) in row_mut(&mut t.x, r, nz).into_iter().zip(&t.next) {
-                    x.copy_from_slice(&next[..nz]);
                 }
             }
         }
@@ -654,14 +685,11 @@ impl Kernel for Displaced<'_> {
             orig,
             dims: [ny, nz],
         } = self;
-        {
-            let [x, y, z] = t.place[0].each_ref().map(|v| &v[..]);
-            let [dx, dy, dz] = t.d[1].each_mut().map(|v| &mut v[..]);
-            displaced([x, y, z], orig, dx, dy, dz);
+        for (y, orig) in orig.chunks_exact(nz).enumerate() {
+            let [dx, dy, dz] = t.d[1].row_mut(y);
+            displaced(t.place[0].row(y), orig, dx, dy, dz);
         }
-        for a in 0..3 {
-            nine(&t.d[1][a], [ny, nz], &mut t.z_sums[a], &mut t.around[2][a]);
-        }
+        nine(&t.d[1], ny, &mut t.z_sums, &mut t.around[2]);
     }
 }
 
@@ -680,19 +708,22 @@ fn displaced([x, y, z]: [&[f64]; 3], orig: &[P3], dx: &mut [f64], dy: &mut [f64]
 /// The sums of `v` over the nine nodes of a slab around each (past the grid's faces the faces' own), with `three` for
 /// three rows' sums along themselves.
 #[inline(always)]
-fn nine(v: &[f64], [ny, nz]: [usize; 2], three: &mut [f64], out: &mut [f64]) {
-    let (mut before, rest) = three.split_at_mut(nz);
-    let (mut own, mut after) = rest.split_at_mut(nz);
-    along(&v[..nz], own);
-    before.copy_from_slice(own);
-    for (y, out) in out.chunks_exact_mut(nz).enumerate() {
+fn nine(v: &Rows<f64>, ny: usize, three: &mut Rows<f64>, out: &mut Rows<f64>) {
+    // the rows' sums stand at their number's rest by three
+    for (v, own) in v.row(0).into_iter().zip(three.row_mut(0)) {
+        along(v, own);
+    }
+    for y in 0..ny {
         if y + 1 < ny {
-            along(&v[(y + 1) * nz..(y + 2) * nz], after);
-        } else {
-            after.copy_from_slice(own);
+            for (v, next) in v.row(y + 1).into_iter().zip(three.row_mut((y + 1) % 3)) {
+                along(v, next);
+            }
         }
-        sum_of(before, own, after, out);
-        (before, own, after) = (own, after, before);
+        let before = three.row(y.saturating_sub(1) % 3);
+        let (own, after) = (three.row(y % 3), three.row((y + 1).min(ny - 1) % 3));
+        for (a, out) in out.row_mut(y).into_iter().enumerate() {
+            sum_of(before[a], own[a], after[a], out);
+        }
     }
 }
 
@@ -752,35 +783,36 @@ impl Kernel for Finish<'_> {
         ];
         let mut sum = [0.0f64; 8];
         let n = out[0].len();
-        for r in (0..n).step_by(nz) {
+        for (y, r) in (0..n).step_by(nz).enumerate() {
+            let [s0, s1, s2] = [around[0].row(y), around[1].row(y), around[2].row(y)];
+            let (d, acc) = (t.d[0].row(y), t.acc[0].row(y));
             for a in 0..3 {
-                let [s0, s1, s2] = around.map(|v| &v[a][r..r + nz]);
-                let (d, acc) = (&t.d[0][a][r..r + nz], &t.acc[0][a][r..r + nz]);
+                let out = &mut out[a][r..r + nz];
                 smoothed(
-                    s0,
-                    s1,
-                    s2,
-                    d,
-                    acc,
+                    [s0[a], s1[a], s2[a]],
+                    d[a],
+                    acc[a],
                     weight / 26.0,
-                    &mut out[a][r..r + nz],
+                    out,
                     &mut sum,
                 );
             }
-            let [x, y, z] = out.each_mut().map(|v| &mut v[r..r + nz]);
-            shorten(x, y, z, longest as f32);
+            let [x, y, z] = &mut out;
+            let r = r..r + nz;
+            shorten(
+                &mut x[r.clone()],
+                &mut y[r.clone()],
+                &mut z[r],
+                longest as f32,
+            );
         }
-        -2.0 * ((sum[0] + sum[1]) + (sum[2] + sum[3]) + ((sum[4] + sum[5]) + (sum[6] + sum[7])))
-            / 26.0
+        -2.0 / 26.0 * eight(&sum)
     }
 }
 
 #[inline(always)]
-#[allow(clippy::too_many_arguments)]
 fn smoothed(
-    s0: &[f64],
-    s1: &[f64],
-    s2: &[f64],
+    [s0, s1, s2]: [&[f64]; 3],
     d: &[f64],
     acc: &[f32],
     weight: f64,
@@ -793,16 +825,7 @@ fn smoothed(
         let off = (s0[i] + s1[i] + s2[i]) - 27.0 * d[i];
         out[i] = acc[i] + (weight * off) as f32;
     }
-    let whole = n - n % 8;
-    for i in (0..whole).step_by(8) {
-        for l in 0..8 {
-            let i = i + l;
-            sum[l] += d[i] * ((s0[i] + s1[i] + s2[i]) - 27.0 * d[i]);
-        }
-    }
-    for i in whole..n {
-        sum[i - whole] += d[i] * ((s0[i] + s1[i] + s2[i]) - 27.0 * d[i]);
-    }
+    product([s0, s1, s2], d, d, sum);
 }
 
 /// Directions longer than `longest` scaled to that length.
@@ -825,18 +848,157 @@ fn shorten(x: &mut [f32], y: &mut [f32], z: &mut [f32], longest: f32) {
     }
 }
 
+/// One task's memory for the smoothness along a line: the displacements and the direction of the slab before and of the
+/// one at hand, and their sums over nine nodes as in [`Task`].
+#[derive(Default)]
+pub struct BendTask {
+    v: [[Rows<f64>; 2]; 2],
+    around: [[Rows<f64>; 3]; 2],
+    z_sums: Rows<f64>,
+}
+
+impl BendTask {
+    pub fn size(&mut self, [ny, nz]: [usize; 2]) {
+        let fields = self.v.iter_mut().flatten();
+        for (k, v) in fields.chain(self.around.iter_mut().flatten()).enumerate() {
+            v.size(ny, nz, k);
+        }
+        self.z_sums.size(3, nz, 10);
+    }
+
+    /// No slab comes after the one at hand: it is the one before now.
+    pub fn past_the_last(&mut self) {
+        for v in &mut self.v {
+            v.swap(0, 1);
+        }
+        for v in &mut self.around {
+            v.rotate_left(1);
+        }
+    }
+}
+
+/// The slab with the places `p`, the first places `orig` and the directions `g` comes to hand; its sums over nine nodes.
+pub struct BendFill<'a> {
+    pub t: &'a mut BendTask,
+    pub p: &'a [P3],
+    pub orig: &'a [P3],
+    pub g: &'a [D3],
+}
+
+impl Kernel for BendFill<'_> {
+    type Out = ();
+
+    #[inline(always)]
+    fn run<const BYTES: usize>(self) {
+        let BendFill { t, p, orig, g } = self;
+        t.past_the_last();
+        let [d, line] = &mut t.v;
+        let n = d[1].n;
+        let rows = p
+            .chunks_exact(n)
+            .zip(orig.chunks_exact(n))
+            .zip(g.chunks_exact(n));
+        for (y, ((p, orig), g)) in rows.enumerate() {
+            let [x, y_, z] = d[1].row_mut(y);
+            apart(p, orig, x, y_, z);
+            let [x, y_, z] = line[1].row_mut(y);
+            in_double(g, x, y_, z);
+        }
+        let ny = p.len() / n;
+        nine(&d[1], ny, &mut t.z_sums, &mut t.around[0][2]);
+        nine(&line[1], ny, &mut t.z_sums, &mut t.around[1][2]);
+    }
+}
+
+#[inline(always)]
+fn apart(p: &[P3], orig: &[P3], x: &mut [f64], y: &mut [f64], z: &mut [f64]) {
+    let n = p.len();
+    let (orig, x, y, z) = (&orig[..n], &mut x[..n], &mut y[..n], &mut z[..n]);
+    for i in 0..n {
+        x[i] = p[i][0] - orig[i][0];
+        y[i] = p[i][1] - orig[i][1];
+        z[i] = p[i][2] - orig[i][2];
+    }
+}
+
+#[inline(always)]
+fn in_double(g: &[D3], x: &mut [f64], y: &mut [f64], z: &mut [f64]) {
+    let n = g.len();
+    let (x, y, z) = (&mut x[..n], &mut y[..n], &mut z[..n]);
+    for i in 0..n {
+        x[i] = f64::from(g[i][0]);
+        y[i] = f64::from(g[i][1]);
+        z[i] = f64::from(g[i][2]);
+    }
+}
+
+/// `B` and `C` of the slab before the one at hand, where the smoothness along `p + t g` is `A + 2 B t + C t^2`: by the
+/// product at the module's head, `B` is `-sum_i g_i . sum_q (d_q - d_i)`, `C` the same with `g` for `d`.
+pub struct Bend<'a> {
+    pub t: &'a BendTask,
+    pub beside: [bool; 2],
+    pub ny: usize,
+}
+
+impl Kernel for Bend<'_> {
+    type Out = [f64; 2];
+
+    #[inline(always)]
+    fn run<const BYTES: usize>(self) -> [f64; 2] {
+        let Bend { t, beside, ny } = self;
+        let mut out = [0.0; 2];
+        for (k, out) in out.iter_mut().enumerate() {
+            let a = &t.around[k];
+            let around = [
+                &a[usize::from(!beside[0])],
+                &a[1],
+                &a[if beside[1] { 2 } else { 1 }],
+            ];
+            let mut sum = [0.0f64; 8];
+            for y in 0..ny {
+                let s = [around[0].whole(y), around[1].whole(y), around[2].whole(y)];
+                product(s, t.v[k][0].whole(y), t.v[1][0].whole(y), &mut sum);
+            }
+            *out = -2.0 / 26.0 * eight(&sum);
+        }
+        out
+    }
+}
+
+/// Adds `g . (s0 + s1 + s2 - 27 v)`.
+#[inline(always)]
+fn product([s0, s1, s2]: [&[f64]; 3], v: &[f64], g: &[f64], sum: &mut [f64; 8]) {
+    let n = v.len();
+    let (s0, s1, s2, g) = (&s0[..n], &s1[..n], &s2[..n], &g[..n]);
+    let whole = n - n % 8;
+    for i in (0..whole).step_by(8) {
+        for l in 0..8 {
+            let i = i + l;
+            sum[l] += g[i] * ((s0[i] + s1[i] + s2[i]) - 27.0 * v[i]);
+        }
+    }
+    for i in whole..n {
+        sum[i - whole] += g[i] * ((s0[i] + s1[i] + s2[i]) - 27.0 * v[i]);
+    }
+}
+
+#[inline(always)]
+fn eight(s: &[f64; 8]) -> f64 {
+    ((s[0] + s[1]) + (s[2] + s[3])) + ((s[4] + s[5]) + (s[6] + s[7]))
+}
+
 // ------------------------------------------------------------------------------- along a line
 
 /// One task's memory for the cells along a line.
 #[derive(Default)]
 pub struct LineTask {
-    place: [C3<f64>; 2],
-    g: [C3<f32>; 2],
+    place: [Rows<f64>; 2],
+    g: [Rows<f32>; 2],
     /// The edges of the places and of the direction: to the next slab; in either slab to the next row and along the
     /// row.
-    x: [C3<f32>; 2],
-    y: [[C3<f32>; 2]; 2],
-    z: [C3<f32>; 2],
+    x: [Rows<f32>; 2],
+    y: [Rows<f32>; 2],
+    z: [Vec<f32>; 2],
     cubic: [Vec<f32>; 4],
     volume: Vec<f32>,
     w: Vec<f32>,
@@ -845,11 +1007,17 @@ pub struct LineTask {
 
 impl LineTask {
     pub fn size(&mut self, [ny, nz]: [usize; 2]) {
-        self.place.iter_mut().for_each(|v| sized(v, ny * nz));
-        self.g.iter_mut().for_each(|v| sized(v, ny * nz));
-        let rows = self.x.iter_mut().chain(&mut self.z);
-        for v in rows.chain(self.y.iter_mut().flatten()) {
-            sized(v, nz + 1);
+        for (k, v) in self.place.iter_mut().enumerate() {
+            v.size(ny, nz, k);
+        }
+        for (k, v) in self.g.iter_mut().enumerate() {
+            v.size(ny, nz, k + 2);
+        }
+        for (k, v) in self.x.iter_mut().chain(&mut self.y).enumerate() {
+            v.size(1, nz, k + 4);
+        }
+        for z in &mut self.z {
+            z.resize(3 * nz + 1, 0.0);
         }
         let more = [&mut self.volume, &mut self.w];
         for v in self.cubic.iter_mut().chain(more) {
@@ -877,8 +1045,12 @@ impl Kernel for FillLine<'_> {
     #[inline(always)]
     fn run<const BYTES: usize>(self) {
         let FillLine { t, which, p, g } = self;
-        places(p, t.place[which].each_mut().map(|v| &mut v[..]));
-        components(g, t.g[which].each_mut().map(|v| &mut v[..]));
+        let (place, line) = (&mut t.place[which], &mut t.g[which]);
+        let n = place.n;
+        for (y, (p, g)) in p.chunks_exact(n).zip(g.chunks_exact(n)).enumerate() {
+            places(p, place.row_mut(y));
+            components(g, line.row_mut(y));
+        }
     }
 }
 
@@ -901,22 +1073,11 @@ pub struct Gap<'a> {
     pub out: &'a mut [Trial],
 }
 
-/// A row's nodes but the last, and those after each.
+/// The edges between two rows, of the places and of the direction.
 #[inline(always)]
-fn neighbours<T>(v: [&[T]; 3]) -> [[&[T]; 3]; 2] {
-    [v.map(|v| &v[..v.len() - 1]), v.map(|v| &v[1..])]
-}
-
-/// The row's edges between two rows of places and of directions.
-#[inline(always)]
-fn both(
-    place: [[&[f64]; 3]; 2],
-    g: [[&[f32]; 3]; 2],
-    [p_out, g_out]: &mut [C3<f32>; 2],
-    [at, n]: [usize; 2],
-) {
-    edges(place[0], place[1], row_mut(p_out, at, n));
-    differences(g[0], g[1], row_mut(g_out, at, n));
+fn both(place: [&[f64]; 2], g: [&[f32]; 2], [p_out, g_out]: &mut [Rows<f32>; 2]) {
+    edges(place[0], place[1], p_out.whole_mut(0));
+    differences(g[0], g[1], g_out.whole_mut(0));
 }
 
 impl Kernel for Gap<'_> {
@@ -936,36 +1097,26 @@ impl Kernel for Gap<'_> {
         t.sums.clear();
         t.sums.resize(sizes.len(), Barriers::NONE);
         for y in 0..ny {
-            let r = y * nz;
-            let of = |s: usize, r: usize| (row(&t.place[s], r, nz), row(&t.g[s], r, nz));
-            let ((p0, g0), (p1, g1)) = (of(0, r), of(1, r));
-            both([p0, p1], [g0, g1], &mut t.x, [0, nz]);
+            let of = |s: usize, y: usize| (t.place[s].whole(y), t.g[s].whole(y));
+            let ((p0, g0), (p1, g1)) = (of(0, y), of(1, y));
+            both([p0, p1], [g0, g1], &mut t.x);
             for (second, share) in [(false, &cells.first), (true, &cells.second)] {
                 // (the first ones reach to the row below, the second ones come from the row above)
                 if (second && y == 0) || (!second && y + 1 == ny) {
                     continue;
                 }
-                let (s, from) = if second { (1, r - nz) } else { (0, r) };
+                let (s, from) = if second { (1, y - 1) } else { (0, y) };
                 let at = ((x + s) * ny + y) * nz;
                 let share = &share[at..at + nz];
-                let ((pa, ga), (pb, gb)) = (of(s, from), of(s, from + nz));
-                both([pa, pb], [ga, gb], &mut t.y[0], [0, nz]);
-                let (p, g) = of(s, r);
-                for v in t.z.iter_mut().flatten() {
-                    (v[0], v[nz]) = (0.0, 0.0);
-                }
-                both(neighbours(p), neighbours(g), &mut t.z, [1, nz - 1]);
+                let ((pa, ga), (pb, gb)) = (of(s, from), of(s, from + 1));
+                both([pa, pb], [ga, gb], &mut t.y);
+                let ((p, g), n) = (of(s, y), 3 * nz);
+                let [z, gz] = &mut t.z;
+                edges(&p[..n - 1], &p[1..], &mut z[1..n]);
+                differences(&g[..n - 1], &g[1..], &mut gz[1..n]);
                 let shift = usize::from(!second);
-                let e = [
-                    row(&t.x[0], 0, nz),
-                    row(&t.y[0][0], 0, nz),
-                    row(&t.z[0], shift, nz),
-                ];
-                let h = [
-                    row(&t.x[1], 0, nz),
-                    row(&t.y[0][1], 0, nz),
-                    row(&t.z[1], shift, nz),
-                ];
+                let e = [t.x[0].row(0), t.y[0].row(0), along_row(&t.z[0], shift, nz)];
+                let h = [t.x[1].row(0), t.y[1].row(0), along_row(&t.z[1], shift, nz)];
                 {
                     let [c0, c1, c2, c3] = &mut t.cubic;
                     let mut c = [&mut c0[..], &mut c1[..], &mut c2[..], &mut c3[..]];
@@ -1034,49 +1185,4 @@ fn may_fold([a, b, c, d]: [&[f32]; 4], share: &[f32], t: f32) -> bool {
         any |= (a[i] <= 1.001 * lost + 1e-5) & (share[i] != 0.0);
     }
     any
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use larmorx_core::wide;
-
-    struct Piece<'a>(usize, &'a [f32], &'a [f32], &'a mut [f32], &'a mut [f32]);
-    impl Kernel for Piece<'_> {
-        type Out = f64;
-        #[inline(always)]
-        fn run<const BYTES: usize>(self) -> f64 {
-            let Piece(k, v, share, e, w) = self;
-            let mut sums = Barriers::NONE;
-            match k {
-                0 => barriers(v, share, (For::Direction, 1.0, 0.0), w, &mut sums),
-                1 => barriers(v, share, (For::Energy, 1.0, 0.0), w, &mut sums),
-                2 => barriers(v, share, (For::Both, 1.0, 0.0), w, &mut sums),
-                _ => cubic_at([v, v, v, v], 0.3, e),
-            }
-            sums.total().0
-        }
-    }
-
-    #[test]
-    #[ignore = "a measure, not a test"]
-    fn pieces() {
-        let v: Vec<f32> = (0..128)
-            .map(|i| 8.0 + (i * 37 % 128) as f32 * 0.2)
-            .collect();
-        let far: Vec<f32> = v.iter().map(|v| v + 20.0).collect();
-        let share = vec![2.5f32; 128];
-        let (mut e, mut w) = (vec![0.0f32; 128], vec![0.0f32; 128]);
-        for (v, name) in [(&v, "near"), (&far, "far")] {
-            for k in 0..4 {
-                let t = std::time::Instant::now();
-                let mut s = 0.0;
-                for _ in 0..100_000 {
-                    s += wide::run(Piece(k, v, &share, &mut e, &mut w));
-                }
-                let each = t.elapsed().as_secs_f64() * 1e9 / 100_000.0 / 128.0;
-                eprintln!("{each:6.3} ns a node  piece {k} {name} {s:.1e}");
-            }
-        }
-    }
 }

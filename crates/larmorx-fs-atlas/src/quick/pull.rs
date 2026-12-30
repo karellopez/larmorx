@@ -19,6 +19,8 @@ pub const L: usize = 16;
 pub struct Likely {
     /// Their places in the slab.
     pub at: Vec<u32>,
+    /// Their places in a slab's rows of three components, one row after the other ([`crate::quick::cells::Rows`]).
+    pub to: Vec<u32>,
     pub mean: Vec<f32>,
     /// The variances' reciprocals.
     pub share: Vec<f32>,
@@ -264,7 +266,9 @@ pub struct Pull<'a> {
     pub places: Places<'a>,
     pub marks: [&'a [bool]; 2],
     pub weight: f64,
-    pub out: [&'a mut [f32]; 3],
+    pub out: &'a mut [f32],
+    /// The nodes of a row.
+    pub nz: usize,
 }
 
 impl Kernel for Pull<'_> {
@@ -279,7 +283,8 @@ impl Kernel for Pull<'_> {
             places,
             marks,
             weight,
-            out: [ox, oy, oz],
+            out,
+            nz,
         } = self;
         let (dims, step) = (image.dims, image.bytes_steps());
         let bytes = image.bytes().zip(blurred.bytes());
@@ -306,9 +311,10 @@ impl Kernel for Pull<'_> {
                         rest[s] += if marks[s][i] { 0.0 } else { e };
                     }
                     if !marks[1][i] {
-                        ox[i] += g[0];
-                        oy[i] += g[1];
-                        oz[i] += g[2];
+                        let to = n.to[k] as usize;
+                        out[to] += g[0];
+                        out[to + nz] += g[1];
+                        out[to + 2 * nz] += g[2];
                     }
                 }
                 continue;
@@ -342,10 +348,10 @@ impl Kernel for Pull<'_> {
             }
             for l in 0..L {
                 if !left[1][l] {
-                    let i = n.at[from + l] as usize;
-                    ox[i] += g[0][l];
-                    oy[i] += g[1][l];
-                    oz[i] += g[2][l];
+                    let to = n.to[from + l] as usize;
+                    out[to] += g[0][l];
+                    out[to + nz] += g[1][l];
+                    out[to + 2 * nz] += g[2][l];
                 }
             }
         }

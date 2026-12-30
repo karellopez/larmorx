@@ -4713,6 +4713,8 @@ defects! {
         "mri_add_new_tp keeps the last / of a name (a folder's name completed by the shell) in the files' names (three_to_b/.lta, two/_to_b.lta): the first registration's transform cannot be written, and a time point that is in the base already is not found there; corrected: the names without their last /";
     FS_2202 = "FS-2202", "FreeSurfer", true,
         "mri_add_new_tp adds the time point's name to the base's list before its last step: when mri_concatenate_lta fails, the next try is refused (already contained in base); corrected: the name last";
+    FS_2300 = "FS-2300", "FreeSurfer", true,
+        "recon-all -sbatch names the file for the job's output by the year, the month, the hour and the minute, without the day: a job of the same subject begun in the same minute of another day of the month writes over it; by default the day stands in the name";
     FS_1578 = "FS-1578", "FreeSurfer", true,
         "mris_fix_topology -save builds each file name (the folder, a slash and the file's own name) in a 500-byte buffer: a folder name long enough to make a name of 500 bytes or more overflows it (undefined behaviour); larmorx writes the whole name in both modes, noted";
     FS_1579 = "FS-1579", "FreeSurfer", true,

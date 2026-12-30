@@ -12,7 +12,7 @@
 
 use std::io::Write;
 
-use larmorx_core::defects::FS_1407;
+use larmorx_core::defects::{FS_1407, FS_2465};
 use larmorx_freesurfer_core::cstd::fmt_f;
 use larmorx_freesurfer_core::diag::{DIAG_SHOW, DIAG_WRITE, verbose_on};
 use larmorx_freesurfer_core::globals::Globals;
@@ -337,6 +337,46 @@ fn gcam_replace_warp_at_invalid_nodes(
     Ok(d)
 }
 
+/// The folds' marks (`marks`) without those of the grid's six faces. FS-2465: a node there has no volume, but an
+/// original one after an earlier morph (`-L`, `-X`), and FreeSurfer takes it for a fold in every round.
+fn without_faces(
+    g: &mut Globals,
+    err: &mut dyn Write,
+    gcam: &Gcam,
+    marks: &mut Mri,
+) -> Result<(), Fatal> {
+    let (w, h, d) = (gcam.width, gcam.height, gcam.depth);
+    let mut found = 0;
+    for x in 0..w {
+        for y in 0..h {
+            let edge = x == 0 || y == 0 || x == w - 1 || y == h - 1;
+            let step = if edge { 1 } else { (d - 1).max(1) as usize };
+            for z in (0..d).step_by(step) {
+                if mri_get_vox_val(g, err, marks, x, y, z, 0, 0)? > 0.0 {
+                    found += 1;
+                    if !g.notices.reproduce() {
+                        mri_set_vox_val(g, err, marks, x, y, z, 0, 0.0, 0)?;
+                    }
+                }
+            }
+        }
+    }
+    if found > 0 {
+        let how = if g.notices.reproduce() {
+            "are taken for folds and drawn inwards, as in FreeSurfer"
+        } else {
+            "are left where they are (FreeSurfer takes them for folds and draws them inwards)"
+        };
+        g.notices.add(
+            &FS_2465,
+            format!(
+                "the {found} nodes of the grid's faces, which have a volume in the earlier morph only, {how}"
+            ),
+        );
+    }
+    Ok(())
+}
+
 /// `GCAMremoveSingularitiesAndReadWarpFromMRI(gcam, mri_warp)`: the positions read from the warp
 /// ([`gcam_read_positions_from_mri`]) and the metric properties computed; with folds left,
 /// `iter 0, gcam->neg = <n>` on standard output, then rounds while folds remain (at most 1000
@@ -388,6 +428,7 @@ pub fn gcam_remove_singularities_and_read_warp_from_mri(
     let _ = writeln!(out, "iter {iter}, gcam->neg = {}", gcam.neg);
     loop {
         gcam_write_mri_into(g, err, gcam, &mut neg_atlas, GCAM_NEG)?;
+        without_faces(g, err, gcam, &mut neg_atlas)?;
         for _ in 0..nbhd {
             mri_dilate(g, out, err, Pair::Same(&mut neg_atlas))?;
         }

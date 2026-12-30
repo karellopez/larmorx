@@ -3045,6 +3045,12 @@ pub fn write_fixture(dir: &Path, case: &Case) {
         });
         text(dir, name, body);
         touch(&dir.join(name), dt);
+        #[cfg(unix)]
+        if name.starts_with("bin/") {
+            use std::os::unix::fs::PermissionsExt;
+            let run = std::fs::Permissions::from_mode(0o755);
+            std::fs::set_permissions(dir.join(name), run).expect("a program");
+        }
     }
     if case.args.iter().any(|a| a == "<D>/old.tar") {
         small_tar(&dir.join("old.tar"), "./from-the-tar", b"kept\n");
@@ -3216,7 +3222,7 @@ fn mask_folders(t: &str, dir: &Path) -> String {
 
 /// A text with what varies masked.
 pub fn mask(raw: &[u8], dir: &Path, uname: &str) -> String {
-    let mut t = mask_folders(&String::from_utf8_lossy(raw), dir);
+    let mut t = mask_minute(&mask_folders(&String::from_utf8_lossy(raw), dir));
     if !uname.is_empty() {
         t = t.replace(uname, "<uname>");
     }
@@ -3618,6 +3624,8 @@ pub fn portable(case: &Case) -> bool {
         .any(|a| has(a));
     !(system
         || has("--test")
+        || (has("-sbatch")
+            && (has("-sbatch-account") || case.env.iter().any(|v| v.0 == "FS_SBATCH_ACCOUNT")))
         || has("-termscript")
         || has("-skip-nu-intensity-cor")
         || (has("-restart") && replaced(case))
@@ -3648,6 +3656,70 @@ pub enum Whole {
     Drive,
     /// `\\server\share\folder\t1.mgz` (the system's own share of the drive).
     Share,
+}
+
+/// `-sbatch`: the call given to the queue. The queue's program is a small script that writes down what it is given.
+pub fn sbatch_cases() -> Vec<Case> {
+    let queue = "#!/bin/sh\nfor a in \"$@\"; do printf '%s\\n' \"$a\"; done > '<D>/given'\n\
+                 echo Submitted batch job 7\necho a warning >&2\nexit <n>\n";
+    let call = |words: &str, status: &str| {
+        c("recon-all", words)
+            .env("PATH", "<D>/bin:/usr/bin:/bin")
+            .file("bin/sbatch", &queue.replace("<n>", status))
+    };
+    let mut v: Vec<Case> = [
+        "-s tp1 -all -sbatch part -sbatch-account acc",
+        "-all -sbatch part -sbatch-account acc -s new -i <D>/in/T1.mgz -openmp 8",
+        "-s tp1 -all -parallel -sbatch part -sbatch-account acc -sbatch-jobname a.job",
+        "-sbatch part -sbatch-jobname job -sbatch-account acc -s tp1 -sd <D>/other -no-v8 -all",
+        "-s tp1 -all -sbatch one -sbatch two -sbatch-account a -sbatch-account b",
+        "-sbatch part -sbatch-account acc -all",
+        "-s deep/er -sbatch part -sbatch-account acc -curvHK",
+        "-s tp1 -autorecon3 -expert in/expert -sbatch part -sbatch-account acc",
+        "-long tp1 base1 -all -sbatch part -sbatch-account acc",
+        "-s tp1 -all -sbatch part",
+        "-s tp1 -dontrun -curvHK -sbatch part -sbatch-account acc -no-sbatch",
+        "-s tp1 -all -sbatch",
+        "-s tp1 -all -sbatch part -sbatch-account",
+        "-s tp1 -all -sbatch part -sbatch-jobname",
+        "-s tp1 -all -nosuchflag -sbatch part -sbatch-account acc",
+    ]
+    .iter()
+    .map(|a| call(a, "0"))
+    .collect();
+    let plain = "-s tp1 -all -sbatch part";
+    v.push(call(plain, "0").env("FS_SBATCH_ACCOUNT", "ours"));
+    v.push(call(plain, "0").env("FS_SBATCH_ACCOUNT", ""));
+    v.push(call(plain, "3").env("FS_SBATCH_ACCOUNT", "ours"));
+    // no queue here
+    v.push(c("recon-all", plain).env("FS_SBATCH_ACCOUNT", "ours"));
+    // the options of FreeSurfer 8's stream and the folder's own come before the call's
+    v.push(
+        call("-s tp1 -all -v8 -sbatch part", "0")
+            .env("FS_SBATCH_ACCOUNT", "ours")
+            .file(
+                "subjects/global-expert-options.txt",
+                "recon-all -notal-check\n",
+            ),
+    );
+    v
+}
+
+/// The minute in the name of a queue's log (`.yyyy.mm.hh.mm`, with the day by default).
+fn mask_minute(t: &str) -> String {
+    let mut o = String::new();
+    let mut rest = t;
+    while let Some(k) = rest.find("/sbatch/sbatch.") {
+        let (before, name) = rest.split_at(k);
+        let end = name.find(|c: char| c.is_whitespace()).unwrap_or(name.len());
+        let (name, after) = name.split_at(end);
+        let digits = |p: &&str| !p.is_empty() && p.bytes().all(|b| b.is_ascii_digit());
+        let n = name.rsplit('.').take_while(digits).count();
+        let kept = name.rsplitn(n + 1, '.').last().unwrap_or(name);
+        o += &format!("{before}{kept}{}", ".<n>".repeat(n));
+        rest = after;
+    }
+    o + rest
 }
 
 /// The case with every file of its folder that it names, named whole. `None`: it names none.

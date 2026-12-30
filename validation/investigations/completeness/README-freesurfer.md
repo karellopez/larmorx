@@ -46,7 +46,7 @@ cargo build --release -p larmorx-cli                       # the clean rooms' co
 export PYTHONPATH=$PWD/python:$PWD/validation/src:$PWD/validation/investigations/completeness
 B=scripts/orchestration/boxed.sh; P=<a folder for the reports>
 for s in flags calls; do $B 6 python -P validation/probes/fs-recon-all/variables.py $s --json $P/variables-$s.json; done
-$B 6 python -P validation/probes/fs-recon-all/check.py helpers --json $P/recon-helpers.json
+for s in helpers sbatch; do $B 6 python -P validation/probes/fs-recon-all/check.py $s --json $P/recon-$s.json; done
 $B 6 python -P validation/probes/fs-scripts/check.py --json $P/scripts.json
 $B 6 python -P validation/probes/fs-defect2seg/prog.py --compare crates-freesurfer/target/release/larmorx-freesurfer \
     --json $P/defect2seg.json

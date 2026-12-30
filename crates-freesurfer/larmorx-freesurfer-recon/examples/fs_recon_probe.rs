@@ -68,6 +68,7 @@ fn set(name: &str) -> Vec<cases::Case> {
         "long-runs" => cases::long_run_cases(),
         "random-long" => cases::random_long_cases(85),
         "edits" => cases::edit_cases(),
+        "sbatch" => cases::sbatch_cases(),
         _ if name.starts_with("random-long:") => {
             cases::random_long_cases(name[12..].parse().expect("a seed"))
         }

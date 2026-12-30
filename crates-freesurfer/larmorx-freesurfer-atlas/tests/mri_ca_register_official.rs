@@ -16,10 +16,12 @@
 #[path = "../../larmorx-freesurfer-gca/tests/careg/probe.rs"]
 mod probe;
 
-use larmorx_core::defects::UpstreamDefects;
+use larmorx_core::defects::{FS_2460, FS_2465, UpstreamDefects};
 use larmorx_freesurfer_atlas::mri_ca_register::main::run_with;
 use larmorx_freesurfer_core::globals::Globals;
 use larmorx_freesurfer_core::run::Environment;
+use larmorx_freesurfer_gca::gcam::gcam_read;
+use larmorx_freesurfer_gca::gcam_write::gcam_write;
 use sha2::{Digest, Sha256};
 
 /// The command line (`program.py`'s case `default`).
@@ -987,6 +989,13 @@ fn align_gives_the_official_outputs() {
     .collect();
     // one run (about 45 s in a debug build; both modes at 4 threads: program.py's lin-reinit)
     let (mode, threads) = (UpstreamDefects::Reproduce, 3);
+    let run = |mode: UpstreamDefects, args: &[String]| {
+        let mut g = Globals::new(mode);
+        let (mut out, mut err) = (Vec::new(), Vec::new());
+        let status = run_with(&mut g, args, &env, Some(dir.path()), 3, &mut out, &mut err);
+        assert_eq!(status, 0, "{mode:?}: {}", String::from_utf8_lossy(&err));
+        (g, String::from_utf8_lossy(&out).into_owned())
+    };
     {
         let mut g = Globals::new(mode);
         let (mut out, mut err) = (Vec::new(), Vec::new());
@@ -1015,6 +1024,71 @@ fn align_gives_the_official_outputs() {
             ALIGN_INTENSITIES_SHA256,
             "{what}"
         );
+    }
+    if cfg!(debug_assertions) {
+        return;
+    }
+    earlier_morph_with_folds(dir.path(), &args, run);
+    // FS-2460: by default the nodes are drawn to their places in every step (the clean room, written from the
+    // specification, gives the same first 47 lines)
+    let (g, out) = run(UpstreamDefects::Fix, &args);
+    assert!(g.notices.contains(&FS_2460));
+    assert!(out.contains("0029: dt=0.000000, rms=2.430 (0.065%), neg=0, invalid=90, LIN\n"));
+}
+
+/// The official morph of `-X folded.m3z` (2026-12-30: the program's own file), `folded.m3z` the morph of the case above
+/// with a ball of its nodes turned inside out.
+const FOLDED_M3Z_SHA256: &str = "4348eeb2277981443cf3bd1ad4c5574f37c688464b1956c4ca18e1518950d00f";
+/// The default's, which is the clean room's in every node.
+const FOLDED_FIX_M3Z_SHA256: &str =
+    "2aa727f4999cb7847bb237e0cefae870aef32f6079bfdcbc2066774278ebedb4";
+
+/// FS-2465: an earlier morph gives the nodes of the grid's faces a volume, and FreeSurfer takes them for folds.
+fn earlier_morph_with_folds(
+    dir: &std::path::Path,
+    align: &[String],
+    run: impl Fn(UpstreamDefects, &[String]) -> (Globals, String),
+) {
+    let mut g = Globals::new(UpstreamDefects::Reproduce);
+    let (mut o, mut e) = (std::io::sink(), std::io::sink());
+    let env = Environment::from_pairs(Vec::<(String, String)>::new());
+    let read = gcam_read(&mut g, &mut o, &mut e, &env, Some(dir), "out.m3z");
+    let mut m = read.expect("read").expect("the morph");
+    let c = m.node(8, 8, 8);
+    let c = [c.x, c.y, c.z];
+    for (k, n) in m.nodes.iter_mut().enumerate() {
+        let at = [k / 256, k / 16 % 16, k % 16];
+        let far: f64 = at.iter().map(|&i| (i as f64 - 8.0).powi(2)).sum();
+        if far.sqrt() < 2.6 {
+            let turned = |x: f64, c: f64| f64::from((c - 0.6 * (x - c)) as f32);
+            (n.x, n.y, n.z) = (turned(n.x, c[0]), turned(n.y, c[1]), turned(n.z, c[2]));
+        }
+    }
+    gcam_write(
+        &mut g,
+        &mut o,
+        &mut e,
+        &env,
+        Some(dir),
+        &mut m,
+        "folded.m3z",
+        0,
+    )
+    .expect("written");
+    let args = [&["-X".to_owned(), "folded.m3z".to_owned()], &align[1..]].concat();
+    for (mode, rounds, morph) in [
+        (UpstreamDefects::Reproduce, 10, FOLDED_M3Z_SHA256),
+        (UpstreamDefects::Fix, 2, FOLDED_FIX_M3Z_SHA256),
+    ] {
+        let (g, out) = run(mode, &args);
+        assert!(g.notices.contains(&FS_2465), "{mode:?}");
+        assert!(out.contains("iter 0, gcam->neg = 87\n"), "{mode:?}");
+        assert!(
+            out.contains(&format!("after {rounds} iterations")),
+            "{mode:?}"
+        );
+        let got = hex(&std::fs::read(dir.join("out.m3z")).unwrap());
+        assert_eq!(got, morph, "{mode:?}");
     }
 }
 

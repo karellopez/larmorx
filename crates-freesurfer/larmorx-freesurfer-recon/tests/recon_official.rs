@@ -183,6 +183,13 @@ const EDITS: Digests = Digests {
     fix: "b6e9e167c46569f81a57f9eb5094f74dc9d6c9f975cf76f1d983fe4f3686cae8",
     fix_quick: "680124ed441fe0389afcb3ef2fa8dd0ca6c75ec1387546028877873bb36886e7",
 };
+// recorded 2026-12-30 (a stand-in for the queue's program)
+const QUEUE: Digests = Digests {
+    official: "b4e8122826efdc601026f85ba427932a7d0e050c82b78cb048fef712c8eb75bd",
+    official_quick: "eb54559fe058f5aab33c84c7da5efe1e995ebded105b9eba8aa4e0da0c8599c3",
+    fix: "2a213d3cf68670784f3880ce43b2a44e9f8be0279101f169b19dafe7ddac12d3",
+    fix_quick: "1c4b3aabd4d3e1cd510ae6df42c446536bbad65d97d3dbe9a45aad0aa808bb21",
+};
 const RUNS: Digests = Digests {
     official: "81a082a045786a0bb469f167189ce1bb10156a1145e95304ff9b9aa1a425a584",
     official_quick: "fe66e588bfadb7d479882cc0bc4fbbb312d856d9401399dbe0405da5624315d6",
@@ -351,6 +358,11 @@ fn random_longitudinal_streams() {
 #[test]
 fn edits_by_hand_and_the_systems_files() {
     check(cases::edit_cases(), cases::run_case, &EDITS);
+}
+
+#[test]
+fn given_to_the_queue() {
+    check(cases::sbatch_cases(), cases::run_case, &QUEUE);
 }
 
 #[test]

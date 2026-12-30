@@ -31,13 +31,16 @@
 //!   **FS-1668** and **FS-1669** (`transform_to_voxels`), **FS-1670** (`-dark` with a negative
 //!   number: passes that never end in practice; an error in both modes), **FS-1671** (more than 20
 //!   exclusion masks: FreeSurfer crashes).
+//! - **FS-1851** (the map of the conformed input: `conformed_map`).
+//! - **FS-1853** (`-brain_atlas` on an input that is conformed first: `conformed_to_atlas`).
 
 use std::io::Write;
 
 use larmorx_core::cfmt;
 use larmorx_core::cscan::sscanf_f64;
 use larmorx_core::defects::{
-    Defect, FS_1654, FS_1655, FS_1659, FS_1667, FS_1668, FS_1669, FS_1670, FS_1671,
+    Defect, FS_1654, FS_1655, FS_1659, FS_1667, FS_1668, FS_1669, FS_1670, FS_1671, FS_1851,
+    FS_1853,
 };
 use larmorx_freesurfer_core::cstd::atoi;
 use larmorx_freesurfer_core::cstdout;
@@ -59,7 +62,7 @@ use larmorx_freesurfer_io::mriio::{mri_add_command_line, mri_read_volume, mri_wr
 use larmorx_freesurfer_mri::copy::mri_copy;
 use larmorx_freesurfer_mri::lta::LINEAR_VOX_TO_VOX;
 use larmorx_freesurfer_mri::mri::{MGZ_INTENT_UNKNOWN, MRI_UCHAR, Mri, mri_copy_vol_geom_from_mri};
-use larmorx_freesurfer_mri::vol_geom::{extract_i_to_r, extract_r_to_i};
+use larmorx_freesurfer_mri::vol_geom::{extract_i_to_r, extract_r_to_i, reinit_cache};
 use larmorx_freesurfer_mri::voxel::{mri_get_vox_val, mri_set_vox_val};
 use larmorx_freesurfer_volume::arith::Pair;
 use larmorx_freesurfer_volume::combine::mri_dim_mismatch;
@@ -824,6 +827,59 @@ fn transform_to_voxels(
     gca_reinit(g, r.out, r.err, &vg, gca)
 }
 
+/// The conformed input's map from its voxels to the scanner's space. FS-1851: FreeSurfer keeps the map of the new, empty
+/// volume it was made in, whose centre is the scanner's origin, and fits and writes the surfaces by it.
+fn conformed_map(g: &mut Globals, r: &mut Run, conformed: &mut Mri) -> Result<(), Fatal> {
+    let mut vg = conformed.vg.clone();
+    reinit_cache(g, r.out, r.err, &mut vg)?;
+    if vg.i_to_r == conformed.vg.i_to_r {
+        return Ok(());
+    }
+    let how = if g.notices.reproduce() {
+        "in coordinates whose origin is the volume's centre, as in FreeSurfer"
+    } else {
+        "in the volume's own scanner space (FreeSurfer: in coordinates whose origin is the volume's centre)"
+    };
+    g.notices.add(
+        &FS_1851,
+        format!("{NAME}: the input is conformed first: the surfaces are fitted {how}"),
+    );
+    if !g.notices.reproduce() {
+        conformed.vg = vg;
+    }
+    Ok(())
+}
+
+/// The transform of the conformed input to the atlas, from the input's (`to_atlas`) and the matrix that takes a
+/// conformed voxel to the input's (`to_input`). FS-1853: FreeSurfer multiplies them the wrong way round, so the atlas
+/// lies elsewhere than the transform says unless the two matrices commute.
+fn conformed_to_atlas(
+    g: &mut Globals,
+    r: &mut Run,
+    to_atlas: Option<&Matrix>,
+    to_input: Option<&Matrix>,
+) -> Result<Option<Matrix>, Fatal> {
+    let official = matrix_multiply(g, r.out, r.err, to_input, to_atlas, None)?.into_new();
+    let right = matrix_multiply(g, r.out, r.err, to_atlas, to_input, None)?.into_new();
+    if official == right {
+        return Ok(right);
+    }
+    let how = if g.notices.reproduce() {
+        "FreeSurfer's product, which puts the atlas elsewhere"
+    } else {
+        "a conformed voxel taken to the input's, then to the atlas's (FreeSurfer multiplies the two matrices the wrong way round)"
+    };
+    g.notices.add(
+        &FS_1853,
+        format!("{NAME}: -brain_atlas on an input that is conformed first: {how}"),
+    );
+    Ok(if g.notices.reproduce() {
+        official
+    } else {
+        right
+    })
+}
+
 /// `main(argc, argv)`: the exit status.
 pub fn main(g: &mut Globals, r: &mut Run, args: &[String]) -> Result<u8, Fatal> {
     let argv: Vec<String> = std::iter::once(NAME.to_owned())
@@ -947,18 +1003,18 @@ pub fn main(g: &mut Globals, r: &mut Run, args: &[String]) -> Result<u8, Fatal> 
     let mut type_changed = false;
     if !r.no_conform && mri_conformed(g, &mri_with_skull.vg) == 0 {
         let _ = writeln!(r.out, "conforming input...");
-        let Some(mri_tmp) = mri_conform(g, r.out, r.err, r.env, &mri_with_skull)? else {
+        let Some(mut mri_tmp) = mri_conform(g, r.out, r.err, r.env, &mri_with_skull)? else {
             return Err(Fatal::Exit(SEGFAULT));
         };
+        conformed_map(g, r, &mut mri_tmp)?;
         if parms.transform.is_some() {
             let _ = writeln!(r.out, "updating LTA to account for conformation");
             let m_conform = mri_get_resample_matrix(g, r.out, r.err, &mri_with_skull, &mri_tmp)?;
             if let Some(lta) = lta_of(&mut parms.transform) {
                 let x = &mut lta.xforms[0];
-                if let Ret::New(m_tmp) =
-                    matrix_multiply(g, r.out, r.err, m_conform.as_ref(), x.m_l.as_ref(), None)?
-                {
-                    matrix_copy(g, r.out, r.err, Some(&m_tmp), x.m_l.as_mut())?;
+                let to_atlas = conformed_to_atlas(g, r, x.m_l.as_ref(), m_conform.as_ref())?;
+                if to_atlas.is_some() {
+                    matrix_copy(g, r.out, r.err, to_atlas.as_ref(), x.m_l.as_mut())?;
                 }
                 mri_copy_vol_geom_from_mri(&mri_tmp, &mut x.src);
             }
@@ -1127,4 +1183,58 @@ pub fn main(g: &mut Globals, r: &mut Run, args: &[String]) -> Result<u8, Fatal> 
     }
     let _ = writeln!(r.out, "mri_watershed done");
     Ok(0)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use larmorx_core::defects::UpstreamDefects;
+
+    fn matrix(rows: [[f32; 4]; 4]) -> Matrix {
+        Matrix::from_rows(&rows.map(|r| r.to_vec()))
+    }
+
+    /// FS-1853: a conformed voxel goes to the input's voxel first, then to the atlas's.
+    #[test]
+    fn a_conformed_voxel_goes_through_the_input() {
+        // the conformed volume's axes are the input's turned; the atlas is 2 mm wide
+        let to_input = matrix([
+            [0.0, 1.0, 0.0, 3.0],
+            [0.0, 0.0, 1.0, 5.0],
+            [1.0, 0.0, 0.0, 7.0],
+            [0.0, 0.0, 0.0, 1.0],
+        ]);
+        let to_atlas = matrix([
+            [0.5, 0.0, 0.0, 1.0],
+            [0.0, 0.25, 0.0, 0.0],
+            [0.0, 0.0, 0.125, 0.0],
+            [0.0, 0.0, 0.0, 1.0],
+        ]);
+        let env = Environment::default();
+        for (mode, column) in [
+            (UpstreamDefects::Fix, [2.5, 1.25, 0.875]),
+            (UpstreamDefects::Reproduce, [3.0, 5.0, 8.0]),
+        ] {
+            let mut g = Globals::new(mode);
+            let (mut out, mut err) = (std::io::sink(), std::io::sink());
+            let mut r = Run {
+                out: &mut out,
+                err: &mut err,
+                env: &env,
+                dir: None,
+                hook: None,
+                surf_hook: None,
+                corrected: Vec::new(),
+                no_conform: false,
+            };
+            let m = conformed_to_atlas(&mut g, &mut r, Some(&to_atlas), Some(&to_input));
+            let m = m.ok().flatten().expect("a matrix");
+            assert_eq!(
+                [m.relt(1, 4), m.relt(2, 4), m.relt(3, 4)],
+                column,
+                "{mode:?}"
+            );
+            assert!(g.notices.contains(&FS_1853));
+        }
+    }
 }

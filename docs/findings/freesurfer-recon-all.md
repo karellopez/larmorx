@@ -153,7 +153,6 @@ finds none stops before it writes anything.
 
 - `-brainstem-structures` prints its `ERROR` text and goes on.
 - `-long` with one argument says `requires one argument`; `requires two argument` has no `s`.
-- `-sbatch`'s log file name leaves the day out (`%Y.%m.%H.%M`).
 - The printed list `fs-check-version` gives for `fs-allowed-versions.txt` names `REQUIRE_FS_MATCH`.
 - Python's and mktemp's temporary files stay in `/tmp` when recon-all refuses a call; the port makes none.
 
@@ -170,7 +169,7 @@ finds none stops before it writes anything.
   when recon-all is the whole process (the program `larmorx-freesurfer`; `recon_all::own_process`), and the comparisons look at every file's
   mode; inside another process (Python's, a test's) and on Windows the files get that process's mask.
 - tcsh's trace (`-debug`, `-verbose`, `-echo`).
-- Written from the script and never compared with it: `-sbatch` (no such queue here), `-mail` (no `mail` program here), `-waitfor`'s wait
+- Written from the script and never compared with it: `-mail` (no `mail` program here), `-waitfor`'s wait
   for a file that is not there yet, and the messages for a file `-superclean` cannot remove.
 
 ## A full disk (relay 80's open point)
@@ -186,3 +185,20 @@ half-written file may end at another byte than FreeSurfer's (decided 2026-12-23:
   describes the process that runs recon-all (tcsh in FreeSurfer, larmorx here). On a system without `/proc` FreeSurfer's `cp` and `chmod` print
   four errors and the script goes on; larmorx prints one line.
 - The set `edits` of `validation/probes/fs-recon-all` (14 calls, `mri_compile_edits` itself on both sides): the same output, files and modes.
+
+## Relay 89 (2026-12-30): names on Windows, the memory of a whole run, `-sbatch`
+
+- **Names on Windows.** `dirname` and `basename` split a name at `/` alone, so `-i C:\folder\t1.mgz` was taken as a file of the folder recon-all
+  starts in (`<folder>/C:\folder\t1.mgz`). `csh::dirname` and `csh::basename` follow Windows' rule there now (`\` separates folders, a drive's top
+  folder keeps its separator, `\\server\share` is a folder), and so do the other places of the scripts and programs that looked for `/` alone. The test
+  `names_as_windows_writes_them` gives every flag that takes a file, and every helper script's calls, the same names with `/`, with `\` and by the
+  drive's share: 34 of 338 calls had another outcome before, none of 408 after (Windows 11, x64).
+- **The memory of a whole run.** recon-all runs its programs in its own process. 19 places of the programs left their surfaces to the end of the process
+  (`std::mem::forget`: FreeSurfer's `exit(0)` frees nothing, and a surface is a million small allocations), so every step of recon-all kept
+  its own: 5.5 GiB after the last 29 programs of ds000005. `larmorx_freesurfer_core::leave` leaves them only where the process ends with its one program; every script's
+  shell says that it goes on. The same 29 programs: 653 MiB at the highest (FreeSurfer's largest one of them 822), a little faster than before. A whole head (`-all`, 195 programs, 8 threads) reaches
+  1,906 MiB, in `mri_ca_label`, where FreeSurfer's takes 2,079 (`validation/investigations/recon-all-memory/`).
+- **`-sbatch`** compared with the script at last, with a small program in the queue's place that writes down what it is given (`check.py sbatch`, 20 calls:
+  the account, the job's name, the partition given twice, `-openmp`, `-parallel`, no account, no queue, a queue that fails): `reproduce` identical. **FS-2300**: the job's
+  log is named by `%Y.%m.%H.%M`, without the day; by default the day is in it. By default the job runs larmorx's own recon-all (`--wrap=<line>`:
+  `sbatch` takes a script, which `larmorx-freesurfer` is not), where FreeSurfer's gives its script's name.

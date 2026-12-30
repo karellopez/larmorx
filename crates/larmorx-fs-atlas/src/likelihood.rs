@@ -10,6 +10,7 @@ use rayon::prelude::*;
 
 use crate::image::Image;
 use crate::model::NO_CLASS;
+use crate::quick::pull::Likely;
 use crate::reg::{D3, Gaussians, P3, along, dot, is_unknown};
 
 /// A node with a likelihood: its place in its slab, whether its label is unknown, its class's mean,
@@ -72,6 +73,18 @@ impl Nodes {
             used: all.clone(),
             all,
         }
+    }
+
+    /// Each slab's nodes, the label term's among them, for the quick way ([`crate::quick`]).
+    pub(crate) fn lists(&self) -> Vec<Likely> {
+        let of = |nodes: &Vec<Node>| Likely {
+            at: nodes.iter().map(|n| n.at).collect(),
+            mean: nodes.iter().map(|n| n.mean).collect(),
+            share: (nodes.iter().map(|n| (1.0 / f64::from(n.var)) as f32)).collect(),
+            logdet: nodes.iter().map(|n| n.logdet).collect(),
+            unknown: nodes.iter().map(|n| n.unknown).collect(),
+        };
+        self.all.par_iter().map(of).collect()
     }
 
     /// Leaves out the nodes `label_node` marks (all slabs' marks, in order).

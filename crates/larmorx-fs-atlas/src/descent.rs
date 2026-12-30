@@ -559,6 +559,17 @@ impl Reg<'_> {
         neg == 0
     }
 
+    /// The energy at the places as they are.
+    fn energy_here(&mut self, w: &Weights, quick: bool) -> Energy {
+        if quick {
+            return self.look(w);
+        }
+        let pos = std::mem::take(&mut self.pos);
+        let e = self.energy(&pos, w);
+        self.pos = pos;
+        e
+    }
+
     /// The last negative node in grid order (§4.4.1), if any.
     fn last_negative(&self) -> Option<usize> {
         let [_, ny, nz] = self.dims;
@@ -618,9 +629,9 @@ impl Reg<'_> {
         };
         let pd = crate::prof::start();
         let pt = crate::prof::start();
-        let pos = std::mem::take(&mut self.pos);
-        let e = self.energy(&pos, w);
-        self.pos = pos;
+        // (the quick way: `crate::quick`)
+        let quick = self.quick_way(w, s);
+        let e = self.energy_here(w, quick);
         crate::prof::add(10, pt);
         let mut rms_last = self.rms(&e);
         // the barrier's sum and the negative nodes of the energy at the current positions (with
@@ -646,6 +657,9 @@ impl Reg<'_> {
         let mut c_prev = 0.0f64;
         let mut delta = std::mem::take(&mut self.buf_delta);
         let mut saved = std::mem::take(&mut self.buf_saved);
+        // the direction of a step that was taken back: the next one's (the quick way), and the energy it starts from
+        let mut kept: Option<Vec<D3>> = None;
+        let mut from_here = e;
         for _step in 0..s.niterations.max(0) {
             let (tol, allowance) = if both && !searched && !experiment("MOMTOL") {
                 (s.tol / 2.0, 2 * s.nsmall)
@@ -653,9 +667,21 @@ impl Reg<'_> {
                 (s.tol, s.nsmall)
             };
             let was_searched = searched;
-            let mut g = self.gradient(w, averages);
+            let mut g = match kept.take() {
+                Some(g) => g,
+                None if quick => {
+                    let g = self.looked(w, averages);
+                    from_here = self.looked_start();
+                    g
+                }
+                None => self.gradient(w, averages),
+            };
             let (mut dt, use_last) = if searched {
-                let dt = self.searched_step(&g, w, base, averages, s.noneg, known);
+                let dt = if quick {
+                    self.quick_search(&g, w, base, averages, s.noneg, from_here)
+                } else {
+                    self.searched_step(&g, w, base, averages, s.noneg, known)
+                };
                 (given_size().unwrap_or(dt), false)
             } else if fixed {
                 (base, have_last)
@@ -685,9 +711,7 @@ impl Reg<'_> {
             let pt = crate::prof::start();
             // the energy where the step leads (FREE: before its folds are looked for, relay 39): it counts
             // the negative nodes, and without one there is nothing to retry or unfold
-            let pos = std::mem::take(&mut self.pos);
-            let e = self.energy(&pos, w);
-            self.pos = pos;
+            let e = self.energy_here(w, quick);
             let mut after = (relief.unwrap_or(e.negative) == 0 || s.noneg < 0).then_some(e);
             crate::prof::add(9, pt);
             let pt = crate::prof::start();
@@ -781,12 +805,10 @@ impl Reg<'_> {
             }
             crate::prof::add(8, pt);
             let pt = crate::prof::start();
-            let e = after.take().unwrap_or_else(|| {
-                let pos = std::mem::take(&mut self.pos);
-                let e = self.energy(&pos, w);
-                self.pos = pos;
-                e
-            });
+            let e = match after.take() {
+                Some(e) => e,
+                None => self.energy_here(w, quick),
+            };
             known = Some(Known::of(&e));
             let new_rms = self.rms(&e);
             let mut c = if rms_last.abs() < f64::from(f32::EPSILON) {
@@ -796,6 +818,7 @@ impl Reg<'_> {
             };
             let improving = is_improving(c, c_prev);
             let mut step_rms = new_rms;
+            let undone = c <= 0.0;
             if c <= 0.0 {
                 // undone: the saved positions back, the end mark set to 1, the RMS there again
                 if experiment("UNDOSUB") {
@@ -816,9 +839,13 @@ impl Reg<'_> {
                 if s.uncompress.is_none() {
                     end_mark = 1;
                 }
-                let pos = std::mem::take(&mut self.pos);
-                let e = self.energy(&pos, w);
-                self.pos = pos;
+                let e = if quick {
+                    // (the places the step started from: its direction is the next one's too)
+                    self.looked_elsewhere();
+                    from_here
+                } else {
+                    self.energy_here(w, false)
+                };
                 known = Some(Known::of(&e));
                 step_rms = self.rms(&e);
             }
@@ -892,7 +919,11 @@ impl Reg<'_> {
             if let Some(folder) = crate::diag::switch("LARMORX_CAREG_DUMP_STEPS") {
                 dump_positions(Path::new(&folder), &self.pos);
             }
-            self.recycle(g);
+            if quick && undone {
+                kept = Some(g);
+            } else {
+                self.recycle(g);
+            }
             c_prev = c;
             rms_last = step_rms;
             if ended {
@@ -1071,7 +1102,11 @@ pub(crate) fn experiment(name: &str) -> bool {
 /// The place of the minimum of `f` over `0..=last` with its value, walking from `from` to the lower
 /// neighbour until neither is lower (of equal values the first), where `f` falls to one minimum and
 /// rises; `None` when it finds no finite value.
-fn bracket(from: usize, last: usize, mut f: impl FnMut(usize) -> f64) -> Option<(usize, f64)> {
+pub(crate) fn bracket(
+    from: usize,
+    last: usize,
+    mut f: impl FnMut(usize) -> f64,
+) -> Option<(usize, f64)> {
     let mut start = from.min(last);
     let mut v = f(start);
     while v == f64::INFINITY && start > 0 {
@@ -1101,7 +1136,7 @@ fn bracket(from: usize, last: usize, mut f: impl FnMut(usize) -> f64) -> Option<
 /// The refinement's four sizes around the round's best `d` (§4.7, "The searched step", item 3), in
 /// double as the spec writes them: `d - 0.2 d`, `d - 0.4 d`, `d + 0.2 d`, `d + 0.4 d` (`0.8 d` and
 /// the like can differ in the last bit). `LARMORX_CAREG_X=PARAB_R36`: relay 36's `0.8 d` ... `1.4 d`.
-fn refinement_sizes(d: f64) -> [f64; 4] {
+pub(crate) fn refinement_sizes(d: f64) -> [f64; 4] {
     if experiment("PARAB_R36") {
         return [0.8 * d, 0.6 * d, 1.2 * d, 1.4 * d];
     }
@@ -1120,7 +1155,7 @@ fn refinement_sizes(d: f64) -> [f64; 4] {
 /// `1.4 d`, the vertex beyond), where the normal equations are ill-conditioned in single precision.
 /// `LARMORX_CAREG_X=PARAB_R36` restores relay 36's order (a diagnostic): the pseudo-inverse
 /// `inv M X'` formed first, then its product with the values, and the vertex in single precision.
-fn parabola_minimum(pairs: &[(f64, f64)]) -> Option<f64> {
+pub(crate) fn parabola_minimum(pairs: &[(f64, f64)]) -> Option<f64> {
     let r36 = experiment("PARAB_R36");
     let (alpha, beta) = parabola_fit(pairs, r36)?;
     if !alpha.is_finite() || alpha.abs() < f32::EPSILON {

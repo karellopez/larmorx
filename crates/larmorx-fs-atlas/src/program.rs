@@ -300,6 +300,8 @@ fn register(
             &image,
         );
         reg.every_size = !s.usual;
+        // (the quick way is recon-all's; `reproduce` keeps FreeSurfer's own arithmetic)
+        reg.quick.on = s.usual && !p.mode().reproduce();
         if let Some(g) = &mut given {
             let orig = std::mem::take(&mut g.orig);
             let invalid = g.invalid.clone();

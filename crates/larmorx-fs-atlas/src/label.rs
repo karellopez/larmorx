@@ -455,6 +455,12 @@ impl LabelTerm {
         f64::from(energy)
     }
 
+    /// Its nodes and their pulls for those of another place, whose marks and distances go with them.
+    pub(crate) fn swap_nodes(&mut self, nodes: &mut Vec<usize>, g: &mut Vec<f64>) {
+        std::mem::swap(&mut self.nodes, nodes);
+        std::mem::swap(&mut self.g, g);
+    }
+
     /// The gradient's `y` components as the label term leaves them, at its nodes of `slab`, a run of nodes from `from`
     /// on.
     pub fn put_in(&self, from: usize, slab: &mut [P3]) {

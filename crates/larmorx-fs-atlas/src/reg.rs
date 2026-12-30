@@ -20,6 +20,8 @@ use crate::descent::Known;
 use crate::gca::Atlas;
 use crate::image::{Image, convolve_axis_into, convolve_slowest_swapped, gaussian_kernel};
 use crate::likelihood::Nodes;
+use crate::quick::Quick;
+use crate::quick::pull::Likely;
 use crate::smooth::{Around, Fields, Sums};
 
 /// A node's position.
@@ -186,6 +188,8 @@ pub struct Reg<'a> {
     ring_pool: Pool<Ring<Plane>>,
     fields_pool: Pool<Ring<Fields>>,
     direction_pool: Pool<DirectionBufs>,
+    /// The quick way, and what it keeps.
+    pub(crate) quick: Quick,
 }
 
 /// The x-slabs per task of the passes that keep neighbour slabs (at least four tasks per thread
@@ -196,7 +200,7 @@ fn slab_chunk(nx: usize) -> usize {
 
 /// Buffers kept between calls (FREE: no fresh allocation, and so no page faults or filling, per
 /// call): each task takes a set and gives it back. Every buffer is written before it is read.
-struct Pool<T>(std::sync::Mutex<Vec<T>>);
+pub(crate) struct Pool<T>(std::sync::Mutex<Vec<T>>);
 
 impl<T> Default for Pool<T> {
     fn default() -> Self {
@@ -205,12 +209,12 @@ impl<T> Default for Pool<T> {
 }
 
 impl<T> Pool<T> {
-    fn take(&self, make: impl FnOnce() -> T) -> T {
+    pub(crate) fn take(&self, make: impl FnOnce() -> T) -> T {
         let kept = self.0.lock().ok().and_then(|mut v| v.pop());
         kept.unwrap_or_else(make)
     }
 
-    fn put(&self, t: T) {
+    pub(crate) fn put(&self, t: T) {
         if let Ok(mut v) = self.0.lock() {
             v.push(t);
         }
@@ -393,6 +397,7 @@ impl<'a> Reg<'a> {
             ring_pool: Pool::default(),
             fields_pool: Pool::default(),
             direction_pool: Pool::default(),
+            quick: Quick::default(),
         };
         r.skip = r.zero_neighbourhoods();
         r.list_likelihood();
@@ -403,6 +408,26 @@ impl<'a> Reg<'a> {
     fn list_likelihood(&mut self) {
         let plane = self.dims[1] * self.dims[2];
         self.likelihood = Nodes::new(plane, &self.skip, &self.label, &self.class, &self.gauss);
+        self.quick.forget();
+    }
+
+    pub(crate) fn likelihood_lists(&self) -> Vec<Likely> {
+        self.likelihood.lists()
+    }
+
+    /// The direction's components before they are smoothed, and a buffer beside them.
+    pub(crate) fn spool(&mut self) -> &mut [Vec<f32>; 4] {
+        &mut self.spool
+    }
+
+    /// The memory of a direction ([`Reg::recycle`]).
+    pub(crate) fn direction_buffer(&mut self) -> Vec<D3> {
+        std::mem::take(&mut self.gpool)
+    }
+
+    #[cfg(test)]
+    pub(crate) fn leave_out_for_tests(&mut self, plane: usize, marks: &[bool]) {
+        self.likelihood.leave_out(plane, marks);
     }
 
     /// Other labels and classes for the nodes, and the classes' Gaussians.
@@ -530,6 +555,7 @@ impl<'a> Reg<'a> {
             self.a1o[i] = a;
             self.a2o[i] = b;
         }
+        self.quick.forget();
     }
 
     /// The registration of a morph that was given: where its nodes started, the volumes the barrier measures
@@ -964,6 +990,11 @@ impl<'a> Reg<'a> {
     /// node's length limited, the whole smoothed with `averages`.
     pub fn gradient(&mut self, w: &Weights, averages: i32) -> Vec<D3> {
         let mut g = self.gradient_inside(w, averages);
+        self.faces_as_their_neighbours(&mut g);
+        g
+    }
+
+    pub(crate) fn faces_as_their_neighbours(&self, g: &mut [D3]) {
         // step 7: the borders take their inner neighbour's gradient (faces z, then y, then x; the
         // first two within each slab)
         let [nx, ny, nz] = self.dims;
@@ -979,7 +1010,6 @@ impl<'a> Reg<'a> {
         });
         g.copy_within(plane..2 * plane, 0);
         g.copy_within((nx - 2) * plane..(nx - 1) * plane, (nx - 1) * plane);
-        g
     }
 
     /// [`Reg::gradient`] with the grid's faces keeping their own (steps 1 to 6).

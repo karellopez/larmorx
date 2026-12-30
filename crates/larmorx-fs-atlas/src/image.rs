@@ -84,6 +84,18 @@ impl Image {
         self
     }
 
+    /// The bytes the samplers read, z fastest, where the image has them.
+    #[inline(always)]
+    pub(crate) fn bytes(&self) -> Option<&[u8]> {
+        self.bytes.as_deref()
+    }
+
+    /// The steps from a byte to the next along x, y and z.
+    #[inline(always)]
+    pub(crate) fn bytes_steps(&self) -> [usize; 3] {
+        self.steps()[0]
+    }
+
     /// Whether the samplers read bytes.
     pub fn is_bytes(&self) -> bool {
         self.bytes.is_some()

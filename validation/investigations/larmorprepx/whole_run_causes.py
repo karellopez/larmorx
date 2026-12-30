@@ -3,15 +3,18 @@
 
     python -P whole_run_causes.py mask PARTICIPANT ...
     python -P whole_run_causes.py tissues PARTICIPANT=OUTPUT ...            (both: LARMORX_NC_BIN, FSL's exact replicas)
+    python -P whole_run_causes.py reference PARTICIPANT ...
     python -P whole_run_causes.py bias PARTICIPANT=OUTPUT ...
-    python -P whole_run_causes.py brain PARTICIPANT ...                     (some six minutes a step; LARMORX_THREADS)
+    python -P whole_run_causes.py brain PARTICIPANT[=REFERENCE] ...         (some six minutes a step; LARMORX_THREADS)
     python -P whole_run_causes.py normalization PARTICIPANT=OUTPUT ...      (some seven minutes a registration; LARMORX_THREADS)
 
 PARTICIPANT: ``ds000228-sub-pixar008``, with a recorded run ``<PARTICIPANT>-surfaces``. ``mask``: a functional run's brain mask on fMRIPrep's recorded reference, a line a
 run: 1 - Dice with the recorded mask after each step. ``tissues``: FAST's segmentation, 1 - Dice of the worst of the three tissues, with fMRIPrep's brain and with that of
-OUTPUT, a whole run's folder. ``bias``: the T1w without its bias field, 1 - r with fMRIPrep's: the last N4 made again from fMRIPrep's own image and weights, as ANTs does it
+OUTPUT, a whole run's folder. ``reference``: the T1w reference, denoised and
+conformed, the bias field still in it: 1 - r with fMRIPrep's, made as ANTs' `DenoiseImage` does it and with its error corrected (ANTS-43), and the difference there (the mean, of the
+voxels of the head, in the image's units) beside fMRIPrep's own two recordings'. ``bias``: the T1w without its bias field, 1 - r with fMRIPrep's: the last N4 made again from fMRIPrep's own image and weights, as ANTs does it
 and with one entry of the register after the other corrected. ``brain``: the whole brain extraction from fMRIPrep's reference, as
-ANTs' programs do it, then with the corrections of one program after the other: 1 - r of the T1w without its bias field, 1 - Dice of the mask (before FreeSurfer's brain refines
+ANTs' programs do it, then with the corrections of one program after the other (REFERENCE: from that T1w reference instead): 1 - r of the T1w without its bias field, 1 - Dice of the mask (before FreeSurfer's brain refines
 it), as fMRIPrep's extraction left them. ``normalization``: how far each way between the T1w and MNI152NLin6Asym, which was recorded with surfaces alone and so only once, ends from
 fMRIPrep's (mm, the mean over the brain): made again from fMRIPrep's T1w and mask as fMRIPrep does it (what is left is ANTs' threads), with the corrections, and OUTPUT's.
 """
@@ -28,7 +31,7 @@ from pathlib import Path
 import numpy as np
 from larmorx_validation.parity.fmriprep_nodes import root
 from larmorx_validation.prep.measure import Transform, compare
-from larmorx_validation.prep.record import YARDSTICK, Recorded
+from larmorx_validation.prep.record import YARDSTICK, Recorded, yardstick
 
 from larmorx.pipelines.larmorprepx import anatomy, bold
 from larmorx.pipelines.larmorprepx._images import read, write_like
@@ -104,6 +107,29 @@ def tissues(participants: list[str]) -> None:
         print(f"| {participant} | " + " | ".join(f"{v:.4f}" for v in said) + " |", flush=True)
 
 
+def references(participants: list[str]) -> None:
+    folder, threads = root(), int(os.environ.get("LARMORX_THREADS", "3"))
+    assert folder is not None
+
+    def apart(a: np.ndarray, b: np.ndarray) -> str:
+        head = a > np.percentile(a, 60)
+        return f"{1 - np.corrcoef(a.ravel(), b.ravel())[0, 1]:.2g} ({(b - a)[head].mean():+.3g})"
+
+    def values(p: Path) -> np.ndarray:
+        return np.asarray(read(p).data, np.float64)
+
+    print("| Participant | as ANTs does it | corrected | fMRIPrep's other recordings |\n|---|---:|---:|---:|")  # fmt: skip
+    for participant in participants:
+        run = Recorded(f"{participant}-surfaces", folder.parent / YARDSTICK)
+        theirs, said = values(run.reference), []
+        for how in (THEIRS, OURS):
+            with tempfile.TemporaryDirectory(prefix="reference") as scratch:
+                made = anatomy.anatomical_reference(tuple(run.t1w), out_dir=Path(scratch), settings=replace(how, n_threads=threads))  # fmt: skip
+                said.append(apart(theirs, values(made.image)))
+        others = [apart(theirs, values(r.reference)) for r in yardstick(participant).values()]
+        print(f"| {participant} | {said[0]} | {said[1]} | {', '.join(others)} |", flush=True)
+
+
 def bias(participants: list[str]) -> None:
     from larmorx_validation.prep.steps import ATROPOS_WF
 
@@ -154,9 +180,10 @@ def brains(participants: list[str]) -> None:
         return lambda *a, **k: function(*a, **{**k, "upstream_defects": "fix"})
 
     print("| Participant | Corrected | T1w | mask |\n|---|---|---:|---:|")
-    for participant in participants:
+    for text in participants:
+        participant, _, other = text.partition("=")
         run = Recorded(f"{participant}-surfaces", folder.parent / YARDSTICK)
-        record = _brain_recorded(run)
+        record, reference = _brain_recorded(run), Path(other) if other else run.reference
         theirs = np.asarray(read(record["t1w"]).data, np.float64).ravel()
         for name, functions in {"nothing": [], **programs}.items():
             for f in functions:
@@ -164,7 +191,7 @@ def brains(participants: list[str]) -> None:
             if name == "the registration":
                 brain._nipype.run = corrected(brain._nipype.run)
             with tempfile.TemporaryDirectory(prefix="brain") as scratch:
-                made = brain.extract_brain(run.reference, template, out_dir=Path(scratch), settings=replace(THEIRS, n_threads=threads))  # fmt: skip
+                made = brain.extract_brain(reference, template, out_dir=Path(scratch), settings=replace(THEIRS, n_threads=threads))  # fmt: skip
                 r = np.corrcoef(theirs, np.asarray(read(made.t1w).data, np.float64).ravel())[0, 1]
                 word = name if name == "nothing" or name == "N4" else f"and {name}"
                 print(f"| {participant} | {word} | {1 - r:.2g} | {away(record['mask'], made.mask):.5f} |", flush=True)  # fmt: skip
@@ -208,6 +235,7 @@ def main() -> int:
     {
         "mask": masks,
         "tissues": tissues,
+        "reference": references,
         "bias": bias,
         "brain": brains,
         "normalization": normalization,

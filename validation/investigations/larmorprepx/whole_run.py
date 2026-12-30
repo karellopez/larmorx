@@ -48,6 +48,8 @@ from larmorx_validation.prep.measure import Difference, Transform, compare
 from larmorx_validation.prep.record import YARDSTICK, Recorded, yardstick
 
 PARTS = ("anat", "fmap", "func")
+#: Bold: this much further than the furthest two of fMRIPrep's own (four recordings do not tell more).
+BEYOND = 1.05
 
 
 def _key(path: Path) -> str:
@@ -250,7 +252,7 @@ def table(files: list[Path], spreads: list[Path]) -> None:
             + _number(d)
             + (f" ({_number(own[0])} to {_number(own[-1])})" if own else "")
         )
-        text = f"**{text}**" if own and d > own[-1] else text
+        text = f"**{text}**" if own and d > BEYOND * own[-1] else text
         run, what = ("", name) if name.startswith("freesurfer") else _run_of(name)
         cell = lines.setdefault(what if not run else f"functional: {what}", {})
         text = f"{run}: {text}" if run else text

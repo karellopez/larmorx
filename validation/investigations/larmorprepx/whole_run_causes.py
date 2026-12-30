@@ -3,11 +3,16 @@
 
     python -P whole_run_causes.py mask PARTICIPANT ...
     python -P whole_run_causes.py tissues PARTICIPANT=OUTPUT ...            (both: LARMORX_NC_BIN, FSL's exact replicas)
+    python -P whole_run_causes.py bias PARTICIPANT=OUTPUT ...
+    python -P whole_run_causes.py brain PARTICIPANT ...                     (some six minutes a step; LARMORX_THREADS)
     python -P whole_run_causes.py normalization PARTICIPANT=OUTPUT ...      (some seven minutes a registration; LARMORX_THREADS)
 
 PARTICIPANT: ``ds000228-sub-pixar008``, with a recorded run ``<PARTICIPANT>-surfaces``. ``mask``: a functional run's brain mask on fMRIPrep's recorded reference, a line a
 run: 1 - Dice with the recorded mask after each step. ``tissues``: FAST's segmentation, 1 - Dice of the worst of the three tissues, with fMRIPrep's brain and with that of
-OUTPUT, a whole run's folder. ``normalization``: how far each way between the T1w and MNI152NLin6Asym, which was recorded with surfaces alone and so only once, ends from
+OUTPUT, a whole run's folder. ``bias``: the T1w without its bias field, 1 - r with fMRIPrep's: the last N4 made again from fMRIPrep's own image and weights, as ANTs does it
+and with one entry of the register after the other corrected. ``brain``: the whole brain extraction from fMRIPrep's reference, as
+ANTs' programs do it, then with the corrections of one program after the other: 1 - r of the T1w without its bias field, 1 - Dice of the mask (before FreeSurfer's brain refines
+it), as fMRIPrep's extraction left them. ``normalization``: how far each way between the T1w and MNI152NLin6Asym, which was recorded with surfaces alone and so only once, ends from
 fMRIPrep's (mm, the mean over the brain): made again from fMRIPrep's T1w and mask as fMRIPrep does it (what is left is ANTs' threads), with the corrections, and OUTPUT's.
 """
 
@@ -99,6 +104,72 @@ def tissues(participants: list[str]) -> None:
         print(f"| {participant} | " + " | ".join(f"{v:.4f}" for v in said) + " |", flush=True)
 
 
+def bias(participants: list[str]) -> None:
+    from larmorx_validation.prep.steps import ATROPOS_WF
+
+    from larmorx import ants
+
+    folder = root()
+    assert folder is not None
+    print("| Participant | ANTs' way | with the corrections | the whole run | voxels without a logarithm among those it uses |\n|---|---:|---:|---:|---|")  # fmt: skip
+    for text in participants:
+        participant, _, output = text.partition("=")
+        run = Recorded(f"{participant}-surfaces", folder.parent / YARDSTICK)
+        (node,) = run.nodes(f"{ATROPOS_WF}/inu_n4_final") or [run.node(f"{ATROPOS_WF}/inu_n4_final")]  # fmt: skip
+        image, weight = (run.input(node, k) for k in ("input_image", "weight_image"))
+        assert image is not None and weight is not None
+        record = run.derivative("*_desc-preproc_T1w.nii.gz")
+        theirs = np.asarray(read(record).data, np.float64).ravel()
+        said, note = [], ""
+        for mode in ("reproduce", "fix"):
+            with warnings.catch_warnings(record=True) as caught:
+                warnings.simplefilter("always")
+                made = ants.n4_bias_field_correction(
+                    image, weight=weight, shrink_factor=4, convergence=((50,) * 5, 1e-7), bspline_fitting=200,
+                    rescale_intensities=True, upstream_defects=mode, n_threads=1,
+                ).corrected  # fmt: skip
+            texts = [str(w.message) for w in caught if "ANTS-40" in str(w.message)]
+            note = texts[0].split("corrected: ")[-1].split(" have no logarithm")[0] if texts else "none"  # fmt: skip
+            said.append(1 - np.corrcoef(theirs, np.asarray(made.data, np.float64).ravel())[0, 1])
+        ours = Path(output) / record.relative_to(run.run.root / "out")
+        said.append(1 - np.corrcoef(theirs, np.asarray(read(ours).data, np.float64).ravel())[0, 1])
+        print(f"| {participant} | " + " | ".join(f"{v:.2g}" for v in said) + f" | {note} |", flush=True)  # fmt: skip
+
+
+def brains(participants: list[str]) -> None:
+    from larmorx_validation.prep.steps import _brain_recorded
+
+    from larmorx.pipelines.larmorprepx import brain
+
+    folder, threads = root(), int(os.environ.get("LARMORX_THREADS", "3"))
+    assert folder is not None
+    template = templates_of(None).brain()
+    programs = {
+        "N4": ["n4_bias_field_correction"],
+        "Atropos": ["atropos"],
+        "the registration": ["ai", "image_math", "truncate_image_intensity"],
+    }
+
+    def corrected(function):
+        return lambda *a, **k: function(*a, **{**k, "upstream_defects": "fix"})
+
+    print("| Participant | Corrected | T1w | mask |\n|---|---|---:|---:|")
+    for participant in participants:
+        run = Recorded(f"{participant}-surfaces", folder.parent / YARDSTICK)
+        record = _brain_recorded(run)
+        theirs = np.asarray(read(record["t1w"]).data, np.float64).ravel()
+        for name, functions in {"nothing": [], **programs}.items():
+            for f in functions:
+                setattr(brain.ants, f, corrected(getattr(brain.ants, f)))
+            if name == "the registration":
+                brain._nipype.run = corrected(brain._nipype.run)
+            with tempfile.TemporaryDirectory(prefix="brain") as scratch:
+                made = brain.extract_brain(run.reference, template, out_dir=Path(scratch), settings=replace(THEIRS, n_threads=threads))  # fmt: skip
+                r = np.corrcoef(theirs, np.asarray(read(made.t1w).data, np.float64).ravel())[0, 1]
+                word = name if name == "nothing" or name == "N4" else f"and {name}"
+                print(f"| {participant} | {word} | {1 - r:.2g} | {away(record['mask'], made.mask):.5f} |", flush=True)  # fmt: skip
+
+
 def normalization(participants: list[str]) -> None:
     folder, threads = root(), int(os.environ.get("LARMORX_THREADS", "3"))
     assert folder is not None
@@ -134,7 +205,13 @@ def worst(a: np.ndarray, b: np.ndarray) -> float:
 
 def main() -> int:
     warnings.simplefilter("ignore")
-    {"mask": masks, "tissues": tissues, "normalization": normalization}[sys.argv[1]](sys.argv[2:])
+    {
+        "mask": masks,
+        "tissues": tissues,
+        "bias": bias,
+        "brain": brains,
+        "normalization": normalization,
+    }[sys.argv[1]](sys.argv[2:])
     return 0
 
 

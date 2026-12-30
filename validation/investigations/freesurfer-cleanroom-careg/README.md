@@ -317,4 +317,4 @@ energy distance in 36 % and 98 % of all 165 ways to shuffle the runs: no differe
 
 **The trials** (`compare.py trial`): `r51`, the default, six heads with seven runs each: **PASS**. From FreeSurfer's morph on the same input 0.425, 0.411, 0.474, 0.455, 0.548 and 0.318 mm on average in the brain (ds000005, ds000228,
 ds002422, ds004173, ds005003, ds005454; the limits 0.634, 0.581, 0.746, 0.823, 0.874, 0.435); 9 structures outside in all, at most 4 on a head; first steps 6 of 6. FreeSurfer's own seven morphs of a head lie 0.42 to 0.66 mm apart on average. `r51e`, the same calls
-with `reproduce`: @@EXACTTRIAL@@
+with `reproduce`: 40 of 42 morphs with every node the same; the two others are those of relay 50 (ds004173 as recorded, at most 0.00055 voxel; its `p1`, 0.04 mm on average).

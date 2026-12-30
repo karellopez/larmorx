@@ -16,7 +16,7 @@ import pytest
 
 import larmorx as lx
 from larmorx.image import Image
-from larmorx.pipelines.larmorprepx import anatomy, brain, cli, tools
+from larmorx.pipelines.larmorprepx import anatomy, brain, cli, precomputed, tools
 from larmorx.pipelines.larmorprepx.anatomy import _without_lesion, fit_anatomy, standard_volumes
 from larmorx.pipelines.larmorprepx.conform import Grid, conform, template_dimensions
 from larmorx.pipelines.larmorprepx.derivatives import Derivatives
@@ -528,12 +528,84 @@ def test_the_command(tmp_path, templates, capsys):
     for text in [*log.iterdir(), *failed.iterdir(), *(out / "sub-01" / "anat").glob("*.json")]:
         assert str(tmp_path) not in text.read_text(encoding="utf-8"), text
 
+    # Another output on the anatomy of this one: nothing of it is made again, or written again
+    again = [str(raw), str(tmp_path / "again"), *line[2:], "--participant-label", "01"]
+    again[again.index("-w") + 1] = str(tmp_path / "w2")
+    assert cli.main([*again, "--derivatives", f"first={out}"]) == 0
+    said = capsys.readouterr().err
+    assert "from earlier runs (--derivatives): t1w, mask, segmentation, gm, wm, csf, to MNI152NLin2009cAsym" in said  # fmt: skip
+    made = {p.name for p in (tmp_path / "again/sub-01/anat").iterdir()}
+    assert made == {n for n in names if "_res-2_" in n}
+    for name in made:
+        if name.endswith(".gz"):
+            one, two = (lx.load(o / "sub-01/anat" / name) for o in (out, tmp_path / "again"))
+            np.testing.assert_array_equal(one.data, two.data)
+    (log,) = (tmp_path / "again/sub-01/ses-1/log").iterdir()
+    record = json.loads((log / "larmorprepx.json").read_text())
+    assert [s["Name"] for s in record["Stages"]] == ["given", "taken", "standard"]
+    assert record["Derivatives"]["mask"] == "<first>/sub-01/anat/sub-01_desc-brain_mask.nii.gz"
+    about = json.loads((tmp_path / "again/dataset_description.json").read_text())
+    assert about["DatasetLinks"]["first"] == "../out"
+
+    # A mask alone, drawn by somebody: it is used as it is, and what follows from it is made
+    drawn = tmp_path / "drawn/sub-01/anat"
+    drawn.mkdir(parents=True)
+    mask = lx.load(out / "sub-01/anat/sub-01_desc-brain_mask.nii.gz")
+    values = np.array(mask.data)
+    values[: SIZE // 2] = 0
+    lx.save(mask.with_data(values), drawn / "sub-01_desc-brain_mask.nii.gz")
+    again[1] = str(tmp_path / "half")
+    assert cli.main([*again, "-d", f"first={out}", str(tmp_path / "drawn")]) == 0
+    assert "sub-01_dseg.nii.gz" not in {p.name for p in (tmp_path / "half/sub-01/anat").iterdir()}
+    again[1] = str(tmp_path / "alone")
+    assert cli.main([*again, "-d", str(tmp_path / "drawn")]) == 0
+    made = {p.name for p in (tmp_path / "alone/sub-01/anat").iterdir()}
+    assert names - made == {"sub-01_desc-brain_mask.nii.gz", "sub-01_desc-brain_mask.json"}
+    tissues = np.asarray(lx.load(tmp_path / "alone/sub-01/anat/sub-01_dseg.nii.gz").data)
+    assert not tissues[: SIZE // 2].any() and tissues[SIZE // 2 :].any()
+
     before = {p: p.read_bytes() for p in (out / "sub-01" / "anat").iterdir()}
     assert cli.main([*line, "--participant-label", "01"]) == 0
     said = capsys.readouterr().err
     assert "normalization: there already" in said and "ITK-50" in said
     assert "Changing" not in said  # the data sink's own words
     assert {p: p.read_bytes() for p in (out / "sub-01" / "anat").iterdir()} == before
+
+
+def test_what_earlier_runs_left(tmp_path):
+    """Which file is what, by its name; a later folder goes before an earlier one; a way without its way back is none."""
+    first, second = tmp_path / "a", tmp_path / "b"
+
+    def put(folder: Path, *names: str) -> None:
+        folder.mkdir(parents=True, exist_ok=True)
+        for name in names:
+            (folder / name).touch()
+
+    put(
+        first / "sub-01/anat", "sub-01_acq-x_desc-preproc_T1w.nii.gz", "sub-01_acq-x_desc-preproc_T1w.json",
+        "sub-01_acq-x_space-MNI152NLin2009cAsym_res-2_desc-preproc_T1w.nii.gz", "sub-01_desc-brain_mask.nii.gz",
+        "sub-01_label-GM_probseg.nii.gz", "sub-01_label-WM_probseg.nii.gz", "sub-01_desc-aseg_dseg.nii.gz",
+        "sub-01_from-T1w_to-MNIPediatricAsym+3_mode-image_xfm.h5", "sub-01_from-T1w_to-MNI152NLin6Asym_mode-image_xfm.h5",
+        "sub-01_from-MNI152NLin6Asym_to-T1w_mode-image_xfm.h5", "sub-01_from-T1w_to-fsnative_mode-image_xfm.txt",
+        "sub-01_from-fsnative_to-T1w_mode-image_xfm.txt", "sub-01_hemi-L_space-fsLR_desc-msmsulc_sphere.surf.gii",
+        "sub-01_hemi-R_space-fsLR_desc-msmsulc_sphere.surf.gii", "sub-01_hemi-L_space-fsLR_desc-reg_sphere.surf.gii",
+    )  # fmt: skip
+    put(second / "sub-01/anat", "sub-01_desc-brain_mask.nii.gz")
+    put(second / "sub-01/ses-2/anat", "sub-01_ses-2_dseg.nii.gz")
+    folders, spaces = {"a": first, "b": second}, ["MNIPediatricAsym+3", "MNI152NLin6Asym"]
+    found = precomputed.find(folders, "01", None, spaces)
+    assert set(found.files) == {"t1w", "mask", "to MNI152NLin6Asym", "from MNI152NLin6Asym", "to fsnative", "from fsnative"}  # fmt: skip
+    assert found.files["t1w"].name == "sub-01_acq-x_desc-preproc_T1w.nii.gz"
+    assert found.files["mask"].is_relative_to(second) and found.probabilities is None
+    assert found.both("MNIPediatricAsym+3") is None and found.folds is not None
+    assert precomputed.find(folders, "02", None, spaces) == precomputed.Found()
+    assert set(precomputed.find({"b": second}, "01", "2", spaces).files) == {"segmentation"}
+    put(first / "sub-01/anat", "sub-01_run-2_desc-preproc_T1w.nii.gz")
+    with pytest.raises(precomputed.PrecomputedError, match="a: 2 files are t1w"):
+        precomputed.find(folders, "01", None, spaces)
+    grid, other = (_save(tmp_path / f"{n}.nii.gz", np.ones((n, 4, 4)), np.eye(4)) for n in (4, 5))
+    with pytest.raises(precomputed.PrecomputedError, match="does not lie on the grid"):
+        precomputed.take(grid, other, out_dir=tmp_path, settings=FIX)
 
 
 def test_the_command_with_functional_images(tmp_path, templates, capsys):

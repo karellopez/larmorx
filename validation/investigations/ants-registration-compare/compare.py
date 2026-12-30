@@ -6,6 +6,7 @@ of ANTs' source; ANTs is run as a black box). The measures and the limits: ``spe
     python -P compare.py words CASE                  a case's arguments, one line
     python -P compare.py run CASE... --tag TAG [--program 'COMMAND'] [--threads 4] [--seed 50495] [--perturb K]
                              [--edit 'OLD=>NEW'] ...
+    python -P compare.py judge CASE... --candidate TAG...      the table, then the rule's verdict
     python -P compare.py table CASE... [--candidate TAG...] [--pairs] [--json FILE]
 
 ``COMMAND`` is started with antsRegistration's own arguments behind it (``larmorx ants antsRegistration``; the default
@@ -504,9 +505,72 @@ def table(case: str, candidates: list[str], every: bool = False) -> dict:
     return {"runs": facts, "pairs": pairs, "band": band}
 
 
+#: The limits (the specification's 7.2): PLAN.md 11.3's millimetres and overlaps, and how far below ANTs' worst run
+#: a measure of the fit may lie.
+MEAN_MM, P95_MM, OVERLAP, FIT = 0.2, 0.5, 0.97, 0.002
+
+
+def judge(case: str, name: str, got: dict) -> list[tuple[bool, str]]:
+    """The rule of the specification's 7.2 for one candidate: every check, whether it holds, in words."""
+    kind = CASES[case][0]
+    ants_runs = [v for k, v in got["runs"].items() if k.startswith("ants")]
+    mine, away = got["runs"][name], got["band"][f"{name} from ANTs' runs"]
+    own = got["band"].get("ANTs among itself", {})
+    checks = []
+
+    def check(holds: bool, text: str) -> None:
+        checks.append((bool(holds), text))
+
+    def near(side: str) -> bool:
+        mean, high = (away[f"{side} {k}"][1] for k in ("mean", "95 %"))
+        limits = [
+            max(v, own[f"{side} {k}"][2]) if own else v
+            for v, k in ((MEAN_MM, "mean"), (P95_MM, "95 %"))
+        ]
+        text = f"{side.split('_')[0]}: {mean:.3f} mm from ANTs' runs, 95 %: {high:.3f}"
+        holds = mean <= limits[0] and high <= limits[1]
+        if kind in ("norm", "brain", "sdc"):
+            check(holds, f"{text} (at most {limits[0]:.3f}, {limits[1]:.3f})")
+        return holds
+
+    sides = [near(k) for k in ("back_mm", "forward_mm") if f"{k} mean" in away]
+    if kind in ("bold", "fmap", "epi"):
+        values = [r["metric_on_every_voxel"] for r in ants_runs]
+        value, average = mine["metric_on_every_voxel"], float(np.mean(values))
+        best, worst = min(values), max(values)
+        text = f"its metric on every voxel {value:.4f} (ANTs: worst {worst:.4f}, average {average:.4f}, best {best:.4f})"
+        check(value <= worst + 5e-5, text)
+        check(
+            all(sides) or value <= best,
+            "as near as ANTs' runs to each other, or a better fit than any of them",
+        )
+    for k in ("dice_GM", "dice_WM", "dice_CSF", "dice_mask"):
+        if k in away and kind != "bold":
+            check(
+                away[k][1] >= OVERLAP,
+                f"{k} with ANTs' results {away[k][1]:.4f} (at least {OVERLAP})",
+            )
+    for k in mine:
+        if k.startswith(("dice_template", "dice_final")) or k == "local_correlation":
+            low = min(r[k] for r in ants_runs)
+            check(mine[k] >= low - FIT, f"{k} {mine[k]:.4f} (ANTs' lowest {low:.4f}, less {FIT})")
+    if "folded_voxels" in mine:
+        most = max(r["folded_voxels"] for r in ants_runs)
+        check(
+            mine["folded_voxels"] <= most,
+            f"{mine['folded_voxels']} folded voxels (ANTs' most: {most})",
+        )
+        trip = max(r["round_trip_mm"][1] for r in ants_runs)
+        check(
+            mine["round_trip_mm"][1] <= 1.5 * trip,
+            f"there and back: 95 % within {mine['round_trip_mm'][1]:.3f} mm (ANTs: {trip:.3f})",
+        )
+    return checks
+
+
 def main() -> None:
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawTextHelpFormatter)
-    p.add_argument("what", choices=("cases", "words", "run", "table"))
+    p.add_argument("what", choices=("cases", "words", "run", "table", "judge"))
     p.add_argument("cases", nargs="*")
     p.add_argument("--tag")
     p.add_argument("--program", default=str(ORACLES / "ants-2.6.5/bin/antsRegistration"))
@@ -537,6 +601,23 @@ def main() -> None:
             run(case, a)
     else:
         out = {case: table(case, a.candidate, a.pairs) for case in a.cases}
+        if a.what == "judge":
+            print("\n## The verdict\n")
+            for name in a.candidate:
+                fine = True
+                for case, got in out.items():
+                    if name not in got["runs"]:
+                        print(f"{name}, {case}: no run")
+                        fine = False
+                        continue
+                    checks = judge(case, name, got)
+                    missed = [text for holds, text in checks if not holds]
+                    fine &= not missed
+                    print(
+                        f"{name}, {case}: {len(checks) - len(missed)} of {len(checks)} checks hold"
+                    )
+                    print("".join(f"    MISSED {text}\n" for text in missed), end="")
+                print(f"{name}: {'PASS' if fine else 'FAIL'}\n")
         if a.json:
             a.json.write_text(json.dumps(out, indent=1), "utf-8")
 

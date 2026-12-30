@@ -13,6 +13,7 @@ use larmorx_fs_core::process::codes;
 use larmorx_fs_core::{Environment, Process};
 
 use crate::ca::map;
+use crate::ca::several;
 use crate::careg;
 use crate::careg::align::Next;
 use crate::careg::forms::Forms;
@@ -239,7 +240,6 @@ fn register(
     careg::atlas::without_derivatives(p, &atlas, inputs.len())?;
     // the affine (§3.4), the identity without `-T`
     let affine = s.transform.as_ref().map_or(single::IDENTITY, |(_, m)| *m);
-    let l = affine.map(|r| r.map(f64::from));
     let temporal = careg::atlas::change(p, s, &mut atlas, &mut volume, &affine, place)?;
     // the morph's nodes (§4.3): the affine's placement of the prior points, or an earlier morph's
     let mut given = match &s.from_morph {
@@ -265,7 +265,7 @@ fn register(
                 class,
             }
         }
-        None => initial_morph(&atlas, &morph::invert4(&l), s.exp_k as f32),
+        None => initial_morph(&atlas, &affine, s.exp_k as f32),
     };
     careg::atlas::insert(p, s, &mut atlas, &volume, &affine, given.is_some())?;
     if !s.insertions.is_empty() {
@@ -300,6 +300,8 @@ fn register(
             &image,
         );
         reg.every_size = !s.usual;
+        // (the quick way is recon-all's; `reproduce` keeps FreeSurfer's own arithmetic)
+        reg.quick.on = s.usual && !p.mode().reproduce();
         if let Some(g) = &mut given {
             let orig = std::mem::take(&mut g.orig);
             let invalid = g.invalid.clone();
@@ -334,7 +336,7 @@ fn register(
             if given.is_some() && p.mode().reproduce() {
                 // (FS-2323: the earlier morph is lost, the temporal lobe's taken)
                 given = None;
-                morph = initial_morph(&atlas, &morph::invert4(&l), s.exp_k as f32);
+                morph = initial_morph(&atlas, &affine, s.exp_k as f32);
                 let (pos, label, class) = (
                     std::mem::take(&mut morph.pos),
                     std::mem::take(&mut morph.label),
@@ -470,7 +472,12 @@ pub(crate) fn settings(run: &Run, atlas: &Atlas) -> RegSettings {
         // the fold descent's later base step: 0 in registrations 1 and 2 (FS-1407)
         fold_dt: 0.0,
         scale_smoothness: s.scale_smoothness,
-        input_kind: run.volume.kind,
+        // (with an atlas of derivatives the values are real numbers from the start: FS-2328)
+        input_kind: if several::images(atlas) == atlas.ninputs {
+            run.volume.kind
+        } else {
+            crate::mgh::kind::FLOAT
+        },
         uncompress: s.uncompress.then_some(s.least_ratio),
         voxel: f64::from(
             atlas
@@ -803,8 +810,10 @@ fn finish(p: &mut Process, start: Instant, threads: usize) {
 }
 
 /// The initial morph (§4.3): each node at `L^-1` of its prior point's atlas voxel, its label and
-/// class.
-pub fn initial_morph(atlas: &Atlas, l_inv: &[[f64; 4]; 4], exp_k: f32) -> Morph {
+/// class. The inverse and the places in single precision, as FreeSurfer has them (relay 50: its places on a
+/// made head, to the bit); the identity's places for an affine without an inverse.
+pub fn initial_morph(atlas: &Atlas, l: &Rows, exp_k: f32) -> Morph {
+    let l_inv = single::inverse(l).unwrap_or(single::IDENTITY);
     let dims = atlas.prior_dims;
     let g = &atlas.geometry;
     let half = [
@@ -824,12 +833,7 @@ pub fn initial_morph(atlas: &Atlas, l_inv: &[[f64; 4]; 4], exp_k: f32) -> Morph 
                     sp * (y as f64 - phalf[1]) + half[1],
                     sp * (z as f64 - phalf[2]) + half[2],
                 ];
-                let mut q = [0.0f64; 3];
-                for (r, qr) in q.iter_mut().enumerate() {
-                    *qr =
-                        l_inv[r][0] * v[0] + l_inv[r][1] * v[1] + l_inv[r][2] * v[2] + l_inv[r][3];
-                }
-                pos.push(q);
+                pos.push(single::place(&l_inv, v.map(|c| c as f32)).map(f64::from));
             }
         }
     }

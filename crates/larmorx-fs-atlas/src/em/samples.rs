@@ -33,6 +33,16 @@ impl Samples {
         self.label.is_empty()
     }
 
+    /// Whether a sample's covariance has no inverse (several inputs).
+    pub fn any_singular(&self) -> bool {
+        let n = self.inputs;
+        let singular = |tri: &[f32]| {
+            let whole = super::criteria::matrix(tri, n, true);
+            larmorx_core::vnl_fixed::determinant::<f32>(&whole, n) == 0.0
+        };
+        n > 1 && self.covariances.chunks(n * (n + 1) / 2).any(singular)
+    }
+
     /// A sample of the class `class` of the atlas (none: mean 0, variance 1).
     fn push(
         &mut self,

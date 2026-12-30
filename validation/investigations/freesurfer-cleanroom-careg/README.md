@@ -178,6 +178,7 @@ Every command that runs an original program or uses the oracle cache starts with
 | 41 | `compare.py trial --tag r40` (a fresh whole trial of the program with the corrected label term and single precision, f3ba1291e; six heads, seven runs each at 4 threads, 2026-12-23 06:28 to 12:31) | **WHOLE TRIAL PASS**: structures with a miss per head 3, 5, 7, 1, 3, 3 (at most 11), none on four heads or more; mean displacements 0.422, 0.399, 0.556, 0.409, 0.656, 0.406 mm, every head within rule B; first steps 6 of 6. Misses left / right / midline 9 / 9 / 4: the left lean of trials r36 to r39 is gone |
 | 42 | `compare.py trial --tag r44` (a fresh whole trial after `mri_ca_label`'s clean room had found FreeSurfer's precisions in the shared renormalisation: the atlas the program registers to is FreeSurfer's to the last bit now, and ds002422 and ds004173 take another path than in r40; 78790a93c; six heads, seven runs each at 4 threads, 2026-12-24 00:38 to 02:32). **The labels by larmorx's `mri_ca_label`** (`LABELLER` of `tools/trial_chain.sh`; seconds a run instead of half an hour), FreeSurfer's program on two runs chosen before the trial began, ds002422-sub-02 recorded and ds004173-sub-603309 `p4`: the two programs' labels, intensities and output are the same there | **WHOLE TRIAL PASS**: structures with a miss per head 3, 5, 1, 1, 3, 3 (at most 11), 2 and 28 on two heads, none on more; every head within rule B (means 0.422, 0.399, 0.452, 0.412, 0.656, 0.406 mm); left / right / midline 7 / 6 / 3; first steps 6 of 6, on ds000005 every printed digit FreeSurfer's |
 | 42 | `compare.py trial --tag r45` (the whole trial again, the program having changed once more: the old peak of a too bright pallidum or putamen is a single-precision number, found with `mri_ca_label` and an atlas computed by the FLASH equation; the rule is reached on ds002422 and ds004173; 506ad8317; six heads, seven runs each at 4 threads, 2026-12-24 04:00 to 06:18). The labels by larmorx's `mri_ca_label`, FreeSurfer's program on two other runs chosen before the trial began, ds002422-sub-02 `p5` and ds004173-sub-603309 `p2`: the two programs' labels, intensities and output are the same there | **WHOLE TRIAL PASS**: all 42 morphs are r44's, bit for bit (no scale of these runs changes in single precision), so every figure of the row above holds; first steps 6 of 6 |
+| 50 | `compare.py trial --tag r50c` (the whole trial again with FreeSurfer's arithmetic step by step: every sum, sample and size in the precision FreeSurfer has it in, "To the last bit" below; 3fa8273d2; six heads, seven runs each at 4 threads, 2026-12-29 13:09 to 13:59). The labels by larmorx's `mri_ca_label`, FreeSurfer's program on two runs chosen before the trial began, ds005003-sub-RS001 `p6` and ds000228-sub-pixar008 `p1`: the two programs' labels, intensities and output are the same there | **WHOLE TRIAL PASS**: **40 of the 42 morphs are FreeSurfer's, every node to the last bit** (r45: none); the two others are of ds004173: as recorded, 123,418 nodes at most 0.00055 voxel other; `p1` 0.04 mm on average (limit 0.82). No structure below its Dice limit, 215 of 215 volumes within theirs; first steps 6 of 6, every digit |
 
 ## The options recon-all does not use (relay 47)
 
@@ -186,15 +187,16 @@ Every command that runs an original program or uses the oracle cache starts with
 129 command lines for the inputs, masks, earlier morphs, changes of the atlas, terms, schedules, several images, output
 names, the ventricles registered first and squeezed nodes (`made.py` makes those heads, their atlas and that morph). The
 steps are of a fixed size, so that nothing depends on a search's last digits and the two morphs can be compared node by
-node; where a search is what is compared, `SEARCHED` says how far a node may lie.
+node; where a node may lie a last place away, `LAST` says how far.
 
 ```sh
 python -P small.py --candidate <candidate> --mode reproduce --jobs 3 --show
 python -P small.py --candidate <candidate> --mode fix --only 'two-.*'
 ```
 
-They are the parity suite's `small-*` cases. With `reproduce` all of them are FreeSurfer's (2026-12-28): the exit status,
-every line, every file, the nodes to 2e-4 voxel (0.001 to 0.02 in the six searched ones).
+They are the parity suite's `small-*` cases. With `reproduce` all of them are FreeSurfer's: the exit status, every line, every
+file, and since 2026-12-29 the morph byte for byte too, but for the cases that `LAST` names (a last place or two of single
+precision; `ventricles` 0.008 voxel).
 
 `tools/options/` holds the trials that found the methods, one a script; `trials.py` runs either program on made
 atlases, heads and morphs and has the energies and directions in numpy. They need `CANDIDATE` (the candidate's path) and
@@ -269,3 +271,56 @@ joined to the ventricles the labels lack
 
 The correction finds large ventricles and changes nothing measurable on the others. The option itself, in either mode, moves the other structures away from the labels of the usual call
 (mean dice of 15 structures, FreeSurfer's way and the default: 0.892 and 0.865, 0.867 and 0.858, 0.936 and 0.930, 0.960 and 0.958).
+
+## To the last bit (relay 50, 2026-12-29)
+
+A registration of a head is some 500 steps, and FreeSurfer's own runs part when a voxel changes by one unit: so larmorx's morphs were
+judged by that spread. But FreeSurfer's program gives the same bytes at 1, 2, 4 and 8 threads, so its arithmetic can be found. `tools/bits/`:
+
+| Script | What it does |
+|---|---|
+| `bits.py barrier \| smoothness \| limit \| likelihood \| area` | a constant or rough image against the small atlas makes a step of any size stay: the file then holds the program's direction with all its bits, and a model of one term in numpy gives every number of it or not |
+| `heads.py direction` | the same on a head at any state of a run: its front made bright. Every node's likelihood and label term, all bits, 25 seconds a state |
+| `sweep.py` | whole small registrations drawn at random, a second each: thousands of them find what happens once in hundreds of steps, `--only` and `--change` reduce it to a step |
+| `heads.py whole` | recon-all's call on the trial's 42 inputs beside FreeSurfer's runs |
+
+What decides is rare, so most rules were found one event at a time: two labels whose densities lie 2e-6 apart at one node (the classifier's mean is a sum times a
+single-precision reciprocal); an unknown node whose image is 8e-11, not 0; a cell all but flat, which turns when an unfolding rounds the places; a trial place that is an exact tie of the
+rounding it is sampled with, broken by the last double bit that an earlier trial left; an RMS that lies 1e-11 of itself from the middle between two single-precision
+numbers; a cell with no room left where a search starts, which the smallest size turns over and larger ones do not (`heads.py whole` with larmorx's every energy whole,
+`LARMORX_CAREG_X=WHOLE`, against the ordinary run found that one: once in some twenty thousand steps). The atlas the last registrations match is renormalised on the way: one tissue's scale a last
+place off makes two whole runs part while every step from every state, both programs given one atlas, is the same; FreeSurfer writes it (`-write_gca`). `crates/larmorx-fs-atlas/PROVENANCE.md` lists the rules' places in the source.
+
+## Two ways (relay 51, 2026-12-30)
+
+FreeSurfer's own arithmetic costs time: near the end of a search every energy is made whole, each size tried leaves its rounding in the places. So it is what
+`--upstream-defects reproduce` asks for, and recon-all's options go a quick way by default (`crates/larmorx-fs-atlas/src/quick/`). Seconds of recon-all's call on
+ds000005, four threads, the programs in turns on a busy machine (first estimates):
+
+| Threads | relay 49's program | by default | with `reproduce` |
+|---|---|---|---|
+| 1 | 128.8 | 68.3 | 187.5 |
+| 4 (medians of 2) | 39.7 | 23.9 | 59.2 |
+| 8 (medians of 2) | 30.0 | 19.3 | 47.7 |
+
+(Load 10 to 14 beside them; at a load of 20 to 25 four threads took 64.2 and 37.6 s. FreeSurfer's program took 64 min on four threads on such a machine.)
+
+What the quick way does otherwise, and what it brought: one pass for a place's energy and its direction (the next step begins where the last one's energy was
+looked for); the sizes of a search in one pass, a cell's volume along the line being a cubic in the size; the smoothness energy as `-2 sum d . (sum of the neighbours - 26 d)`, the
+direction's own sum; the smoothing of a direction on every fourth or second node, a cubic B-spline between them (within 5e-5 of the kernel's sum); moves in place; a direction kept when its step
+is taken back. The label term's classes are looked up where a half step of brightness has one winner for certain (both ways, the same answers).
+
+The programs in turns: `tools/in_turns.py`; what the compiler made of a loop: `tools/kernels.py`. What the compiler does not say, found by measuring each kernel (`cargo test --release -p larmorx-fs-atlas --lib quick::tests::times -- --ignored --nocapture`): a closure
+given to an array's `map` or `from_fn` is a function of its own, compiled for every processor (three times slower kernels); `if x > c { x } else { c }` squared becomes two squares, of which one may be a
+denormal number (`max` does not); sums over sixteen lanes in single precision become vectors, comparisons gathered with `|` or counted in integers do not.
+
+How near it comes: on small heads with recon-all's options the nodes lie within one last place of single precision from FreeSurfer's (`small.py --mode fix`); after a whole schedule in fixed steps 6e-6 voxel on average;
+after twenty searched steps 0.05 voxel, for the size of a searched step hangs on five sums' last digits. Whole registrations: the trial below, as FreeSurfer's own runs on heads changed by one unit.
+
+**`-bigventricles` once more** (`tools/ventricles/spread.py`, the program of relay 51 with `reproduce`, eight new runs a head beside FreeSurfer's three; every pair's distance: `results/ventricles-pairs.json`): the mean
+distance of the nodes within FreeSurfer's runs, within larmorx's and between them 0.174, 0.245 and 0.211 voxel on ds004173 with noise (in the brain 0.265, 0.302, 0.279), 0.447, 0.439 and 0.400 on ds002422 (0.440, 0.423, 0.397). As large an
+energy distance in 36 % and 98 % of all 165 ways to shuffle the runs: no difference between the programs.
+
+**The trials** (`compare.py trial`): `r51`, the default, six heads with seven runs each: **PASS**. From FreeSurfer's morph on the same input 0.425, 0.411, 0.474, 0.455, 0.548 and 0.318 mm on average in the brain (ds000005, ds000228,
+ds002422, ds004173, ds005003, ds005454; the limits 0.634, 0.581, 0.746, 0.823, 0.874, 0.435); 9 structures outside in all, at most 4 on a head; first steps 6 of 6. FreeSurfer's own seven morphs of a head lie 0.42 to 0.66 mm apart on average. `r51e`, the same calls
+with `reproduce`: 40 of 42 morphs with every node the same; the two others are those of relay 50 (ds004173 as recorded, at most 0.00055 voxel; its `p1`, 0.04 mm on average).

@@ -29,7 +29,7 @@ pub(crate) struct Given {
     /// The nodes' validity ([`crate::reg::Reg::given`]).
     pub invalid: Vec<u8>,
     /// The parallelepipeds' volume at the start; `None`: each its own.
-    pub volume: Option<f64>,
+    pub volume: Option<f32>,
     /// The affine the file holds, which the output holds too, and the type of its positions.
     pub affine: Option<Rows>,
     pub kind: i32,
@@ -56,7 +56,11 @@ pub(crate) fn read(
         invalid: nodes.iter().map(|v| v.invalid).collect(),
         volume: (m.det.abs() >= f64::from(f32::EPSILON)).then(|| {
             let cube = f64::from(m.spacing).powi(3);
-            if m.det > 0.0 { cube / m.det } else { 0.0 }
+            if m.det > 0.0 {
+                (cube / m.det) as f32
+            } else {
+                0.0
+            }
         }),
         affine: m
             .affine

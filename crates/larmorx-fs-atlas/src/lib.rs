@@ -46,6 +46,7 @@ pub mod names;
 pub mod options;
 pub mod prof;
 pub mod program;
+mod quick;
 pub mod reg;
 pub mod renorm;
 pub mod smooth;

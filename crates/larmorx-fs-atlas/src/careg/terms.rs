@@ -16,9 +16,9 @@ use rayon::prelude::*;
 
 use crate::gca::Atlas;
 use crate::model::NO_CLASS;
-use crate::reg::{P3, PLACE_INVALID, Reg, Weights, cross, dot, sub};
+use crate::reg::{D3, P3, PLACE_INVALID, Reg, Weights, dot, sub};
 
-use super::forms::Values;
+use super::forms::{Values, plus};
 
 /// The terms' weights.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
@@ -38,13 +38,18 @@ impl Extra {
 /// The least sum of densities that counts, and what a lesser one counts as.
 const LEAST: f64 = f32::EPSILON as f64;
 const TINY: f64 = 1e-6;
-/// The least that pulls at all.
+/// A sum of densities that counts as [`TINY`] in the pulls.
 const NOTHING: f64 = 1e-15;
 
 /// `v` made of length 1 (0 where it has none).
 fn unit(v: P3) -> P3 {
     let n = dot(v, v).sqrt();
     if n > 0.0 { v.map(|c| c / n) } else { [0.0; 3] }
+}
+
+/// `v` in single precision.
+fn single(v: P3) -> P3 {
+    v.map(|c| f64::from(c as f32))
 }
 
 fn add(to: &mut P3, w: f64, v: P3) {
@@ -54,13 +59,13 @@ fn add(to: &mut P3, w: f64, v: P3) {
 }
 
 /// The mean of a node's two volumes, or the one it has; 0 without any.
-pub(crate) fn mean_volume(a: f64, b: f64) -> f64 {
-    match (a.is_nan(), b.is_nan()) {
+pub(crate) fn mean_volume(a: f32, b: f32) -> f64 {
+    f64::from(match (a.is_nan(), b.is_nan()) {
         (false, false) => 0.5 * (a + b),
         (false, true) => a,
         (true, false) => b,
         (true, true) => 0.0,
-    }
+    })
 }
 
 impl Reg<'_> {
@@ -101,30 +106,59 @@ impl Reg<'_> {
         entries.filter_map(move |e| atlas.class_of(node, atlas.prior_label[e]))
     }
 
-    /// The sum of the listed classes' densities at the inputs' values `of.v`, and into `of.pull` the pulls
-    /// `S^-1 (mean - v)` by their shares of it.
-    fn mixture(&self, atlas: &Atlas, i: usize, of: &mut Values) -> f64 {
-        let Some(forms) = &self.forms else {
-            return TINY;
+    /// The sum of the listed classes' densities at the inputs' values `of.v`.
+    fn mixture(&self, atlas: &Atlas, i: usize, of: &Values) -> f64 {
+        let forms = self.forms.as_ref();
+        let sum = |forms: &super::forms::Forms| -> f64 {
+            let of = |c| forms.density(c, &of.v);
+            self.listed(atlas, i).map(of).sum()
         };
-        let n = forms.n;
-        of.pull.clear();
-        of.pull.resize(2 * n, 0.0);
-        let (sum_of, one) = of.pull.split_at_mut(n);
-        let mut sum = 0.0;
-        for c in self.listed(atlas, i) {
-            let p = forms.density(c, &of.v);
-            forms.pull(c, &of.v, one);
-            sum += p;
-            for (s, e) in sum_of.iter_mut().zip(&*one) {
-                *s += p * e;
+        let sum = forms.map_or(0.0, sum);
+        if sum < LEAST { TINY } else { sum }
+    }
+
+    /// The listed classes' pulls `S^-1 (mean - v)` along the inputs' slopes `of.slopes`, by their shares of that sum
+    /// (each pull along the slopes in single precision, the sums and the quotient in double).
+    fn pull_of_mixture(&self, atlas: &Atlas, i: usize, of: &mut Values) -> P3 {
+        let (mut along, mut sum) = ([0.0; 3], 0.0);
+        if let Some(forms) = &self.forms {
+            of.pull.resize(forms.n, 0.0);
+            for c in self.listed(atlas, i) {
+                let p = forms.density(c, &of.v);
+                forms.pull(c, &of.v, &mut of.pull);
+                add(&mut along, p, of.along());
+                sum += p;
             }
         }
-        for s in sum_of {
-            *s = if sum < NOTHING { 0.0 } else { *s / sum };
+        let sum = if sum < NOTHING { TINY } else { sum };
+        along.map(|v| v / sum)
+    }
+
+    /// `-MAP`'s part of node `i`'s direction, nothing without its weight: the mixture's pull at the node's place.
+    pub(crate) fn pull_of_the_image(&self, atlas: &Atlas, i: usize, weights: &Weights) -> P3 {
+        let map = weights.extra.map;
+        // (while folds are mended nothing has cleared the label term's marks)
+        if map == 0.0 || !self.placed(i) || (self.mending && self.label_node[i]) {
+            return [0.0; 3];
         }
-        of.pull.truncate(n);
-        if sum < LEAST { TINY } else { sum }
+        let mut of = Values::default();
+        self.values_single(self.pos[i], &mut of.v);
+        self.unit_slopes(self.pos[i], &mut of.slopes);
+        plus([0.0; 3], map, self.pull_of_mixture(atlas, i, &mut of))
+    }
+
+    /// What draws node `i` before any term: to its place while `-align` makes a new start, or to the ventricles' edge while
+    /// `-bigventricles` registers them.
+    pub(crate) fn drawn(&self, i: usize) -> P3 {
+        if let Some(v) = self.pulled.get(i) {
+            return v.map(f64::from);
+        }
+        match self.drawn_to.get(i) {
+            Some(to) if !to[0].is_nan() => {
+                std::array::from_fn(|a| f64::from((f64::from(to[a]) - self.pos[i][a]) as f32))
+            }
+            _ => [0.0; 3],
+        }
     }
 
     /// The 26 neighbours of node `i`, held inside the grid.
@@ -148,10 +182,7 @@ impl Reg<'_> {
     /// morph's making: `-align`'s new start does not move it.)
     fn swelling(&self, p: &[P3], i: usize) -> f64 {
         let [x, y, z] = self.at(i);
-        let start = match self.area_start.get(i) {
-            Some(&a) => a,
-            None => mean_volume(self.a1o[i], self.a2o[i]),
-        };
+        let start = mean_volume(self.a1o[i], self.a2o[i]);
         let (a1, a2) = self.node_volumes(p, x, y, z);
         mean_volume(a1, a2) - start
     }
@@ -167,7 +198,7 @@ impl Reg<'_> {
                 for i in x * plane..((x + 1) * plane).min(p.len()) {
                     // (a label node is left out here as it is in the likelihood)
                     if let Some(atlas) = atlas.filter(|_| self.placed(i) && !self.label_node[i]) {
-                        self.values(p[i], &mut of.v);
+                        self.values_single(p[i], &mut of.v);
                         let sum = self.mixture(atlas, i, of);
                         s[0] -= larmorx_core::math::log(sum);
                     }
@@ -189,67 +220,50 @@ impl Reg<'_> {
         w.map * sum(0) + w.distance * sum(1) + w.area * sum(2)
     }
 
-    /// The terms' part of every node's direction at the current positions, with several inputs' likelihood.
-    pub(crate) fn extra_direction(&self, weights: &Weights) -> Vec<P3> {
+    /// Adds the terms' part of node `i`'s direction at the current positions to `g`, with several inputs' likelihood;
+    /// `g` is kept in single precision after each.
+    pub(crate) fn extra_direction(&self, i: usize, weights: &Weights, of: &mut Values, g: &mut P3) {
+        if !self.placed(i) {
+            return;
+        }
         let w = &weights.extra;
         let atlas = self.atlas.as_ref();
         let p = &self.pos;
-        let mut out = vec![[0.0f64; 3]; p.len()];
-        out.par_iter_mut()
-            .enumerate()
-            .with_min_len(1024)
-            .filter(|(i, _)| self.placed(*i))
-            .for_each_init(Values::default, |of, (i, g)| {
-                if let Some(to) = self.drawn_to.get(i).filter(|t| !t[0].is_nan()) {
-                    *g = std::array::from_fn(|a| f64::from(to[a]) - p[i][a]);
-                }
-                if let Some(v) = self.pulled.get(i) {
-                    *g = v.map(f64::from);
-                }
-                if self.several() && weights.l_ll != 0.0 {
-                    self.several_direction(i, weights.l_ll, of, g);
-                }
-                if let Some(atlas) =
-                    atlas.filter(|_| w.map != 0.0 && !(self.mending && self.label_node[i]))
-                {
-                    self.values(p[i], &mut of.v);
-                    self.mixture(atlas, i, of);
-                    self.along_slopes(p[i], w.map, &of.pull, g);
-                }
-                if let Some(atlas) = atlas.filter(|_| w.likelihood != 0.0 && !self.label_node[i])
-                    && let Some(slopes) = &self.slopes
-                    && self.class[i] != NO_CLASS
-                {
-                    let c = self.class[i] as usize;
-                    let mean = f64::from(atlas.class_mean[c * atlas.ninputs]);
-                    let var = f64::from(atlas.class_cov[c * atlas.ncov()]);
-                    add(
-                        g,
-                        -w.likelihood / var.sqrt(),
-                        slopes.at(self.image, p[i], mean),
-                    );
-                }
-                if w.distance != 0.0 {
-                    // (the energy counts the ways to neighbours without a volume, but not the ways from a node
-                    // without one; the direction the other way round)
-                    for q in self.around(i).filter(|&q| self.pulls(q)) {
-                        let (t, d) = self.stretch(p, i, q);
-                        add(g, w.distance * t, unit(d));
-                    }
-                }
-                if w.area != 0.0 && (!self.invalid.is_empty() || self.pulls(i)) {
-                    // (in an earlier morph every node is pulled)
-                    self.area_direction(i, w.area, g);
-                }
-            });
-        out
+        if self.several() && weights.l_ll != 0.0 {
+            self.several_direction(i, weights.l_ll, of, g);
+        }
+        if let Some(atlas) = atlas.filter(|_| w.likelihood != 0.0 && !self.label_node[i])
+            && let Some(slopes) = &self.slopes
+            && self.class[i] != NO_CLASS
+        {
+            let c = self.class[i] as usize;
+            let mean = f64::from(atlas.class_mean[c * atlas.ninputs]);
+            let var = f64::from(atlas.class_cov[c * atlas.ncov()]);
+            let slope = slopes.at(self.image, p[i], [mean, var.sqrt()], &mut of.window);
+            *g = plus(*g, -w.likelihood, slope);
+        }
+        if w.distance != 0.0 {
+            // (the energy counts the ways to neighbours without a volume, but not the ways from a node
+            // without one; the direction the other way round)
+            let mut sum = [0.0; 3];
+            for q in self.around(i).filter(|&q| self.pulls(q)) {
+                let (t, d) = self.stretch(p, i, q);
+                add(&mut sum, t, unit(d));
+            }
+            add(g, w.distance, sum);
+            *g = single(*g);
+        }
+        if w.area != 0.0 && (!self.invalid.is_empty() || self.pulls(i)) {
+            // (in an earlier morph every node is pulled)
+            self.area_direction(i, w.area, g);
+        }
     }
 
-    /// The vectors that change the volume of the cell of node `q` most, by its corners along x, y and z: the cell
-    /// towards the next nodes, or towards the previous ones (`back`).
-    fn normals(&self, q: usize, back: bool) -> Option<[P3; 3]> {
+    /// The areas across the edges along x, y and z of node `q`'s cell towards the next nodes, or towards the previous ones
+    /// (`back`; its edge along x then comes from the neighbour), in single precision as the barrier's.
+    fn areas(&self, q: usize, back: bool) -> Option<[D3; 3]> {
         let own = self.at(q);
-        let mut edge = [[0.0; 3]; 3];
+        let mut edge = [[0f32; 3]; 3];
         for (a, e) in edge.iter_mut().enumerate() {
             let mut n = own;
             n[a] = if back {
@@ -264,25 +278,47 @@ impl Reg<'_> {
             if !self.placed(n) || !self.placed(q) {
                 return None;
             }
-            *e = sub(self.pos[n], self.pos[q]);
+            let (from, to) = if back && a == 0 { (n, q) } else { (q, n) };
+            *e = sub(self.pos[to], self.pos[from]).map(|v| v as f32);
         }
         let [x, y, z] = edge;
+        let cross = |a: D3, b: D3| {
+            [
+                a[1] * b[2] - a[2] * b[1],
+                a[2] * b[0] - a[0] * b[2],
+                a[0] * b[1] - a[1] * b[0],
+            ]
+        };
         Some([cross(y, z), cross(z, x), cross(x, y)])
     }
 
-    /// `-area`'s part of node `i`'s direction.
+    /// `-area`'s part of node `i`'s direction: each cell it is a corner of pushes it along the unit vector that changes
+    /// the cell's volume most, by what the cell's node lacks of its volume at the start (in single precision, the
+    /// cells in the barrier's order).
     fn area_direction(&self, i: usize, w: f64, g: &mut P3) {
         let own = self.at(i);
-        let t = self.swelling(&self.pos, i);
-        let sum = |n: [P3; 3]| -> P3 { std::array::from_fn(|a| n[0][a] + n[1][a] + n[2][a]) };
-        if let Some(n) = self.normals(i, false) {
-            add(g, w * t, unit(sum(n)));
-        }
-        if let Some(n) = self.normals(i, true) {
-            add(g, -w * t, unit(sum(n)));
-        }
-        for a in 0..3 {
-            for back in [false, true] {
+        let mut sum = [0f32; 3];
+        let mut push = |q: usize, v: D3| {
+            let length = (v[0] * v[0] + v[1] * v[1] + v[2] * v[2]).sqrt();
+            let by = -(self.swelling(&self.pos, q) as f32);
+            if length > 0.0 {
+                for a in 0..3 {
+                    sum[a] += by * (v[a] / length);
+                }
+            }
+        };
+        for back in [false, true] {
+            if let Some([x, y, z]) = self.areas(i, back) {
+                let of = |a: usize| {
+                    if back {
+                        (x[a] - z[a]) - y[a]
+                    } else {
+                        -((x[a] + z[a]) + y[a])
+                    }
+                };
+                push(i, [of(0), of(1), of(2)]);
+            }
+            for a in 0..3 {
                 // the neighbour one of whose cells node `i` is a corner of
                 let mut q = own;
                 q[a] = match back {
@@ -291,11 +327,18 @@ impl Reg<'_> {
                     _ => continue,
                 };
                 let q = (q[0] * self.dims[1] + q[1]) * self.dims[2] + q[2];
-                if let Some(n) = self.normals(q, back) {
-                    let by = w * self.swelling(&self.pos, q);
-                    add(g, if back { by } else { -by }, unit(n[a]));
+                if let Some(of) = self.areas(q, back) {
+                    push(
+                        q,
+                        if back && a == 0 {
+                            of[a].map(|v| -v)
+                        } else {
+                            of[a]
+                        },
+                    );
                 }
             }
         }
+        *g = plus(*g, w, sum.map(f64::from));
     }
 }

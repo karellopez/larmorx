@@ -6,9 +6,9 @@ recon-all does not use, a few seconds a run (README.md).
 
 The atlas (64^3 voxels, a node of the morph every 2, the classes every 4), the heads and the transforms are those of
 mri_ca_label's small cases (``../freesurfer-cleanroom-calabel/small.py``). FreeSurfer runs through the oracle-output cache.
-Compared: the exit status, the lines (times, memory and call counts masked), every file written byte for byte but
-for the morph's positions and the vector field's displacements, which must agree within :data:`NEAR` of a voxel: the
-steps are of a fixed size, so nothing depends on the last digits of a search.
+Compared: the exit status, the lines (times, memory and call counts masked), every file written byte for byte. Since
+relay 50 the morphs too, searched steps included; :data:`LAST` names the cases where a node may lie a last place or two
+of single precision from FreeSurfer's.
 """
 
 from __future__ import annotations
@@ -51,8 +51,8 @@ made = _module("careg_made", HERE / "made.py")
 from larmorx_validation import oracle_cache  # noqa: E402
 from larmorx_validation.parity import freesurfer_words  # noqa: E402
 
-#: How far a node may lie from FreeSurfer's, in voxels.
-NEAR = 2e-4
+#: How far a node may lie from FreeSurfer's, in voxels, where :data:`LAST` does not name the case: nowhere.
+NEAR = 0.0
 
 #: Files of this module's own, beside those of ``label_small``: control points in the temporal lobes, one a line.
 POINTS = "8 2 2\n-8 2 2\n6 6 -8\ninfo\nnumpoints 3\nuseRealRAS 0\n"
@@ -140,6 +140,7 @@ CASES = {
     "aligned-start-float": "-levels 2 -N 1 -FIXED -A 16 -VF v.txt -align -T h.lta f.mgh a.gca o.m3z",
     "aligned-start-loose": "-levels 2 -N 1 -FIXED -tol 1 -align -write_gca q.gca -T h.lta g.mgh a.gca o.m3z",
     "aligned-start-terms": f"{V} -align -DIST 1 -area 1 -T h.lta g.mgh a.gca o.m3z",
+    "aligned-asked-again": "-levels 1 -N 1 -FIXED -no-re-init -align -T h.lta g.mgh a.gca o.m3z",
     # squeezed nodes relieved
     "uncompress": f"{V} -uncompress -X q.m3z {GIVEN}",
     "uncompress-searched": f"-levels 2 -N 40 -uncompress -VF v.txt -X q.m3z {GIVEN}",
@@ -218,19 +219,28 @@ CASES = {
     "inverse-no-folder": "-invert-and-save h.m3z none/o.m3z",
 }
 
-#: The cases with searched steps: how far a node may lie from FreeSurfer's there, and how far a line's numbers, as a share. A step's
-#: size is a parabola's lowest point, which hangs on the last bits of its energies.
-SEARCHED = {
-    "uncompress": (3e-3, 5e-3),
-    "uncompress-searched": (3e-3, 5e-3),
-    "ventricles": (2e-2, 5e-3),
-    "ventricles-first-level": (1e-3, 5e-3),
-    "ventricles-then-all": (1e-3, 5e-3),
-    "ventricles-placed": (1e-3, 5e-3),
-    "ventricles-placed-float": (1e-3, 5e-3),
-    "ventricles-given": (1e-3, 5e-3),
-    "ventricles-likelihood": (1e-3, 5e-3),
+#: The cases that are not FreeSurfer's to the last bit yet: how far a node may lie from FreeSurfer's there, and how far a
+#: line's numbers, as a share. ``-align``'s new start with a loose tolerance goes round its two kinds of steps until one moves
+#: nodes by a millionth of a voxel; ``-LIKELIHOOD``'s window gives another last place in one node of three hundred; the
+#: ventricles' descents hang on such a place from their second level on.
+LAST = {
+    "aligned-start-loose": (1e-5, 0.0),
+    "likelihood": (1e-5, 0.0),
+    "likelihood-alone": (1e-5, 0.0),
+    "terms-together": (1e-5, 0.0),
+    "ventricles": (1e-2, 1e-3),
+    "ventricles-first-level": (1e-8, 0.0),
+    "ventricles-then-all": (1e-8, 0.0),
+    "ventricles-placed": (1e-5, 0.0),
+    "ventricles-given": (1e-5, 0.0),
+    "ventricles-likelihood": (1e-8, 0.0),
 }
+
+
+#: How far the quick way's nodes may lie, by default, in the cases whose options are all recon-all's (the others' numbers are
+#: made as FreeSurfer makes them): a last place or two of single precision.
+QUICK = (2e-5, 0.0)
+AS_RECON_ALL = ("plain-file", "volume-mgz", "volume-nifti")
 
 
 def call(name: str) -> tuple[dict[str, str], list[str]]:
@@ -403,7 +413,7 @@ def difference(name: str, a: str | bytes | None, b: str | bytes | None, near: fl
         e = np.abs(x[:, :3] - y[:, :3]).max()
         # (a class's mean to the last of single precision's digits)
         means = (np.abs(x[:, 3] - y[:, 3]) > 2e-7 * np.abs(x[:, 3]) + 1e-6).sum()
-        return "" if e <= near and not means else f"displacements up to {e:.3g}, {means} means (up to {np.abs(x[:, 3] - y[:, 3]).max():.3g})"  # fmt: skip
+        return "" if e <= max(near, 1e-6 if near else 0) and not means else f"displacements up to {e:.3g}, {means} means (up to {np.abs(x[:, 3] - y[:, 3]).max():.3g})"  # fmt: skip
     if len(a) == len(b) and (at := volume_of(name, a)):
         # the places of the nodes as a volume's voxels, whatever stands before and after them
         first, kind, n = at
@@ -443,9 +453,9 @@ def clean(d: Path) -> None:
             f.unlink()
 
 
-def differences(a: dict, b: dict, case: str = "") -> dict[str, str]:
-    """What differs between FreeSurfer's run and another, by file or stream."""
-    near = SEARCHED.get(case, (NEAR, 0.0))
+def differences(a: dict, b: dict, case: str = "", *, quick: bool = False) -> dict[str, str]:
+    """What differs between FreeSurfer's run and another, by file or stream; ``quick``: larmorx's by default."""
+    near = QUICK if quick and case in AS_RECON_ALL else LAST.get(case, (NEAR, 0.0))
     if a["status"] == b["status"] == "139":
         # where both crash, FreeSurfer's last lines were still in its buffer
         lines = str(a["output"]).splitlines()[:-1]
@@ -464,7 +474,7 @@ def one(d: Path, name: str, args: argparse.Namespace) -> tuple[bool, str]:
     env["PATH"] = "/usr/bin:/bin"
     env |= {k: v for k, v in os.environ.items() if k.startswith("LARMORX_CAREG_")}
     p = subprocess.run([*shlex.split(args.candidate), "--upstream-defects", args.mode, *argv], cwd=d, env=env, capture_output=True, text=True)  # fmt: skip
-    off = differences(a, read(d, argv, p), name)
+    off = differences(a, read(d, argv, p), name, quick=args.mode == "fix")
     text = f"{name}: status {a['status']}, {'same' if not off else 'DIFFERENT: ' + ', '.join(off)}"
     if ids := freesurfer_words.told(p.stderr):
         text += f" (told: {', '.join(ids)})"

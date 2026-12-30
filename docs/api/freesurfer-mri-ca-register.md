@@ -29,12 +29,22 @@ package of its own, `larmorx-freesurfer` (built from `crates-freesurfer/` until 
 and `"auto"` (the default) takes the replica where that program is found. Without it `"replica"`
 raises `larmorx.ReplicaNotFoundError` in Python and ends the command with exit status 127.
 
-Its morphs are not FreeSurfer's bit for bit. The registration follows thousands of small steps, and
-FreeSurfer's own morph moves by several tenths of a millimetre on average when the input's voxels
-change by one unit. So the clean room is judged against that spread, on six heads with seven versions
-of each: how far its morphs are from FreeSurfer's, and how much the labels made from them differ
-([the record](../validation/freesurfer-mri-ca-register-clean-room.md)). The result is the same bytes at any thread
-count and on every processor.
+It has two ways to the morph:
+
+- **By default** it goes a quick way of its own: FreeSurfer's model, terms, schedule and rules, with sums and
+  roundings made for speed. Its morphs lie as far from FreeSurfer's as FreeSurfer's own lie from each other: 0.32 to
+  0.55 mm on average in the brain on six heads, where FreeSurfer's runs lie 0.42 to 0.66 mm apart when a quarter of the
+  head's voxels change by one unit. After it 99.6 to 99.8 % of the voxels get the same label.
+- **With `upstream_defects="reproduce"`** (`--upstream-defects reproduce`) it makes every number as FreeSurfer makes it, and
+  its morph is FreeSurfer's, every node to the last bit, in 40 of 42 whole registrations: recon-all's call on the
+  same six heads, each as recorded and with its voxels changed by one unit in six ways. It takes about three times
+  as long as the quick way.
+
+A registration makes some 500 steps, and the size of each hangs on the last digits of sums over two million nodes.
+Where one of those digits differs, two runs go different ways from there; that is why the quick way's morph is not
+FreeSurfer's node for node, and why FreeSurfer's own changes with one voxel
+([the record](../validation/freesurfer-mri-ca-register-clean-room.md)). Either way the result is the same bytes at any
+thread count and on every processor. The options that recon-all does not use are always computed as FreeSurfer computes them.
 
 ## `mri_ca_register`
 
@@ -132,7 +142,7 @@ A run that fails raises `RuntimeError` with the program's messages, and a missin
 | `-REGULARIZE <v>`, `-REGULARIZE_MEAN <v>` | `regularize`, `regularize_mean` | how much the classes' variances and means are drawn to the atlas's average (0; 0.5 with `-align-after`) |
 | `-USEVAR`, `-NOVAR` | `use_variance` | the atlas's own variances instead of one for all |
 | `-align` | `align_before` | the atlas's brightness matched before the first registration, each structure moved onto the head by a transform of its own (written as `<name>_array.lta`), or by the earlier morph with `-L` and `-X`. Without an earlier morph the nodes are then drawn to where their structures were found |
-| `-no-re-init` | `same_start` | with `-align`: the nodes stay where they are after the matching |
+| `-no-re-init` | `same_start` | after `-align`: the nodes stay where they are after the matching (before it, FreeSurfer's `-align` takes it back) |
 | `-bigventricles` | `big_ventricles` | for enlarged ventricles: before the other registrations the ventricles are found in the head (written as `v.mgz` in the working folder) and the nodes around them are moved out over them |
 | `-secondpassrenorm` | `second_pass` | with `-align`: the matching done twice |
 | `-read_lta` | (command line only) | with `-align`: asks for `<name>_array.lta`; its transforms are not used, as in FreeSurfer |
@@ -181,21 +191,21 @@ accepted with FreeSurfer's messages.
 Every option is supported. `-NOBRIGHT` alone ends with a message: FreeSurfer's program crashes with it on
 every head.
 
-Every option gives FreeSurfer's files on the small heads of the validation (`--upstream-defects reproduce`):
-the same bytes but for the nodes' places, which agree to 0.0002 voxel where the steps have a fixed size.
-`-uncompress` and `-bigventricles` choose the size of each step by a search, which the last bits of its
-numbers decide: there the nodes agree to 0.003 and to 0.02 voxel, and where the search is long (many
-compressed nodes, a whole head's ventricles) two runs part as soon as one last digit differs, FreeSurfer's
-own as well as larmorx's. So the two programs are compared by how far their runs lie apart when the seventh
-digit of the linear transform changes (`-FIXED -levels 1 -bigventricles -A 4 -N 4`, the nodes' mean
-distance in voxels; `reproduce`):
+Every option gives FreeSurfer's files on the small heads of the validation (`--upstream-defects reproduce`),
+the morph too, byte for byte, with three exceptions. With `-LIKELIHOOD` one node in some 200 lies a last digit of
+single precision away (0.000008 voxel at most), and with `-align` and a loose `-tol` one in 400. With `-bigventricles` the
+first level is the same and the later ones part by a last digit. On whole heads two runs with it part as soon as
+one digit of the input changes, FreeSurfer's own as well as larmorx's, so the two programs are compared by how
+far their runs lie apart when the seventh digit of the linear transform changes (`-FIXED -levels 1 -bigventricles
+-A 4 -N 4`, the nodes' mean distance in voxels; `reproduce`):
 
 | Head | FreeSurfer with itself | larmorx with itself | between the two |
 |---|---|---|---|
-| ds004173 (noise added; 3 and 8 runs) | 0.174 | 0.172 | 0.180 |
-| ds002422, ventricles of 154 mL (3 and 8 runs) | 0.447 | 0.651 | 0.586 |
+| ds004173 (noise added; 3 and 8 runs) | 0.174 | 0.245 | 0.211 |
+| ds002422, ventricles of 154 mL (3 and 8 runs) | 0.447 | 0.439 | 0.400 |
 
-The two programs differ no more than each does from itself. Where their nodes stand alike they find the
+A run of each lies no farther from the other than larmorx's own runs lie from each other; of all ways to call three of the eleven runs
+FreeSurfer's, 36 % and 98 % set the two groups as far apart as they are. Where their nodes stand alike they find the
 same ventricles in the head (`v.mgz`), voxel for voxel.
 
 ### Examples of `mri_ca_register`
@@ -222,7 +232,8 @@ larmorx freesurfer mri_ca_register -invert-and-save transforms/talairach.m3z inv
 ### Defects of FreeSurfer's program
 
 Corrected by default. `upstream_defects="reproduce"` (`--upstream-defects reproduce`) gives FreeSurfer's
-behaviour where it has one ([the register](upstream-defects.md)). recon-all's call meets none of them.
+behaviour where it has one ([the register](upstream-defects.md)), and FreeSurfer's own arithmetic. recon-all's call meets
+none of the defects.
 
 - **FS-271**: an option without its number or file. FreeSurfer reads past the end of the command line: it
   crashes, or goes on with the name `(null)`. Here the command ends with a message.
@@ -230,7 +241,8 @@ behaviour where it has one ([the register](upstream-defects.md)). recon-all's ca
   caudates' histograms, so on a head of whole numbers, which every `norm.mgz` is, both stay empty and the
   ventricles are not grown at all. Here they are counted. On a head with ventricles of 154 mL the labels then
   miss 6.3 % of the dark voxels joined to the ventricles, with FreeSurfer's way 10.3 %; on three heads with
-  smaller ventricles (11 to 44 mL) the two ways miss as many (within 0.4 %).
+  smaller ventricles (11 to 44 mL) the two ways miss as many (within 0.4 %). So the correction stays the
+  default: it is better where the ventricles are large, which is what the option is for, and no worse elsewhere.
 - **FS-273**: more than 100 `-ri` files are written past a table of 100. Here the command ends with a
   message, in both modes.
 - **FS-280**: `-VF` with a file that cannot be made crashes after the last registration, before the
@@ -281,11 +293,20 @@ number of threads, on a machine that other jobs were using (2026-12-22):
 | 4 | 64 min | 5.3 min |
 | 8 | 54 min | 3.4 min |
 
-These times are of an earlier build (2026-12-21), before the loops were rewritten for the processor's
-wide vectors. That and leaving out repeated work halved the time: run at the same time on four threads,
-the build just before those changes took 889 s and the present one 457 s, with the same bytes
-written. The present build has not been timed against FreeSurfer's program yet; that waits for a machine
-doing nothing else.
+These times are of an earlier build (2026-12-21). The present one (2026-12-30), a run of each in turns on one head
+(ds000005), on a machine that other jobs were using, so a first estimate:
+
+| Threads | the build of 2026-12-28 | larmorx, by default | larmorx, `reproduce` |
+|---|---|---|---|
+| 1 | 129 s | 68 s | 187 s |
+| 4 | 40 s | 24 s | 59 s |
+| 8 | 30 s | 19 s | 48 s |
+
+Four things save the time. A look at the nodes' places gives their energy and the direction of the next step in one
+pass, as both need the same volumes and brightnesses. A search for a step's size tries several sizes in one pass: along a line the
+volume of a cell is a cubic, whose four numbers are made once. A direction that is smoothed over 6 or 13 nodes is made on a coarser grid, and a
+cubic spline puts the rest between, within 0.005 % of the full sum. And a step that is taken back keeps its direction for
+the next one.
 
 recon-all's longitudinal call for one time point (ds000114, `-levels 2 -A 1 -L`) took 19 s on four threads
 on a machine that other jobs were using; FreeSurfer's program took 26 min on four threads in the recorded run (a first
@@ -295,5 +316,5 @@ The processor's widest vectors are used where they help (AVX2 on Intel and AMD p
 2017, AVX-512 on many newer ones). The program asks the processor once and takes the copy of its
 loops compiled for it; the result is the same bytes on all of them, and there is nothing to set.
 
-The clean room's peak memory is 876 MiB through the Python command, FreeSurfer's 1,277 MiB (recon-all's
-call at eight threads, shortened to one step per registration).
+The clean room's peak memory is 988 MiB for recon-all's whole call at eight threads (946 MiB at four). FreeSurfer's is
+1,277 MiB at eight threads, for the call shortened to one step per registration.

@@ -337,6 +337,8 @@ def document(ctx: core.Context, tool: str, program: str, *, replica: str, clean:
     }
     records = source(ctx, replica, dated)
     impls = [implementation(cases, "replica", replica, program)]
+    # (an older record's rows have no label: `freesurfer_atlas_space.with_speed` reads them)
+    timed = [r for r in rep.get("speed", []) if "label" in r]
     times = both_table if both else quiet_table
     if clean and (quiet := times(ctx, program, rep)):
         tables = [*tables, quiet]
@@ -360,7 +362,7 @@ def document(ctx: core.Context, tool: str, program: str, *, replica: str, clean:
         "cases_total": len(cases),
         "tables": tables,
         "examples": examples,
-        "speed": speed_chart(rep.get("speed", []), program, rep.get("speed_note", "")),
+        "speed": speed_chart(timed, program, rep.get("speed_note", "")),
         "presentation": words.PRESENTATION,
         "fold_same": True,
         **(notes or {}),

@@ -495,7 +495,7 @@ fn several_inputs_golden_and_threads() {
     let cases = [
         (
             "-relabel_unlikely 5 .2 -align -write_likelihood l.mgh h.mgh h2.mgh h.m3d 2.gca o.mgh",
-            "89f71e7f84a88ef989ed6f1ec6caea71 e5a221615991db0dde7d2b5812b85e06 8b56688993becb89d5b3eb14ce520c28 fc911b2ff3451ea05c92a903cfddb162",
+            "89f71e7f84a88ef989ed6f1ec6caea71 e5a221615991db0dde7d2b5812b85e06 8b56688993becb89d5b3eb14ce520c28 c5ce3ec462a323481f4b5aa6071150a7",
         ),
         (
             "-normpd -cross-sequence-new -e 1 -expand -bigventricles h.mgh h2.mgh h.lta 2.gca o.mgh",

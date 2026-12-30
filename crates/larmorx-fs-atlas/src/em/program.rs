@@ -364,9 +364,7 @@ fn register(
         intensity::blur(&mut input, s.blur);
     }
     let extent = [input.geom.width, input.geom.height, input.geom.depth].map(|v| v as usize);
-    for one in &s.insertions {
-        change::insert(p, &mut atlas, one, &l, extent);
-    }
+    change::insert_all(p, &mut atlas, &s.insertions, &l, extent);
     let likely = model::most_likely(&atlas);
     let near = model::Near::new(&atlas, &likely, s.unknown_spacing);
     let snapshots = (s.snapshots != 0).then(|| Snapshots {
@@ -825,7 +823,7 @@ fn to_the_inputs(
             p,
             format!("mapping GCA into {n}-dimensional FLASH space..."),
         );
-        atlas = flash::from_parameters(p, &atlas, sequences, s.shown)?;
+        atlas = flash::from_parameters(p, &atlas, sequences, s.shown, flash::Triangle::Upper)?;
         let text = model::add_to_variances(&mut atlas, 1.0);
         line(p, text);
         for t in model::repair_variances(&mut atlas) {
@@ -833,7 +831,7 @@ fn to_the_inputs(
         }
     } else if !s.nomap && !flash::same(&atlas, sequences) {
         line(p, "GCAcreateFLASHGCAfromFlashGCA...");
-        atlas = flash::from_flash(p, &atlas, sequences)?;
+        atlas = flash::from_flash(p, &atlas, sequences, flash::Triangle::Upper)?;
         for t in model::repair_variances(&mut atlas) {
             line(p, t);
         }
@@ -1339,6 +1337,11 @@ fn align(
     let outside = input.outside_val as f32;
     let dt = s.dt * s.weights.intensity;
     let done = if atlas.ninputs > 1 {
+        if p.mode().reproduce() && set.any_singular() {
+            // (FS-2325: an inserted structure's class; a density too small for a number has left its error number)
+            p.errno = crate::careg::forms::ERANGE;
+            return Err(fatal(p, codes::BAD_PARM, b"singular covariance matrix!"));
+        }
         let frames = intensity::frames(input);
         let (at, mode) = (atlas.prior_spacing, p.mode());
         let judge = &Judge::new(Criterion::Mean, set, at, clamp, &frames, extent, mode);

@@ -191,7 +191,6 @@ pub(crate) fn draw(
         .count();
     let (mut number, mut first) = (0, true);
     let mut averages = s.averages;
-    let mut held = Vec::new();
     for _ in 0..=s.levels {
         if averages < 1 {
             break;
@@ -201,14 +200,15 @@ pub(crate) fn draw(
             loop {
                 let mut t = part_of(&fit(p, &reg.pos, &to)?);
                 let (before, _) = reg.rms_now(&together);
-                held.clone_from(&reg.pos);
                 reg.all_by(&t);
                 let (mut rms, mut negative) = reg.rms_now(&together);
                 let gain = percent(before, rms);
                 // (no number is no gain either)
                 if gain.is_nan() || gain <= 0.0 {
                     line(p, "rms increased - undoing step...");
-                    reg.pos.clone_from(&held);
+                    // (undone by the inverse, as FreeSurfer does: the nodes come back but for a rounding, which its
+                    // next steps multiply)
+                    reg.all_by(&single::inverse(&t).unwrap_or(single::IDENTITY));
                     (rms, negative) = reg.rms_now(&whole);
                     t = single::IDENTITY;
                 }
@@ -222,7 +222,9 @@ pub(crate) fn draw(
                 );
                 number += 1;
                 if first {
-                    reg.start_here();
+                    // (the barrier keeps the volumes of the first placement: relay 50, FreeSurfer's energies without the
+                    // likelihood)
+                    reg.reset_metric();
                     if forgets {
                         for (t, at) in to.iter_mut().zip(&reg.pos) {
                             if !t[0].is_nan() {
@@ -250,7 +252,7 @@ pub(crate) fn draw(
             reg.drawn_to = std::mem::take(&mut to);
             let mut g = reg.gradient_inside(&own, averages);
             to = std::mem::take(&mut reg.drawn_to);
-            let (dt, _) = reg.searched_step(&g, &whole, s.dt, s.averages, s.noneg, None);
+            let dt = reg.searched_step(&g, &whole, s.dt, s.averages, s.noneg, None);
             reg.pos
                 .par_iter_mut()
                 .zip(&g)

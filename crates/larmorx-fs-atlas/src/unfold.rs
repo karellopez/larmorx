@@ -84,13 +84,13 @@ impl Around {
         }
     }
 
-    /// `f` of each node, x slowest.
+    /// `f` of each node, z slowest (the order of FreeSurfer's single-precision sums).
     #[inline(always)]
     fn each(&self, mut f: impl FnMut(usize)) {
         let [xs, ys, zs] = &self.ranges;
-        for x in xs.clone() {
+        for z in zs.clone() {
             for y in ys.clone() {
-                for z in zs.clone() {
+                for x in xs.clone() {
                     f((x * self.dims[1] + y) * self.dims[2] + z);
                 }
             }
@@ -107,18 +107,17 @@ impl Reg<'_> {
         if self.negative_count(&self.pos) == 0 {
             return true;
         }
+        // every node passes through single precision when an unfolding starts, before its folds are counted: a cell
+        // that is all but flat can turn
+        (self.pos.par_iter_mut().with_min_len(4096))
+            .for_each(|v| *v = v.map(|c| f64::from(c as f32)));
         let mut held = vec![false; self.pos.len()];
         let mut flags = vec![0u8; self.pos.len()];
         // the nodes with a flag
-        let mut flagged: Vec<u32> = (0..self.pos.len() as u32)
-            .into_par_iter()
-            .with_min_len(4096)
-            .filter(|&i| self.flags(i) != 0)
-            .collect();
+        let mut flagged = self.flagged();
         for &i in &flagged {
             flags[i as usize] = self.flags(i);
         }
-        // (the grid is scanned in single precision, the nodes counted in double from here on)
         let count = |flagged: &[u32], flags: &[u8]| {
             let negative = flagged
                 .iter()
@@ -232,6 +231,18 @@ impl Reg<'_> {
         n == 0
     }
 
+    /// The nodes with a flag at the current positions, ascending.
+    fn flagged(&self) -> Vec<u32> {
+        if self.faces_in_mask {
+            let all = 0..self.pos.len() as u32;
+            let all = all.into_par_iter().with_min_len(4096);
+            return all.filter(|&i| self.flags(i) != 0).collect();
+        }
+        let mut low = self.low_nodes();
+        low.retain(|&i| self.flags(i) != 0);
+        low
+    }
+
     /// Node `i`'s flags at the current positions.
     fn flags(&self, i: u32) -> u8 {
         let i = i as usize;
@@ -259,7 +270,8 @@ impl Reg<'_> {
         !self.counts(i) || (self.a1o[i].is_nan() && self.a2o[i].is_nan())
     }
 
-    /// The mean position of node `i`'s neighbours that are not area-invalid, if there is one.
+    /// The mean position of node `i`'s neighbours that are not area-invalid, if there is one: in double precision, as
+    /// FreeSurfer has it (the means of [`Reg::mean`] are in single).
     fn valid_mean(&self, i: usize) -> Option<P3> {
         let (mut sum, mut count) = ([0.0f64; 3], 0usize);
         Around::new(i, self.dims).each(|q| {
@@ -275,14 +287,14 @@ impl Reg<'_> {
 
     /// The mean position of node `i`'s 3 x 3 x 3 neighbourhood.
     fn mean(&self, i: usize) -> P3 {
-        let (mut sum, mut count) = ([0.0f64; 3], 0usize);
+        let (mut sum, mut count) = ([0.0f32; 3], 0usize);
         Around::new(i, self.dims).each(|q| {
             for a in 0..3 {
-                sum[a] += self.pos[q][a];
+                sum[a] += self.pos[q][a] as f32;
             }
             count += 1;
         });
-        sum.map(|v| v / count as f64)
+        sum.map(|v| f64::from(v / count as f32))
     }
 }
 
@@ -312,6 +324,12 @@ mod tests {
         }
 
         fn unfold_whole_grid(&mut self, p: &mut Process, spacing: i32) -> bool {
+            if self.count_negative() == 0 {
+                return true;
+            }
+            for v in &mut self.pos {
+                *v = v.map(|c| f64::from(c as f32));
+            }
             let mut n = self.count_negative();
             if n == 0 {
                 return true;
@@ -352,9 +370,9 @@ mod tests {
                     let (x, y, z) = (i / (ny * nz), (i / nz) % ny, i % nz);
                     let mut sum = [0.0f64; 3];
                     let mut cnt = 0usize;
-                    for dx in -1i64..=1 {
+                    for dz in -1i64..=1 {
                         for dy in -1i64..=1 {
-                            for dz in -1i64..=1 {
+                            for dx in -1i64..=1 {
                                 let (a, b, c) = (x as i64 + dx, y as i64 + dy, z as i64 + dz);
                                 if (dx, dy, dz) == (0, 0, 0)
                                     || a < 0
@@ -391,20 +409,20 @@ mod tests {
                     .filter(|(i, _)| mask[*i] || below[*i])
                     .for_each(|(i, o)| {
                         let (x, y, z) = (i / (ny * nz), (i / nz) % ny, i % nz);
-                        let mut sum = [0.0f64; 3];
+                        let mut sum = [0.0f32; 3];
                         let mut cnt = 0usize;
-                        for a in x.saturating_sub(1)..=(x + 1).min(nx - 1) {
+                        for c in z.saturating_sub(1)..=(z + 1).min(nz - 1) {
                             for b in y.saturating_sub(1)..=(y + 1).min(ny - 1) {
-                                for c in z.saturating_sub(1)..=(z + 1).min(nz - 1) {
+                                for a in x.saturating_sub(1)..=(x + 1).min(nx - 1) {
                                     let q = src[idx(a, b, c)];
                                     for k in 0..3 {
-                                        sum[k] += q[k];
+                                        sum[k] += q[k] as f32;
                                     }
                                     cnt += 1;
                                 }
                             }
                         }
-                        *o = sum.map(|v| v / cnt as f64);
+                        *o = sum.map(|v| f64::from(v / cnt as f32));
                     });
                 // 4. the count again; 5. progress
                 n = self.count_negative();
@@ -511,7 +529,7 @@ mod tests {
             let make = |edit: &dyn Fn(&mut Reg)| {
                 let none = Gaussians {
                     mean: Vec::new(),
-                    ivar: Vec::new(),
+                    var: Vec::new(),
                     logdet: Vec::new(),
                 };
                 let mut r = Reg::new(
@@ -543,9 +561,8 @@ mod tests {
                     }
                 }
                 for &(i, v) in &odd {
-                    r.a1o[i] = v;
+                    r.a1o[i] = v as f32;
                 }
-                r.originals_per_node();
             };
             let run = |whole: bool| {
                 let mut r = make(&edit);

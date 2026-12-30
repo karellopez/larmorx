@@ -511,6 +511,7 @@ CASES = {
     "two-robust": "-steps 2 -robust h.mgh h2.mgh @v.gca",
     "two-files": "-steps 2 -fsamples fs.mgh -write_mean mean.mgh h.mgh h2.mgh @v.gca",
     "two-norm": "-steps 2 -norm n.mgh h.mgh h2.mgh @v.gca",
+    "two-insert": "-steps 2 -insert 77 140 30 30 30 2 h.mgh h2.mgh @v.gca",
     "two-for-one": "-steps 2 h.mgh h2.mgh",
     "one-for-two": "-steps 2 h.mgh @v.gca",
     "two-noiscale": "-steps 2 -noiscale h.mgh h2.mgh @v.gca",

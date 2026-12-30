@@ -848,8 +848,9 @@ id = "freesurfer-mri-ca-register-clean-room"
 title = "FreeSurfer's mri_ca_register (the nonlinear registration to a labelled atlas, from which recon-all labels the subcortical structures)"
 eco = "freesurfer"
 use = ["larmorx freesurfer mri_ca_register", "lx.freesurfer.mri_ca_register"]
-how = "clean room, `experimental` (2026-12-22, its other options 2026-12-28: recon-all's calls, the longitudinal one and `-bigventricles` included, atlases of several images and every option, with every message, exit status and failure case; written from one specification of the whole program and black-box runs, judged on its outputs against FreeSurfer's own spread; FS-20, FS-271, FS-280, FS-343, FS-1483, FS-1486, FS-2320 to FS-2328, FS-2460 and FS-2465 corrected by default); the replica will be in `larmorx-freesurfer`"
-validation = "[{freesurfer-mri-ca-register-clean-room.pass} of {freesurfer-mri-ca-register-clean-room.compared}](record:freesurfer-mri-ca-register-clean-room) compared cases pass, {freesurfer-mri-ca-register-clean-room.expected} more are expected divergences: on six heads with seven versions of each, its morphs and the labels made from them are within FreeSurfer's own spread (how far FreeSurfer's move when the head's voxels change by one unit), by the rule decided before the trial, and with `-bigventricles` its runs lie no further from FreeSurfer's than FreeSurfer's from each other (two heads); the same bytes at any thread count; FreeSurfer's peak memory"
+how = "clean room, `experimental` (2026-12-22, its other options 2026-12-28: recon-all's calls, the longitudinal one and `-bigventricles` included, atlases of several images and every option, with every message, exit status and failure case; written from one specification of the whole program and black-box runs; by default a quick way of its own, with `--upstream-defects reproduce` FreeSurfer's arithmetic step by step; FS-20, FS-271, FS-280, FS-343, FS-1483, FS-1486, FS-2320 to FS-2328, FS-2460 and FS-2465 corrected by default); the replica will be in `larmorx-freesurfer`"
+validation = "[{freesurfer-mri-ca-register-clean-room.pass} of {freesurfer-mri-ca-register-clean-room.compared}](record:freesurfer-mri-ca-register-clean-room) compared cases pass, {freesurfer-mri-ca-register-clean-room.expected} more are expected divergences: on six heads with seven versions of each its morphs lie 0.32 to 0.55 mm from FreeSurfer's on average, where FreeSurfer's own lie 0.42 to 0.66 mm apart when the head's voxels change by one unit; with `--upstream-defects reproduce` 40 of 42 are FreeSurfer's, every node to the last bit; with `-bigventricles` its runs lie no further from FreeSurfer's than FreeSurfer's from each other (two heads); the same bytes at any thread count; FreeSurfer's peak memory"
+page = "/evidence/freesurfer-mri-ca-register/"
 
 [[tool]]
 id = "freesurfer-mri-em-register-clean-room"
@@ -858,6 +859,7 @@ eco = "freesurfer"
 use = ["larmorx freesurfer mri_em_register", "lx.freesurfer.mri_em_register"]
 how = "clean room, `experimental` (2026-12-24: every option of the program, with its files, messages, exit statuses and failure cases; written from the specification of the whole program and that of its options; FreeSurfer's crashes and the results its defects change are corrected by default, FS-333 to FS-337 and FS-1374 to FS-1488 among them); the replica will be in `larmorx-freesurfer`"
 validation = "[{freesurfer-mri-em-register-clean-room.pass} of {freesurfer-mri-em-register-clean-room.compared}](record:freesurfer-mri-em-register-clean-room) compared cases pass, {freesurfer-mri-em-register-clean-room.expected} more are expected divergences: FreeSurfer's transform to the last digit of the file on six heads with seven versions of each, for both of recon-all's calls, and its transform, log, output and every other file on 185 command lines that take every option; the same at any thread count"
+page = "/evidence/freesurfer-mri-em-register/"
 
 [[tool]]
 id = "freesurfer-mri-ca-label-clean-room"
@@ -897,7 +899,7 @@ validation = "[{freesurfer-talairach.pass} of {freesurfer-talairach.compared}](r
 id = "freesurfer-mri-ca-register-clean-room"
 larmorx = "`lx.freesurfer.mri_ca_register`, `larmorx freesurfer mri_ca_register` (clean room, `crates/larmorx-fs-atlas`)"
 reference = "FreeSurfer 8.2.0's `mri_ca_register` on the same input, its labels made by FreeSurfer's `mri_ca_label` from both morphs (through the oracle cache); the rule of `specs/freesurfer-mri-ca-register.md` §6.3, decided before the trial"
-status = "`experimental` ({freesurfer-mri-ca-register-clean-room.pass} of {freesurfer-mri-ca-register-clean-room.compared} compared cases: the trial on six heads with seven versions of each, one step per registration on each head, every command line of the specification, 101 sets of options on small heads, the thread counts; {freesurfer-mri-ca-register-clean-room.expected} expected divergences, where a defect of FreeSurfer's is corrected)"
+status = "`experimental` ({freesurfer-mri-ca-register-clean-room.pass} of {freesurfer-mri-ca-register-clean-room.compared} compared cases: the trial on six heads with seven versions of each, inside FreeSurfer's own spread by default and 40 of 42 morphs to the last bit with `reproduce`, one step per registration on each head, every command line of the specification, 130 calls with other options on small heads, 120 of them byte for byte, the thread counts; {freesurfer-mri-ca-register-clean-room.expected} expected divergences, where a defect of FreeSurfer's is corrected)"
 
 [[record]]
 id = "freesurfer-mri-em-register-clean-room"

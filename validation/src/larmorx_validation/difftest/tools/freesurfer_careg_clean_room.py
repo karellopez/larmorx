@@ -6,10 +6,10 @@
 A case is a head of 64 voxels a side on the small atlas of the program's own trial
 (``validation/investigations/freesurfer-cleanroom-careg/small.py``), drawn: its noise, brightness, how it falls from
 side to side, the spots in its white matter, where it lies, its type; now and then two images on an atlas of two, or a
-head with large ventricles; and a command line of up to seven options with their values. The steps are of a fixed
-size, so FreeSurfer's nodes are asked for within 0.001 voxel; one case in eight takes searched steps (and every case of
-`-bigventricles` and `-uncompress`), whose size is a parabola's lowest point that hangs on the energies' last bits: it is
-judged on its lines' forms and on a distance.
+head with large ventricles; and a command line of up to seven options with their values. Most take steps of a fixed
+size, one in eight searched ones. FreeSurfer's morph is asked for byte for byte (since 2026-12-29); but with
+`-bigventricles`, `-align` and `-LIKELIHOOD`, where a last place of single precision is still another in some node and
+later steps multiply it, a case is judged on its lines' forms and on a distance.
 
 Judged as the suite judges a small case (``small.differences``): with ``reproduce`` FreeSurfer's exit status, both
 streams and every file; by default the same, or a defect named. FreeSurfer takes 2 to 20 seconds a run. Inputs are
@@ -32,10 +32,12 @@ from larmorx_validation.difftest.core import Tool, arguments, deep, group, requi
 NAME = "freesurfer-mri-ca-register"
 #: MGH's types.
 KINDS = {"uint8": 0, "int32": 1, "float32": 3, "int16": 4}
-#: How far a node may lie from FreeSurfer's (voxels): after some steps of a fixed size, the farthest; after searched
-#: ones, on average (larmorx's own runs lie as far apart when a last digit of the start changes).
-NEAR = 1e-3
-SEARCHED = 0.3
+#: How far the nodes may lie from FreeSurfer's on average (voxels) in the cases that hang on a last place (larmorx's own
+#: runs lie as far apart when a last digit of the start changes).
+FAR = 0.3
+#: The options with which larmorx goes its quick way by default: recon-all's, and those that change no term.
+RECON_ALL = {"-nobigventricles", "-bigventricles", "-smoothness", "-smooth", "-align-after", "-mask", "-levels", "-min_avgs",
+             "-fixed", "-threads", "-t", "-a", "-l", "-x", "-n"}  # fmt: skip
 
 
 def draw(d: gen.Draw) -> dict:
@@ -181,14 +183,11 @@ def forms(text: str) -> list[str]:
     return [re.sub(r"-?\d+(\.\d+)?(e[+-]?\d+)?", "#", s) for s in keep]
 
 
-def apart(small, official: dict, got: dict, searched: bool) -> dict[str, str]:
+def apart(small, official: dict, got: dict, loose: bool) -> dict[str, str]:
     """What differs from FreeSurfer's run."""
     # (where both crash, only the lines that had left FreeSurfer's buffer are compared)
-    if not searched or official["status"] == got["status"] == "139":
-        off = small.differences(official, got)
-        for name in [k for k in off if k.endswith((".m3z", ".txt"))]:
-            off[name] = small.difference(name, official.get(name), got.get(name), NEAR)
-        return {k: v for k, v in off.items() if v}
+    if not loose or official["status"] == got["status"] == "139":
+        return small.differences(official, got)
     off = {k: small.difference(k, official[k], got[k]) for k in ("status", "errors")}
     if forms(official["output"]) != forms(got["output"]):
         off["output"] = small.difference("output", official["output"], got["output"])
@@ -197,7 +196,7 @@ def apart(small, official: dict, got: dict, searched: bool) -> dict[str, str]:
             off[name] = small.difference(name, official.get(name), got.get(name))
         elif name.endswith(".m3z") and (x := small.morph(official[name])) and (y := small.morph(got[name])):  # fmt: skip
             far = np.linalg.norm(x["pos"] - y["pos"], axis=-1).mean()
-            if not far <= SEARCHED:
+            if not far <= FAR:
                 off[name] = f"nodes {far:.3g} voxel away on average"
     return {k: v for k, v in off.items() if v}
 
@@ -211,13 +210,10 @@ def _run(case, checks) -> None:
     small = suite._options()
     recipe = case.payload["recipe"]
     words = arguments(recipe)
-    # (the ventricles' own registration, a squeezed node's relief and `-align`'s new start always search)
+    # (what is not FreeSurfer's to the last bit yet: small.py's LAST; searched steps multiply such a place)
     given = {g["name"] for g in recipe["groups"]}
-    searched = (
-        "-FIXED" not in given
-        or bool(given & {"-bigventricles", "-uncompress"})
-        or "-align" in words
-    )
+    loose = bool(given & {"-bigventricles", "-LIKELIHOOD"}) or "-align" in words
+    quick = {w.lower() for w in words if w[0] == "-" and not w[1:2].isdigit()} <= RECON_ALL
     with tempfile.TemporaryDirectory(prefix="careg-") as tmp:
         folder = Path(tmp) / "s"
 
@@ -238,7 +234,8 @@ def _run(case, checks) -> None:
             fresh()
             code, out, err = suite.larmorx(words, folder, mode=mode)
             got = small.read(folder, words, subprocess.CompletedProcess([], code, out, err))
-            off = apart(small, official, got, searched)
+            # (by default recon-all's own options go the quick way, whose roundings are larmorx's)
+            off = apart(small, official, got, loose or (mode == "fix" and quick))
             text = "; ".join(f"{k}: {v.strip()}" for k, v in off.items())[:600]
             notices = freesurfer_words.told(err)
             if mode == "reproduce":

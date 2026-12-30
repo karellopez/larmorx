@@ -1,12 +1,12 @@
 # Parity: FreeSurfer mri_em_register: the clean room
 
-**All cases agree.** 286 cases on the `standard` tier: 230 pass, 0 rejected by both, 56 expected divergences, 0 failures.
+**All cases agree.** 287 cases on the `standard` tier: 230 pass, 0 rejected by both, 57 expected divergences, 0 failures.
 
 - **Validated:** larmorx freesurfer mri_em_register (the clean room, crates/larmorx-fs-atlas)
 - **Reference:** FreeSurfer 8.2.0's mri_em_register, on the same input (oracle cache)
 - **Test data:** larmorx-testdata `c9e326c56e38`, tier `standard`
-- **Generated:** 2026-12-27 on Linux x86_64, with `python -m larmorx_validation parity freesurfer-mri-em-register-clean-room --tier standard`
-- **Original programs:** 201 runs: 178 from the oracle cache, 23 run; cache `<workspace>/oracles/cache`, mode `use`
+- **Generated:** 2026-12-29 on Linux x86_64, with `python -m larmorx_validation parity freesurfer-mri-em-register-clean-room --tier standard`
+- **Original programs:** 202 runs: 179 from the oracle cache, 23 run; cache `<workspace>/oracles/cache`, mode `use`
 
 ## Thresholds
 
@@ -23,7 +23,7 @@
 |---|---|---|---|---|---|
 | command | 24 | 12 | 0 | 12 | 0 |
 | head | 84 | 84 | 0 | 0 | 0 |
-| options | 177 | 133 | 0 | 44 | 0 |
+| options | 178 | 133 | 0 | 45 | 0 |
 | threads | 1 | 1 | 0 | 0 | 0 |
 
 ## Expected divergences
@@ -50,6 +50,7 @@
 | `options-two-robust` | FS-1721: the robust fit's window ends with the histogram; FreeSurfer's reaches past it |
 | `options-two-files` | FS-1450: the whole covariances of several inputs; FreeSurfer leaves half of each at 0 |
 | `options-two-norm` | FS-1450: the whole covariances of several inputs; FreeSurfer leaves half of each at 0 |
+| `options-two-insert` | FS-2325: each input of a structure put into the atlas varies by itself; FreeSurfer cannot invert its covariance |
 | `options-two-noiscale` | FS-1450: the whole covariances of several inputs; FreeSurfer leaves half of each at 0 |
 | `options-parameters-two` | FS-1450: the whole covariances of several inputs; FreeSurfer leaves half of each at 0 |
 | `options-parameters-no-beside` | FS-1445: an atlas without neighbour statistics brought to the input's sequences; FreeSurfer crashes |
@@ -91,7 +92,7 @@
 
 | Component | Version |
 |---|---|
-| larmorx | 0.1.0rc1 (9418fb5c9c08) |
+| larmorx | 0.1.0rc1 (cd0bd1c1e769) |
 | larmorx-testdata | c9e326c56e38 |
 | Python | 3.12.16 |
 | Platform | Linux x86_64 (Linux-6.8.0-138-generic-x86_64-with-glibc2.35) |
@@ -323,12 +324,13 @@ A program-level clean room, which the specification's rule (`specs/freesurfer-mr
 | `options-two-robust` | expected-divergence | 2/3 | `-steps 2 -robust h.mgh h2.mgh @v.gca` |
 | `options-two-files` | expected-divergence | 3/3 | `-steps 2 -fsamples fs.mgh -write_mean mean.mgh h.mgh h2.mgh @v.gca` |
 | `options-two-norm` | expected-divergence | 3/3 | `-steps 2 -norm n.mgh h.mgh h2.mgh @v.gca` |
+| `options-two-insert` | expected-divergence | 3/3 | `-steps 2 -insert 77 140 30 30 30 2 h.mgh h2.mgh @v.gca` |
 | `options-two-for-one` | pass | 2/2 | `-steps 2 h.mgh h2.mgh` |
 | `options-one-for-two` | pass | 2/2 | `-steps 2 h.mgh @v.gca` |
 | `options-two-noiscale` | expected-divergence | 3/3 | `-steps 2 -noiscale h.mgh h2.mgh @v.gca` |
 | `options-parameters` | pass | 2/2 | `-steps 2 e1.mgh @np.gca` |
 | `options-parameters-novar` | pass | 2/2 | `-steps 2 -novar e1.mgh @np.gca` |
-| `options-parameters-two` | expected-divergence | 2/3 | `-steps 2 e1.mgh e2.mgh @np.gca` |
+| `options-parameters-two` | expected-divergence | 3/3 | `-steps 2 e1.mgh e2.mgh @np.gca` |
 | `options-parameters-flash` | pass | 2/2 | `-steps 2 -flash e1.mgh @np.gca` |
 | `options-parameters-no-beside` | expected-divergence | 3/3 | `-steps 2 e1.mgh @p.gca` |
 | `options-flash` | pass | 2/2 | `-steps 2 -flash h.mgh` |

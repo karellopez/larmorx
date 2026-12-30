@@ -18,6 +18,7 @@ use rayon::prelude::*;
 use super::moved::made;
 use super::table::{Form, forms};
 use crate::em::cli::f as number;
+use crate::em::criteria::matrix;
 use crate::em::intensity;
 use crate::em::program::{End, fatal};
 use crate::gca::Atlas;
@@ -62,20 +63,8 @@ impl Densities {
                 || Process::silent(env.clone(), mode),
                 |p, c| {
                     let det = determinant(a, c);
-                    let whole =
-                        crate::em::criteria::matrix(&a.class_cov[c * ncov..][..ncov], n, true);
-                    let mut m = Matrix::zeros(n as i32, n as i32, MATRIX_REAL);
-                    for (k, v) in whole.into_iter().enumerate() {
-                        m.set((k / n) as i32 + 1, (k % n) as i32 + 1, v);
-                    }
-                    let inverse = p.matrix_svd_inverse(&m, None).ok().and_then(made);
-                    let inverse = (0..n * n)
-                        .map(|k| {
-                            inverse
-                                .as_ref()
-                                .map_or(0.0, |i| i.at((k / n) as i32 + 1, (k % n) as i32 + 1))
-                        })
-                        .collect();
+                    let whole = matrix(&a.class_cov[c * ncov..][..ncov], n, true);
+                    let inverse = wide_inverse(p, &whole, n);
                     let root = f64::from(det).sqrt();
                     let top = -larmorx_core::math::log_glibc(root);
                     (inverse, top, 1.0 / (around * root), det == 0.0)
@@ -105,6 +94,35 @@ impl Densities {
     }
 }
 
+/// The inverse of a class's covariance of `n` inputs, row by row, without the directions in which the class is ten
+/// thousand times narrower than in its widest one.
+pub(crate) fn wide_inverse(p: &mut Process, covariance: &[f32], n: usize) -> Vec<f32> {
+    let mut m = Matrix::zeros(n as i32, n as i32, MATRIX_REAL);
+    for (k, &v) in covariance.iter().enumerate() {
+        m.set((k / n) as i32 + 1, (k % n) as i32 + 1, v);
+    }
+    let inverse = p.matrix_svd_inverse(&m, None).ok().and_then(made);
+    let at = |k: usize| {
+        let of = |i: &Matrix| i.at((k / n) as i32 + 1, (k % n) as i32 + 1);
+        inverse.as_ref().map_or(0.0, of)
+    };
+    (0..n * n).map(at).collect()
+}
+
+/// The squared length of `off(0), off(1), ...` by the inverse covariance `inverse`, in single precision.
+#[inline(always)]
+pub(crate) fn squared_by(inverse: &[f32], n: usize, off: impl Fn(usize) -> f32) -> f64 {
+    let mut sum = 0f32;
+    for (r, row) in inverse.chunks_exact(n).enumerate() {
+        let mut y = 0f32;
+        for (k, v) in row.iter().enumerate() {
+            y += v * off(k);
+        }
+        sum += off(r) * y;
+    }
+    f64::from(sum)
+}
+
 impl Several {
     /// The squared distance of voxel `o` of `image` (its frames one after the other) from class `c`, in single
     /// precision throughout.
@@ -116,16 +134,7 @@ impl Several {
         let every = image.len() / n;
         let mean = &self.mean[c * n..][..n];
         let inverse = &self.inverse[c * n * n..][..n * n];
-        let off = |k: usize| mean[k] - image[o + k * every];
-        let mut sum = 0f32;
-        for (r, row) in inverse.chunks_exact(n).enumerate() {
-            let mut y = 0f32;
-            for (k, v) in row.iter().enumerate() {
-                y += v * off(k);
-            }
-            sum += off(r) * y;
-        }
-        f64::from(sum)
+        squared_by(inverse, n, |k| mean[k] - image[o + k * every])
     }
 
     pub fn log_density(&self, c: usize, image: &[f32], o: usize) -> f64 {

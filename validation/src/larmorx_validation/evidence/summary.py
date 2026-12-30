@@ -636,6 +636,24 @@ PAGES = [
             ),
         ],
     ),
+    (
+        "/evidence/freesurfer-mri-em-register/",
+        "mri_em_register",
+        "freesurfer",
+        [
+            ("replica", "freesurfer-mri-em-register", "experimental", None, None),
+            ("clean room", "freesurfer-mri-em-register-clean-room", "experimental", None, None),
+        ],
+    ),
+    (
+        "/evidence/freesurfer-mri-ca-register/",
+        "mri_ca_register",
+        "freesurfer",
+        [
+            ("replica", "freesurfer-mri-ca-register", "experimental", None, None),
+            ("clean room", "freesurfer-mri-ca-register-clean-room", "experimental", None, None),
+        ],
+    ),
 ]
 STATE = {
     "identical": "bit-identical",

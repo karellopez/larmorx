@@ -418,19 +418,35 @@ mod tests {
         }
     }
 
-    fn tmp(name: &str) -> std::path::PathBuf {
-        let d =
-            std::env::temp_dir().join(format!("larmorx-fs-atlas-options-{}", std::process::id()));
-        std::fs::create_dir_all(&d).unwrap();
-        d.join(name)
+    /// A test's folder, gone with it whether it passes or not.
+    struct Folder(std::path::PathBuf);
+
+    impl Folder {
+        fn new(name: &str) -> Folder {
+            let own = format!("larmorx-fs-atlas-options-{name}-{}", std::process::id());
+            let d = std::env::temp_dir().join(own);
+            std::fs::create_dir_all(&d).unwrap();
+            Folder(d)
+        }
+
+        fn join(&self, name: &str) -> std::path::PathBuf {
+            self.0.join(name)
+        }
+    }
+
+    impl Drop for Folder {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_dir_all(&self.0);
+        }
     }
 
     #[test]
     fn gca_written_reads_back() {
+        let folder = Folder::new("written");
         let mut a = tiny_atlas();
         crate::model::remove_hemisphere(&mut a, &crate::model::LEFT_LABELS, 0x20);
         for name in ["w.gca", "w.gcz"] {
-            let path = tmp(name);
+            let path = folder.join(name);
             let mut p = Process::silent(Environment::new(), UpstreamDefects::Fix);
             write_gca(
                 &mut p,
@@ -486,8 +502,9 @@ mod tests {
 
     #[test]
     fn intensities_read() {
-        let f1 = tmp("ri1.txt");
-        let f2 = tmp("ri2.txt");
+        let folder = Folder::new("intensities");
+        let f1 = folder.join("ri1.txt");
+        let f2 = folder.join("ri2.txt");
         std::fs::write(
             &f1,
             "# scales\n2 WM 1.10 2.0 110\n\n17 Hippocampus 0.90 -1.0 70\n",
@@ -533,6 +550,7 @@ mod tests {
 
     #[test]
     fn rh_line_and_vector_field() {
+        let folder = Folder::new("field");
         let mut id = [[0.0f64; 4]; 4];
         for (i, r) in id.iter_mut().enumerate() {
             r[i] = 1.0;
@@ -543,7 +561,7 @@ mod tests {
             "mapping by transform (102, -1, -1) --> (103, -1, -1) for rgb writing"
         );
         let a = tiny_atlas();
-        let path = tmp("vf.txt");
+        let path = folder.join("vf.txt");
         let mut p = Process::silent(Environment::new(), UpstreamDefects::Fix);
         write_vector_field(
             &mut p,

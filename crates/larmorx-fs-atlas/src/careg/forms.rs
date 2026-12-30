@@ -7,70 +7,91 @@
 
 use std::sync::Arc;
 
-use larmorx_fs_core::Process;
 use larmorx_fs_core::process::codes;
+use larmorx_fs_core::{Environment, Process};
 use rayon::prelude::*;
 
+use crate::ca::several::{squared_by, wide_inverse};
+use crate::em::criteria::matrix;
 use crate::gca::Atlas;
 use crate::image::Image;
 use crate::model::{self, NO_CLASS};
 use crate::reg::{D3, P3, PLACE_INVALID, Reg, Weights, along, dot, is_unknown};
 
 /// Linux's number of `Numerical result out of range`.
-const ERANGE: i32 = 34;
+pub(crate) const ERANGE: i32 = 34;
 
-/// The classes' means, inverse covariances and `log det`.
+/// The classes' means, inverse covariances and `log det`, in FreeSurfer's precisions (§4.4). With several inputs the
+/// distance's inverse is not the pull's: it leaves out the directions in which a class is ten thousand times narrower
+/// than in its widest one.
 #[derive(Clone, Debug, Default)]
 pub struct Forms {
     pub n: usize,
-    mean: Vec<f64>,
-    inverse: Vec<f64>,
+    mean: Vec<f32>,
+    /// The distance's: with one input the variance itself.
+    wide: Vec<f32>,
+    /// The pull's.
+    inverse: Vec<f32>,
     pub logdet: Vec<f64>,
+}
+
+/// One class's numbers of [`Forms`], from its atlas.
+fn form(p: &mut Process, atlas: &Atlas, c: usize) -> (Vec<f32>, Vec<f32>, f64) {
+    let n = atlas.ninputs;
+    let det = model::determinant(atlas, c);
+    let logdet = larmorx_core::math::log(f64::from(det));
+    if n == 1 {
+        return (vec![det], vec![(1.0 / f64::from(det)) as f32], logdet);
+    }
+    let k = atlas.ncov();
+    let whole = matrix(&atlas.class_cov[c * k..][..k], n, true);
+    let plain = if det == 0.0 {
+        vec![0.0; n * n]
+    } else {
+        larmorx_core::vnl_fixed::inverse::<f32>(&whole, n)
+    };
+    (wide_inverse(p, &whole, n), plain, logdet)
 }
 
 impl Forms {
     pub fn new(atlas: &Atlas) -> Forms {
         let n = atlas.ninputs;
         let classes = atlas.class_label.len();
-        let each: Vec<(f64, Vec<f64>)> = (0..classes)
+        let own = || Process::silent(Environment::default(), Default::default());
+        let each: Vec<(Vec<f32>, Vec<f32>, f64)> = (0..classes)
             .into_par_iter()
             .with_min_len(256)
-            .map(|c| {
-                let (det, inverse) = model::det_inverse(&model::covariance(atlas, c), n);
-                (det, inverse.unwrap_or_else(|| vec![0.0; n * n]))
-            })
+            .map_init(own, |p, c| form(p, atlas, c))
             .collect();
         Forms {
             n,
-            mean: atlas.class_mean.iter().map(|&m| f64::from(m)).collect(),
+            mean: atlas.class_mean.clone(),
+            wide: each.iter().flat_map(|e| e.0.iter().copied()).collect(),
             inverse: each.iter().flat_map(|e| e.1.iter().copied()).collect(),
-            logdet: each.iter().map(|e| larmorx_core::math::log(e.0)).collect(),
+            logdet: each.iter().map(|e| e.2).collect(),
         }
     }
 
-    pub fn mean(&self, c: usize) -> &[f64] {
+    pub fn mean(&self, c: usize) -> &[f32] {
         &self.mean[c * self.n..][..self.n]
     }
 
     /// `(v - mean)' S^-1 (v - mean)` of class `c`.
     pub fn squared(&self, c: usize, v: &[f64]) -> f64 {
-        let (n, m, s) = (self.n, self.mean(c), &self.inverse[c * self.n * self.n..]);
-        let mut sum = 0.0;
-        for i in 0..n {
-            for j in 0..n {
-                sum += (v[i] - m[i]) * s[i * n + j] * (v[j] - m[j]);
-            }
+        let (n, m, s) = (self.n, self.mean(c), &self.wide[c * self.n * self.n..]);
+        if n == 1 {
+            let d = v[0] as f32 - m[0];
+            return f64::from(d * d / s[0]);
         }
-        sum
+        squared_by(&s[..n * n], n, |k| m[k] - v[k] as f32)
     }
 
     /// `S^-1 (mean - v)` of class `c`, the differences held within 1000, into `out`.
     pub fn pull(&self, c: usize, v: &[f64], out: &mut [f64]) {
         let (n, m, s) = (self.n, self.mean(c), &self.inverse[c * self.n * self.n..]);
         for i in 0..n {
-            out[i] = (0..n)
-                .map(|j| s[i * n + j] * (m[j] - v[j]).clamp(-1000.0, 1000.0))
-                .sum();
+            let part = |j: usize| s[i * n + j] * (m[j] - v[j] as f32).clamp(-1000.0, 1000.0);
+            out[i] = f64::from((0..n).map(part).fold(0f32, |a, b| a + b));
         }
     }
 
@@ -81,11 +102,31 @@ impl Forms {
     }
 }
 
-/// What a node reads: the inputs' values, the classes' pulls.
+/// What a node reads: the inputs' values, their slopes, a class's pulls.
 #[derive(Default)]
 pub(crate) struct Values {
     pub v: Vec<f64>,
+    pub slopes: Vec<D3>,
     pub pull: Vec<f64>,
+    pub window: super::slopes::Window,
+}
+
+impl Values {
+    /// The pulls along the inputs' slopes, summed in single precision.
+    pub fn along(&self) -> P3 {
+        let mut sum = [0f32; 3];
+        for (u, &e) in self.slopes.iter().zip(&self.pull) {
+            for a in 0..3 {
+                sum[a] += u[a] * e as f32;
+            }
+        }
+        sum.map(f64::from)
+    }
+}
+
+/// `g` with `w v` added, kept in single precision.
+pub(crate) fn plus(g: P3, w: f64, v: P3) -> P3 {
+    std::array::from_fn(|a| f64::from((g[a] + w * v[a]) as f32))
 }
 
 impl Reg<'_> {
@@ -100,6 +141,13 @@ impl Reg<'_> {
         !self.more.is_empty()
     }
 
+    /// Every input's value at `p` as the energies read it ([`Image::sample_single`]).
+    pub(crate) fn values_single(&self, p: P3, out: &mut Vec<f64>) {
+        out.clear();
+        let every = std::iter::once(self.image).chain(&self.more);
+        out.extend(every.map(|m| f64::from(m.sample_single(p))));
+    }
+
     /// Every input's value at `p`.
     pub(crate) fn values(&self, p: P3, out: &mut Vec<f64>) {
         out.clear();
@@ -107,24 +155,21 @@ impl Reg<'_> {
         out.extend(self.more.iter().map(|m| m.sample(p)));
     }
 
-    /// Adds `w` times each input's part of `pull` along its own slope at `p`, a slope of length 1.
-    pub(crate) fn along_slopes(&self, p: P3, w: f64, pull: &[f64], g: &mut P3) {
-        let mut add = |image: &Image, e: f64| {
-            let mut u = image.gradient(p);
+    /// Every input's slope at `p`, of length 1 (one of nothing stays as it is), in single precision: the blurred
+    /// inputs', or while folds are mended the inputs' own.
+    pub(crate) fn unit_slopes(&self, p: P3, out: &mut Vec<D3>) {
+        let unit = |image: &Image| -> D3 {
+            let u = image.gradient(p);
             let n = dot(u, u).sqrt();
-            if n >= f64::from(f32::EPSILON) {
-                u = u.map(|c| c / n);
-            }
-            for a in 0..3 {
-                g[a] += w * e * u[a];
-            }
+            let n = if n >= f64::from(f32::EPSILON) { n } else { 1.0 };
+            u.map(|c| (c / n) as f32)
         };
+        out.clear();
         if self.mending {
-            let images = std::iter::once(self.image).chain(&self.more);
-            images.zip(pull).for_each(|(image, &e)| add(image, e));
+            out.extend(std::iter::once(self.image).chain(&self.more).map(unit));
         } else {
-            let images = std::iter::once(&self.blurred).chain(&self.blurred_more);
-            images.zip(pull).for_each(|(image, &e)| add(image, e));
+            let more = self.blurred_more.iter().map(|m| &**m);
+            out.extend(std::iter::once(&*self.blurred).chain(more).map(unit));
         }
     }
 
@@ -185,9 +230,12 @@ impl Reg<'_> {
                 let mut sum = 0.0;
                 for i in (x * plane..((x + 1) * plane).min(p.len())).filter(|&i| self.likely(i)) {
                     let at = line.map_or(p[i], |(g, dt)| along(p[i], g[i], dt as f32));
-                    self.values(at, &mut of.v);
+                    self.values_single(at, &mut of.v);
                     sum += match self.class[i] {
-                        NO_CLASS => of.v.iter().map(|v| v * v).sum::<f64>() / 4.0,
+                        NO_CLASS => {
+                            let add = |s: f32, v: &f64| s + *v as f32 * *v as f32;
+                            f64::from(of.v.iter().fold(0f32, add) / 4.0)
+                        }
                         c => forms.squared(c as usize, &of.v) + forms.logdet[c as usize],
                     };
                 }
@@ -202,7 +250,7 @@ impl Reg<'_> {
         let Some(forms) = self.forms.as_ref().filter(|_| self.likely(i)) else {
             return;
         };
-        self.values(self.pos[i], &mut of.v);
+        self.values_single(self.pos[i], &mut of.v);
         of.pull.resize(of.v.len(), 0.0);
         match self.class[i] {
             NO_CLASS => {
@@ -212,12 +260,11 @@ impl Reg<'_> {
             }
             c => forms.pull(c as usize, &of.v, &mut of.pull),
         }
-        if is_unknown(self.label[i]) && of.v.iter().all(|&v| v == 0.0) {
+        if is_unknown(self.label[i]) && of.v.iter().all(|v| v.abs() < f64::from(f32::EPSILON)) {
             of.pull[0] = of.pull[0].min(0.5);
         }
-        let pull = std::mem::take(&mut of.pull);
-        self.along_slopes(self.pos[i], w, &pull, g);
-        of.pull = pull;
+        self.unit_slopes(self.pos[i], &mut of.slopes);
+        *g = plus(*g, w, of.along());
     }
 }
 
@@ -231,7 +278,7 @@ pub(crate) struct RegionalOfMore {
 impl RegionalOfMore {
     pub fn new(atlas: &Atlas, node: [usize; 3], white: u16) -> RegionalOfMore {
         let (n, k) = (atlas.ninputs, atlas.ncov());
-        let mut sums: std::collections::BTreeMap<u16, (f64, Vec<f64>)> = Default::default();
+        let mut sums: std::collections::BTreeMap<u16, (f32, Vec<f32>)> = Default::default();
         for d in 0..27usize {
             let step = [d / 9, d / 3 % 3, d % 3];
             let mut q = [0usize; 3];
@@ -248,14 +295,14 @@ impl RegionalOfMore {
             let at = atlas.node_index(q[0], q[1], q[2]);
             for c in atlas.class_start[at] as usize..atlas.class_start[at + 1] as usize {
                 let label = atlas.class_label[c];
-                let w = f64::from(atlas.prior_weight(point, label));
+                let w = atlas.prior_weight(point, label);
                 let (sum, of) = sums.entry(label).or_insert_with(|| (0.0, vec![0.0; n + k]));
                 *sum += w;
                 let numbers = atlas.class_mean[c * n..][..n]
                     .iter()
                     .chain(&atlas.class_cov[c * k..][..k]);
                 for (s, &v) in of.iter_mut().zip(numbers) {
-                    *s += w * f64::from(v);
+                    *s += w * v;
                 }
             }
         }
@@ -266,24 +313,17 @@ impl RegionalOfMore {
                 ..Forms::default()
             },
         };
+        let mut p = Process::silent(Environment::default(), Default::default());
         for (label, (sum, of)) in sums {
-            let of: Vec<f64> = of.iter().map(|v| v / sum).collect();
-            let mut full = vec![0.0; n * n];
-            let mut at = n;
-            for i in 0..n {
-                for j in i..n {
-                    (full[i * n + j], full[j * n + i]) = (of[at], of[at]);
-                    at += 1;
-                }
-            }
-            let (det, inverse) = model::det_inverse(&full, n);
+            let share = (1.0 / f64::from(sum)) as f32;
+            let of: Vec<f32> = of.iter().map(|v| v * share).collect();
+            let full = matrix(&of[n..], n, true);
+            let det = larmorx_core::vnl_fixed::determinant::<f32>(&full, n);
             let bright = matches!(label, 16 | 28 | 60) && of[0] > 90.0;
             r.label.push(if bright { white } else { label });
             r.forms.mean.extend_from_slice(&of[..n]);
-            r.forms.logdet.push(larmorx_core::math::log(det));
-            r.forms
-                .inverse
-                .extend(inverse.unwrap_or_else(|| vec![0.0; n * n]));
+            r.forms.logdet.push(larmorx_core::math::log(f64::from(det)));
+            r.forms.wide.extend(wide_inverse(&mut p, &full, n));
         }
         r
     }

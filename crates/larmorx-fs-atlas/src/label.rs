@@ -13,6 +13,7 @@ use std::collections::HashMap;
 
 use rayon::prelude::*;
 
+use crate::ca::table::Form;
 use crate::careg::forms::RegionalOfMore;
 use crate::gca::Atlas;
 use crate::image::Image;
@@ -32,21 +33,27 @@ fn is_thalamus(l: u16) -> bool {
     matches!(l, 10 | 49)
 }
 
-/// A regional classifier (one input): per label (ascending), its mean, variance and log-density
-/// constant; `NaN` for a label whose weights sum to 0 (FS-276).
-#[derive(Clone, Debug)]
+/// A regional classifier (one input): its labels, ascending, and their densities; `NaN` for a label whose weights sum
+/// to 0 (FS-276).
+#[derive(Clone, Debug, Default)]
 pub struct Regional {
     pub label: Vec<u16>,
-    pub mean: Vec<f64>,
-    pub ivar: Vec<f64>,
-    pub half_logdet: Vec<f64>,
+    pub form: Vec<Form>,
+    /// For every half step of brightness from 0 to 255 the class that wins everywhere in it ([`OPEN`]: not one alone;
+    /// FREE: relay 51).
+    sure: Vec<u8>,
 }
+
+/// A half step of brightness in which more than one class may win.
+const OPEN: u8 = u8::MAX;
+/// The half steps from 0 to 255.
+const HALVES: usize = 510;
 
 impl Regional {
     /// The regional classifier at node-grid point `c` (§4.8 step 1), with ventral DC and brain
-    /// stem classes above 90 relabelled `wm`.
+    /// stem classes above 90 relabelled `wm`. Its sums and products in single precision.
     pub fn new(atlas: &Atlas, c: [usize; 3], wm: u16) -> Regional {
-        let mut acc: Vec<(u16, f64, f64, f64)> = Vec::new();
+        let mut acc: Vec<(u16, [f32; 3])> = Vec::new();
         let nd = atlas.node_dims;
         for i in -1i64..=1 {
             for j in -1i64..=1 {
@@ -64,63 +71,92 @@ impl Regional {
                     );
                     for cl in atlas.class_start[n] as usize..atlas.class_start[n + 1] as usize {
                         let l = atlas.class_label[cl];
-                        let w = atlas.prior_weight(pp, l) as f64;
-                        let m = atlas.class_mean[cl * atlas.ninputs] as f64;
-                        let v = atlas.class_cov[cl * atlas.ncov()] as f64;
-                        match acc.iter_mut().find(|e| e.0 == l) {
-                            Some(e) => {
-                                e.1 += w;
-                                e.2 += w * m;
-                                e.3 += w * v;
-                            }
-                            None => acc.push((l, w, w * m, w * v)),
+                        let w = atlas.prior_weight(pp, l);
+                        let m = atlas.class_mean[cl * atlas.ninputs];
+                        let v = atlas.class_cov[cl * atlas.ncov()];
+                        let at = acc.iter().position(|e| e.0 == l).unwrap_or_else(|| {
+                            acc.push((l, [0.0; 3]));
+                            acc.len() - 1
+                        });
+                        for (s, v) in acc[at].1.iter_mut().zip([w, w * m, w * v]) {
+                            *s += v;
                         }
                     }
                 }
             }
         }
         acc.sort_by_key(|e| e.0);
-        let mut r = Regional {
-            label: Vec::new(),
-            mean: Vec::new(),
-            ivar: Vec::new(),
-            half_logdet: Vec::new(),
-        };
-        for (l, w, sm, sv) in acc {
-            let (m, v) = (sm / w, sv / w);
-            let l = if matches!(l, 16 | 28 | 60) && m > 90.0 {
-                wm
-            } else {
-                l
-            };
-            r.label.push(l);
-            r.mean.push(m);
-            r.ivar.push(1.0 / v);
-            r.half_logdet.push(0.5 * larmorx_core::math::log(v));
+        let mut r = Regional::default();
+        for (l, [w, sm, sv]) in acc {
+            // (times the weights' reciprocal, kept in single precision: a mean's last place decides a tie)
+            let share = (1.0 / f64::from(w)) as f32;
+            let (m, v) = (sm * share, sv * share);
+            let bright = matches!(l, 16 | 28 | 60) && m > 90.0;
+            r.label.push(if bright { wm } else { l });
+            r.form.push(Form::new(m, v));
         }
+        r.sure = r.winners();
         r
+    }
+
+    /// [`Regional::sure`]: a class wins a half step for certain where the least of its log-densities there is above every
+    /// other class's largest by more than their roundings.
+    fn winners(&self) -> Vec<u8> {
+        if self.form.len() >= usize::from(OPEN) {
+            return Vec::new();
+        }
+        // (a parabola's largest and least over the step: at its top where that lies inside, else at the ends)
+        let ends = |form: &Form, from: f64, to: f64| {
+            let (a, b) = (form.log_density(from), form.log_density(to));
+            let top = form.log_density(form.mean.clamp(from, to));
+            (a.min(b), a.max(b).max(top))
+        };
+        let of = |k: usize| {
+            let (from, to) = (0.5 * k as f64, 0.5 * (k + 1) as f64);
+            let all: Vec<(f64, f64)> = self.form.iter().map(|f| ends(f, from, to)).collect();
+            let sure = |i: &usize| {
+                let least = all[*i].0;
+                let others = all.iter().enumerate().filter(|(j, _)| j != i);
+                least > -600.0
+                    && others
+                        .into_iter()
+                        .all(|(_, o)| o.1 + 1e-4 * (1.0 + o.1.abs()) < least)
+            };
+            (0..all.len()).find(sure).map_or(OPEN, |i| i as u8)
+        };
+        (0..HALVES).map(of).collect()
     }
 
     /// The most likely label at `v`: the largest density over the classes in order, a later class
     /// winning ties; an undefined density never wins, unless it is the first class's (FS-276).
+    /// (FREE: their logarithms are compared, the densities themselves where two are all but alike or
+    /// one is too small for a number.)
     pub fn most_likely(&self, v: f64) -> u16 {
-        let mut best_l = 0u16;
-        let mut best = f64::NEG_INFINITY;
-        for i in 0..self.label.len() {
-            let d = v - self.mean[i];
-            let ld = -self.half_logdet[i] - 0.5 * d * d * self.ivar[i];
-            if i == 0 {
-                if ld.is_nan() {
-                    return self.label[0];
-                }
-                best = ld;
-                best_l = self.label[0];
-            } else if ld >= best {
-                best = ld;
-                best_l = self.label[i];
+        const ALIKE: f64 = 1e-9;
+        const TINY: f64 = -690.0;
+        // (a brightness is not negative; NaN and everything past the table goes the long way)
+        if v >= 0.0
+            && let Some(&k) = self.sure.get((2.0 * v) as usize)
+            && k != OPEN
+        {
+            return self.label[usize::from(k)];
+        }
+        let (mut best, mut most) = (0usize, f64::NEG_INFINITY);
+        for (i, form) in self.form.iter().enumerate() {
+            let log = form.log_density(v);
+            if i == 0 && log.is_nan() {
+                return self.label[0];
+            }
+            let wins = if (log - most).abs() < ALIKE || (log.max(most) < TINY && i > 0) {
+                form.density(v) >= self.form[best].density(v)
+            } else {
+                log > most
+            };
+            if i == 0 || wins {
+                (best, most) = (i, log);
             }
         }
-        best_l
+        self.label.get(best).copied().unwrap_or(0)
     }
 }
 
@@ -134,6 +170,23 @@ pub struct LabelTerm {
     more: HashMap<(usize, u16), RegionalOfMore>,
     nodes: Vec<usize>,
     g: Vec<f64>,
+    /// The nodes to search for these labels and this atlas, once they are looked for.
+    searched: Option<Vec<Searched>>,
+}
+
+/// A node the term searches: its place, its atlas node, that one's place, the white matter it is measured by and its
+/// class.
+type Searched = (usize, usize, [usize; 3], u16, usize);
+
+/// A component of the direction with a part added, kept in single precision as FreeSurfer keeps it.
+fn plus(g: f64, part: f64) -> f64 {
+    f64::from((g + part) as f32)
+}
+
+/// The next place of a search: a tenth of a voxel on, added in double and kept in single precision (FreeSurfer's way
+/// of adding: thirty-five of its steps from -10 / 3 end a last place below what single precision alone gives).
+fn a_tenth_on(t: f32) -> f32 {
+    (f64::from(t) + 0.1) as f32
 }
 
 /// One searched node's result.
@@ -147,7 +200,8 @@ struct Found {
 impl LabelTerm {
     #[allow(clippy::too_many_arguments)]
     /// The label term (§4.8) at the current positions: the label nodes and their distances (`dist` and
-    /// `marked`, those of the last call or cleared), the gradient's `y` components, and the label energy.
+    /// `marked`, those of the last call or cleared), the gradient's `y` components, and the label energy. `before`: what
+    /// stands in a node's `y` component when the term comes to it.
     pub fn compute(
         &mut self,
         reg: &Reg,
@@ -156,44 +210,44 @@ impl LabelTerm {
         marked: &mut [bool],
         l_label: f64,
         label_dist: f64,
+        before: &dyn Fn(usize) -> f64,
     ) -> f64 {
         let [nx, ny, nz] = reg.dims;
         let h = reg.image.dims[1] as f64;
         let idx = |x: usize, y: usize, z: usize| (x * ny + y) * nz + z;
         // the nodes searched (step 1)
-        let cands: Vec<(usize, usize, [usize; 3], u16, usize)> = (0..nx)
-            .into_par_iter()
-            .flat_map_iter(|x| {
-                let mut out = Vec::new();
-                for y in 1..ny.saturating_sub(1) {
-                    for z in 0..nz {
-                        let i = idx(x, y, z);
-                        if !is_wm_like(reg.label[i]) || !is_hippo(reg.label[idx(x, y - 1, z)]) {
-                            continue;
+        let find = || -> Vec<Searched> {
+            (0..nx)
+                .into_par_iter()
+                .flat_map_iter(|x| {
+                    let mut out = Vec::new();
+                    for y in 1..ny.saturating_sub(1) {
+                        for z in 0..nz {
+                            let i = idx(x, y, z);
+                            if !is_wm_like(reg.label[i]) || !is_hippo(reg.label[idx(x, y - 1, z)]) {
+                                continue;
+                            }
+                            let c = [
+                                atlas.node_of_prior(x, 0),
+                                atlas.node_of_prior(y, 1),
+                                atlas.node_of_prior(z, 2),
+                            ];
+                            let wm: u16 = if reg.label[i] == 2 { 2 } else { 41 };
+                            let cn = atlas.node_index(c[0], c[1], c[2]);
+                            let Some(gwm) = (atlas.class_start[cn] as usize
+                                ..atlas.class_start[cn + 1] as usize)
+                                .find(|&k| atlas.class_label[k] == wm)
+                            else {
+                                continue;
+                            };
+                            out.push((i, cn, c, wm, gwm));
                         }
-                        let yy = reg.pos[i][1];
-                        if yy == 0.0 || yy == h - 1.0 {
-                            continue;
-                        }
-                        let c = [
-                            atlas.node_of_prior(x, 0),
-                            atlas.node_of_prior(y, 1),
-                            atlas.node_of_prior(z, 2),
-                        ];
-                        let wm: u16 = if reg.label[i] == 2 { 2 } else { 41 };
-                        let cn = atlas.node_index(c[0], c[1], c[2]);
-                        let Some(gwm) = (atlas.class_start[cn] as usize
-                            ..atlas.class_start[cn + 1] as usize)
-                            .find(|&k| atlas.class_label[k] == wm)
-                        else {
-                            continue;
-                        };
-                        out.push((i, cn, c, wm, gwm));
                     }
-                }
-                out
-            })
-            .collect();
+                    out
+                })
+                .collect()
+        };
+        let cands = self.searched.take().unwrap_or_else(find);
         for &(_, cn, c, wm, _) in &cands {
             if reg.several() {
                 let made = || RegionalOfMore::new(atlas, c, wm);
@@ -207,13 +261,17 @@ impl LabelTerm {
         let img: &Image = reg.image;
         let found: Vec<Found> = cands
             .par_iter()
+            .filter(|c| {
+                let yy = reg.pos[c.0][1];
+                yy != 0.0 && yy != h - 1.0
+            })
             .map(|&(i, cn, _c, wm, gwm)| {
                 let p = reg.pos[i];
                 let lab = reg.label[i];
-                let at = |yv: f64| img.sample([p[0], yv, p[2]]);
+                let at = |yv: f64| f64::from(img.sample_single([p[0], yv, p[2]]));
                 let values = |yv: f64| {
                     let mut v = Vec::new();
-                    reg.values([p[0], yv, p[2]], &mut v);
+                    reg.values_single([p[0], yv, p[2]], &mut v);
                     v
                 };
                 // the region's most likely label where the image has the node's column at `yv`
@@ -224,6 +282,8 @@ impl LabelTerm {
                     _ => 0,
                 };
                 let twm_test = |yv: f64| -> bool {
+                    // (it is given the place in single precision)
+                    let yv = f64::from(yv as f32);
                     let mut count = 0;
                     for k in 1..=5 {
                         let yy = yv - k as f64;
@@ -288,20 +348,23 @@ impl LabelTerm {
                             best = tt;
                         }
                     }
-                    t += 0.1;
+                    t = a_tenth_on(t);
                 }
                 if nv > 0 && !above {
                     best = big;
                 }
                 let found_by_hand = manual && best <= label_dist;
                 // the refinement by the white matter's own log-density
-                let m = atlas.class_mean[gwm * atlas.ninputs] as f64;
-                let v = atlas.class_cov[gwm * atlas.ncov()] as f64;
-                let logd = |x: f64| -0.5 * larmorx_core::math::log(v) - 0.5 * (x - m) * (x - m) / v;
+                // (its squared distance in single precision, as every density's)
+                let white = Form::new(
+                    atlas.class_mean[gwm * atlas.ninputs],
+                    atlas.class_cov[gwm * atlas.ncov()],
+                );
                 let mut refine = |from: f64, to: f64, points: bool| -> Option<f64> {
                     let mut bt: Option<(f64, f64)> = None;
-                    let mut t = from as f32;
-                    while (t as f64) <= to {
+                    // (both ends in single precision: from 0.0000019 the tenth place on, 1.0000019, is the last one)
+                    let (mut t, to) = (from as f32, to as f32);
+                    while t <= to {
                         let yv = p[1] + t as f64;
                         if yv >= h - 1.0 || yv <= 0.0 {
                             break;
@@ -314,13 +377,13 @@ impl LabelTerm {
                                 Some(forms) if reg.several() => {
                                     -0.5 * (forms.logdet[gwm] + forms.squared(gwm, &values(yv)))
                                 }
-                                _ => logd(at(yv)),
+                                _ => white.log_density(at(yv)),
                             }
                         };
                         if bt.is_none_or(|(_, b)| s > b) {
                             bt = Some((t as f64, s));
                         }
-                        t += 0.1;
+                        t = a_tenth_on(t);
                     }
                     bt.map(|(t, _)| t)
                 };
@@ -337,11 +400,17 @@ impl LabelTerm {
                 }
             })
             .collect();
+        self.searched = Some(cands);
         let mut g = std::mem::take(&mut self.g);
         g.resize(dist.len(), 0.0);
         for &i in &self.nodes {
             (dist[i], marked[i], g[i]) = (0.0, false, 0.0);
         }
+        let stood = |i: usize, marked: &[bool], g: &mut [f64]| {
+            if !marked[i] {
+                g[i] = before(i);
+            }
+        };
         // the label nodes, ascending (every later step visits only them, in the same order as a
         // scan of the whole grid would)
         let mut nodes: Vec<usize> = Vec::new();
@@ -352,6 +421,7 @@ impl LabelTerm {
                 continue;
             }
             let (x, y, z) = (f.node / (ny * nz), (f.node / nz) % ny, f.node % nz);
+            stood(f.node, marked, &mut g);
             marked[f.node] = true;
             dist[f.node] = d;
             nodes.push(f.node);
@@ -362,14 +432,16 @@ impl LabelTerm {
                 by_hand.extend([f.node, up]);
             }
             if is_wm_like(reg.label[below]) {
+                stood(below, marked, &mut g);
                 marked[below] = true;
                 dist[below] = d;
-                g[below] += beside;
+                g[below] = plus(g[below], beside);
                 nodes.push(below);
             }
+            stood(up, marked, &mut g);
             marked[up] = true;
             dist[up] = d;
-            g[up] += beside;
+            g[up] = plus(g[up], beside);
             nodes.push(up);
         }
         nodes.sort_unstable();
@@ -385,7 +457,7 @@ impl LabelTerm {
         };
         for &i in &nodes {
             if marked[i] && area_ok(i) {
-                g[i] += l_label * dist[i].clamp(-1.0, 1.0);
+                g[i] = plus(g[i], l_label * dist[i].clamp(-1.0, 1.0));
             }
         }
         // a diagnostic (LARMORX_CAREG_DUMP_LABEL=<file>, relay 39): the label nodes before the check of the
@@ -403,16 +475,17 @@ impl LabelTerm {
             let _ = std::fs::write(&file, text);
         }
         front_back_check(&nodes, marked, dist, &g, [nx, ny, nz]);
-        let mut energy = 0.0;
+        // (the energy is summed in single precision, in the grid's order: §4.4)
+        let mut energy = 0f32;
         for &i in &nodes {
             if !marked[i] {
                 continue;
             }
             if area_ok(i) {
-                g[i] = l_label * dist[i];
-                energy += (l_label * dist[i]).abs();
+                g[i] = f64::from((l_label * dist[i]) as f32);
+                energy += (l_label * dist[i]).abs() as f32;
             } else {
-                energy += dist[i].abs();
+                energy += dist[i].abs() as f32;
             }
         }
         if crate::descent::trace() {
@@ -433,15 +506,27 @@ impl LabelTerm {
         }
         let _ = NO_CLASS;
         (self.nodes, self.g) = (nodes, g);
-        energy
+        f64::from(energy)
     }
 
-    /// The label term's part of the gradient at the nodes of `slab`, a run of nodes from `from` on.
-    pub fn add_to(&self, from: usize, slab: &mut [P3]) {
+    /// The nodes have other labels now.
+    pub(crate) fn relabelled(&mut self) {
+        self.searched = None;
+    }
+
+    /// Its nodes and their pulls for those of another place, whose marks and distances go with them.
+    pub(crate) fn swap_nodes(&mut self, nodes: &mut Vec<usize>, g: &mut Vec<f64>) {
+        std::mem::swap(&mut self.nodes, nodes);
+        std::mem::swap(&mut self.g, g);
+    }
+
+    /// The gradient's `y` components as the label term leaves them, at its nodes of `slab`, a run of nodes from `from`
+    /// on.
+    pub fn put_in(&self, from: usize, slab: &mut [P3]) {
         let to = from + slab.len();
         let first = self.nodes.partition_point(|&i| i < from);
         for &i in self.nodes[first..].iter().take_while(|&&i| i < to) {
-            slab[i - from][1] += self.g[i];
+            slab[i - from][1] = self.g[i];
         }
     }
 
@@ -529,7 +614,8 @@ fn remove_outliers(
                         );
                         let dq = dist[q];
                         if dq != 0.0
-                            && (dq - d).abs() > 3.0
+                            // (their difference in single precision: 2.2 and -0.8 are 3 apart, not more)
+                            && (dq as f32 - d as f32).abs() > 3.0
                             && d.abs() > dq.abs()
                             && dq.signum() != d.signum()
                         {
@@ -660,7 +746,7 @@ fn fill(
                 }
             }
             if c > 0 {
-                let v = s / c as f64;
+                let v = f64::from((s / c as f64) as f32);
                 change = change.max((v - snapshot[i]).abs());
                 dist[i] = v;
                 newly.push(i);
@@ -788,7 +874,7 @@ mod tests {
             3.0,
         ];
         for (a, b) in dist.iter().zip(want) {
-            assert!((a - b).abs() < 1e-12, "{dist:?}");
+            assert!((a - b).abs() < 1e-6, "{dist:?}");
         }
     }
 }

@@ -73,7 +73,7 @@ impl Reg<'_> {
                 let point = atlas.prior_index(own[0], own[1], own[2]);
                 let of = |a: usize| atlas.node_of_prior(own[a], a);
                 let node = atlas.node_index(of(0), of(1), of(2));
-                self.values(self.pos[i], v);
+                self.values_single(self.pos[i], v);
                 let mut best: Option<(f64, u16, u32)> = None;
                 for e in atlas.prior_start[point] as usize..atlas.prior_start[point + 1] as usize {
                     let label = atlas.prior_label[e];

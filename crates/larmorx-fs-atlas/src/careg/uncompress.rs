@@ -43,10 +43,7 @@ impl Reg<'_> {
                 }
                 let (a1, a2) = self.node_volumes(&self.pos, i / (ny * nz), (i / nz) % ny, i % nz);
                 // (a comparison with NaN, a volume the node does not have, is false)
-                let below = |a: f64, o: f64| {
-                    let (a, o) = (a as f32, o as f32);
-                    o >= 1e-15 && f64::from(a / o) < q
-                };
+                let below = |a: f32, o: f32| o >= 1e-15 && f64::from(a / o) < q;
                 below(a1, self.a1o[i]) || below(a2, self.a2o[i])
             })
             .count()
@@ -108,7 +105,7 @@ impl Reg<'_> {
             self.recycle(std::mem::replace(g, now));
             let dt = if searched {
                 let centre = (0.1 * s.voxel).min(0.01 * s.voxel / longest(g));
-                self.searched_step(g, &alone, centre, 0, s.noneg, None).0
+                self.searched_step(g, &alone, centre, 0, s.noneg, None)
             } else {
                 (0.1 * s.voxel).max(1e-6)
             };

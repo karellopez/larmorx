@@ -553,12 +553,18 @@ pub(crate) fn to_the_inputs(
     asked: bool,
 ) -> Result<Atlas, End> {
     if asked || atlas.kind == flash::KIND_PARAMETERS {
-        atlas = flash::from_parameters(p, &atlas, sequences, flash::Shown::default())?;
+        atlas = flash::from_parameters(
+            p,
+            &atlas,
+            sequences,
+            flash::Shown::default(),
+            flash::Triangle::Lower,
+        )?;
         let text = add_to_variances(&mut atlas, 1.0);
         line(p, text);
     } else if !flash::same(&atlas, sequences) {
         line(p, "GCAcreateFLASHGCAfromFlashGCA...");
-        atlas = flash::from_flash(p, &atlas, sequences)?;
+        atlas = flash::from_flash(p, &atlas, sequences, flash::Triangle::Lower)?;
     }
     for t in repair_variances(&mut atlas) {
         line(p, t);

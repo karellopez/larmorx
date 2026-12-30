@@ -8,11 +8,11 @@
 use larmorx_core::defects::FS_2323;
 use larmorx_fs_core::Process;
 
+use crate::descent;
 use crate::em::program::{End, line};
 use crate::image::Image;
 use crate::program::{Run, initial_morph, settings};
 use crate::reg::{Gaussians, P3, Reg};
-use crate::{descent, morph};
 
 /// Registers it, and returns where its nodes ended.
 pub(crate) fn register(
@@ -29,8 +29,7 @@ pub(crate) fn register(
         &FS_2323,
         "-TL: kept: the temporal lobe's registration does not reach the output [as the original]",
     );
-    let l = run.affine.map(|r| r.map(f64::from));
-    let m = initial_morph(&atlas, &morph::invert4(&l), run.s.exp_k as f32);
+    let m = initial_morph(&atlas, run.affine, run.s.exp_k as f32);
     let mut reg = Reg::new(
         m.dims,
         m.pos,

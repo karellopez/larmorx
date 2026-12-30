@@ -84,6 +84,18 @@ impl Image {
         self
     }
 
+    /// The bytes the samplers read, z fastest, where the image has them.
+    #[inline(always)]
+    pub(crate) fn bytes(&self) -> Option<&[u8]> {
+        self.bytes.as_deref()
+    }
+
+    /// The steps from a byte to the next along x, y and z.
+    #[inline(always)]
+    pub(crate) fn bytes_steps(&self) -> [usize; 3] {
+        self.steps()[0]
+    }
+
     /// Whether the samplers read bytes.
     pub fn is_bytes(&self) -> bool {
         self.bytes.is_some()
@@ -117,6 +129,14 @@ impl Image {
             Some(b) => self.sample_by(p, bytes, |i| f64::from(b[i])),
             None => self.sample_by(p, data, |i| f64::from(self.data[i])),
         }
+    }
+
+    /// The sample at `p` as the energies read it (§4.4, relay 50): the place rounded to single precision, the
+    /// sample kept in single precision. Near rest a step moves a node by some twenty units of its coordinate's
+    /// last place, so whether a step gained more than the one before (§4.7's rule for small steps) hangs on it.
+    #[inline(always)]
+    pub fn sample_single(&self, p: [f64; 3]) -> f32 {
+        self.sample(p.map(|c| f64::from(c as f32))) as f32
     }
 
     /// The trilinear sample at `p` with the voxel at index `i` read by `at(i)`.
@@ -158,47 +178,16 @@ impl Image {
     /// The gradient at `p`: six trilinear samples at `p +- 1` per axis (0 where the neighbour is past
     /// the volume), `(plus - minus) / (2 size)`.
     ///
-    /// FREE (relay 38): away from the faces the six samples share their fractions, so each axis's
-    /// difference is one sample of the voxels' differences: eight weights once, 32 voxels read once.
+    /// The samples share their fractions but not their sums: the difference of the voxels sampled once is
+    /// the same number but for a double's last bits, and once in some hundred thousand slopes those are a
+    /// single-precision number's last bit, which is FreeSurfer's way from then on (relay 50).
     #[inline(always)]
     pub fn gradient(&self, p: [f64; 3]) -> [f64; 3] {
         let [bytes, data] = self.steps();
-        let inside = (0..3).all(|a| p[a] >= 1.0 && p[a] < self.dims[a] as f64 - 2.0);
         match &self.bytes {
-            Some(b) if inside => self.gradient_inside(p, bytes, |i| f64::from(b[i])),
             Some(b) => self.gradient_shared(p, bytes, |i| f64::from(b[i])),
-            None if inside => self.gradient_inside(p, data, |i| f64::from(self.data[i])),
             None => self.gradient_shared(p, data, |i| f64::from(self.data[i])),
         }
-    }
-
-    /// [`Image::gradient`] at `p` at least one voxel from the first voxels and two from the last.
-    #[inline(always)]
-    fn gradient_inside(
-        &self,
-        p: [f64; 3],
-        step: [usize; 3],
-        at: impl Fn(usize) -> f64,
-    ) -> [f64; 3] {
-        let m = p.map(|c| c as usize);
-        let f: [f64; 3] = std::array::from_fn(|a| p[a] - m[a] as f64);
-        let base = m[0] * step[0] + m[1] * step[1] + m[2] * step[2];
-        let mut g = [0.0f64; 3];
-        for corner in 0..8usize {
-            let (mut i, mut w) = (base, 1.0);
-            for a in 0..3 {
-                if corner >> (2 - a) & 1 == 1 {
-                    i += step[a];
-                    w *= f[a];
-                } else {
-                    w *= 1.0 - f[a];
-                }
-            }
-            for a in 0..3 {
-                g[a] += w * (at(i + step[a]) - at(i - step[a]));
-            }
-        }
-        std::array::from_fn(|a| g[a] / (2.0 * self.sizes[a]))
     }
 
     /// One axis's part of a trilinear sample at coordinate `c` (as [`Image::sample_by`] computes
@@ -709,10 +698,7 @@ mod tests {
             pts.push([1.0, f64::INFINITY, 1.0]);
             for p in pts {
                 let (x, y) = (img.gradient(p), img.gradient_plain(p));
-                assert!(
-                    (0..3).all(|a| (x[a] - y[a]).abs() < 1e-11),
-                    "{p:?}: {x:?} {y:?}"
-                );
+                assert_eq!(x.map(f64::to_bits), y.map(f64::to_bits), "{p:?}");
                 // the voxels in the other order, whether they are bytes or not
                 let [bytes, plain] = img.steps();
                 let q = p.map(|c| c.round_ties_even());

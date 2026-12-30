@@ -108,6 +108,7 @@ CORRECTIONS = {
     "t2mask-missing": "FS-1380: the T2 volume's name in its message; FreeSurfer prints the mask's",
     "two": SEVERAL, "two-clamp": SEVERAL, "two-mask": SEVERAL, "two-files": SEVERAL, "two-norm": SEVERAL,
     "two-noiscale": SEVERAL, "parameters-two": SEVERAL, "flash-atlas-two": SEVERAL, "flash-atlas-nomap": SEVERAL,
+    "two-insert": "FS-2325: each input of a structure put into the atlas varies by itself; FreeSurfer cannot invert its covariance",
     "two-robust": "FS-1721: the robust fit's window ends with the histogram; FreeSurfer's reaches past it",
     "frames-two": "FS-337: every input moved; FreeSurfer empties all but the first",
     "parameters-no-beside": BESIDE, "flash-atlas-no-beside": BESIDE,

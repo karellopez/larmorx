@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The atlas before the registration, with every option that changes it, in FreeSurfer's order (its lines show it).
 
-use larmorx_core::defects::{FS_343, FS_1411, FS_2321, FS_2324, FS_2325, FS_2328};
+use larmorx_core::defects::{FS_343, FS_1411, FS_2321, FS_2324, FS_2328};
 use larmorx_fs_core::Process;
 use larmorx_fs_core::mri::Mri;
 use larmorx_fs_core::process::codes;
@@ -214,9 +214,7 @@ pub(crate) fn insert(
     }
     let extent = [input.geom.width, input.geom.height, input.geom.depth].map(|v| v as usize);
     let classes = atlas.class_label.len();
-    for one in &s.insertions {
-        change::insert(p, atlas, one, l, extent);
-    }
+    change::insert_all(p, atlas, &s.insertions, l, extent);
     if s.smooth_atlas.is_some() && atlas.class_label.len() > classes {
         p.note(
             &FS_343,
@@ -225,32 +223,6 @@ pub(crate) fn insert(
         if p.mode().reproduce() {
             p.flush();
             return Err(End::Status(134));
-        }
-    }
-    let (n, k) = (atlas.ninputs, atlas.ncov());
-    if n > 1 && atlas.class_label.len() > classes {
-        p.note(
-            &FS_2325,
-            "-INSERT with several inputs: the structure's covariance",
-        );
-        let exact = p.mode().reproduce();
-        // (a class of 25 everywhere is an inserted one: its inputs vary by themselves; FreeSurfer fills the first
-        // input's mean and variance and leaves the others 0)
-        let classes = atlas
-            .class_cov
-            .chunks_mut(k)
-            .zip(atlas.class_mean.chunks_mut(n));
-        for (of, mean) in classes.filter(|(of, _)| of.iter().all(|&v| v == 25.0)) {
-            if exact {
-                of[1..].fill(0.0);
-                mean[1..].fill(0.0);
-                continue;
-            }
-            let mut at = 0;
-            for i in 0..n {
-                of[at + 1..at + n - i].fill(0.0);
-                at += n - i;
-            }
         }
     }
     Ok(())

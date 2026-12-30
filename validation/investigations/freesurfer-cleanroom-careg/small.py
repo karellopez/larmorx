@@ -237,6 +237,12 @@ LAST = {
 }
 
 
+#: How far the quick way's nodes may lie, by default, in the cases whose options are all recon-all's (the others' numbers are
+#: made as FreeSurfer makes them): a last place or two of single precision.
+QUICK = (2e-5, 0.0)
+AS_RECON_ALL = ("plain-file", "volume-mgz", "volume-nifti")
+
+
 def call(name: str) -> tuple[dict[str, str], list[str]]:
     words = CASES[name].split() if name in CASES else shlex.split(name)
     n = next((i for i, w in enumerate(words) if not re.fullmatch(r"[A-Z_]+=.*", w)), len(words))
@@ -447,9 +453,9 @@ def clean(d: Path) -> None:
             f.unlink()
 
 
-def differences(a: dict, b: dict, case: str = "") -> dict[str, str]:
-    """What differs between FreeSurfer's run and another, by file or stream."""
-    near = LAST.get(case, (NEAR, 0.0))
+def differences(a: dict, b: dict, case: str = "", *, quick: bool = False) -> dict[str, str]:
+    """What differs between FreeSurfer's run and another, by file or stream; ``quick``: larmorx's by default."""
+    near = QUICK if quick and case in AS_RECON_ALL else LAST.get(case, (NEAR, 0.0))
     if a["status"] == b["status"] == "139":
         # where both crash, FreeSurfer's last lines were still in its buffer
         lines = str(a["output"]).splitlines()[:-1]
@@ -468,7 +474,7 @@ def one(d: Path, name: str, args: argparse.Namespace) -> tuple[bool, str]:
     env["PATH"] = "/usr/bin:/bin"
     env |= {k: v for k, v in os.environ.items() if k.startswith("LARMORX_CAREG_")}
     p = subprocess.run([*shlex.split(args.candidate), "--upstream-defects", args.mode, *argv], cwd=d, env=env, capture_output=True, text=True)  # fmt: skip
-    off = differences(a, read(d, argv, p), name)
+    off = differences(a, read(d, argv, p), name, quick=args.mode == "fix")
     text = f"{name}: status {a['status']}, {'same' if not off else 'DIFFERENT: ' + ', '.join(off)}"
     if ids := freesurfer_words.told(p.stderr):
         text += f" (told: {', '.join(ids)})"

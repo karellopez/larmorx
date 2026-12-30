@@ -35,6 +35,9 @@ KINDS = {"uint8": 0, "int32": 1, "float32": 3, "int16": 4}
 #: How far the nodes may lie from FreeSurfer's on average (voxels) in the cases that hang on a last place (larmorx's own
 #: runs lie as far apart when a last digit of the start changes).
 FAR = 0.3
+#: The options with which larmorx goes its quick way by default: recon-all's, and those that change no term.
+RECON_ALL = {"-nobigventricles", "-bigventricles", "-smoothness", "-smooth", "-align-after", "-mask", "-levels", "-min_avgs",
+             "-fixed", "-threads", "-t", "-a", "-l", "-x", "-n"}  # fmt: skip
 
 
 def draw(d: gen.Draw) -> dict:
@@ -210,6 +213,7 @@ def _run(case, checks) -> None:
     # (what is not FreeSurfer's to the last bit yet: small.py's LAST; searched steps multiply such a place)
     given = {g["name"] for g in recipe["groups"]}
     loose = bool(given & {"-bigventricles", "-LIKELIHOOD"}) or "-align" in words
+    quick = {w.lower() for w in words if w[0] == "-" and not w[1:2].isdigit()} <= RECON_ALL
     with tempfile.TemporaryDirectory(prefix="careg-") as tmp:
         folder = Path(tmp) / "s"
 
@@ -230,7 +234,8 @@ def _run(case, checks) -> None:
             fresh()
             code, out, err = suite.larmorx(words, folder, mode=mode)
             got = small.read(folder, words, subprocess.CompletedProcess([], code, out, err))
-            off = apart(small, official, got, loose)
+            # (by default recon-all's own options go the quick way, whose roundings are larmorx's)
+            off = apart(small, official, got, loose or (mode == "fix" and quick))
             text = "; ".join(f"{k}: {v.strip()}" for k, v in off.items())[:600]
             notices = freesurfer_words.told(err)
             if mode == "reproduce":

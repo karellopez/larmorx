@@ -100,3 +100,14 @@ its name), and `-calabel -restart <file>` followed by a second call that begins 
 effect, with a message), the lines of `program versions used` in the log (larmorx's programs are not FreeSurfer's builds: its own version and the names of
 its programs stand there), `recon-all.local-copy`, the
 folders that `-onlyversions` makes in `/tmp`. **Open:** `-csurfdir <installation>` takes that installation for everything, in both modes (FS-1816).
+
+## A file of expert options with a line for every program
+
+`expert.txt` holds an option for each program of the classic stream that knows one. It was given to a whole head with a FLAIR image (ds003592, 2026-12-30):
+
+    larmorx --implementation clean-room freesurfer recon-all -s sub -i <T1w> -FLAIR <FLAIR> -FLAIRpial -all -jacobian_dist0 -no-v8 -openmp 4 -expert expert.txt
+
+Every program got its words and took them (a word after `CortexLabelHA` is the name of the entorhinal segmentation; the line in the first run was wrong and the
+run went on from there). `mris_topo_fixer`, which runs after a failed correction or with `-use-new-fixer`, was run on another head (ds005040), as `mri_pretess -nocorners`
+leaves a surface that it refuses; `rca-long-tp-init`, `longmc` and `rca-base-init` on ds000114. The registration of the surfaces is the step that ended every
+such run before (FS-1834, FS-2458); its test is `tests/parity/test_freesurfer_recon_all.py`.

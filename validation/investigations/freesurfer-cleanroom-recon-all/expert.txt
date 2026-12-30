@@ -1,0 +1,48 @@
+mri_nu_correct.mni --shrink 4
+talairach_avi --atlas 3T18yoSchwartzReactN32_as_orig
+talairach_afd -V
+mri_normalize -min_dist 1
+mri_em_register -tol .00001
+mri_watershed -h 20
+mri_ca_normalize -prior .6
+mri_ca_register -levels 5
+mri_ca_label -nowmsa
+mri_mask -keep_mask_deletion_edits
+AntsDenoiseImageFs --rician
+mri_segment -wlo 90
+mri_edit_wm_with_aseg -fcd
+mri_pretess -nocorners
+mri_fill -no-auto-man
+mri_tessellate -n
+mris_smooth -n 8
+mris_inflate -n 50
+mris_sphere -seed 1234
+mris_fix_topology -niters 5
+mris_topo_fixer -nmin 5
+mris_remesh-quality --iters 2
+mris_remove_intersection -no-fill-holes
+mris_autodet_gwstats --max_csf 50
+WhitePreAparc --nsmooth 4
+CortexLabel --no-fix-ga
+CortexLabelHA aseg.presurf.mgz
+mris_curvature -nbrs 2
+PlaceWhiteSurf --nsmooth 1
+PlaceT1PialSurf --nsmooth 1
+PlaceMMPialSurf --nsmooth 1
+bbregister --6
+mris_jacobian -log
+mris_register -dist 4
+mrisp_paint -A 4
+mris_ca_label -nbrs 2
+mris_curvature_stats --vertexAreaNormalize
+mris_volmask --cap_distance 3
+vertexvol --nolog
+mri_relabel_hypointensities -lh
+mri_surf2volseg-aseg --hashres 16
+mri_surf2volseg-aparc+aseg --hashres 16
+mri_surf2volseg-aparc.a2009s+aseg --hashres 16
+mri_surf2volseg-aparc.DKTatlas+aseg --hashres 16
+mri_surf2volseg-wmparc --hashres 16
+mri_segstats --nonempty
+mris_anatomical_stats -nsmooth 1
+mri_label2label --hashres 16

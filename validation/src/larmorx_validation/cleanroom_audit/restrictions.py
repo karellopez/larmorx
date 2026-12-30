@@ -191,12 +191,13 @@ RULES: dict[str, Rule] = {
         Rule(
             "R20",
             "ANTs' and ITK's source and larmorx's exact ports of them (crates larmorx-ants, -registration, "
-            "-transform, -image, -interp), for the clean rooms of ANTs' programs only: their licence (Apache-2.0) "
+            "-transform, -image, -interp), the notes written while porting (docs/findings/ants-*, itk-*) "
+            "and the spec writer's models, for the clean rooms of ANTs' programs only: their licence (Apache-2.0) "
             "leaves them open to every other agent",
             "ANTs",
             DAY_ONE,
             "2026-12-30T10:50:00+01:00",
-            'decision log 2026-12-30 (the ANTs clean rooms; the user: "Yes, add it")',
+            'decision log 2026-12-30 (the ANTs clean rooms; the user: "Yes, add it"; the notes: "Sure")',
         ),
     )
 }
@@ -288,6 +289,12 @@ ANTS_SOURCE = re.compile(
     r"(^|/)freesurfer[^/]*/(.*/)?(Ants[A-Za-z0-9]+Fs|itkutils|itkio)/"  # FreeSurfer's copies of both
 )
 ANTS_PORTS = re.compile(r"(^|/)crates/larmorx-(ants|registration|transform|image|interp)/")
+#: The notes written while porting (docs/findings/ants-*.md, itk-*.md) and the spec writer's own models of ANTs'
+#: specifications (the user, 2026-12-30: "Sure"). The defect register stays open: what is wrong is behaviour.
+ANTS_NOTES = re.compile(
+    r"(^|/)(docs/findings/(ants|itk)-(?![^/]*-clean-room\.md$)[^/]*\.md$|"
+    r"validation/investigations/(ants|itk)-[^/]*spec-check/)"
+)
 ANTS_METADATA = re.compile(r"/(Cargo\.(toml|lock)|LICENSE[^/]*|NOTICE[^/]*)$")
 ANTS_URLS = re.compile(
     r"^https?://((www\.)?github\.com/(ANTsX/ANTs|InsightSoftwareConsortium/ITK[^/]*)/(blob|tree|raw|commit)/|"
@@ -610,7 +617,8 @@ def closed_to_ants(area: str, rel: str, op: str) -> Class | None:
     too. Running ANTs, or larmorx's port of it, is a black-box run and stays open."""
     if area == "url":
         return Class("restricted", "R20", "ANTs") if ANTS_URLS.search(rel) else None
-    if not (ANTS_SOURCE.search(rel) or ANTS_PORTS.search(rel)) or ANTS_METADATA.search("/" + rel):
+    closed = any(rx.search(rel) for rx in (ANTS_SOURCE, ANTS_PORTS, ANTS_NOTES))
+    if not closed or ANTS_METADATA.search("/" + rel):
         return None
     if op in RUN_OPS and re.search(r"/bin/[^/]+$", rel):
         return None

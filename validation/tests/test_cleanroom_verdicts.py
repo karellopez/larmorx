@@ -593,6 +593,14 @@ def test_a_commit_at_the_end_of_a_long_command_is_read(tmp_path):
         ("larmorx", "crates/larmorx-image/src/n4.rs", "diff-shown", True),
         ("url", "https://github.com/ANTsX/ANTs/blob/master/Examples/antsAI.cxx", "web", True),
         ("url", "https://itk.org/Doxygen/html/itkMath_8h_source.html", "web", True),
+        ("larmorx", "docs/findings/ants-syn.md", "read", True),
+        ("larmorx", "docs/findings/itk-resampling.md", "search-hit", True),
+        (
+            "larmorx",
+            "validation/investigations/ants-registration-spec-check/model.py",
+            "read",
+            True,
+        ),
         # open to them: the program itself, its manual, our file formats, the specification, licences
         ("workspace", "oracles/ants-2.6.5/bin/antsRegistration", "exec", False),
         (
@@ -605,6 +613,14 @@ def test_a_commit_at_the_end_of_a_long_command_is_read(tmp_path):
         ("larmorx", "crates/larmorx-ants/Cargo.toml", "read", False),
         ("larmorx", "crates/larmorx-ants-cleanroom/src/lib.rs", "read", False),
         ("larmorx", "specs/antsRegistration.md", "read", False),
+        ("larmorx", "docs/findings/upstream-defects.md", "read", False),
+        ("larmorx", "docs/findings/ants-registration-clean-room.md", "read", False),
+        (
+            "larmorx",
+            "validation/investigations/ants-registration-compare/compare.py",
+            "read",
+            False,
+        ),
     ],
 )
 def test_ants_is_closed_to_ants_clean_rooms(area, rel, op, closed):

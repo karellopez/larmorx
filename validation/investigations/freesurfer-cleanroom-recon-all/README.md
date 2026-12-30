@@ -78,7 +78,25 @@ the same way, beside larmorx's on the image itself. Three heads lie farther from
 (`sub-603309`) and a head whose right side is hard to segment (`sub-16`). On these a change of one unit in a hundredth of the voxels moves larmorx's own surfaces as
 much: it is the image that leaves the answer open. FreeSurfer's own spread on them is not measured (some hours each).
 
-**Left out on purpose** by larmorx's recon-all: FreeSurfer 8's own stream and its networks, `-restart`, `-sbatch` and `-mail` (each refused, or without its
+## Other images
+
+Whole heads by default on four threads, 2026-12-30 (a machine busy with other work: first estimates), exit status 0 each. FreeSurfer has no recorded run of these.
+
+| Head | Call | Time | Memory of all processes | What it shows |
+|---|---|---|---|---|
+| ds003592 sub-280 | `-FLAIR <image> -FLAIRpial` | 4 min 16 s | 2.1 GiB | a second image; two outer surfaces are placed on it at once |
+| ds005752 sub-ON01016 | `-cw256` | 3 min 36 s | 1.0 GiB | a field of view of 269 mm |
+| ds006736 sub-004 | `-hires` | 5 min 17 s | 1.5 GiB | voxels of 0.8 mm kept: 320 a side |
+
+**The second image beside FreeSurfer's.** On copies of the first head without what came from the FLAIR image, the official `recon-all -FLAIR <image> -FLAIRpial` and
+larmorx's: the registration, the three volumes and the left outer surface hold the same numbers to the last bit, by default and with `reproduce`. The right one is not
+compared: FreeSurfer's run ended at its time limit of 90 minutes while it placed it. FreeSurfer placed the left one in 54 minutes (1.9 GB), larmorx in 42 s (1.2 GB) beside the
+right one, on a machine busy with other work.
+
+**The queue and the restart for real**: a stand-in `sbatch` that runs the job's text (a motion correction and a Talairach transform from a file with a blank in
+its name), and `-calabel -restart <file>` followed by a second call that begins from the file: the segmentation and its table are those of the whole run.
+
+**Left out on purpose** by larmorx's recon-all: FreeSurfer 8's own stream and its networks, and `-mail` (each refused, or without its
 effect, with a message), the lines of `program versions used` in the log (larmorx's programs are not FreeSurfer's builds: its own version and the names of
 its programs stand there), `recon-all.local-copy`, the
 folders that `-onlyversions` makes in `/tmp`. **Open:** `-csurfdir <installation>` takes that installation for everything, in both modes (FS-1816).

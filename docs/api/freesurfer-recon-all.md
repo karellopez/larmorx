@@ -46,6 +46,7 @@ version there and the names of the programs that are its own.
 and 2 min 47 s with eight; with four threads and one step after the other 3 min 40 s, run at the same moment. All its processes together hold 0.9 to 1.6 GiB
 (FreeSurfer's largest program alone: 2.1 GB). FreeSurfer's own steps take 9,304, 5,307 and 4,710 s on a quiet machine, where larmorx's add up to 264, 102 and 79 s
 (`validation/investigations/freesurfer-recon-all-times`). What is left is mostly one program, `mri_ca_register`, beside which nothing can run.
+On four threads a head with a FLAIR image takes 4 min 16 s and 2.1 GiB, one whose voxels of 0.8 mm are kept (`-hires`) 5 min 17 s and 1.5 GiB.
 
 **How near.** Nine heads from their images alone beside FreeSurfer's own runs, by default: `aseg.mgz` differs in 0.22 to 0.39 % of the voxels on seven of them, the
 white surface lies 0.07 to 0.16 mm from FreeSurfer's on average and the outer one 0.09 to 0.22 mm (from a point to the nearest place on the other surface), the

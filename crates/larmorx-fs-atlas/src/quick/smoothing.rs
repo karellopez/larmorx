@@ -229,15 +229,14 @@ impl Columns<'_> {
         while x + N <= w {
             // the block's inputs side by side, the ends repeated
             self.buf.resize(all * N, 0.0);
-            for (at, to) in self.buf.chunks_exact_mut(N).enumerate() {
+            for (at, to) in self.buf.as_chunks_mut::<N>().0.iter_mut().enumerate() {
                 let from = input(0, at, k, self.lines) * self.stride + x;
                 to.copy_from_slice(&self.src[from..from + N]);
             }
             for j in 0..m {
                 let mut sum = [0.0f32; N];
                 let from = &self.buf[j * k.step * N..];
-                for (v, &t) in from.chunks_exact(N).zip(&k.taps) {
-                    let v: &[f32; N] = v.try_into().expect("N columns");
+                for (v, &t) in from.as_chunks::<N>().0.iter().zip(&k.taps) {
                     for l in 0..N {
                         sum[l] += v[l] * t;
                     }
@@ -416,11 +415,11 @@ mod tests {
     fn the_coarse_way_is_the_kernels() {
         let mut s = 0x2545_f491_4f6c_dd1du64;
         for (averages, step, dims) in [
-            (256.0, 4, [36, 33, 40]),
+            (256.0f64, 4, [36, 33, 40]),
             (64.0, 2, [21, 30, 32]),
             (64.0, 2, [32, 17, 19]),
         ] {
-            let sigma: f64 = (2.0 * averages / std::f64::consts::PI as f64).sqrt();
+            let sigma: f64 = (2.0 * averages / std::f64::consts::PI).sqrt();
             let kernel = gaussian_kernel(sigma);
             let k = Coarse::new(&kernel, step);
             let [nx, ny, nz] = dims;

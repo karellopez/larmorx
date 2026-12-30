@@ -21,8 +21,6 @@ use super::lanes::{V, cells, cross, dot, plus, sum_lanes};
 use crate::reg::{D3, P3};
 
 const L: usize = 16;
-/// What a cell's `k a / o` is above when its barrier is `e - e^2 / 2`, `e` its exponential, to single precision.
-const FAR: f32 = 12.0;
 
 /// A field's three components, each a list.
 pub type C3<T> = [Vec<T>; 3];
@@ -119,6 +117,38 @@ fn differences(from: [&[f32]; 3], to: [&[f32]; 3], out: [&mut [f32]; 3]) {
     }
 }
 
+/// Places moved by `by g`, and by `k` times their last move with `k`; their whole move into `last`.
+pub struct Move<'a> {
+    pub p: &'a mut [f64],
+    pub last: &'a mut [f32],
+    pub g: &'a [f32],
+    pub by: f32,
+    pub k: Option<f32>,
+}
+
+impl Kernel for Move<'_> {
+    type Out = ();
+
+    #[inline(always)]
+    fn run<const BYTES: usize>(self) {
+        match self.k {
+            None => moved(self.p, self.last, self.g, |g, _| self.by * g),
+            Some(k) => moved(self.p, self.last, self.g, |g, last| self.by * g + k * last),
+        }
+    }
+}
+
+#[inline(always)]
+fn moved(p: &mut [f64], last: &mut [f32], g: &[f32], by: impl Fn(f32, f32) -> f32) {
+    let n = p.len();
+    let (last, g) = (&mut last[..n], &g[..n]);
+    for i in 0..n {
+        let d = by(g[i], last[i]);
+        last[i] = d;
+        p[i] += f64::from(d);
+    }
+}
+
 // ------------------------------------------------------------------------------- the barrier
 
 /// `exp(-v)` for `v` from 0 to 87, within about a unit in the last place of single precision.
@@ -139,82 +169,111 @@ fn exp_minus(v: f32) -> f32 {
     (1.0 + (r2 * (a + (r2 * r2) * b) - r)) * scale
 }
 
-/// `exp(-|v|)` of a row.
-#[inline(always)]
-fn exponentials(v: &[f32], out: &mut [f32]) {
-    let n = v.len();
-    let out = &mut out[..n];
-    for i in 0..n {
-        let a = v[i].abs();
-        out[i] = exp_minus(if a < 87.0 { a } else { 87.0 });
+/// What a row's cells are wanted for.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum For {
+    Energy,
+    Direction,
+    Both,
+}
+
+/// The barriers of the cells looked at, in lanes, and how many of them are folded.
+#[derive(Clone, Copy)]
+struct Barriers {
+    sum: [f64; L],
+    folded: [f32; L],
+}
+
+impl Barriers {
+    const NONE: Barriers = Barriers {
+        sum: [0.0; L],
+        folded: [0.0; L],
+    };
+
+    fn total(self) -> (f64, bool) {
+        (sum_lanes(self.sum), self.folded.iter().any(|&n| n > 0.0))
     }
 }
 
-/// The cells' weights in the direction, `k / o / (1 + exp(v))`, from `e = exp(-|v|)`; `by` times them.
+/// Sixteen cells with `v = k a / o` and `share = k / o` (0: no cell): their barriers `log(1 + exp(-v))` added to `sum`
+/// (`high` where `v` is below -200, §4.4's FS-272), their weights in the direction, `by k / o / (1 + exp(v))`, into
+/// `w`; the folded ones counted.
+///
+/// (The compiler makes vectors of loops like these over sixteen lanes, sums and counts in single precision among them;
+/// what is gathered over the lanes is gathered once a slab.)
 #[inline(always)]
-fn weights(v: &[f32], e: &[f32], share: &[f32], by: f32, out: &mut [f32]) {
-    let n = out.len();
-    let (v, e, share) = (&v[..n], &e[..n], &share[..n]);
-    for i in 0..n {
-        let part = share[i] * by / (1.0 + e[i]);
-        out[i] = if v[i] >= 0.0 { part * e[i] } else { part };
-    }
-}
-
-/// The barriers of sixteen cells, added to `sum`; whether one of them is folded.
-#[inline(always)]
-fn sixteen(v: &[f32; L], e: &[f32; L], share: &[f32; L], high: f32, sum: &mut [f32; L]) -> bool {
-    let mut near = false;
+fn sixteen(
+    (v, share): (&[f32; L], &[f32; L]),
+    (what, by, high): (For, f32, f32),
+    (sum, folded): (&mut [f32; L], &mut [f32; L]),
+    w: &mut [f32; L],
+) {
+    let mut e = [0.0f32; L];
     for l in 0..L {
-        near |= (v[l] <= FAR) & (share[l] != 0.0);
+        let a = v[l].abs();
+        // (no number here becomes so small that the processor takes a detour for it: below 1e-38)
+        e[l] = exp_minus(if a < 80.0 { a } else { 80.0 });
     }
-    if !near {
+    // 1 / (1 + e) and 1 / (2 + e), in one division
+    let mut one = [0.0f32; L];
+    let mut two = [0.0f32; L];
+    for l in 0..L {
+        let (a, b) = (1.0 + e[l], 2.0 + e[l]);
+        let q = 1.0 / (a * b);
+        one[l] = q * b;
+        two[l] = q * a;
+    }
+    if what != For::Energy {
         for l in 0..L {
-            let t = e[l] - 0.5 * e[l] * e[l];
-            sum[l] += if share[l] != 0.0 { t } else { 0.0 };
+            let part = share[l] * by * one[l];
+            w[l] = if v[l] >= 0.0 { part * e[l] } else { part };
         }
-        return false;
     }
-    let mut folded = false;
+    if what == For::Direction {
+        return;
+    }
     for l in 0..L {
         // log(1 + e) = 2 atanh(e / (2 + e))
-        let s = e[l] / (2.0 + e[l]);
-        let (s2, s4) = (s * s, (s * s) * (s * s));
-        let low = (1.0 + s2 * (1.0 / 3.0)) + s4 * (1.0 / 5.0 + s2 * (1.0 / 7.0));
-        let top = (1.0 / 9.0 + s2 * (1.0 / 11.0)) + s4 * (1.0 / 13.0);
-        let near = 2.0 * s * (low + (s4 * s4) * top);
+        let s = e[l] * two[l];
+        let root = if s > 1e-15 { s } else { 1e-15 };
+        let s2 = root * root;
+        let top = 1.0 / 9.0 + s2 * (1.0 / 11.0 + s2 * (1.0 / 13.0));
+        let low = 1.0 / 3.0 + s2 * (1.0 / 5.0 + s2 * (1.0 / 7.0 + s2 * top));
+        let near = 2.0 * s * (1.0 + s2 * low);
         let t = near + if v[l] < 0.0 { -v[l] } else { 0.0 };
         let t = if v[l] < -200.0 { high } else { t };
         sum[l] += if share[l] != 0.0 { t } else { 0.0 };
-        folded |= (v[l] <= 0.0) & (share[l] != 0.0);
     }
-    folded
+    for l in 0..L {
+        folded[l] += if (v[l] <= 0.0) & (share[l] != 0.0) {
+            1.0
+        } else {
+            0.0
+        };
+    }
 }
 
-/// The sum of a row's barriers `log(1 + exp(-v))` from `e = exp(-|v|)` (`high` where `v` is below -200, §4.4's
-/// FS-272), and whether one of its cells is folded.
+/// [`sixteen`] for a row.
 #[inline(always)]
-fn barriers(v: &[f32], e: &[f32], share: &[f32], high: f32) -> (f64, bool) {
-    let n = v.len();
-    let (e, share) = (&e[..n], &share[..n]);
+fn barriers(v: &[f32], share: &[f32], how: (For, f32, f32), w: &mut [f32], to: &mut Barriers) {
     let mut sum = [0.0f32; L];
-    let mut folded = false;
+    let mut folded = to.folded;
     let (vs, v_rest) = v.as_chunks::<L>();
-    let (es, e_rest) = e.as_chunks::<L>();
     let (shares, share_rest) = share.as_chunks::<L>();
-    for ((v, e), share) in vs.iter().zip(es).zip(shares) {
-        folded |= sixteen(v, e, share, high, &mut sum);
+    let (ws, w_rest) = w.as_chunks_mut::<L>();
+    for ((v, share), w) in vs.iter().zip(shares).zip(ws) {
+        sixteen((v, share), how, (&mut sum, &mut folded), w);
     }
     if !v_rest.is_empty() {
-        folded |= sixteen(
-            &padded(v_rest),
-            &padded(e_rest),
-            &padded(share_rest),
-            high,
-            &mut sum,
-        );
+        let mut w = [0.0; L];
+        let (v, share) = (padded(v_rest), padded(share_rest));
+        sixteen((&v, &share), how, (&mut sum, &mut folded), &mut w);
+        w_rest.copy_from_slice(&w[..w_rest.len()]);
     }
-    (sum_lanes(in_double(&sum)), folded)
+    to.folded = folded;
+    for l in 0..L {
+        to.sum[l] += f64::from(sum[l]);
+    }
 }
 
 #[inline(always)]
@@ -222,15 +281,6 @@ fn padded(r: &[f32]) -> [f32; L] {
     let mut a = [0.0f32; L];
     a[..r.len()].copy_from_slice(r);
     a
-}
-
-#[inline(always)]
-fn in_double(v: &[f32; L]) -> [f64; L] {
-    let mut r = [0.0; L];
-    for l in 0..L {
-        r[l] = f64::from(v[l]);
-    }
-    r
 }
 
 /// `share` times the volumes the edges `x`, `y` and `z` span.
@@ -379,7 +429,6 @@ pub struct Task {
     next: C3<f32>,
     z: C3<f32>,
     volume: Vec<f32>,
-    e: Vec<f32>,
     w: Vec<f32>,
     beside: C3<f32>,
     /// The directions of the slab before, of this one, of the next one, as far as their cells are visited.
@@ -420,7 +469,7 @@ impl Task {
         for v in rows.chain([&mut self.next, &mut self.z, &mut self.beside]) {
             sized(v, nz + 1);
         }
-        for v in [&mut self.volume, &mut self.e, &mut self.w] {
+        for v in [&mut self.volume, &mut self.w] {
             v.resize(nz, 0.0);
         }
     }
@@ -486,7 +535,8 @@ impl Kernel for Slab<'_> {
             weight,
         } = self;
         let (own, after) = (part == Part::Own, part == Part::After);
-        let (mut sum, mut folded) = (0.0, false);
+        let mut sums = Barriers::NONE;
+        let what = if own { For::Both } else { For::Direction };
         let [before_acc, acc, next_acc] = &mut t.acc;
         for y in 0..ny {
             let r = y * nz;
@@ -512,14 +562,12 @@ impl Kernel for Slab<'_> {
                 let share = &cells.second[at..at + nz];
                 let e = [row(&t.x, r, nz), row(&t.y[0], 0, nz), row(&t.z, 0, nz)];
                 volumes_of!(BYTES, e, share, &mut t.volume);
-                exponentials(&t.volume, &mut t.e);
-                weights(&t.volume, &t.e, share, weight, &mut t.w);
+                let how = (what, weight, 200.0);
+                barriers(&t.volume, share, how, &mut t.w, &mut sums);
                 let mut beside = row_mut(before_acc, r, nz);
                 if after {
                     whole_row!(BYTES, second_beside([e[1], e[2]], &t.w, &mut beside));
                 } else {
-                    let (s, f) = barriers(&t.volume, &t.e, share, 200.0);
-                    (sum, folded) = (sum + s, folded | f);
                     let [ax, ay, az] = acc.each_mut().map(|v| v[r - nz..r + nz].split_at_mut(nz));
                     let (mut above, mut own) = ([ax.0, ay.0, az.0], [ax.1, ay.1, az.1]);
                     let mut back = row_mut(&mut t.beside, 0, nz);
@@ -539,11 +587,9 @@ impl Kernel for Slab<'_> {
                     let share = &cells.first[at..at + nz];
                     let e = [row(&t.next, 0, nz), row(&t.y[1], 0, nz), row(&t.z, 1, nz)];
                     volumes_of!(BYTES, e, share, &mut t.volume);
-                    exponentials(&t.volume, &mut t.e);
-                    weights(&t.volume, &t.e, share, weight, &mut t.w);
+                    let how = (what, weight, 0.0);
+                    barriers(&t.volume, share, how, &mut t.w, &mut sums);
                     if own {
-                        let (s, f) = barriers(&t.volume, &t.e, share, 0.0);
-                        (sum, folded) = (sum + s, folded | f);
                         let [ax, ay, az] =
                             acc.each_mut().map(|v| v[r..r + 2 * nz].split_at_mut(nz));
                         let (mut own, mut below) = ([ax.0, ay.0, az.0], [ax.1, ay.1, az.1]);
@@ -566,7 +612,7 @@ impl Kernel for Slab<'_> {
                 }
             }
         }
-        (sum, folded)
+        sums.total()
     }
 }
 
@@ -793,7 +839,8 @@ pub struct LineTask {
     z: [C3<f32>; 2],
     cubic: [Vec<f32>; 4],
     volume: Vec<f32>,
-    e: Vec<f32>,
+    w: Vec<f32>,
+    sums: Vec<Barriers>,
 }
 
 impl LineTask {
@@ -804,7 +851,7 @@ impl LineTask {
         for v in rows.chain(self.y.iter_mut().flatten()) {
             sized(v, nz + 1);
         }
-        let more = [&mut self.volume, &mut self.e];
+        let more = [&mut self.volume, &mut self.w];
         for v in self.cubic.iter_mut().chain(more) {
             v.resize(nz, 0.0);
         }
@@ -886,6 +933,8 @@ impl Kernel for Gap<'_> {
             out,
         } = self;
         let mut tight = false;
+        t.sums.clear();
+        t.sums.resize(sizes.len(), Barriers::NONE);
         for y in 0..ny {
             let r = y * nz;
             let of = |s: usize, r: usize| (row(&t.place[s], r, nz), row(&t.g[s], r, nz));
@@ -924,15 +973,16 @@ impl Kernel for Gap<'_> {
                 }
                 let c = t.cubic.each_ref().map(|v| &v[..]);
                 tight |= may_fold(c, share, sizes[0]);
-                for (&size, out) in sizes.iter().zip(out.iter_mut()) {
+                for (&size, sums) in sizes.iter().zip(&mut t.sums) {
                     cubic_at(c, size, &mut t.volume);
-                    exponentials(&t.volume, &mut t.e);
                     let high = if second { 200.0 } else { 0.0 };
-                    let (s, f) = barriers(&t.volume, &t.e, share, high);
-                    out.barrier += s;
-                    out.folded |= f;
+                    let how = (For::Energy, 0.0, high);
+                    barriers(&t.volume, share, how, &mut t.w, sums);
                 }
             }
+        }
+        for (sums, out) in t.sums.iter().zip(out) {
+            (out.barrier, out.folded) = sums.total();
         }
         tight
     }
@@ -984,4 +1034,49 @@ fn may_fold([a, b, c, d]: [&[f32]; 4], share: &[f32], t: f32) -> bool {
         any |= (a[i] <= 1.001 * lost + 1e-5) & (share[i] != 0.0);
     }
     any
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use larmorx_core::wide;
+
+    struct Piece<'a>(usize, &'a [f32], &'a [f32], &'a mut [f32], &'a mut [f32]);
+    impl Kernel for Piece<'_> {
+        type Out = f64;
+        #[inline(always)]
+        fn run<const BYTES: usize>(self) -> f64 {
+            let Piece(k, v, share, e, w) = self;
+            let mut sums = Barriers::NONE;
+            match k {
+                0 => barriers(v, share, (For::Direction, 1.0, 0.0), w, &mut sums),
+                1 => barriers(v, share, (For::Energy, 1.0, 0.0), w, &mut sums),
+                2 => barriers(v, share, (For::Both, 1.0, 0.0), w, &mut sums),
+                _ => cubic_at([v, v, v, v], 0.3, e),
+            }
+            sums.total().0
+        }
+    }
+
+    #[test]
+    #[ignore = "a measure, not a test"]
+    fn pieces() {
+        let v: Vec<f32> = (0..128)
+            .map(|i| 8.0 + (i * 37 % 128) as f32 * 0.2)
+            .collect();
+        let far: Vec<f32> = v.iter().map(|v| v + 20.0).collect();
+        let share = vec![2.5f32; 128];
+        let (mut e, mut w) = (vec![0.0f32; 128], vec![0.0f32; 128]);
+        for (v, name) in [(&v, "near"), (&far, "far")] {
+            for k in 0..4 {
+                let t = std::time::Instant::now();
+                let mut s = 0.0;
+                for _ in 0..100_000 {
+                    s += wide::run(Piece(k, v, &share, &mut e, &mut w));
+                }
+                let each = t.elapsed().as_secs_f64() * 1e9 / 100_000.0 / 128.0;
+                eprintln!("{each:6.3} ns a node  piece {k} {name} {s:.1e}");
+            }
+        }
+    }
 }

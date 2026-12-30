@@ -433,6 +433,7 @@ impl<'a> Reg<'a> {
     /// Other labels and classes for the nodes, and the classes' Gaussians.
     pub(crate) fn relabel(&mut self, label: Vec<u16>, class: Vec<u32>, gauss: Gaussians) {
         (self.label, self.class, self.gauss) = (label, class, gauss);
+        self.label_term.relabelled();
         self.skip = self.zero_neighbourhoods();
         for (s, &v) in self.skip.iter_mut().zip(&self.invalid) {
             *s |= v == PLACE_INVALID;

@@ -39,7 +39,15 @@ fn is_thalamus(l: u16) -> bool {
 pub struct Regional {
     pub label: Vec<u16>,
     pub form: Vec<Form>,
+    /// For every half step of brightness from 0 to 255 the class that wins everywhere in it ([`OPEN`]: not one alone;
+    /// FREE: relay 51).
+    sure: Vec<u8>,
 }
+
+/// A half step of brightness in which more than one class may win.
+const OPEN: u8 = u8::MAX;
+/// The half steps from 0 to 255.
+const HALVES: usize = 510;
 
 impl Regional {
     /// The regional classifier at node-grid point `c` (§4.8 step 1), with ventral DC and brain
@@ -87,7 +95,36 @@ impl Regional {
             r.label.push(if bright { wm } else { l });
             r.form.push(Form::new(m, v));
         }
+        r.sure = r.winners();
         r
+    }
+
+    /// [`Regional::sure`]: a class wins a half step for certain where the least of its log-densities there is above every
+    /// other class's largest by more than their roundings.
+    fn winners(&self) -> Vec<u8> {
+        if self.form.len() >= usize::from(OPEN) {
+            return Vec::new();
+        }
+        // (a parabola's largest and least over the step: at its top where that lies inside, else at the ends)
+        let ends = |form: &Form, from: f64, to: f64| {
+            let (a, b) = (form.log_density(from), form.log_density(to));
+            let top = form.log_density(form.mean.clamp(from, to));
+            (a.min(b), a.max(b).max(top))
+        };
+        let of = |k: usize| {
+            let (from, to) = (0.5 * k as f64, 0.5 * (k + 1) as f64);
+            let all: Vec<(f64, f64)> = self.form.iter().map(|f| ends(f, from, to)).collect();
+            let sure = |i: &usize| {
+                let least = all[*i].0;
+                let others = all.iter().enumerate().filter(|(j, _)| j != i);
+                least > -600.0
+                    && others
+                        .into_iter()
+                        .all(|(_, o)| o.1 + 1e-4 * (1.0 + o.1.abs()) < least)
+            };
+            (0..all.len()).find(sure).map_or(OPEN, |i| i as u8)
+        };
+        (0..HALVES).map(of).collect()
     }
 
     /// The most likely label at `v`: the largest density over the classes in order, a later class
@@ -97,6 +134,13 @@ impl Regional {
     pub fn most_likely(&self, v: f64) -> u16 {
         const ALIKE: f64 = 1e-9;
         const TINY: f64 = -690.0;
+        // (a brightness is not negative; NaN and everything past the table goes the long way)
+        if v >= 0.0
+            && let Some(&k) = self.sure.get((2.0 * v) as usize)
+            && k != OPEN
+        {
+            return self.label[usize::from(k)];
+        }
         let (mut best, mut most) = (0usize, f64::NEG_INFINITY);
         for (i, form) in self.form.iter().enumerate() {
             let log = form.log_density(v);
@@ -126,7 +170,13 @@ pub struct LabelTerm {
     more: HashMap<(usize, u16), RegionalOfMore>,
     nodes: Vec<usize>,
     g: Vec<f64>,
+    /// The nodes to search for these labels and this atlas, once they are looked for.
+    searched: Option<Vec<Searched>>,
 }
+
+/// A node the term searches: its place, its atlas node, that one's place, the white matter it is measured by and its
+/// class.
+type Searched = (usize, usize, [usize; 3], u16, usize);
 
 /// A component of the direction with a part added, kept in single precision as FreeSurfer keeps it.
 fn plus(g: f64, part: f64) -> f64 {
@@ -166,39 +216,38 @@ impl LabelTerm {
         let h = reg.image.dims[1] as f64;
         let idx = |x: usize, y: usize, z: usize| (x * ny + y) * nz + z;
         // the nodes searched (step 1)
-        let cands: Vec<(usize, usize, [usize; 3], u16, usize)> = (0..nx)
-            .into_par_iter()
-            .flat_map_iter(|x| {
-                let mut out = Vec::new();
-                for y in 1..ny.saturating_sub(1) {
-                    for z in 0..nz {
-                        let i = idx(x, y, z);
-                        if !is_wm_like(reg.label[i]) || !is_hippo(reg.label[idx(x, y - 1, z)]) {
-                            continue;
+        let find = || -> Vec<Searched> {
+            (0..nx)
+                .into_par_iter()
+                .flat_map_iter(|x| {
+                    let mut out = Vec::new();
+                    for y in 1..ny.saturating_sub(1) {
+                        for z in 0..nz {
+                            let i = idx(x, y, z);
+                            if !is_wm_like(reg.label[i]) || !is_hippo(reg.label[idx(x, y - 1, z)]) {
+                                continue;
+                            }
+                            let c = [
+                                atlas.node_of_prior(x, 0),
+                                atlas.node_of_prior(y, 1),
+                                atlas.node_of_prior(z, 2),
+                            ];
+                            let wm: u16 = if reg.label[i] == 2 { 2 } else { 41 };
+                            let cn = atlas.node_index(c[0], c[1], c[2]);
+                            let Some(gwm) = (atlas.class_start[cn] as usize
+                                ..atlas.class_start[cn + 1] as usize)
+                                .find(|&k| atlas.class_label[k] == wm)
+                            else {
+                                continue;
+                            };
+                            out.push((i, cn, c, wm, gwm));
                         }
-                        let yy = reg.pos[i][1];
-                        if yy == 0.0 || yy == h - 1.0 {
-                            continue;
-                        }
-                        let c = [
-                            atlas.node_of_prior(x, 0),
-                            atlas.node_of_prior(y, 1),
-                            atlas.node_of_prior(z, 2),
-                        ];
-                        let wm: u16 = if reg.label[i] == 2 { 2 } else { 41 };
-                        let cn = atlas.node_index(c[0], c[1], c[2]);
-                        let Some(gwm) = (atlas.class_start[cn] as usize
-                            ..atlas.class_start[cn + 1] as usize)
-                            .find(|&k| atlas.class_label[k] == wm)
-                        else {
-                            continue;
-                        };
-                        out.push((i, cn, c, wm, gwm));
                     }
-                }
-                out
-            })
-            .collect();
+                    out
+                })
+                .collect()
+        };
+        let cands = self.searched.take().unwrap_or_else(find);
         for &(_, cn, c, wm, _) in &cands {
             if reg.several() {
                 let made = || RegionalOfMore::new(atlas, c, wm);
@@ -212,6 +261,10 @@ impl LabelTerm {
         let img: &Image = reg.image;
         let found: Vec<Found> = cands
             .par_iter()
+            .filter(|c| {
+                let yy = reg.pos[c.0][1];
+                yy != 0.0 && yy != h - 1.0
+            })
             .map(|&(i, cn, _c, wm, gwm)| {
                 let p = reg.pos[i];
                 let lab = reg.label[i];
@@ -347,6 +400,7 @@ impl LabelTerm {
                 }
             })
             .collect();
+        self.searched = Some(cands);
         let mut g = std::mem::take(&mut self.g);
         g.resize(dist.len(), 0.0);
         for &i in &self.nodes {
@@ -453,6 +507,11 @@ impl LabelTerm {
         let _ = NO_CLASS;
         (self.nodes, self.g) = (nodes, g);
         f64::from(energy)
+    }
+
+    /// The nodes have other labels now.
+    pub(crate) fn relabelled(&mut self) {
+        self.searched = None;
     }
 
     /// Its nodes and their pulls for those of another place, whose marks and distances go with them.

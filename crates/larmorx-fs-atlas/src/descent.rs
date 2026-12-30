@@ -689,21 +689,18 @@ impl Reg<'_> {
                 (mom_dt, have_last)
             };
             let pt = crate::prof::start();
-            // the positions before the step become the saved ones (FREE: their buffers swapped
-            // rather than copied; the step writes every position)
-            std::mem::swap(&mut saved, &mut self.pos);
-            self.pos.resize(n, [0.0; 3]);
-            self.take_step(
-                &saved,
-                &g,
-                dt,
-                if use_last {
-                    Some((&last, s.momentum))
-                } else {
-                    None
-                },
-                &mut delta,
-            );
+            let momentum = use_last.then_some(s.momentum);
+            if quick {
+                // (in place: the last move says where the step began)
+                self.move_on(&g, dt, momentum, &mut last);
+            } else {
+                // the positions before the step become the saved ones (FREE: their buffers swapped
+                // rather than copied; the step writes every position)
+                std::mem::swap(&mut saved, &mut self.pos);
+                self.pos.resize(n, [0.0; 3]);
+                let last = momentum.map(|k| (&last[..], k));
+                self.take_step(&saved, &g, dt, last, &mut delta);
+            }
             crate::prof::add(7, pt);
             // (a retry of the step then follows the relief's last direction, §4.12)
             // (and the step's first look for folds takes the relief's last count, that of a round taken back too)
@@ -716,6 +713,11 @@ impl Reg<'_> {
             crate::prof::add(9, pt);
             let pt = crate::prof::start();
             let mut retries = -1i32;
+            // the last step's move stands in `last` already
+            let mut in_place = quick;
+            if quick && after.is_none() {
+                self.where_from(&last, &mut saved);
+            }
             if after.is_none() && s.noneg == 1 {
                 // §4.6 step 4: retried without momentum at the same size, then halved up to 51 times
                 // (FREE: a size's folds looked for along the line, the step taken at the last one)
@@ -737,6 +739,7 @@ impl Reg<'_> {
                 copy_par(&mut from, &saved);
                 drift(&mut from, &g, &undone);
                 self.take_step(&from, &g, dt, None, &mut delta);
+                in_place = false;
                 self.buf_scratch = from;
                 if !ok {
                     // the saved positions back; the last move stays the last retry's (§4.7,
@@ -748,10 +751,13 @@ impl Reg<'_> {
                 }
             }
             crate::prof::add(7, pt);
+            let folded = after.is_none();
             if searched {
                 last_searched_dt = dt;
             }
-            std::mem::swap(&mut last, &mut delta);
+            if !in_place {
+                std::mem::swap(&mut last, &mut delta);
+            }
             have_last = true;
             // a diagnostic: the negative nodes the step left (before any unfolding)
             let folds = if trace() {
@@ -833,6 +839,9 @@ impl Reg<'_> {
                                 o[a] -= f64::from(d[a]);
                             }
                         });
+                } else if quick && !folded {
+                    self.where_from(&last, &mut saved);
+                    std::mem::swap(&mut self.pos, &mut saved);
                 } else {
                     copy_par(&mut self.pos, &saved);
                 }

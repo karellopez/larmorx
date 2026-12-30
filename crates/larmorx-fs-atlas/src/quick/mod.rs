@@ -25,7 +25,7 @@ use crate::descent::{
     RegSettings, bracket, experiment, parabola_minimum, refinement_sizes, trace_search,
 };
 use crate::image::{convolve_axis_into, convolve_slowest_swapped, gaussian_kernel};
-use crate::reg::{D3, Energy, Pool, Reg, Weights, total};
+use crate::reg::{D3, Energy, P3, Pool, Reg, Weights, total};
 use cells::{Cells, Displaced, Fill, FillLine, Finish, Gap, LineTask, Part, Slab, Task, Trial};
 use larmorx_core::wide;
 use pull::{Likely, Places, Pull, Trials};
@@ -262,6 +262,32 @@ impl Reg<'_> {
         self.counters.gradient_calls += 1;
         crate::prof::add(3, pt);
         g
+    }
+
+    /// The places moved by `dt g`, and by `k` times the last move with `momentum` `k`; the whole move into `last`.
+    pub(crate) fn move_on(&mut self, g: &[D3], dt: f64, momentum: Option<f64>, last: &mut [D3]) {
+        const TOGETHER: usize = 1 << 12;
+        let (by, k) = (dt as f32, momentum.map(|k| k as f32));
+        (self.pos.as_flattened_mut().par_chunks_mut(TOGETHER))
+            .zip(last.as_flattened_mut().par_chunks_mut(TOGETHER))
+            .zip(g.as_flattened().par_chunks(TOGETHER))
+            .with_min_len(8)
+            .for_each(|((p, last), g)| wide::run(cells::Move { p, last, g, by, k }));
+    }
+
+    /// The places before the move `last`.
+    pub(crate) fn where_from(&self, last: &[D3], to: &mut Vec<P3>) {
+        const TOGETHER: usize = 1 << 12;
+        to.resize(self.pos.len(), [0.0; 3]);
+        (to.as_flattened_mut().par_chunks_mut(TOGETHER))
+            .zip(self.pos.as_flattened().par_chunks(TOGETHER))
+            .zip(last.as_flattened().par_chunks(TOGETHER))
+            .with_min_len(8)
+            .for_each(|((to, p), last)| {
+                for ((to, p), &d) in to.iter_mut().zip(p).zip(last) {
+                    *to = p - f64::from(d);
+                }
+            });
     }
 
     /// The places are others than the last look's now.
@@ -685,7 +711,7 @@ impl Looked<'_, '_> {
 mod tests {
     use super::*;
     use crate::image::Image;
-    use crate::reg::{Gaussians, P3};
+    use crate::reg::Gaussians;
     use wide::Width;
 
     fn drawn(s: &mut u64) -> f64 {
@@ -837,7 +863,11 @@ mod tests {
             let dims @ [nx, ny, nz] = [128usize; 3];
             let mut reg = registration(dims, 0.3, &image);
             for (i, l) in reg.label.iter_mut().enumerate() {
-                *l = if (90..106).contains(&(i % 128)) { *l } else { 0 };
+                *l = if (90..106).contains(&(i % 128)) {
+                    *l
+                } else {
+                    0
+                };
             }
             let label = reg.label.clone();
             let class = reg.class.clone();

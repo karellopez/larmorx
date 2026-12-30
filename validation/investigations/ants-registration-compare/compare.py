@@ -1,0 +1,447 @@
+# SPDX-License-Identifier: Apache-2.0
+"""antsRegistration's calls in fMRIPrep and larmorprepx, run by any program and compared (open: it holds nothing
+of ANTs' source; ANTs is run as a black box). The measures and the limits: ``specs/antsRegistration.md``, section 7.
+
+    python -P compare.py cases                       the cases, and whether their inputs are there
+    python -P compare.py words CASE                  a case's arguments, one line
+    python -P compare.py run CASE... --tag TAG [--program 'COMMAND'] [--threads 4] [--seed 50495] [--perturb K]
+                             [--edit 'OLD=>NEW'] ...
+    python -P compare.py table CASE... [--candidate TAG...] [--json FILE]
+
+``COMMAND`` is started with antsRegistration's own arguments behind it (``larmorx ants antsRegistration``; the default
+is ANTs, the oracle's build), ``{threads}`` in it is the thread count, which it also gets as
+``ITK_GLOBAL_DEFAULT_NUMBER_OF_THREADS``, with the seed as ``ANTS_RANDOM_SEED``. A tag that begins with ``ants`` is a
+run of ANTs with the recorded settings: the table makes ANTs' own spread from all of a case's ``ants`` runs and lays every candidate beside it.
+``--perturb K``: the moving image changed by at most half a unit of its last stored digit (K: the draw's seed).
+``--edit``: a text of the case's words (``words``) replaced, to see what a setting does.
+"""
+
+import argparse
+import itertools
+import json
+import os
+import re
+import shlex
+import shutil
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+import numpy as np
+
+WORKSPACE = Path(os.environ.get("LARMORX_WORKSPACE", Path(__file__).resolve().parents[7]))
+ORACLES = Path(os.environ.get("LARMORX_ORACLES", WORKSPACE / "oracles"))
+RUNS = ORACLES / "fmriprep-25.2.6"
+WORK = Path(
+    os.environ.get("ANTS_REGISTRATION_COMPARE", ORACLES / "inputs/ants-registration-compare")
+)
+TEMPLATE = ORACLES / "templateflow/tpl-MNI152NLin2009cAsym/tpl-MNI152NLin2009cAsym_res-01"
+#: The heads: an adult, a child of 3.5 years, large ventricles at 1.5 T, a stroke (its lesion left out by a mask).
+HEADS = {
+    "ds000005": "ds000005-sub-01",
+    "ds000228": "ds000228-sub-pixar008",
+    "ds002422": "ds002422-sub-02",
+    "ds004884": "ds004884-sub-M2079",
+}
+#: The node of each kind of call in fMRIPrep's working folder.
+NODES = {
+    "norm": "anat_fit_wf/register_template_wf/_template_MNI152NLin2009cAsym/registration",
+    "brain": "anat_fit_wf/brain_extraction_wf/norm",
+    "bold": "bold_fit_wf/enhance_and_skullstrip_bold_wf/norm",
+    "fmap": "bold_fit_wf/fmapreg_wf/coregister",
+    "epi": "syn_preprocessing_*/epi2anat",
+    "sdc": "fmap_preproc_wf/wf_auto_00000/syn",
+}
+CASES = {f"{kind}-{head}": (kind, run) for kind in ("norm", "brain") for head, run in HEADS.items()}
+CASES |= {
+    "bold-ds005454": ("bold", "ds005454-sub-16"),
+    "bold-ds000228": ("bold", "ds000228-sub-pixar008"),
+    "fmap-ds005454": ("fmap", "ds005454-sub-16"),
+    "epi-ds000228": ("epi", "ds000228-sub-pixar008-noreconall-syn"),
+    "sdc-ds000228": ("sdc", "ds000228-sub-pixar008-noreconall-syn"),
+}
+
+
+def folder_of(run: str) -> Path:
+    return RUNS / (run if (RUNS / run).is_dir() else f"{run}-noreconall")
+
+
+def derivative(run: str, pattern: str) -> Path:
+    found = [p for p in sorted((folder_of(run) / "out").glob(f"sub-*/**/{pattern}"))]
+    found = [p for p in found if "space-" not in p.name or "space-" in pattern]
+    if not found:
+        raise FileNotFoundError(f"{run}: no {pattern}")
+    return found[0]
+
+
+def words_of(case: str) -> list[str]:
+    """The recorded arguments, their files where they lie on this machine; ``-v 1`` added (it changes no result:
+    the log then holds every iteration)."""
+    kind, run = CASES[case]
+    root = folder_of(run)
+    deep = "" if kind in ("norm", "brain", "epi", "sdc") else "*/"
+    nodes = sorted(root.glob(f"work/fmriprep_*_wf/sub_*_wf/{deep}{NODES[kind]}/command.txt"))
+    if not nodes:
+        raise FileNotFoundError(f"{case}: no recorded node")
+    text = nodes[0].read_text("utf-8")
+    made = ORACLES / "inputs/fmriprep-registration" / root.name
+
+    def host(m: re.Match[str]) -> str:
+        path = m.group(0)
+        for inside, outside in (
+            ("/work/", root / "work"),
+            ("/out/", root / "out"),
+            ("/templateflow/", ORACLES / "templateflow"),
+        ):
+            if path.startswith(inside):
+                there = outside / path[len(inside) :]
+                return str(there if there.exists() else made / there.name)
+        return path
+
+    words = shlex.split(re.sub(r"(?<![\w/])/[^\s,\]]+", host, text))[1:]
+    at = words.index("--transform")
+    # one word per option value, as a program receives them from nipype's shell line
+    return [w for w in words[:at] if w != "-v"] + words[at:] + ([] if "-v" in words else ["-v"])
+
+
+def missing(words: list[str]) -> list[str]:
+    return [w for w in words if w.startswith("/") and not Path(w.rstrip(",")).exists()]
+
+
+def moving_of(words: list[str]) -> str:
+    at = words.index("--metric")
+    return words[at + 3].rstrip(",")
+
+
+def perturbed(source: Path, seed: int, out: Path) -> Path:
+    """The image with noise of at most half a unit of its last stored digit where it is not 0."""
+    import nibabel as nb
+
+    image = nb.load(source)
+    kind = image.get_data_dtype()
+    data = np.asarray(image.dataobj, dtype=np.float32)
+    rng = np.random.default_rng(seed)
+    slope = image.header.get_slope_inter()[0] or 1.0
+    unit = np.float32(slope) if kind.kind in "iu" else np.spacing(np.abs(data))
+    data += (
+        np.where(data != 0, rng.random(data.shape, np.float32) - 0.5, 0).astype(np.float32) * unit
+    )
+    header = image.header.copy()
+    header.set_data_dtype(np.float32)
+    header.set_slope_inter(1, 0)
+    nb.save(nb.Nifti1Image(data, image.affine, header), out)
+    return out
+
+
+def run(case: str, a: argparse.Namespace) -> None:
+    folder = WORK / case / a.tag
+    if (folder / "run.json").exists() and not a.again:
+        print(f"{case} {a.tag}: there already", flush=True)
+        return
+    shutil.rmtree(folder, ignore_errors=True)
+    folder.mkdir(parents=True)
+    words = words_of(case)
+    if gone := missing(words):
+        raise SystemExit(f"{case}: not there: {gone}")
+    if a.perturb is not None:
+        old = moving_of(words)
+        new = str(perturbed(Path(old), a.perturb, folder / "moving_perturbed.nii"))
+        words = [w.replace(old, new) for w in words]
+    for edit in a.edit:
+        old, new = edit.split("=>")
+        text = "\0".join(words)
+        parts = old.replace(" ", "\0"), new.replace(" ", "\0")
+        if parts[0] not in text:
+            raise SystemExit(f"{case}: no {old!r} in its words")
+        words = text.replace(*parts).split("\0")
+    program = a.program.replace("{threads}", str(a.threads))
+    env = {**os.environ, "ANTS_RANDOM_SEED": str(a.seed)}
+    env |= {"ITK_GLOBAL_DEFAULT_NUMBER_OF_THREADS": str(a.threads), "NSLOTS": str(a.threads)}
+    for v in ("LD_PRELOAD",):
+        env.pop(v, None)
+    if a.preload:
+        env["LD_PRELOAD"] = a.preload
+    load, start = os.getloadavg()[0], time.perf_counter()
+    with open(folder / "log.txt", "w", encoding="utf-8") as log:
+        p = subprocess.Popen(
+            [*shlex.split(program), *words], cwd=folder, env=env, stdout=log, stderr=log
+        )
+        _, status, used = os.wait4(p.pid, 0)
+        p.returncode = os.waitstatus_to_exitcode(status)
+    seconds = time.perf_counter() - start
+    (folder / "moving_perturbed.nii").unlink(missing_ok=True)
+    facts = {
+        "case": case,
+        "tag": a.tag,
+        "program": program.replace(str(WORKSPACE), "<workspace>"),
+        "threads": a.threads,
+        "seed": a.seed,
+        "perturb": a.perturb,
+        "edits": a.edit,
+        "status": p.returncode,
+        "seconds": round(seconds, 2),
+        "cpu_seconds": round(used.ru_utime + used.ru_stime, 1),
+        "peak_mib": round(used.ru_maxrss / 1024),
+        "load_before": round(load, 1),
+    }
+    (folder / "run.json").write_text(json.dumps(facts, indent=1), "utf-8")
+    print(
+        f"{case} {a.tag}: status {p.returncode}, {seconds:.0f} s at {a.threads} threads, "
+        f"{facts['peak_mib']} MiB, load {load:.1f}",
+        flush=True,
+    )
+
+
+# ------------------------------------------------------------------------------------------------
+# The measures
+
+
+def outputs(case: str, folder: Path) -> tuple[list[Path], list[bool], list[Path], list[bool]]:
+    """The way from the fixed image's points to the moving image's (``antsApplyTransforms``' list), and back."""
+    kind = CASES[case][0]
+    if kind == "norm":
+        a, b = (folder / f"ants_t1_to_mni{x}Composite.h5" for x in ("", "Inverse"))
+        return [a], [False], [b], [False]
+    if kind == "brain":
+        affine = folder / "anat_to_template0GenericAffine.mat"
+        fields = [folder / f"anat_to_template1{x}Warp.nii.gz" for x in ("", "Inverse")]
+        return [fields[0], affine], [False, False], [affine, fields[1]], [True, False]
+    if kind == "sdc":
+        fields = [folder / f"fmap_syn0{x}Warp.nii.gz" for x in ("", "Inverse")]
+        return [fields[0]], [False], [fields[1]], [False]
+    affine = folder / "transform0GenericAffine.mat"
+    return [affine], [False], [affine], [True]
+
+
+def brain_of(case: str) -> tuple[Path, Path | None]:
+    """The brain in the moving image's space, and in the fixed image's (where the recordings hold one)."""
+    kind, run = CASES[case]
+    if kind in ("norm", "brain"):
+        moving = derivative(run, "anat/*_desc-brain_mask.nii.gz")
+        return moving, Path(f"{TEMPLATE}_desc-brain_mask.nii.gz") if kind == "norm" else None
+    return derivative(run, "func/*_desc-brain_mask.nii.gz"), None
+
+
+def points_of(mask: Path, step: float = 3.0) -> np.ndarray:
+    import nibabel as nb
+
+    image = nb.load(mask)
+    data = np.asarray(image.dataobj)
+    every = np.maximum(np.rint(step / np.sqrt((image.affine[:3, :3] ** 2).sum(0))).astype(int), 1)
+    ijk = np.stack(np.nonzero(data[:: every[0], :: every[1], :: every[2]]), axis=1) * every
+    return ijk @ image.affine[:3, :3].T + image.affine[:3, 3]
+
+
+def send(points: np.ndarray, files: list[Path], invert: list[bool]) -> np.ndarray:
+    from larmorx import ants
+
+    return ants.apply_transforms_to_points(
+        points, [str(f) for f in files], invert=invert, coordinates="ras"
+    )
+
+
+def summary(d: np.ndarray) -> list[float]:
+    return [float(d.mean()), float(np.percentile(d, 95)), float(d.max())]
+
+
+def folds(case: str, folder: Path) -> dict[str, float]:
+    """The forward field's Jacobian determinant (central differences) over the voxels where it moves anything."""
+    from larmorx.transforms import itk
+
+    kind = CASES[case][0]
+    if kind not in ("norm", "brain", "sdc"):
+        return {}
+    if kind == "norm":
+        t = [
+            x for x in itk.read(folder / "ants_t1_to_mniComposite.h5") if "Displacement" in x.name
+        ][0]
+        fixed = np.asarray(t.fixed_parameters)
+        size, spacing = fixed[:3].astype(int), fixed[6:9]
+        direction = fixed[9:].reshape(3, 3)
+        field = np.asarray(t.parameters, np.float32).reshape(*size[::-1], 3).transpose(2, 1, 0, 3)
+    else:
+        import nibabel as nb
+
+        image = nb.load(outputs(case, folder)[0][0])
+        field = np.asarray(image.dataobj, np.float32).reshape(*image.shape[:3], 3)
+        spacing = np.sqrt((image.affine[:3, :3] ** 2).sum(0))
+        # NIfTI's axes are RAS, the vectors are ITK's (LPS)
+        direction = np.diag([-1.0, -1.0, 1.0]) @ (image.affine[:3, :3] / spacing)
+    j = np.empty((*(n - 2 for n in field.shape[:3]), 3, 3), np.float32)
+    for axis in range(3):
+        cut = [slice(1, -1)] * 3
+        up, down = list(cut), list(cut)
+        up[axis], down[axis] = slice(2, None), slice(None, -2)
+        j[..., axis] = (field[tuple(up)] - field[tuple(down)]) / (2 * spacing[axis])
+    det = np.linalg.det(
+        j @ np.linalg.inv(direction).astype(np.float32) + np.eye(3, dtype=np.float32)
+    )
+    moved = np.abs(field[1:-1, 1:-1, 1:-1]).max(-1) > 1e-3
+    return {
+        "folded_voxels": int((det[moved] <= 0).sum()),
+        "jacobian_min": float(det[moved].min()),
+        "jacobian_max": float(det[moved].max()),
+        "jacobian_sd_log": float(np.log(np.maximum(det[moved], 1e-3)).std()),
+    }
+
+
+def local_correlation(x: np.ndarray, y: np.ndarray, inside: np.ndarray, box: int = 9) -> float:
+    from scipy.ndimage import uniform_filter
+
+    a, b = uniform_filter(x, box), uniform_filter(y, box)
+    xy = uniform_filter(x * y, box) - a * b
+    xx, yy = uniform_filter(x * x, box) - a * a, uniform_filter(y * y, box) - b * b
+    varies = inside & (xx > 1e-3 * xx.max()) & (yy > 1e-3 * yy.max())
+    return float((xy[varies] ** 2 / (xx[varies] * yy[varies])).mean())
+
+
+def laid(case: str, folder: Path) -> tuple[dict[str, float], dict[str, np.ndarray]]:
+    """What a normalisation does to the head: fMRIPrep's own T1w and tissues laid on the template."""
+    from larmorx import ants
+    from larmorx.pipelines.larmorprepx._images import read
+
+    kind, run = CASES[case]
+    if kind != "norm":
+        return {}, {}
+    files, invert, _, _ = outputs(case, folder)
+    head = Path(f"{TEMPLATE}_T1w.nii.gz")
+    inside = np.asarray(read(Path(f"{TEMPLATE}_desc-brain_mask.nii.gz")).data) > 0
+
+    def lay(path: Path) -> np.ndarray:
+        got = ants.apply_transforms(path, head, [str(f) for f in files], invert=invert, n_threads=4)
+        return np.asarray(got.data, np.float32)
+
+    tissues, facts = {}, {}
+    for name in ("GM", "WM", "CSF"):
+        mine = lay(derivative(run, f"anat/*_label-{name}_probseg.nii.gz")) > 0.5
+        theirs = np.asarray(read(Path(f"{TEMPLATE}_label-{name}_probseg.nii.gz")).data) > 0.5
+        tissues[name] = np.packbits(mine)
+        facts[f"dice_template_{name}"] = float(
+            2 * (mine & theirs).sum() / (mine.sum() + theirs.sum())
+        )
+    t1w = lay(derivative(run, "anat/*_desc-preproc_T1w.nii.gz"))
+    template = np.asarray(read(head).data, np.float32)
+    brain = lay(derivative(run, "anat/*_desc-brain_mask.nii.gz")) > 0.5
+    facts["dice_template_brain"] = float(2 * (brain & inside).sum() / (brain.sum() + inside.sum()))
+    facts["local_correlation"] = local_correlation(t1w * brain, template * inside, inside)
+    return facts, tissues
+
+
+def measured(case: str, folder: Path) -> dict:
+    """The run's own measures, kept beside it (the points' places as numbers)."""
+    kept, places = folder / "measures.json", folder / "points.npz"
+    if (
+        kept.exists()
+        and places.exists()
+        and places.stat().st_mtime > (folder / "run.json").stat().st_mtime
+    ):
+        return json.loads(kept.read_text("utf-8"))
+    forward, fi, back, bi = outputs(case, folder)
+    moving, fixed = brain_of(case)
+    points = points_of(moving)
+    there = send(points, back, bi)
+    again = send(there, forward, fi)
+    save = {"back": there}
+    facts = {
+        "points": len(points),
+        "round_trip_mm": summary(np.linalg.norm(again - points, axis=1)),
+    }
+    if fixed is not None:
+        save["forward"] = send(points_of(fixed), forward, fi)
+    facts |= folds(case, folder)
+    more, tissues = laid(case, folder)
+    facts |= more
+    np.savez(places, **save, **{f"tissue_{k}": v for k, v in tissues.items()})
+    kept.write_text(json.dumps(facts, indent=1), "utf-8")
+    return facts
+
+
+def apart(x: Path, y: Path) -> dict:
+    a, b = np.load(x / "points.npz"), np.load(y / "points.npz")
+    out = {"back_mm": summary(np.linalg.norm(a["back"] - b["back"], axis=1))}
+    if "forward" in a:
+        out["forward_mm"] = summary(np.linalg.norm(a["forward"] - b["forward"], axis=1))
+    count = np.array([bin(i).count("1") for i in range(256)])
+    for name in ("GM", "WM", "CSF"):
+        if (k := f"tissue_{name}") in a:
+            p, q = a[k], b[k]
+            out[f"dice_{name}"] = float(2 * count[p & q].sum() / (count[p].sum() + count[q].sum()))
+    return out
+
+
+def table(case: str, candidates: list[str]) -> dict:
+    base = WORK / case
+    done = [p for p in sorted(base.glob("*")) if (p / "run.json").exists()]
+    done = [p for p in done if json.loads((p / "run.json").read_text("utf-8"))["status"] == 0]
+    ants_runs = [p for p in done if p.name.startswith("ants")]
+    others = [p for p in done if p.name in candidates]
+    facts = {p.name: measured(case, p) for p in ants_runs + others}
+    print(f"\n### {case}\n")
+    one = (
+        [k for k in next(iter(facts.values())) if k not in ("points", "round_trip_mm")]
+        if facts
+        else []
+    )
+    print("| " + " | ".join(["Run", "s", "threads", "MiB", "round trip mm", *one]) + " |")
+    print("|---|---:|---:|---:|---:|" + "---:|" * len(one))
+    for p in ants_runs + others:
+        r, f = json.loads((p / "run.json").read_text("utf-8")), facts[p.name]
+        cells = [f"{f[k]:.4f}" if isinstance(f[k], float) else str(f[k]) for k in one]
+        trip = f"{f['round_trip_mm'][0]:.3f}, {f['round_trip_mm'][1]:.3f}"
+        first = [p.name, f"{r['seconds']:.0f}", str(r["threads"]), str(r["peak_mib"]), trip]
+        print("| " + " | ".join(first + cells) + " |")
+    pairs = {f"{x.name} : {y.name}": apart(x, y) for x, y in itertools.combinations(ants_runs, 2)}
+    pairs |= {f"{y.name} : {x.name}": apart(x, y) for y in others for x in ants_runs}
+    if pairs:
+        columns = list(next(iter(pairs.values())))
+        print("\n| Apart | " + " | ".join(columns) + " |\n|---|" + "---:|" * len(columns))
+        for name, row in pairs.items():
+            cells = [
+                ", ".join(f"{v:.3f}" for v in row[c])
+                if isinstance(row[c], list)
+                else f"{row[c]:.4f}"
+                for c in columns
+            ]
+            print(f"| {name} | " + " | ".join(cells) + " |")
+    return {"runs": facts, "pairs": pairs}
+
+
+def main() -> None:
+    p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawTextHelpFormatter)
+    p.add_argument("what", choices=("cases", "words", "run", "table"))
+    p.add_argument("cases", nargs="*")
+    p.add_argument("--tag")
+    p.add_argument("--program", default=str(ORACLES / "ants-2.6.5/bin/antsRegistration"))
+    p.add_argument("--threads", type=int, default=4)
+    p.add_argument("--seed", type=int, default=50495)
+    p.add_argument("--perturb", type=int)
+    p.add_argument("--edit", action="append", default=[])
+    p.add_argument("--preload", help="a library for LD_PRELOAD (CORE-MATH's, a profiler)")
+    p.add_argument("--again", action="store_true", help="run a case whose folder is there")
+    p.add_argument("--candidate", action="append", default=[])
+    p.add_argument("--json", type=Path)
+    a = p.parse_args()
+    if a.what == "cases":
+        for case in CASES:
+            gone = missing(words_of(case))
+            print(f"{case}: {'ready' if not gone else f'not there: {gone}'}")
+        return
+    for case in a.cases:
+        if case not in CASES:
+            sys.exit(f"no case {case}: {', '.join(CASES)}")
+    if a.what == "words":
+        print(shlex.join(words_of(a.cases[0])))
+    elif a.what == "run":
+        if not a.tag:
+            sys.exit("--tag: a name for the run's folder")
+        for case in a.cases:
+            run(case, a)
+    else:
+        out = {case: table(case, a.candidate) for case in a.cases}
+        if a.json:
+            a.json.write_text(json.dumps(out, indent=1), "utf-8")
+
+
+if __name__ == "__main__":
+    main()

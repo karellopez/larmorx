@@ -4,6 +4,8 @@ What a participant's images go through in larmorprepx, compared with what fMRIPr
 ([the runs](../validation/oracle-runs.md); [how the pipeline is made](design.md)): the anatomy, the functional images from the raw runs to every file (field maps, resampling into each
 output space, several echoes, confounds), and the surface part from FreeSurfer's reconstruction on.
 
+**What a user gets, the whole command from the raw images to the last file, is on a page of its own: [whole-runs.md](whole-runs.md)**, with every difference from fMRIPrep's files, fMRIPrep's own spread beside it, and its cause. Here each step is looked at by itself.
+
 - **Each step on fMRIPrep's input**: larmorprepx's function is given the file fMRIPrep gave its own step, with the replicas and `--upstream-defects reproduce`. What differs here is that step's alone.
 - **The chain**: the whole anatomy from the raw images (or a functional run's fit from the raw run), each stage on larmorprepx's own results; once as fMRIPrep does it (replicas, `reproduce`), once with larmorprepx's defaults (clean rooms, defects corrected).
 - **fMRIPrep against itself**: some participants were recorded twice, with the same images and anatomical options and another number of threads (6 or 8, then 4), and the anatomy of four of them again with 8, 2 and 1
@@ -121,7 +123,7 @@ Three participants were recorded with FreeSurfer 7.3.2 and `--cifti-output 91k` 
 
 ### The reconstruction itself
 
-`recon-all` as larmorprepx runs it (`--fs-reconall`: the replica, two halves with the pipeline's brain between them, 16 calls after it; [design.md](design.md)), given what fMRIPrep gave FreeSurfer 7.3.2 in the three recorded runs with surfaces: the T1w reference and the brain. FreeSurfer 8.2.0's own `recon-all -no-v8`, whose programs larmorx
+`recon-all` as larmorprepx runs it with `--implementation replica` (the replica, two halves with the pipeline's brain between them, 16 calls after it; [design.md](design.md)), given what fMRIPrep gave FreeSurfer 7.3.2 in the three recorded runs with surfaces: the T1w reference and the brain. FreeSurfer 8.2.0's own `recon-all -no-v8`, whose programs larmorx
 ports, was run on the same images in fMRIPrep's calls, to tell what FreeSurfer changed from what larmorprepx does (`validation/investigations/larmorprepx-recon-all`).
 
 | | larmorprepx against fMRIPrep's FreeSurfer 7.3.2 | against FreeSurfer 8.2.0 itself |
@@ -134,7 +136,7 @@ ports, was run on the same images in fMRIPrep's calls, to tell what FreeSurfer c
 | The parcels' tables | the same but for `GrayVol`, 2 % apart (median of the parcels; 8 % at most): FreeSurfer 8.2.0's `recon-all` asks for another formula than 7.3.2's (`-no-th3`, `-th3`) | the same |
 | `talairach.xfm`, and with it `eTIV` | at most 0.03 mm on a head's outside, 0.003 to 0.006 %: `talairach_avi` is a clean room (Washington University's program has no replica) | the same distance |
 
-So with `--fs-reconall` the surfaces, and all that follows from them, are fMRIPrep's own when the pipeline's T1w reference and brain are. In the whole chain they are not quite: the brain comes from ANTs' registration, which moves with its threads ("The anatomy").
+So with the replica the surfaces, and all that follows from them, are fMRIPrep's own when the pipeline's T1w reference and brain are. In the whole chain they are not quite: the brain comes from ANTs' registration, which moves with its threads ("The anatomy").
 
 - **Two files are laid out differently, with the same content.** `stats/?h.curv.stats` holds its block of numbers twice in fMRIPrep's folders: its calls run that step a second time, and FreeSurfer appends (440 lines; larmorprepx's 220 are the first block, line for line). And FreeSurfer, run one hemisphere at a time as fMRIPrep runs it, writes `lh.surface.defects.mgz` and `rh.surface.defects.mgz`, where a whole run
   writes one `surface.defects.mgz`, as larmorprepx does: on ds000005-sub-01, 1,531 and 662 marked voxels, together the 2,193 of the one file.
@@ -146,10 +148,7 @@ So with `--fs-reconall` the surfaces, and all that follows from them, are fMRIPr
 - **After a stop**: a reconstruction of ds000005-sub-01 that was killed eight times at random moments, four of them in the first seconds of a step, and started again each time ends with the same 255 files as the one that was left alone (what the files say of time and place aside), but for the colours in `surface.defects.mgz`,
   which FreeSurfer draws by chance (its own two runs of this head differ in them too; `interrupted.py`, `same_folder.py`).
 
-**The whole command, from the raw images to the CIFTI files, with its own reconstruction** (ds000005-sub-01, three runs, `--fs-reconall --cifti-output`, defaults, in one go: exit 0, 1 h 10 on 2 threads, 4.8 GB at the peak): of fMRIPrep's 149 files the two spheres of MSM are missing. Here everything differs a little from the first step on: the T1w reference
-(ANTs' denoising is not the same in two runs of fMRIPrep's either), the brain, and FreeSurfer's errors, which are corrected (most of the distance is theirs: see above). The two reconstructions lie 0.09 mm (white surface) and 0.10 mm (outer surface) apart on average, 95 % within 0.3; on fsaverage the thickness correlates at r = 0.946 (0.17 mm on average), the depth at 0.996, the curvature at 0.978;
-97.8 % of the vertices have the same Desikan parcel, the parcels' thickness differs by 1.1 % (median); the structures' Dice is 0.95 on average. The runs' time courses on fsLR's cortex correlate at 0.88 to 0.89 with fMRIPrep's (median), against 0.90 to 0.91 when larmorprepx starts from fMRIPrep's reconstruction; below the cortex 0.996 to 0.999, in the T1w's space and in MNI's
-as before.
+**The whole command from the raw images, with its own reconstruction** is measured on all three heads, every file beside fMRIPrep's own spread, on a page of its own: [whole-runs.md](whole-runs.md). There the reconstruction is the clean room's, the default since 2026-12-30.
 
 **How far two reconstructions of fMRIPrep's own lie apart** is the number these need beside them. Two heads were recorded with 8 threads and with one, the same images and options: FreeSurfer had the T1w reference and the brain of the first, and larmorx's replica, which gives FreeSurfer's result to the last bit on that one, had those of the second (2026-12-29; `validation/investigations/larmorprepx-recon-all`,
 `reconstruct.py` with the run's name and `compare_heads.py`).
@@ -163,7 +162,7 @@ as before.
 | Parcels, vertices with the same | 97.6 % | 97.2 % | 97.8 % |
 
 So larmorprepx's reconstruction lies no further from fMRIPrep's than fMRIPrep's own two of one head do, in the heads measured (not the same head on both sides: ds000005 was recorded once). In ds002422 the two T1w references differ by 0.19 of 255 greys on average; the way parts in the balance of the intensities (`T1`: 1.5 greys) and the white matter's segmentation after it (557 and 617 ml). Four more
-reconstructions, with 2 and 8 threads, are being made.
+reconstructions, with 2 and 8 threads, have been made since: over the six pairs of each head the white surface lies 0.07 to 0.10 and 0.21 to 0.38 mm apart, the outer one 0.10 to 0.13 and 0.16 to 0.23, the structures' Dice is 0.92 to 0.95 and 0.83 to 0.89 ([whole-runs.md](whole-runs.md)).
 
 **The same command twice** (ds000005-sub-01 with its own reconstruction, 2026-12-28 and 29, another load on the computer): every image, surface, transform and table that both outputs hold has the same bytes, and FreeSurfer's 45 volumes and surfaces the same values (their tags hold the time). The JSON files were not compared: the second run's say more of the step that made a file.
 

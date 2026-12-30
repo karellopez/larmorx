@@ -55,7 +55,7 @@ part, `recon-all` included; the report has a page of its own ([report.md](report
 
 "Exact" means: given fMRIPrep's own input of the step, with `--upstream-defects reproduce`, the same voxels. "ANTs' threads" means: larmorx gives ANTs'
 one-thread result; fMRIPrep ran ANTs on 4 to 8 threads, where ANTs' own result changes with the thread count. The measured numbers are in
-[comparison.md](comparison.md).
+[comparison.md](comparison.md); whole runs, from the raw images to the last file, in [whole-runs.md](whole-runs.md).
 
 | Step (fMRIPrep's node) | Its settings | larmorprepx runs | Against fMRIPrep |
 |---|---|---|---|

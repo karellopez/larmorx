@@ -3055,3 +3055,12 @@ stop at the same 87 and ask about the same 108 entries.
 - TemplateFlow changes files under the same names: in December 2026 it replaced most of those that larmorprepx reads, one of them by another image (docs/findings/templateflow-versions.md). larmorx's table names one version of each for good, those that
   the comparisons with fMRIPrep were made with, by addresses that stay. A newer version is a planned step, measured first. `--templates <folder>` takes a folder's files as they are; a template outside the table comes through TemplateFlow's client.
 - The download program stays curl, wget or Python: a client of our own in pure Rust would need cryptography whose authors call it a pre-release without an audit (measured 2026-12-28: 2.0 MB more a program, 107 crates more).
+
+## 2026-12-30: first fMRIPrep's outputs and the ANTs clean rooms; the report later (the user)
+
+- The user: "I would like to work in all those points you described and also to develop the ANTs clean rooms. This will speed up larmorprepx. The only point I can to discuss later is how will we do the reports. But I would first want to match the outputs of fMRIPrep."
+- The ANTs clean rooms move from step 5 of the plan to now, beside the comparison with fMRIPrep; the order and the reasons: `docs/next-steps.md`, "What comes first now".
+- Why it pays: larmorprepx on ds002422 (2 threads, three functional runs, the reconstruction given) took 47 minutes, 1,422 s of them the two normalisations and 729 s the brain extraction; the whole command on ds000005 with the replica's `recon-all` 70 minutes, 2,609 s of them `recon-all`,
+  1,181 s those two steps. (Measured beside other work: first estimates.)
+- The report's pilot stays as it is until it is talked over; larmorprepx writes it only with `--report-pilot`.
+- The oracle's old files: 70 GB of the oracle-output cache (results not served since 2026-11-23) and eight folders of finished comparisons moved to the USB disk; the cache runs an original again where its result is not there, and the final validation brings them back first.

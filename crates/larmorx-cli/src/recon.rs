@@ -169,15 +169,17 @@ impl Workers {
 }
 
 impl Programs for Workers {
-    fn own(&self, mode: UpstreamDefects) -> Vec<Vec<u8>> {
-        let option: &[&str] = if mode.reproduce() {
-            &["--upstream-defects", "reproduce"]
-        } else {
-            &[]
-        };
-        let own = self.command.iter().map(|w| os_bytes(w));
-        let more = option.iter().chain(&WORDS).map(|w| w.as_bytes().to_vec());
-        own.chain(more).collect()
+    fn own(&self, mode: UpstreamDefects, threads: Option<usize>) -> Vec<Vec<u8>> {
+        let mut own: Vec<Vec<u8>> = self.command.iter().map(|w| os_bytes(w)).collect();
+        let mut add = |words: &[&str]| own.extend(words.iter().map(|w| w.as_bytes().to_vec()));
+        if let Some(n) = threads {
+            add(&["--n-threads", &n.to_string()]);
+        }
+        if mode.reproduce() {
+            add(&["--upstream-defects", "reproduce"]);
+        }
+        add(&WORDS);
+        own
     }
 
     fn has(&self, program: &str) -> bool {

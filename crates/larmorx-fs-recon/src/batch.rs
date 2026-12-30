@@ -60,7 +60,9 @@ pub(crate) fn submit(
         b"/bin/recon-all"
     ];
     let theirs = [&call[..], &[script], args, &[b"-no-sbatch".to_vec()]].concat();
-    let own = [&programs.own(p.mode())[..], args, &[b"-no-sbatch".to_vec()]].concat();
+    // (the job's own words say how many threads it takes: a queue may start it without this environment)
+    let own = programs.own(p.mode(), elsewhere(o, p.env.get("FS_OMP_NUM_THREADS")));
+    let own = [&own[..], args, &[b"-no-sbatch".to_vec()]].concat();
     let own: Line = own.iter().map(|w| quoted(w)).collect();
     call.push(text![b"--wrap=", own.join(&b' ')]);
     let shown = if p.mode().reproduce() {
@@ -91,6 +93,15 @@ pub(crate) fn submit(
             Stop::Exit(1)
         }
     }
+}
+
+/// The number of threads that the call's own flags do not say, where the environment (or `larmorx --n-threads`) does.
+fn elsewhere(o: &Options, env: Option<&[u8]>) -> Option<usize> {
+    if o.threads.is_some() || o.parallel {
+        return None;
+    }
+    let count = std::str::from_utf8(env?).ok()?.trim().parse().ok()?;
+    (count > 0).then_some(count)
 }
 
 /// When the call was made, for the name of the job's text: FreeSurfer's has the year, the month, the hour and the minute, and no day (FS-2454).

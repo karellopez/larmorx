@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The steps on the surfaces (`specs/recon-all.md` §9, 1 to 7).
 
-use larmorx_core::defects::FS_1832;
+use larmorx_core::defects::{FS_1832, FS_1834, FS_2458};
 use larmorx_fs_core::Stop;
 use larmorx_fs_core::files::path_of;
 
@@ -645,18 +645,28 @@ impl Stage<'_> {
             self.all(both)?;
         }
         if self.o.steps.has(Step::SurfReg) {
-            let kept = path_of(&self.at("scripts/expert-options")).exists();
-            if self.mode().reproduce() && kept {
-                self.p
-                    .note(&larmorx_core::defects::FS_1834, "FreeSurfer's end");
-                self.put(To::ERR, b"if: Expression Syntax.\n");
-                return Err(Stop::Exit(1));
+            let theirs = self.at("scripts/expert-options");
+            let kept = path_of(&theirs).exists();
+            if kept {
+                let end = self.mode().reproduce();
+                let told = if end {
+                    "FreeSurfer's end"
+                } else {
+                    "the registration gets the file"
+                };
+                self.p.note(&FS_1834, told);
+                if end {
+                    self.put(To::ERR, b"if: Expression Syntax.\n");
+                    return Err(Stop::Exit(1));
+                }
             }
             self.title(0, "Surf Reg ");
             if !self.o.dry {
-                let expert = path_of(&self.at("scripts/expert-options"))
-                    .exists()
-                    .then(|| words!["--expert", self.at("scripts/expert-options")]);
+                // (one dash: with FreeSurfer's two rca-surfreg does not know its option, FS-2458)
+                let expert = kept.then(|| words!["-expert", theirs]);
+                if kept {
+                    self.p.note(&FS_2458, "-expert, which rca-surfreg knows");
+                }
                 let line = words![
                     "rca-surfreg",
                     "--s",

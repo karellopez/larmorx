@@ -54,9 +54,10 @@ pub struct Used {
 
 /// Runs programs; two calls may be made at once.
 pub trait Programs: Sync {
-    /// The words that start this recon-all again from a shell, before the call's own arguments.
-    fn own(&self, mode: UpstreamDefects) -> Vec<Vec<u8>> {
-        let _ = mode;
+    /// The words that start this recon-all again from a shell, before the call's own arguments; `threads`: how many it is to take where those say
+    /// nothing.
+    fn own(&self, mode: UpstreamDefects, threads: Option<usize>) -> Vec<Vec<u8>> {
+        let _ = (mode, threads);
         vec![crate::NAME.as_bytes().to_vec()]
     }
 

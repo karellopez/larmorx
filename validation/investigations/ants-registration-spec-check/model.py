@@ -270,7 +270,9 @@ def mattes(f, m, masks, grid, n):
 def mean_squares(f, m, masks, grid, _):
     """Section 8.2."""
     valid = masks[0] & masks[1]
-    return ((f - m)[valid] ** 2).mean(), (np.where(valid, 2 * (f - m), 0))[..., None] * slope(m, grid)
+    return ((f - m)[valid] ** 2).mean(), (np.where(valid, 2 * (f - m), 0))[..., None] * slope(
+        m, grid
+    )
 
 
 def demons(f, m, masks, grid, _):
@@ -281,7 +283,54 @@ def demons(f, m, masks, grid, _):
     return (off[valid] ** 2).mean(), np.where(use, off / np.where(use, under, 1), 0)[..., None] * g
 
 
-METRICS = {"CC": cc, "Mattes": mattes, "MeanSquares": mean_squares, "Demons": demons}
+def joint_histogram(f, m, masks, grid, n, swapped=True):
+    """Section 8.2's MI2; ``swapped``: with ANTs' margins in each other's place (ITK-18)."""
+    valid = masks[0] & masks[1]
+    h = 1 / (n - 5)
+    a, b = (
+        (v[valid] - v[k].min()) / (v[k].max() - v[k].min())
+        for v, k in ((f, masks[0]), (m, masks[1]))
+    )
+    p = np.zeros((n, n))
+    np.add.at(p, tuple(np.floor(v / h + 2 + 0.5).astype(int) for v in (a, b)), 1)
+    p /= valid.sum()
+    w = [ive(0, 1.0)]
+    while w[0] + 2 * sum(w[1:]) < 1 - 0.01:
+        w.append(ive(len(w), 1.0))
+    w = np.array(w[:0:-1] + w) / (w[0] + 2 * sum(w[1:]))
+    reach = len(w) // 2
+    for axis in range(2):
+        at = [np.clip(np.arange(n) + k - reach, 0, n - 1) for k in range(len(w))]
+        p = sum(c * np.take(p, i, axis) for c, i in zip(w, at, strict=True))
+    pf, pm = p.sum(1), p.sum(0)
+    if swapped:
+        pf, pm = pm, pf
+    under = pf[:, None] * pm
+    use = (under > EPS) & (p / np.where(under > EPS, under, 1) > EPS)
+    value = -(p[use] * np.log(p[use] / under[use])).sum() / np.log(2)
+    place = lambda v: v / h + 2  # noqa: E731
+    table_at = lambda u, v: map_coordinates(p, [place(u), place(v)], order=1, mode="nearest")  # noqa: E731
+    margin_at = lambda v: map_coordinates(pm, [place(v)], order=1, mode="nearest")  # noqa: E731
+    low, high = np.clip(b - h / 2, h, 1), np.clip(b + h / 2, h, 1)
+    wide = np.where(high > low, high - low, np.inf)
+    here, there = table_at(a, b), margin_at(b)
+    d_here = (table_at(a, high) - table_at(a, low)) / wide
+    d_there = (margin_at(high) - margin_at(low)) / wide
+    fine = (here > 1e-16) & (there > 1e-16)
+    here, there = np.where(fine, here, 1), np.where(fine, there, 1)
+    pull = np.where(fine, np.log(2) * d_there * here / there - d_here * np.log(here / there), 0)
+    u = np.zeros((*f.shape, 3))
+    u[valid] = pull[:, None] * slope(m, grid)[valid]
+    return value, u
+
+
+METRICS = {
+    "MI2": joint_histogram,
+    "CC": cc,
+    "Mattes": mattes,
+    "MeanSquares": mean_squares,
+    "Demons": demons,
+}
 
 
 def convergence(values, window):
@@ -429,6 +478,8 @@ def main():
             levels=[(3, 3, 0)], step=0.1, vu=3, vt=0, masks=(fmask, mmask), stop=(1e-6, 3))),
         "mean-squares": (["-t", "SyN[0.1,3,0]", "-m", f"MeanSquares[{FIXED},{MOVING},1]", "-c", "[3,1e-6,3]", "-f", "3", "-s", "0vox"],
             dict(pairs=[("MeanSquares", 0, 1, *plain, mg)], levels=[(3, 3, 0)], step=0.1, vu=3, vt=0, stop=(1e-6, 3))),
+        "joint-histogram": (["-t", "SyN[0.1,3,0]", "-m", f"MI2[{FIXED},{MOVING},1,32]", "-c", "[3,1e-6,3]", "-f", "3", "-s", "0vox"],
+            dict(pairs=[("MI2", 32, 1, *plain, mg)], levels=[(3, 3, 0)], step=0.1, vu=3, vt=0, stop=(1e-6, 3))),
         "demons": (["-t", "SyN[0.1,3,0]", "-m", f"Demons[{FIXED},{MOVING},1]", "-c", "[3,1e-6,3]", "-f", "3", "-s", "0vox"],
             dict(pairs=[("Demons", 0, 1, *plain, mg)], levels=[(3, 3, 0)], step=0.1, vu=3, vt=0, stop=(1e-6, 3))),
     }  # fmt: skip
@@ -474,7 +525,10 @@ def linear(work, plain, fg, mg, start, r):
     value, _ = table(f[ok], m[ok], ranges, 32)
     print(f"linear: Mattes' value at the start {lines[0][0]:.12f} {value:.12f}")
     a, b = f[ok] - f[ok].mean(), m[ok] - m[ok].mean()
-    for name, own in (("GC", -((a @ b) ** 2) / (a @ a) / (b @ b)), ("MeanSquares", ((f - m)[ok] ** 2).mean())):
+    for name, own in (
+        ("GC", -((a @ b) ** 2) / (a @ a) / (b @ b)),
+        ("MeanSquares", ((f - m)[ok] ** 2).mean()),
+    ):
         their = ants(work, [*r, *[w.replace("Mattes", name).replace("[30,", "[1,") for w in words]])
         print(f"   {name}'s value at the start {their[0][0]:.12f} {own:.12f}")
     seen = [v for v, _ in lines]

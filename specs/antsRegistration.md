@@ -334,7 +334,11 @@ In the notation of 4.7 (the update vector for the pair (`f`, `m`)); a linear sta
 | `MeanSquares` | the mean of `(f - m)²` | `2 (f - m) ∇m` |
 | `Demons` (SyN and the other fields only) | the mean of `(f - m)²` | `(f - m) ∇f / (|∇f|² + (f - m)²/k)`, `k` the mean of the squared voxel sizes; 0 where `|f - m| < 0.001` or the denominator is below 1e-9. **The gradient is the first image's.** |
 | `GC` | `-(Σ f̂ m̂)²/(Σ f̂² Σ m̂²)`, means over all valid points taken off | `2a/(bc) (f̂ - (a/c) m̂) ∇m` with the three sums `a`, `b`, `c`. (With a displacement field ANTs puts every vector into the first voxel: ITK-30, corrected.) |
-| `MI2` | the joint histogram (`n` bins, spacing `1/(n-5)`, two bins of margin; each pair counts in its nearest bin) smoothed by the discrete Gaussian of variance 1 (error 0.01); `-Σ p log2(p/(p_F p_M))` | not yet written. (ANTs swaps the margins: ITK-18, corrected.) |
+| `MI2` | `-Σ p log2(p/(p_F p_M))` over a smoothed joint histogram, below | below |
+
+**`MI2`.** With `n` bins, `h = 1/(n - 5)`; each image's value is taken as `a = (v - min)/(max - min)` (range: the whole image, or inside its mask) and lies at `a/h + 2` bins. Each valid pair counts 1 in its nearest cell; the table is divided by the number of pairs and smoothed along both axes by the discrete Gaussian of variance 1 cut at
+an error of 0.01 (seven weights, the edge cells going on). `p_F`, `p_M` its margins; cells count where `p_F p_M > ε` and `p/(p_F p_M) > ε`. Update: read `P` = the table at (`a`, `b`) and `Q` = `p_M` at `b` by linear interpolation; `P'`, `Q'` their differences along the moving axis between `b + h/2` and `b - h/2`, both ends kept in `[h, 1]`, divided by the distance; then
+`u(x) = (ln 2 · Q' P/Q - P' ln(P/Q)) ∇m(x)`, 0 where `P` or `Q` is below 1e-16. (**observed**: the model meets ANTs within 1e-6 mm with ITK-18's exchanged margins; the corrected ones are the default.)
 
 `Mattes` and `MI` are one metric. In a linear stage `Demons` throws (`The moving transform must be a displacement field transform`) and ANTs goes on without the stage, status 0 (**observed**): ANTS-49, by default an error, status 1.
 
@@ -368,7 +372,9 @@ A SyN stage's level with 0 iterations is passed: its maps are carried to its gri
 ANTs' counting does; `1000x0` in section 1's T1w-to-EPI call therefore makes one step at full size). FREE by default, as ANTs under `reproduce`.
 
 ### 8.5 The other transforms
-Not yet written (the next relay): `Translation`, `Similarity`, `CompositeAffine`; `BSplineSyN` (SyN with the two smoothings done by B-spline fits), `GaussianDisplacementField`, `BSplineDisplacementField`, `BSpline`, `Exponential`, `BSplineExponential`, `TimeVaryingVelocityField`, `TimeVaryingBSplineVelocityField`. The point-set metrics
+**`Translation`**: `y = x + t`, three parameters. **`Similarity`**: a rotation and one scale about `c`, and a translation. **`CompositeAffine`**: an affine written as rotation, scales and shears about `c`: the same maps as `Affine`. All searched as in 4.5 (the coordinates FREE), all collapsed into `0GenericAffine.mat`.
+
+Not yet written (the next relay): `BSplineSyN` (SyN with the two smoothings done by B-spline fits), `GaussianDisplacementField`, `BSplineDisplacementField`, `BSpline`, `Exponential`, `BSplineExponential`, `TimeVaryingVelocityField`, `TimeVaryingBSplineVelocityField`. The point-set metrics
 `ICP`, `PSE`, `JHCT`, `IGDM`: the same.
 
 ### 8.6 The interpolations of the warped images
@@ -396,7 +402,7 @@ A clean room gives the default column. `reproduce` is the replica's (`--implemen
 
 1. **May the clean room call larmorx's own readers and writers** (NIfTI, `.mat`, `.h5`, the interpolations of `antsApplyTransforms`), which are ports of ITK's, as a library through their documented interface, without reading their source? The licence allows it (ITK and ANTs are Apache-2.0); the
    method of the clean room is the orchestrator's to decide. The spec writer's advice: yes for files and for the warped image, no for anything of section 4.
-2. Not yet in this specification: 8.2's `MI2`, 8.5, 8.6, the 2D and 4D particulars, the exact text of ANTs' help.
+2. Not yet in this specification: 8.5's deformable transforms and point-set metrics, 8.6, the 2D and 4D particulars, the exact text of ANTs' help.
 
-**How the mathematics was checked.** The spec writer's model of sections 4.1 to 4.9 and 8.2, written from this text, meets ANTs on small images: seven SyN calls (CC, Mattes, mean squares, Demons, two metrics with masks, weights per axis, two levels) with every vector of the forward and inverse fields within 1e-5 mm, the values within 3e-8, the
+**How the mathematics was checked.** The spec writer's model of sections 4.1 to 4.9 and 8.2, written from this text, meets ANTs on small images: eight SyN calls (CC, Mattes, mean squares, Demons, `MI2`, two metrics with masks, weights per axis, two levels) with every vector of the forward and inverse fields within 1e-5 mm, the values within 3e-8, the
 stop rule within 1e-7; Mattes', GC's and the mean squares' values of a linear stage within 3e-8.

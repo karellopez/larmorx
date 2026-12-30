@@ -69,6 +69,11 @@ learns from black-box runs goes back into the spec, marked (observed). The model
 [specs/3dTshift.md](../specs/3dTshift.md) and [specs/mcflirt.md](../specs/mcflirt.md); the
 record of what the implementer used is [crates/larmorx-afni/PROVENANCE.md](../crates/larmorx-afni/PROVENANCE.md).
 
+**The clean rooms of ANTs' programs** (the user, 2026-12-30): ANTs and ITK are Apache-2.0 and stay open to every other agent, but the implementer
+of an ANTs clean room (`crates/larmorx-ants-cleanroom/`) opens neither their source, wherever a copy lies, nor larmorx's exact ports of them
+(`crates/larmorx-ants`, `-registration`, `-transform`, `-image`, `-interp`); it works from the specification, the papers, ANTs' help and wiki, and
+black-box runs. The audit's rule R20 proves it; it counts for these clean rooms only.
+
 **Searching is opening** (2026-10-30): a clean-room implementer never searches a file that holds
 restricted sections as a whole (`grep` over `docs/findings/upstream-defects.md` prints lines of the
 sections marked †): read the register's summary table by its line range only, and search only the

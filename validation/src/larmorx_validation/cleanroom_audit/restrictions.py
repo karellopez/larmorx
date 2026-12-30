@@ -188,6 +188,16 @@ RULES: dict[str, Rule] = {
             "decision log 2026-11-12 (FreeSurfer's borrowed pieces: each gets a clean room); "
             "docs/freesurfer/third-party.md",
         ),
+        Rule(
+            "R20",
+            "ANTs' and ITK's source and larmorx's exact ports of them (crates larmorx-ants, -registration, "
+            "-transform, -image, -interp), for the clean rooms of ANTs' programs only: their licence (Apache-2.0) "
+            "leaves them open to every other agent",
+            "ANTs",
+            DAY_ONE,
+            "2026-12-30T10:50:00+01:00",
+            'decision log 2026-12-30 (the ANTs clean rooms; the user: "Yes, add it")',
+        ),
     )
 }
 
@@ -226,6 +236,7 @@ PROBE_FAMILIES = {
     "nlohmann-to-chars": None,
 }
 
+#: (crates/larmorx-ants-cleanroom/ joins with its first commit: the test wants a crate that exists.)
 #: The clean-room crates (the originals' code; relay 2 adds the clean-room parts of other crates).
 CLEANROOM_CRATES = (
     "crates/larmorx-afni/",
@@ -268,6 +279,21 @@ PERMISSIVE_DIRS = (
 )
 PERMISSIVE_TAGS = ("ANTs-", "ITK-", "ITKAdaptiveDenoising", "core-math", "numpy-", "scipy-")
 PERMISSIVE_TAGS += ("OpenBLAS-", "nitransforms-")
+
+#: ANTs' and ITK's source wherever a copy lies, and larmorx's exact ports of them (R20). Open to every agent but the
+#: writers of ANTs' clean rooms, so an access keeps its usual category; :func:`closed_to_ants` tells the verdicts.
+ANTS_SOURCE = re.compile(
+    r"(^|/)(ANTs|ITK|ITKv?[0-9][^/]*|ITK-[^/]*|ANTs-[^/]*|ITKAdaptiveDenoising[^/]*|InsightToolkit[^/]*|"
+    r"ants-[0-9.]+-src[^/]*|itk-[0-9.]+[^/]*)/|"
+    r"(^|/)freesurfer[^/]*/(.*/)?(Ants[A-Za-z0-9]+Fs|itkutils|itkio)/"  # FreeSurfer's copies of both
+)
+ANTS_PORTS = re.compile(r"(^|/)crates/larmorx-(ants|registration|transform|image|interp)/")
+ANTS_METADATA = re.compile(r"/(Cargo\.(toml|lock)|LICENSE[^/]*|NOTICE[^/]*)$")
+ANTS_URLS = re.compile(
+    r"^https?://((www\.)?github\.com/(ANTsX/ANTs|InsightSoftwareConsortium/ITK[^/]*)/(blob|tree|raw|commit)/|"
+    r"raw\.githubusercontent\.com/(ANTsX/ANTs|InsightSoftwareConsortium/)|"
+    r"([a-z.]+\.)?itk\.org/.*_source\.html)"
+)
 
 #: The recordings' blobs (record/blobs/<2 hex>/<sha256>) that hold FreeSurfer's own text: recon-all's configuration
 #: (scripts/recon-config.yaml; recon-all.local-copy is never recorded), classic and v8. Listed by
@@ -577,6 +603,18 @@ def restricted(rule: str, family: str | None, op: str, rel: str) -> Class:
     if op == "mention":
         return Class("restricted-mention", rule, family)
     return Class("restricted", rule, family)
+
+
+def closed_to_ants(area: str, rel: str, op: str) -> Class | None:
+    """What an access is to a writer of an ANTs clean room (R20), or None where it is open to them
+    too. Running ANTs, or larmorx's port of it, is a black-box run and stays open."""
+    if area == "url":
+        return Class("restricted", "R20", "ANTs") if ANTS_URLS.search(rel) else None
+    if not (ANTS_SOURCE.search(rel) or ANTS_PORTS.search(rel)) or ANTS_METADATA.search("/" + rel):
+        return None
+    if op in RUN_OPS and re.search(r"/bin/[^/]+$", rel):
+        return None
+    return restricted("R20", "ANTs", op, rel)
 
 
 def _classify_repo(rel: str, op: str) -> Class:

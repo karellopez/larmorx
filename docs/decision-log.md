@@ -3064,3 +3064,6 @@ stop at the same 87 and ask about the same 108 entries.
   1,181 s those two steps. (Measured beside other work: first estimates.)
 - The report's pilot stays as it is until it is talked over; larmorprepx writes it only with `--report-pilot`.
 - The oracle's old files: 70 GB of the oracle-output cache (results not served since 2026-11-23) and eight folders of finished comparisons moved to the USB disk; the cache runs an original again where its result is not there, and the final validation brings them back first.
+- **The audit and ANTs** (the user, asked for a recommendation first: "Yes, add it"): the clean-room audit closes ANTs' and ITK's source and larmorx's exact ports of them to the implementers of ANTs' clean rooms, and to nobody else (rule R20). Checked before it went in: the audit run over every
+  existing record with the old and the new tool gives the same verdict and the same findings for all 40 clean rooms; on the same records the rule recognises the agents that ported ANTs.
+- FreeSurfer's `AntsN4BiasFieldCorrectionFs` and `AntsDenoiseImageFs` have clean rooms whose filters are larmorx's port of ITK's (`larmorx-image`): they are no start for the clean rooms of ANTs' `N4BiasFieldCorrection` and `DenoiseImage`, which begin at nothing.

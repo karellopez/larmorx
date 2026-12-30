@@ -40,6 +40,8 @@ from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path
 
+from larmorx_validation.cleanroom_audit.restrictions import closed_to_ants, in_force
+
 # --- the clean-room code -----------------------------------------------------------------------
 
 #: The clean-room files of crates that are not clean-room crates (larmorx-core's glibc bits from
@@ -60,6 +62,7 @@ CORE_DIRS = {
     "crates/larmorx-core/src/glibc_qsort/": ("GNU", "glibc_qsort"),
 }
 CLEANROOM_PATHS = (
+    "crates/larmorx-ants-cleanroom",
     "crates/larmorx-afni",
     "crates/larmorx-mri",
     "crates/larmorx-fsl",
@@ -97,6 +100,7 @@ FSL_TOOLS = (
 )
 #: What each tool is the clean-room original of (the public summary's names).
 TOOL_NAMES = {
+    ("ANTs", "ants"): "ANTs' programs (larmorx-ants-cleanroom)",
     ("AFNI", "tshift"): "3dTshift",
     ("AFNI", "automask"): "3dAutomask",
     ("AFNI", "unifize"): "3dUnifize",
@@ -192,6 +196,8 @@ def tool_of(rel: str) -> tuple[str, str] | None:
     for d, tool in CORE_DIRS.items():
         if rel.startswith(d):
             return tool
+    if rel == "crates/larmorx-ants-cleanroom" or rel.startswith("crates/larmorx-ants-cleanroom/"):
+        return ("ANTs", "ants")
     if rel == "crates/larmorx-fs-core" or rel.startswith("crates/larmorx-fs-core/"):
         return ("FreeSurfer", "fs-core")
     if rel.startswith(("crates/larmorx-fs-atlas/src/em/", "crates/larmorx-fs-atlas/tests/em_")):
@@ -851,6 +857,9 @@ def run(scan: Path, repo: Path) -> dict:
     edits: dict[str, list[dict]] = collections.defaultdict(list)
     restricted: dict[str, list[dict]] = collections.defaultdict(list)
     register: dict[str, list[dict]] = collections.defaultdict(list)
+    ants: dict[str, list[dict]] = collections.defaultdict(
+        list
+    )  # R20: counts for ANTs' clean rooms only
     brief_reads: dict[str, dict] = {}
     brief_dep: dict[str, list[dict]] = collections.defaultdict(list)
     case_first_writer: dict[str, str] = {}
@@ -875,6 +884,12 @@ def run(scan: Path, repo: Path) -> dict:
                 keep = {k: r.get(k) for k in KEEP}
                 keep["command"] = (r.get("command") or "")[:2000]
                 restricted[key].append(keep)
+            if closed := closed_to_ants(str(r.get("area") or ""), rel, r["op"]):
+                keep = {k: r.get(k) for k in KEEP}
+                keep |= {"category": closed.category, "rule": closed.rule, "family": closed.family}
+                keep["in_force"], keep["named"] = in_force(closed, rel, r["ts"])
+                keep["command"] = (r.get("command") or "")[:2000]
+                ants[key].append(keep)
             if (
                 r.get("area") == "larmorx"
                 and r["op"] in ("write", "edit")
@@ -952,6 +967,8 @@ def run(scan: Path, repo: Path) -> dict:
                         "line": makers[h]["line"],
                     }
                 )
+    for key in {k for k, tool in touches if tool[0] == "ANTs"}:  # nobody else's record changes
+        restricted[key] = sorted(restricted[key] + ants[key], key=lambda r: r["ts"])
     # The register's restricted-only lines, and what each clean-room toucher's outputs showed.
     reg = register_lines(register_versions(repo))
     touchers = {k for k, _ in touches}

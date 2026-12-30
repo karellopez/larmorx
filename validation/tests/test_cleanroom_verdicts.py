@@ -57,6 +57,8 @@ WT = f"{WS}/larmorx/.claude/worktrees/agent-a1"
         ("crates/larmorx-fs-surfaces/src/lib.rs", ("FreeSurfer", "fs-surfaces")),
         ("crates/larmorx-fs-topology/src/lib.rs", ("FreeSurfer", "fs-topology")),
         ("crates/larmorx-workbench/src/gifti.rs", ("Workbench", "commands")),
+        ("crates/larmorx-ants-cleanroom/src/syn/update.rs", ("ANTs", "ants")),
+        ("crates/larmorx-ants/src/registration/mod.rs", None),
         ("crates-gpl/larmorx-gpl-tedana/src/decay.rs", None),
         ("crates/larmorx-core/src/math/sincos_glibc_tables.rs", ("GNU", "sincos_glibc")),
         ("crates/larmorx-core/src/math/sincosf_glibc.rs", None),  # Arm's MIT code, a replica
@@ -575,3 +577,49 @@ def test_a_commit_at_the_end_of_a_long_command_is_read(tmp_path):
     f.write_text(json.dumps(line) + "\n", encoding="utf-8")
     (got,) = vd.git_commands([{"key": "s/agent-a1", "bytes": 1, "path": str(f)}])
     assert "the last line" in got["command"]
+
+
+@pytest.mark.parametrize(
+    ("area", "rel", "op", "closed"),
+    [
+        ("workspace", "tags/ANTs-v2.6.5/Examples/antsRegistration.cxx", "read", True),
+        ("workspace", "tags/ITK-v5.4.5/Modules/Core/Common/include/itkMath.h", "read", True),
+        ("workspace", "tags/ITKAdaptiveDenoising/include/x.hxx", "search-hit", True),
+        ("workspace", "ANTs/Examples/antsAI.cxx", "read", True),
+        ("workspace", "oracles/ants-2.6.5-src/itk-build/x.h", "read", True),
+        ("workspace", "tags/freesurfer-8.2.0/AntsN4BiasFieldCorrectionFs/x.cpp", "read", True),
+        ("scratch", "s/x/ants-specs-1/clone/crates/larmorx-registration/src/syn.rs", "read", True),
+        ("larmorx", "crates/larmorx-ants/src/n4_bias_field_correction.rs", "read", True),
+        ("larmorx", "crates/larmorx-image/src/n4.rs", "diff-shown", True),
+        ("url", "https://github.com/ANTsX/ANTs/blob/master/Examples/antsAI.cxx", "web", True),
+        ("url", "https://itk.org/Doxygen/html/itkMath_8h_source.html", "web", True),
+        # open to them: the program itself, its manual, our file formats, the specification, licences
+        ("workspace", "oracles/ants-2.6.5/bin/antsRegistration", "exec", False),
+        (
+            "url",
+            "https://github.com/ANTsX/ANTs/wiki/Anatomy-of-an-antsRegistration-call",
+            "web",
+            False,
+        ),
+        ("larmorx", "crates/larmorx-io/src/lib.rs", "read", False),
+        ("larmorx", "crates/larmorx-ants/Cargo.toml", "read", False),
+        ("larmorx", "crates/larmorx-ants-cleanroom/src/lib.rs", "read", False),
+        ("larmorx", "specs/antsRegistration.md", "read", False),
+    ],
+)
+def test_ants_is_closed_to_ants_clean_rooms(area, rel, op, closed):
+    cls = rs.closed_to_ants(area, rel, op)
+    assert (cls is not None) == closed
+    if closed:
+        assert (cls.rule, cls.family) == ("R20", "ANTs")
+        r = {"category": cls.category, "rule": "R20", "family": "ANTs", "op": op, "in_force": True}
+        assert vd.judge(r, "ANTs", {}, vd.part_kind).relevant
+        assert not vd.judge(r, "FreeSurfer", {}, vd.part_kind).relevant  # open to every other agent
+
+
+def test_ants_source_keeps_its_open_category():
+    """What the scan writes for ANTs' source is as before: only the verdict on an ANTs clean room asks."""
+    loc = rs.locate(f"{WS}/tags/ANTs-v2.6.5/Examples/antsAI.cxx", CTX)
+    assert rs.classify(loc, "read").category == "permissive-source"
+    loc = rs.locate(f"{WS}/larmorx/crates/larmorx-ants/src/ai.rs", CTX)
+    assert rs.classify(loc, "read").category == "repo"

@@ -295,8 +295,16 @@ def local_correlation(x: np.ndarray, y: np.ndarray, inside: np.ndarray, box: int
     return float((xy[varies] ** 2 / (xx[varies] * yy[varies])).mean())
 
 
+def template(name: str) -> Path:
+    """A file of the template at 2 mm (the test-data catalog's)."""
+    import larmorx_testdata as td
+
+    space = "tpl-MNI152NLin2009cAsym"
+    return Path(td.get(f"templateflow/{space}/{space}_res-02_{name}.nii.gz"))
+
+
 def laid(case: str, folder: Path) -> tuple[dict[str, float], dict[str, np.ndarray]]:
-    """What a normalisation does to the head: fMRIPrep's own T1w and tissues laid on the template."""
+    """What a normalisation does to the head: fMRIPrep's own T1w and tissues laid on the template at 2 mm."""
     from larmorx import ants
     from larmorx.pipelines.larmorprepx._images import read
 
@@ -304,8 +312,8 @@ def laid(case: str, folder: Path) -> tuple[dict[str, float], dict[str, np.ndarra
     if kind != "norm":
         return {}, {}
     files, invert, _, _ = outputs(case, folder)
-    head = Path(f"{TEMPLATE}_T1w.nii.gz")
-    inside = np.asarray(read(Path(f"{TEMPLATE}_desc-brain_mask.nii.gz")).data) > 0
+    head = template("T1w")
+    inside = np.asarray(read(template("desc-brain_mask")).data) > 0
 
     def lay(path: Path) -> np.ndarray:
         got = ants.apply_transforms(path, head, [str(f) for f in files], invert=invert, n_threads=4)
@@ -314,16 +322,16 @@ def laid(case: str, folder: Path) -> tuple[dict[str, float], dict[str, np.ndarra
     tissues, facts = {}, {}
     for name in ("GM", "WM", "CSF"):
         mine = lay(derivative(run, f"anat/*_label-{name}_probseg.nii.gz")) > 0.5
-        theirs = np.asarray(read(Path(f"{TEMPLATE}_label-{name}_probseg.nii.gz")).data) > 0.5
+        theirs = np.asarray(read(template(f"label-{name}_probseg")).data) > 0.5
         tissues[name] = np.packbits(mine)
         facts[f"dice_template_{name}"] = float(
             2 * (mine & theirs).sum() / (mine.sum() + theirs.sum())
         )
     t1w = lay(derivative(run, "anat/*_desc-preproc_T1w.nii.gz"))
-    template = np.asarray(read(head).data, np.float32)
+    theirs = np.asarray(read(head).data, np.float32)
     brain = lay(derivative(run, "anat/*_desc-brain_mask.nii.gz")) > 0.5
     facts["dice_template_brain"] = float(2 * (brain & inside).sum() / (brain.sum() + inside.sum()))
-    facts["local_correlation"] = local_correlation(t1w * brain, template * inside, inside)
+    facts["local_correlation"] = local_correlation(t1w * brain, theirs * inside, inside)
     return facts, tissues
 
 

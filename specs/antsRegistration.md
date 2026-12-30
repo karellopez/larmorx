@@ -184,10 +184,15 @@ evaluation of the value). At the end the parameters with the best value seen are
 5. **Scaling**: multiplied so that the longest vector is `δ` voxels long (`δ` the gradient step, each component divided by that axis's spacing for the length). **MUST**: this is what keeps the maps smooth and what the iteration counts are made for.
 6. **Composition**: `φ_F ← (id + u_F) ∘ φ_F`: the new displacement at `x` is `w(x) + u_F(x + w(x))`, `w` the old one (trilinear; 0 outside the grid). The same for `M`.
 7. **Smoothing the total**: the displacement of each map smoothed as in 4 with `v_t` (0 in the head's calls: nothing; 10 and 0.5 in the distortion's).
-8. **Inverses**: `φ_F⁻¹` found from `φ_F`, starting at the last inverse, then `φ_F` found again as the inverse of `φ_F⁻¹`, starting at itself; the same for `M`. The fixed point: `e(x) = v(x) + w(x + v(x))` is the error of the inverse displacement `v`; `v ← v - τ e`, `τ` = 0.75 in the first pass and 0.5 after,
-   vectors of `e` longer than `τ` times the longest shortened to that; faces 0; ended when the longest error is at most 0.1 voxel **or** the mean error at most 0.001 voxel, at most 20 passes.
-   **This is more than a way to invert: it damps the step.** The first error is the new update itself, `δ` = 0.1 voxel at its longest, so the search ends after one or two passes, the inverse takes up only a part of the update, and the second inversion gives that part back to the map. (At `δ` = 0.1 the
-   first test is a tie that the last digit decides, **observed**.) How the inverse is found is FREE; how much of each update survives moves the result: 6.3 gives the measured effect of an exact inverse.
+8. **The two inversions. MUST, exactly as described: they are not a way to compute an inverse but the part of the method that keeps the maps from folding.** First `v` = `φ_F⁻¹` is brought towards the inverse of the new `φ_F`, starting at the last iteration's inverse; then `φ_F` itself is replaced by the
+   result of the same search for the inverse of the new `φ_F⁻¹`, starting at `φ_F`. The same for `M`. One pass of the search for the inverse `v` of a displacement `w`:
+   - the error everywhere: `e(x) = v(x) + w(x + v(x))` (trilinear, 0 outside the grid), its length `|e|` in voxels, the largest `e_max` and the mean `e_mean` over the whole grid;
+   - `v ← v - τ e'`, `e'` = `e` with vectors longer than `τ e_max` shortened to that length; `τ` = 0.75 in the first pass, 0.5 in the later ones; the grid's faces set to 0;
+   - after the pass: end when `e_max ≤ 0.1` **or** `e_mean ≤ 0.001`, `e` being the error measured **before** this pass; else another, at most 20.
+
+   The first error is about the new update itself, whose longest vector is `δ` = 0.1 voxel, and mean errors are mostly below 0.001: so the searches end after 1 to 2 passes (**measured**, 20 iterations at full size, a child's head: 21, 31, 22 and 30 passes for the four searches), far from an exact inverse. Each iteration's update enters the inverse
+   by about three quarters, and the second search takes the rest out of the map again. What happens otherwise (**measured**, 6.3): with the second search left out the maps fold in 800 to 10,000 voxels and end 2.5 to 4.5 mm away; with both searches carried to exactness they end 0.25 to 0.43 mm away, smoother and with a lower correlation.
+   (The gradient step is read in single precision: in double 0.1 is then 0.1000000015, above the limit, and a first search never ends after its first pass because of it, **observed**; with `--float 1` this first comparison is a tie that rounding decides.)
 
 **The next level**: all four displacement fields are read by trilinear interpolation at the points of the new grid (0 outside the old one).
 

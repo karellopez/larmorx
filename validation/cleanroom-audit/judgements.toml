@@ -1526,7 +1526,7 @@ judgement = "no slip: not a clean-room implementer; it has written no clean-room
 "FreeSurfer/ranlux" = "clean: written from specs/ranlux.md and black-box runs of FreeSurfer's functions and mri_volsynth; the replica workspace's file names and build caches seen in build output only; a slip declared by the implementer (larmorx-core's provenance lines on VXL's generator and POSIX's drand48, which name how FreeSurfer calls them) unrelated to RANLUX"
 "FreeSurfer/cubic_spline" = "clean: written from specs/burkardt-spline.md and black-box runs of FreeSurfer's spline; the replica workspace's file names and build caches seen in build output only"
 "FreeSurfer/fs-core" = "clean: FreeSurfer's core services, mathematics and volume structure, written from specs/freesurfer-core.md, specs/freesurfer-maths.md and specs/freesurfer-mri.md and black-box runs of FreeSurfer's compiled functions (the prebuilt probes), FreeSurfer 8.2.0's official programs and the C library; no content of FreeSurfer's source, the replica or a document written from the source seen; reads beyond the briefs only of another family's generic C (the AArch64 NaN emulation's build line and two README rows in FSL's mcflirt probe folder) and a count of the maths probe folder's lines, judged no contamination; one scanner false positive (its own files)"
-"FreeSurfer/mri_ca_register" = "clean: FreeSurfer's mri_ca_register written as one whole program (the program-level clean room the user decided on 2026-12-10, a trial) from specs/freesurfer-mri-ca-register.md, the open comparison tool and black-box runs of FreeSurfer 8.2.0's official programs; no content of FreeSurfer's source, of the replica (track A's fs.gca and its probe) or of a document written from the source seen; two slips declared by the implementer, neither of restricted content: a search printed one line of the defect register (FS-1401's row, which the spec states in behaviour terms) and a line naming track A's relay, and a process listing printed the command lines of track A's running probe (names only); in relay 47 (2026-12-27) two more, after the last program code of that relay was committed: a search printed names of source files with line counts from a closed folder, and one row of the defects' register about another program; that implementer wrote no program code afterwards and a fresh one goes on (relays 48 and 49, 2026-12-27 and 28: the program's last options, its random testing)"
+"FreeSurfer/mri_ca_register" = "clean: FreeSurfer's mri_ca_register written as one whole program (the program-level clean room the user decided on 2026-12-10, a trial) from specs/freesurfer-mri-ca-register.md, the open comparison tool and black-box runs of FreeSurfer 8.2.0's official programs; no content of FreeSurfer's source, of the replica (track A's fs.gca and its probe) or of a document written from the source seen; two slips declared by the implementer, neither of restricted content: a search printed one line of the defect register (FS-1401's row, which the spec states in behaviour terms) and a line naming track A's relay, and a process listing printed the command lines of track A's running probe (names only); in relay 47 (2026-12-27) two more, after the last program code of that relay was committed: a search printed names of source files with line counts from a closed folder, and one row of the defects' register about another program; that implementer wrote no program code afterwards and fresh ones go on (relays 48 to 51, 2026-12-27 to 30: the program's last options, its random testing, the arithmetic exact with reproduce and quick by default)"
 "FreeSurfer/mri_em_register" = "clean: FreeSurfer's mri_em_register written as one whole program by one implementer in one relay (2026-12-23) from specs/freesurfer-mri-em-register.md and specs/mri_em_register.md, the open comparison tool and black-box runs of FreeSurfer 8.2.0's official program; its implementer made no restricted access and declared no slip; no content of FreeSurfer's source, of the replica (track C's) or of a document written from the source seen"
 "FreeSurfer/mri_ca_label" = "clean: FreeSurfer's mri_ca_label written as one whole program by the second clean-room chain (2026-12-23; its rarer options and several inputs in relays 43 to 46, 2026-12-24 and 25) from specs/mri_ca_label.md, the open comparison tool and black-box runs of FreeSurfer 8.2.0's official program; no content of FreeSurfer's source, of the replica or of a document written from the source seen; one slip declared: a search printed the notice of a closed page, nothing of its content"
 "FreeSurfer/mri_ca_normalize" = "clean: FreeSurfer's mri_ca_normalize written as one whole program by one implementer in one relay (the second chain's relay 44, 2026-12-24) from specs/mri_ca_normalize.md, the open comparison tool and black-box runs of FreeSurfer 8.2.0's official program; no content of FreeSurfer's source, of the replica or of a document written from the source seen"
@@ -1539,7 +1539,7 @@ judgement = "no slip: not a clean-room implementer; it has written no clean-room
 "FreeSurfer/fs-surfaces" = "clean: FreeSurfer's surface programs (mris_inflate, mris_sphere, mris_register, mris_place_surface, mris_autodet_gwstats, mris_curvature, mris_smooth, mris_anatomical_stats, mris_expand and mris_remesh), by the library clean room's chain (its relays 10 to 17, 2026-12-23 to 28) and the fifth chain (relays 1 to 8, to 2026-12-29) from specs/freesurfer-mris-inflate.md, specs/mris_inflate.md and their like, the crate larmorx-fs-surf and black-box runs of FreeSurfer 8.2.0's official programs; no content of FreeSurfer's source or of the replicas seen; the spec writer's answers in the chain's notes were read whole by the orchestrator: behaviour and pointers into the specifications only"
 "FreeSurfer/fs-measures" = "clean: FreeSurfer's programs of the ribbon, the labels and the tables (mris_volmask, mri_label2label, mri_surf2volseg, mris_label2annot, mris_jacobian, mri_brainvol_stats, mrisp_paint, mris_curvature_stats and mris_convert), by the eighth clean-room chain (relays 1 to 6, 2026-12-25 to 28) from the behaviour specs of the same names, the library's specs and black-box runs of the official programs; no content of FreeSurfer's source or of the replica seen; two declared slips: three one-line rows of the defects' register (FS-1697 to FS-1699) printed by a search, after the code they speak of was written, and two rows of its own defects (FS-2430, FS-2431)"
 "FreeSurfer/fs-scripts" = "clean: FreeSurfer's shell scripts of recon-all as programs of one process (rca-surfreg, label-cortex, mri_mergelabels, seg2cc, mergeseg, fscalc, make_upright, longmc, rca-base-init, rca-long-tp-init, vertexvol, pctsurfcon, defect2seg and the small ones they need), by the ninth clean-room chain (relays 1 to 5 and a short repair of three points, 2026-12-27 to 29) from the behaviour specs of the same names, the other clean rooms' crates and black-box runs of FreeSurfer 8.2.0's official scripts, which are text files and were run, never opened; no content of FreeSurfer's source or of the replicas seen; slips, none with weight: a search passed over closed folders and printed names of files only, another's pattern took in the replica of another family (AFNI's) and left its lines out of what was printed; the calls listed below"
-"FreeSurfer/fs-recon" = "clean: FreeSurfer's recon-all itself, the classic stream with its base and longitudinal parts, as a program that starts larmorx's own programs, by the eighth clean-room chain (relays 7 and 8, 2026-12-29) from specs/recon-all.md and specs/recon-all-steps.md, the other clean rooms' crates and black-box runs of FreeSurfer 8.2.0's official script, which is a text file and was run, never opened (its copies in the recorded subjects neither); the text of its -help is the one it prints; no content of FreeSurfer's source or of the replica seen; one declared slip: a list of commits showed the titles of other tracks' commits"
+"FreeSurfer/fs-recon" = "clean: FreeSurfer's recon-all itself, the classic stream with its base and longitudinal parts, as a program that starts larmorx's own programs, by the eighth clean-room chain (relays 7 to 10, 2026-12-29 and 30) from specs/recon-all.md and specs/recon-all-steps.md, the other clean rooms' crates and black-box runs of FreeSurfer 8.2.0's official script, which is a text file and was run, never opened (its copies in the recorded subjects neither); the text of its -help is the one it prints; no content of FreeSurfer's source or of the replica seen; two declared slips: a list of commits showed the titles of other tracks' commits; and in relay 9 the official script was run with -verbose, which the specification called without any effect: its shell then prints the script itself, of which the implementer saw three control words (the ends of a loop and of a switch), deleted the answers unread and closed the option in its tool"
 "Workbench/commands" = "clean: the commands of Connectome Workbench's wb_command (the thirteen that fMRIPrep has interfaces for), by one chain (relays 1 to 3, 2026-12-23 to 25) from specs/wb-*.md and black-box runs of the official program 2.2.1; no content of Workbench's, Qt's or the replica's source seen; the spec writer's answers and the judge that compares by value name behaviour only"
 "MSM/surface-registration" = "clean: a method of larmorx's own, used where fMRIPrep runs MSM and no port of it, written by one chain (relays 1 to 5, 2026-12-23 to 25) from published papers, its own experiments and docs/msm-patents.md's limits; no source of MSM_HOCR, newMSM, FastPD, ELC or QPBO, none of FreeSurfer's and no replica was opened; MSM and FreeSurfer were run as their authors' programs, for comparison only"
 "tedana/t2smap" = "clean: seven clean relays wrote it from specs/t2smap.md and black-box runs of tedana; no content of tedana's source or of the replica seen before or during the work (names, builds, black-box runs of the replica program and licence files only; one declared slip of another family: the header bytes of the PyPI larmorx-nc program); its shared runs with the replica (23.5 % of tokens, read at the merge of 2026-11-12) are tedana's observable texts (messages, log locations, the help, dataset_description.json) written through the same main-package APIs (argparse, the defect notices, PyError)"
@@ -2164,3 +2164,48 @@ agent = "orchestrator"
 commit = "c0dfb2c56"
 what = "a commit of the sixth clean-room chain (its relay 9, e1738095e: bbregister --init-fsl and --feat go on with fslregister and mni152reg) taken over into batch 181 before the rest of that relay"
 judgement = "no line of the orchestrator's own: the change is that of the clean-room implementer's commit e1738095e, line for line (compared at the takeover, 2026-12-29)"
+
+[[access]]
+agent = "a0136e905a86860ac"
+line = 476
+time = "2026-12-30T11:09:00Z"
+declared = "no"
+shown = "the titles of three commits of the website; the page it asked for was not there"
+nature = "the public website's repository (an evidence page), in the folder of another clean-room implementer"
+judgement = "no slip: the published website, and nothing of the page shown (judged by the orchestrator from the call, batch 183, 2026-12-30)"
+
+[[access]]
+agent = "a0136e905a86860ac"
+line = 480
+time = "2026-12-30T11:09:13Z"
+declared = "no"
+shown = "the list of the website's evidence pages and the published page about mri_ca_normalize, a model for its own two pages"
+nature = "the public website's text, which describes what the programs do and how far the results lie apart"
+judgement = "no slip: published text, no program code (judged by the orchestrator from the call, batch 183, 2026-12-30)"
+
+[[access]]
+agent = "a0136e905a86860ac"
+line = 516
+time = "2026-12-30T11:13:48Z"
+declared = "no"
+shown = "the number of the website's image files (2,303), after a copy of the website was made for its own pages"
+nature = "the public website and its images"
+judgement = "no slip: published material (judged by the orchestrator from the call, batch 183, 2026-12-30)"
+
+[[access]]
+agent = "a0136e905a86860ac"
+line = 564
+time = "2026-12-30T11:24:10Z"
+declared = "no"
+shown = "nothing: larmorx's replica program, built, was copied to be run beside the clean room for the evidence pages"
+nature = "a program run as a black box"
+judgement = "no slip: the replica was run, never read (judged by the orchestrator from the call, batch 183, 2026-12-30)"
+
+[[access]]
+agent = "a0136e905a86860ac"
+line = 872
+time = "2026-12-30T14:21:18Z"
+declared = "no"
+shown = "nothing: the same built program was removed with the relay's other builds"
+nature = "a cleaning-up"
+judgement = "no slip: nothing read (judged by the orchestrator from the call, batch 183, 2026-12-30)"

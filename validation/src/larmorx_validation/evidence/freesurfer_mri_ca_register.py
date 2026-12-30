@@ -239,6 +239,9 @@ def clean_cases(ctx: core.Context, rec: dict) -> list[dict]:
     return out
 
 
+#: The rows of the speed chart.
+SPEED = ["recon-all's call, ds000005", "with -bigventricles, one step a registration", "with -align, one step a registration"]  # fmt: skip
+
 SHOWN = {"trial-ds000005-sub-01": "morph-ds000005", "trial-ds002422-sub-02": "morph-ds002422"}
 
 
@@ -254,6 +257,6 @@ def export(ctx: core.Context) -> dict:
     ]  # fmt: skip
     exs, entries = [e for e, _ in made], [c for _, c in made]
     cases = page.merged(space.replica_cases(rep, {}, "FreeSurfer's morph, every node, in {modes}"), clean_cases(ctx, clean))  # fmt: skip
-    doc = space.document(ctx, space.with_speed(rep, ["recon-all's call, ds000005"]), TOOL, PROGRAM, replica=REPLICA_RECORD, clean=CLEAN_RECORD, cases=cases, examples=exs, entries=entries, tables=[trial(ctx, clean)], both=True)  # fmt: skip
+    doc = space.document(ctx, space.with_speed(rep, SPEED), TOOL, PROGRAM, replica=REPLICA_RECORD, clean=CLEAN_RECORD, cases=cases, examples=exs, entries=entries, tables=[trial(ctx, clean)], both=True)  # fmt: skip
     doc["lines"] = {"ventricles": pairs(ctx)}
     return doc

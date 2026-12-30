@@ -7,8 +7,8 @@ the template's and one participant's BOLD references (2 mm and 1.4 mm; double pr
 
     WORK=<a scratch folder> TIE=-1e-9 scripts/orchestration/boxed.sh 6 python -P validation/investigations/ants-registration-spec-check/model.py [case ...]
 
-**Results (relay 1, 2026-12-30).** Five SyN calls (CC of radius 2 and 4, one and two levels, winsorizing and histogram matching, smoothing, a total variance, Mattes
-with weights per axis, two metrics with both masks): the forward and inverse fields lie within 1e-5 mm of ANTs' everywhere (displacements up to 9 mm), the values agree to
+**Results (relay 1, 2026-12-30).** Eight SyN calls (CC of radius 2 and 4, one and two levels, winsorizing and histogram matching, smoothing, a total variance, Mattes
+with weights per axis, two metrics with both masks, mean squares, Demons, the joint histogram): the forward and inverse fields lie within 1e-5 mm of ANTs' everywhere (displacements up to 9 mm), the values agree to
 2e-8 and the stop rule's numbers to 1e-7. Linear: Mattes' value at the start to 2e-8; the stop rule over 30 iterations to 3e-9.
 
 Two things the comparison found, both now in the text:

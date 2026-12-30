@@ -335,6 +335,28 @@ def laid(case: str, folder: Path) -> tuple[dict[str, float], dict[str, np.ndarra
     return facts, tissues
 
 
+def carried_mask(case: str, folder: Path) -> tuple[dict[str, float], dict[str, np.ndarray]]:
+    """What the brain extraction's and the BOLD mask's calls are for: the template's brain laid on the moving image."""
+    from larmorx import ants
+    from larmorx.pipelines.larmorprepx._images import read
+
+    kind = CASES[case][0]
+    if kind not in ("brain", "bold"):
+        return {}, {}
+    source = Path(f"{TEMPLATE}_label-brain_probseg.nii.gz")
+    if kind == "brain":
+        source = (
+            ORACLES
+            / "templateflow/tpl-OASIS30ANTs/tpl-OASIS30ANTs_res-01_label-brain_probseg.nii.gz"
+        )
+    _, _, files, invert = outputs(case, folder)
+    final = brain_of(case)[0]
+    got = ants.apply_transforms(source, final, [str(f) for f in files], invert=invert, n_threads=4)
+    mine, theirs = np.asarray(got.data) > 0.5, np.asarray(read(final).data) > 0
+    dice = float(2 * (mine & theirs).sum() / (mine.sum() + theirs.sum()))
+    return {"dice_final_mask": dice}, {"mask": np.packbits(mine)}
+
+
 def dense_metric(case: str, folder: Path) -> dict[str, float]:
     """How well a linear call's result fits: the call's own last metric on every voxel of its last grid (ANTs' own
     program started at the result and stopped after one iteration, whose line gives the value it started from)."""
@@ -399,8 +421,11 @@ def measured(case: str, folder: Path) -> dict:
         save["forward"] = send(points_of(fixed), forward, fi)
     facts |= folds(case, folder)
     facts |= dense_metric(case, folder)
-    more, tissues = laid(case, folder)
-    facts |= more
+    tissues = {}
+    for what in (laid, carried_mask):
+        more, maps = what(case, folder)
+        facts |= more
+        tissues |= maps
     np.savez(places, **save, **{f"tissue_{k}": v for k, v in tissues.items()})
     kept.write_text(json.dumps(facts, indent=1), "utf-8")
     return facts
@@ -412,7 +437,7 @@ def apart(x: Path, y: Path) -> dict:
     if "forward" in a:
         out["forward_mm"] = summary(np.linalg.norm(a["forward"] - b["forward"], axis=1))
     count = np.array([bin(i).count("1") for i in range(256)])
-    for name in ("GM", "WM", "CSF"):
+    for name in ("GM", "WM", "CSF", "mask"):
         if (k := f"tissue_{name}") in a:
             p, q = a[k], b[k]
             out[f"dice_{name}"] = float(2 * count[p & q].sum() / (count[p].sum() + count[q].sum()))

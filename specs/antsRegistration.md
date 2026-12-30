@@ -1,0 +1,227 @@
+# `antsRegistration` (ANTs 2.6.5): program-level behaviour spec
+
+**A program-level spec** (`docs/porting-guide.md`, "Program-level clean rooms for the heavy programs"): what the
+program reads, the quantity each stage makes as good as it can, the schedule, what it writes and how a result is
+judged. It is written in the order of use: first what fMRIPrep and larmorprepx call (sections 1 to 7), then the rest of
+the program (section 8). Written by the spec writer from ANTs 2.6.5 with ITK 5.4.5, the papers and black-box runs;
+mathematics, conventions, messages and numbers, never code or names of routines. What black-box runs confirmed is
+marked **(observed)**.
+
+- **MUST**: the model, a default, or a detail measured to move the result: keep it.
+- **FREE**: how it is computed. Section 6.3 says what each freedom is worth and what was measured when it was used.
+
+**Whoever implements it must not open:** ANTs' and ITK's source (`<workspace>/tags/ANTs-*`, `ITK-*`, the clones `ANTs/`
+and `ITK/`), larmorx's ports of them (`crates/larmorx-ants`, `-registration`, `-transform`, `-interp`, `-image`), the findings
+`docs/findings/ants-*.md` and `itk-*.md`, the replica's permanent cases, `validation/investigations/ants-registration-profile`
+(it prints ANTs' own names). Open: this file, ANTs' own help (`antsRegistration --help`), the papers, ANTs' programs as
+black boxes (`<workspace>/oracles/ants-2.6.5/bin`), and the comparison tool of section 7.
+
+**Papers.** Avants BB, Epstein CL, Grossman M, Gee JC (2008), *Symmetric diffeomorphic image registration with
+cross-correlation*, Med Image Anal 12:26-41 (SyN). Avants BB, Tustison NJ, Song G, et al. (2011), *A reproducible
+evaluation of ANTs similarity metric performance in brain image registration*, NeuroImage 54:2033-2044. Avants BB,
+Tustison NJ, Stauffer M, et al. (2014), *The Insight ToolKit image registration framework*, Front Neuroinform 8:44
+(both images sampled on a third, "virtual" grid). Mattes D, Haynor DR, Vesselle H, et al. (2003), *PET-CT image registration in the chest
+using free-form deformations*, IEEE TMI 22:120-128, and Thévenaz P, Unser M (2000), *Optimization of mutual information
+for multiresolution image registration*, IEEE TIP 9:2083-2099 (mutual information with B-spline windows). Nyúl LG, Udupa JK,
+Zhang X (2000), *New variants of a method of MRI scale standardization*, IEEE TMI 19:143-150 (the histogram match).
+Chen M, Lu W, Chen Q, et al. (2008), *A simple fixed-point approach to invert a deformation field*, Med Phys 35:81-88. Lindeberg T (1990), *Scale-space for discrete signals*, IEEE PAMI
+12:234-254 (the discrete Gaussian). Lee S, Wolberg G, Shin SY (1997), *Scattered data interpolation with multilevel
+B-splines*, IEEE TVCG 3:228-244 (the stop rule's fit).
+
+**Status (the spec writer's relay 1, 2026-12-30).**
+
+| Part | State |
+|---|---|
+| 1 What is called | READY |
+| 2 The command line of these calls, 3 The files | READY for these calls |
+| 4 The method: preparation, linear stages, SyN with CC and Mattes, masks, outputs | READY |
+| 5 What is printed | READY for these calls |
+| 6 Where the time goes, where a faster method is free | READY |
+| 7 How it is judged, ANTs' own spread | READY |
+| 8 The rest of the program | the list, the options and the defects; the other metrics' and transforms' mathematics: not yet |
+
+## 1. What is called
+
+`T1w`: the participant's head; every call is three-dimensional. "vox" after a smoothing list: sigmas in voxels.
+
+| | Normalisation | Brain extraction | BOLD mask | Way to the field map | T1w to EPI (no field map) | Distortion from the T1w |
+|---|---|---|---|---|---|---|
+| Case in section 7's tool | `norm-*` | `brain-*` | `bold-*` | `fmap-*` | `epi-*` | `sdc-*` |
+| Fixed image | template (MNI152NLin2009cAsym, 1 mm, 193 × 229 × 193), brain only | template (OASIS30ANTs, 1 mm, 216 × 291 × 256), whole head | template's BOLD reference, 2 mm | the field map's magnitude | T1w brain | T1w moved to the EPI; and its gradient-like twin |
+| Moving image | T1w, brain only, 0 outside | T1w, whole head | the run's reference | the run's reference | EPI reference | EPI reference; and its twin |
+| Start (`-r`) | a file (affine) | a file (affine) | a file (affine or rigid) | the centres of mass (`[f,m,1]`) | the centres of mass | none |
+| Precision | `--float 1` | `--float 1` | double | double | double | double |
+| Winsorizing | 0.005, 0.995 | 0.025, 0.975 | 0.05, 0.98 | 0.001, 0.999 | 0.001, 0.998 | 0.001, 0.998 |
+| Histogram matching | yes | yes | yes | yes | yes | yes |
+| Masks | none; with a lesion: fixed all 1, moving 1 outside the lesion | fixed only | none | both | fixed; both in stage 2 | fixed; both in stage 2 |
+| **Stage 1** | Rigid[0.05] | Rigid[0.1] | Affine[0.1] | Rigid[0.1] | Rigid[2] | SyN[0.8,6,10] |
+| metric | Mattes, 56 bins, Regular 0.25 | Mattes, 32, Regular 0.25 | Mattes, 64, Random 0.2 | Mattes, 32, Random 0.25 | Mattes, 32, Regular 1 | Mattes 48 × 0.9 + Mattes 48 × 0.1 (the twins), Random 0.8 |
+| iterations | 100×100 | 1000×500×250×100 | 200 | 50 | 1000×0 | 200×100 |
+| stop: threshold, window | 1e-6, 20 | 1e-8, 10 | 1e-9, 10 | 1e-7, 5 | 1e-6, 10 | 1e-6, 5 |
+| shrink; smoothing | 2×1; 2×1 vox | 8×4×2×1; 4×2×1×0 vox | 2; 2 mm | 2; 8 mm | 4×1; 6×0 mm | 1×1; 2×0 vox |
+| **Stage 2** | Affine[0.08], the same metric | Affine[0.1], all as stage 1 | | Rigid[0.1], Random 0.5 | Affine[1], Random 0.4 | SyN[0.8,2,0.5], Mattes 48 × 0.8 + × 0.2, every voxel |
+| iterations; stop | 100×100; 1e-6, 20 | | | 20; 1e-8, 3 | 250×100; 1e-7, 5 | 10; 1e-8, 2 |
+| shrink; smoothing | 2×1; 1×0 vox | | | 1; 2 mm | 2×1; 2×1 vox | 1; 0 vox |
+| **Stage 3** | SyN[0.1,3,0], CC radius 4 | SyN[0.1,3,0], CC radius 4 on two pairs × 0.5 each (the heads; their Laplacians) | | | | |
+| iterations; stop | 100×70×50×20; 1e-6, 10 | 50×10×0; 1e-9, 15 | | | | |
+| shrink; smoothing | 8×4×2×1; 3×2×1×0 vox | 4×2×1; 2×1×0 vox | | | | |
+| `-g` | | | | | | 1 along the phase encoding, 0.1 across (both stages) |
+| Written | `Composite.h5`, `InverseComposite.h5`, the warped image (Lanczos) | `0GenericAffine.mat`, `1Warp.nii.gz`, `1InverseWarp.nii.gz`, the warped image (Lanczos) | `0GenericAffine.mat` | `0GenericAffine.mat` | `0GenericAffine.mat` | `0Warp.nii.gz`, `0InverseWarp.nii.gz` |
+
+- `compare.py words CASE` (section 7) prints each call's exact words. The settings come from niworkflows' and sdcflows' data
+  files; larmorprepx keeps the same (`python/larmorx/pipelines/larmorprepx/data/`, `anatomy.py`, `brain.py`, `bold.py`; `lx.sdcflows`).
+- When the normalisation fails, two more settings files are tried: Rigid and Affine as above with Mattes at 0.3, then SyN with **Mattes and CC
+  together** (weights 0.5, 0.5; 100×30×20 iterations, shrink 4×2×1, smoothing 1×0.5×0 vox, threshold **-0.01**, window 5: a negative
+  threshold, which only a metric that rises by that much meets).
+- **Only the transforms are used.** Both pipelines delete the warped image of the normalisation and of the brain extraction, but the call asks
+  for it, so it MUST be written. (larmorprepx may leave it out of the call: section 6.3.)
+
+**What it costs today** (section 6.1): in fMRIPrep's recorded runs of four heads with one participant's anatomy at a time, the normalisation took
+3,250 to 4,360 s with one thread, 1,660 to 2,240 s with two, 710 to 980 s with eight; the brain extraction 1,110 to 1,310, 640 to 710 and 210 to 280 s.
+
+## 2. The command line of these calls
+
+The long option names and the short ones are the same options (`-d --dimensionality`, `-o --output`, `-r --initial-moving-transform`,
+`-t --transform`, `-m --metric`, `-c --convergence`, `-f --shrink-factors`, `-s --smoothing-sigmas`, `-x --masks`, `-g --restrict-deformation`,
+`-w --winsorize-image-intensities`, `-u --use-histogram-matching`, `-z --collapse-output-transforms`, `-a --write-composite-transform`,
+`-i --initialize-transforms-per-stage`, `-n --interpolation`, `-v --verbose`, `--float`, `--random-seed`).
+
+- **A value** is a name, or a name with a bracketed list: `Mattes[fixed,moving,1,56,Regular,0.25]`. nipype writes the brackets as words of their own and
+  puts blanks after the commas (`Mattes[ fixed.nii.gz, moving.nii.gz, 1, 56, Regular, 0.25 ]`): both forms MUST be read alike. An omitted list position keeps its default.
+- **Stages** are the `-t` options in their order. `-c`, `-f` and `-s` are given once per `-t`; the `-m`, `-x` and `-g` of a stage are those between its `-t` and the
+  next one. A stage's `-x` counts for that stage alone when every stage has one; with **fewer** `-x` than stages the program refuses (section 8.3).
+- **Lists**: `100x70x50x20`; one sigma for all levels may be given once. `-s 2x1vox` in voxels, `-s 8mm` in millimetres, no unit: voxels.
+- **Defaults**: weight 1; Mattes 32 bins, CC radius 4; sampling `None`, percentage 1; threshold 1e-6, window 10 (a window below 2 is refused); SyN update variance 3, total variance 0; `-u` 0 (the calls give 1), `-z` 1, `-a` 0, `-n Linear`, `--float` 0, `-v` 0.
+- **`-r`**: a transform file; `[file,0]` the same, `[file,1]` its inverse; `[fixed,moving,k]` a translation that lays the images on each other: `k` 0 their geometric
+  centres, 1 their centres of mass (intensities as weights), 2 their origins. Several `-r`: the last one given is applied first to a point.
+- **The seed**: `--random-seed`, else the environment's `ANTS_RANDOM_SEED` (fMRIPrep: 50495), else ANTs takes the clock and larmorx a fixed 121212. A clean room's
+  result may depend on the seed only through its sampling; if it samples no voxels at random the seed changes nothing (FREE).
+- **Threads**: `ITK_GLOBAL_DEFAULT_NUMBER_OF_THREADS`, `NSLOTS` before it when set; larmorx's `--n-threads` wins. **The result MUST NOT depend on the thread count** (ANTs' does, by up to section 7.3's spread).
+- **Exit status** 0 when every file was written, 1 for every refusal and failure.
+
+## 3. The files
+
+**Images in.** NIfTI-1 (`.nii`, `.nii.gz`) of any stored type and scaling; other formats: section 8. Everything is computed in physical coordinates **in millimetres, LPS** (x to the
+left, y to the back, z up: NIfTI's first two world axes with their signs changed). A voxel index `i` lies at `x = o + R diag(s) i`: `o` the origin, `s` the spacing (positive), `R` the
+direction cosines, from the sform when its code is set and it is a rotation with spacings (not sheared) and either the qform code is 0, the sform code is 1, or both agree; else from the
+qform. Non-finite values are read as 0. A mask is inside where its nearest voxel is not 0.
+
+**What a transform means.** A transform `T` takes a point of the **fixed** image's space to the point of the moving image it matches; the moving image is laid on the fixed one by reading
+it at `T(x)`. "Forward" files hold `T`, "inverse" files its inverse.
+
+**Transform files out (observed).** With one or more linear stages and then SyN, `-z 1`:
+
+- `<prefix>0GenericAffine.mat`: the start and every linear stage as **one** affine, `y = A (x - c) + c + t`: MATLAB level-4 file with two column vectors: `AffineTransform_double_3_3` (12 values: `A` by rows, then `t`)
+  and `fixed` (the centre `c`). With `--float 1` the name is `AffineTransform_float_3_3` and both vectors are 32-bit floats. `c`: the last linear stage's centre (section 4.4).
+- `<prefix>1Warp.nii.gz`, `<prefix>1InverseWarp.nii.gz`: the displacement `u(x) = φ(x) - x` in mm (LPS) on the **fixed** image's grid: a NIfTI-1 file of five dimensions `nx ny nz 1 3`, intent code 1007
+  (vector), 32-bit floats with `--float 1`, else 64-bit, no scaling, units millimetres and seconds, qform and sform codes 1. A list of only linear stages has no field; a list of only SyN stages starts with `0Warp`.
+- `-a 1`: `<prefix>Composite.h5` and `<prefix>InverseComposite.h5` in ITK's HDF5 form: datasets `/HDFVersion`, `/ITKVersion`, `/OSName`, `/OSVersion` (strings), and groups `/TransformGroup/0`, `/1`, `/2`: 0 holds only `TransformType` =
+  `CompositeTransform_float_3_3` (or `_double_`); each other group `TransformType` (a string), `TransformFixedParameters` (64-bit) and `TransformParameters` (the file's precision; gzip level 5, chunks of
+  1,048,576 values or the whole when it is shorter). The affine: as above. The field: `DisplacementFieldTransform_float_3_3`, fixed parameters size (3), origin (3), spacing (3), direction (9, by rows), parameters
+  the vectors, x fastest, the three components of a voxel together. **Order**: a point goes through the **last** group first. `Composite.h5`: 1 the affine, 2 the field; `InverseComposite.h5`: 1 the inverse
+  field, 2 the inverse affine (a new affine with the matrix `A⁻¹`, the same centre and the translation that belongs to it).
+- The warped image (`-o [prefix,warped]`): the moving image **as given** (not prepared, section 4.2) read at `T(x)` for every voxel of the fixed image as given, by `-n`'s interpolation (`LanczosWindowedSinc`: a sinc windowed by Lanczos' window, three
+  voxels each way), 0 outside; 32-bit floats with `--float 1`, else 64-bit. A third name: the fixed image laid on the moving one.
+- larmorx already has readers and writers of all these files. Whether a clean room may call them as a library without reading their source is the orchestrator's word (section 9, question 1).
+
+## 4. The method
+
+`F` and `M` are the prepared fixed and moving images (4.2). A stage works on **levels**, from coarse to fine; a level has a grid `Ω`, on which both images are looked at.
+
+### 4.1 Reading an image between voxels
+Trilinear interpolation. A point is inside an image when its continuous index is at least -0.5 and below `n - 0.5` on every axis; within half a voxel of the edge the edge voxel's value goes on. A point outside is **not a valid point**: it takes
+no part in a metric. Images read onto a grid (4.6) get 0 there.
+
+### 4.2 Preparing the images (each metric's pair, the same in every stage: compute it once, FREE)
+1. **Winsorizing.** The histogram of the whole image (background included): 256 equal bins from the smallest value to the largest plus a tenth of a bin. `lo`, `hi`: its quantiles at `-w`'s two fractions, linear inside a bin (without `-w`: 0 and 1).
+   Values are clamped to `[lo, hi]` and mapped linearly to `[0, 1]`. MUST. (How the quantile is found: FREE; a brain on a background of zeros has `lo` = 0 or near it.)
+2. **Histogram matching** (`-u 1`): the prepared moving image's values are changed so that its histogram looks like the prepared fixed image's. For each image take its mean `μ` over all voxels, its smallest and largest value, and, **of the voxels at or above the
+   mean only**, the 12 quantiles at `j/13` (from a histogram of 256 bins between mean and maximum). The map takes `μ_M` to `μ_F`, quantile `j` to quantile `j`, maximum to maximum, linear between them; below the mean linear from (smallest, smallest) to (`μ_M`, `μ_F`). MUST.
+
+The metrics' constants (4.5's and 4.7's `ε`) assume values in `[0, 1]`.
+
+### 4.3 Levels
+For a level with shrink factor `f` and smoothing `σ`:
+- **The factor per axis.** The axis with the smallest spacing (the first of equals) gets `f`. Every other axis gets the factor `k` in `1..f` whose spacing `k s` is nearest to that axis's `f s_min` (of equals the smaller). For 1 mm voxels all are `f`. MUST.
+- **The grid `Ω`**: from the stage's **first** metric's fixed image: `floor(n / k)` voxels per axis (at least 1), spacing `k s`, the same directions, and the **same centre** as the image. MUST.
+- **Smoothing**: `F` and `M`, each on its own full grid, are convolved with a Gaussian of `σ` voxels (of that image, per axis) or `σ` mm; `σ` 0: none. ANTs uses a recursive approximation; its largest error on these images is 0.003 of the range (observed). Any Gaussian of that width is FREE, with one warning: the filter's far tails reach into the empty background, where CC still
+  sees them (4.7's `ε`; double precision above all): the printed values differ by about 0.01 there. The edge value goes on outside.
+- **No shrunken image exists in ANTs:** the smoothed full-size images are interpolated at the points of `Ω`. FREE as long as the values at those points are the same within interpolation error.
+
+Each level starts from the result of the one before. A stage's levels with 0 iterations: section 8.4 (in these calls: `1000x0` and `50x10x0`: the last level is not run; the field is carried to its grid, 4.6).
+
+### 4.4 The order of the transforms
+Start `T0` (`-r`), then stages 1, 2, 3. While stage `k` runs, a fixed point `x` goes through the stage's own transform **first** and then backwards through the earlier ones: `T(x) = T0(T1(... T_k(x)))`. Each linear stage begins at the
+identity about the centre `c` = the centre of the last linear transform before it (the start's; for `[f,m,1]` the fixed image's centre of mass, for `[f,m,0]` its middle). MUST (the centre only decides how a matrix is written and how the search is scaled: 4.5).
+
+### 4.5 Linear stages with mutual information
+**The transform.** Rigid: rotation about `c` and a translation. Affine: a full 3 × 3 matrix about `c` and a translation. `y = A (x - c) + c + t`. ANTs' rigid parameters are three angles (rotation `Rz Rx Ry`) and `t`; its affine's the nine matrix entries and `t`. Other coordinates of the same group: FREE.
+
+**The points.** `Regular` with fraction `p`: every `ceil(1/p)`-th voxel of `Ω` counted along x, then y, then z, from the first. `Random`: `floor(N p)` voxels of `Ω` drawn with replacement. Then every point is moved by a normal deviate
+of a third of the voxel's size on each axis, and points outside the fixed mask are dropped. The points are drawn once per level and stay. `None`: the voxels' own centres. **What must hold is the metric, not the sample** (6.3): FREE.
+
+**The value** (Mattes' form). `n` bins per image, two of them on each side for the window. With `a`, `b` the smallest and largest value of `F` (with sampled points: of the voxels nearest to them; with `None`: of the whole
+smoothed image, or its part inside the mask) and of `M` (the whole smoothed image, or its part inside the moving mask), the bin width is `Δ = (b - a)/(n - 4)`
+and a value `v` lies at `t = v/Δ - a/Δ + 2`. A pair `(F(x), M(T(x)))` adds 1 to the fixed bin `i = floor(t_F)` (kept in `2 .. n-3`) and `β3(j - t_M)` to the four moving bins `j` around `t_M` (`j0 - 1 .. j0 + 2`, `j0 = floor(t_M)` kept in `2 .. n-3`), `β3` the cubic B-spline. The table is
+divided by its sum: `p(i,j)`; `p_F`, `p_M` its margins. `value = - Σ p log(p / (p_F p_M))` over the cells where all three exceed `ε` (the arithmetic's machine epsilon). MUST: the bins, the windows, the ranges.
+
+**Its derivative** with respect to a parameter `θ`: `Σ_x (1/(N Δ_M)) Σ_j β3'(j - t_M) L(i,j) ∇M(y)·∂y/∂θ` with `L = log(p(i,j)/p_M(j))`, `y = T(x)`, `N` the valid points, `∇M` central differences over one voxel each way of the smoothed image. (The other terms cancel.)
+
+**ANTs' search**, for reference: conjugate gradients (Polak-Ribière, restarted when its factor is below 0 or above 5) on the parameters scaled so that a unit of each moves the corners of `Ω` by the same distance (`S_θ` = the square of the largest corner's shift per unit of `θ`; the gradient is
+divided by it). The first step of a level is the one that moves the furthest corner by the stage's **gradient step** in mm (Rigid[0.05]: 0.05 mm); each step is then chosen by a golden-section search between 0 and twice the last step, ended when the bracket is under a fifth of its place (at most 20 trials, each a full
+evaluation of the value). At the end the parameters with the best value seen are taken. FREE: any search that ends at a value of the same metric as good as ANTs' (7.2's rule for linear calls).
+
+**Its stop rule**: 4.8, with "at most the threshold". The number of evaluations: section 6.1.
+
+### 4.6 SyN
+**State on the level's grid `Ω`:** two maps, each a displacement field in mm with its inverse: `φ_F` (from the fixed image's side to the middle) and `φ_M` (from the moving side to the middle); both start at the identity. The image pair is always compared **in the middle**. One iteration:
+
+1. **Images in the middle**, on `Ω`: `f(x) = F(φ_F⁻¹(x))` and `m(x) = M(T_lin(φ_M⁻¹(x)))` with `T_lin` everything before the stage (4.4); `F`, `M` the level's smoothed images. Points outside: 0. MUST.
+2. **Two update fields** (4.7): `u_F` from `(f, m)` with the gradient of `m`; `u_M` from `(m, f)` with the gradient of `f`. The two metric values are averaged: the iteration's value (belonging to the fields **before** this update). MUST.
+3. `-g`: each component of both multiplied by its weight.
+4. **Smoothing the update**: each component convolved with the discrete Gaussian of variance `v_u` (**in voxels of `Ω`, squared**: SyN[0.1,3,0] has `v_u = 3`): weights `e^{-v} I_k(v)` (`I_k`: modified Bessel functions), cut where the sum passes 0.999 and divided by the sum (for 3: 13 weights); the edge
+   value goes on outside. Then the vectors on the six faces of the grid are set to 0. For a variance below 0.5 the result is mixed with the field before it (weight `2v` for the smoothed one). MUST: the variance.
+5. **Scaling**: multiplied so that the longest vector is `δ` voxels long (`δ` the gradient step, each component divided by that axis's spacing for the length). **MUST**: this is what keeps the maps smooth and what the iteration counts are made for.
+6. **Composition**: `φ_F ← (id + u_F) ∘ φ_F`: the new displacement at `x` is `w(x) + u_F(x + w(x))`, `w` the old one (trilinear; 0 outside the grid). The same for `M`.
+7. **Smoothing the total**: the displacement of each map smoothed as in 4 with `v_t` (0 in the head's calls: nothing; 10 and 0.5 in the distortion's).
+8. **Inverses**: `φ_F⁻¹` found from `φ_F`, starting at the last inverse, then `φ_F` found again as the inverse of `φ_F⁻¹`, starting at itself; the same for `M`. The fixed point: `e(x) = v(x) + w(x + v(x))` is the error of the inverse displacement `v`; `v ← v - τ e`, `τ` = 0.75 in the first pass and 0.5 after,
+   vectors of `e` longer than `τ` times the longest shortened to that; faces 0; ended when the longest error is at most 0.1 voxel **or** the mean error at most 0.001 voxel, at most 20 passes.
+   **This is more than a way to invert: it damps the step.** The first error is the new update itself, `δ` = 0.1 voxel at its longest, so the search ends after one or two passes, the inverse takes up only a part of the update, and the second inversion gives that part back to the map. (At `δ` = 0.1 the
+   first test is a tie that the last digit decides, **observed**.) How the inverse is found is FREE; how much of each update survives moves the result: 6.3 gives the measured effect of an exact inverse.
+
+**The next level**: all four displacement fields are read by trilinear interpolation at the points of the new grid (0 outside the old one).
+
+**The stage's result**: `φ = φ_M⁻¹ ∘ φ_F` (a fixed point to the middle, then to the moving side) and `φ⁻¹ = φ_F⁻¹ ∘ φ_M`, displacements on the last level's grid (composed as in step 6). The whole map: `T_lin ∘ φ`.
+
+### 4.7 The update field at a voxel
+Written for the pair (`f`, `m`) with the gradient of `m`; the two images trade places for the other field. `∇m`: central differences on `Ω`, in mm along the world axes (for a rotated grid: over half a voxel's length each way along each world axis, the image read between voxels). On the first voxel of an axis half the
+difference to its neighbour, on the last 0 (observed; the faces' vectors spread inwards in step 4 before they are set to 0; FREE where nothing lies at the grid's edge, as in the head's calls).
+
+**CC, radius r.** Over the window `W(x)`: the cube of `(2r+1)³` voxels of `Ω` around `x`, cut at the grid's edge, only valid voxels (4.9). With the window's means taken off: `A = Σ f m`, `B = Σ f²`, `C = Σ m²`; `f̂`, `m̂` the centre's values minus the window's means.
+
+`cc(x) = A²/(B C)` (1 when `|B C| ≤ ε`), `value = -mean of cc over the valid voxels` (flat background counts as 1: MUST, the stop rule sees it),
+
+`u(x) = 2A/(B C) · (f̂ - (A/C) m̂) · ∇m(x)` where `B > ε` and `C > ε`, else 0. `ε`: 1.19e-7 with `--float 1`, 2.2e-16 in double: MUST in its order of size (it decides where the smooth background stops pulling).
+
+Only the centre voxel's part of the derivative is taken; the windows of its neighbours are not. MUST.
+
+**Mattes.** The table `p`, as in 4.5, over all valid voxels (or the stage's sampled points) of the two images in the middle, their ranges (each inside its own mask) taken anew at every iteration; then `u(x) = (1/(N Δ_m)) Σ_j β3'(t_m(x) - j) L(i(x), j) ∇m(x)` (the direction in which the information grows). With sampling only the voxels that hold a sample point get a vector (several points in one voxel add up), the others 0, before the smoothing.
+The points are drawn once per level, as in 4.5, and used in both directions.
+
+**Several metrics in a stage** (the brain extraction's two CC, the distortion's two Mattes). Each metric `k` gives a field `u_k`; `‖u_k‖` its length over the whole grid (root of the sum of squares), `w_k` the weights divided by their sum. `u = (mean of the ‖u_k‖) · Σ_k (w_k/‖u_k‖) u_k`. So a weight says how much of the direction a metric gives, whatever its units.
+**The value printed and tested is the first metric's alone.** MUST.
+
+### 4.8 When a level stops
+After each evaluation the value `E` joins a list (one per level). With fewer values than the window `w`: go on (the convergence printed is `inf` in single precision, `1.797693134862e+308` in double, observed). Else take the last `w` values, divide them by the sum of `|E|` over **all** the level's values so far, `z_0 .. z_{w-1}`, place them at `s_k = k/(w-1)`, the last one at 0.9999, and
+with `a_k = 1 - s_k`, `b_k = s_k`, `q_k = a_k² + b_k²`:
+
+`convergence = Σ a_k³ z_k/q_k / Σ a_k²  -  Σ b_k³ z_k/q_k / Σ b_k²`
+
+(the last place, 0.9999 for 1, adds about `1e-4 |z|/Σ b²`, as much as the thresholds of 1e-6 themselves after some 50 iterations: MUST). It is (minus the slope of a straight line fitted through the window: positive while the value falls)). A **linear** stage stops when it is at most the threshold, before making the step; a **SyN** level when it is below the threshold, after the step. A value that rises over the window makes it negative and stops the level. MUST for SyN (the counts of 7.4 rest on it); FREE for linear stages under 7.2's rule.
+
+### 4.9 Masks
+- **Linear stages**: a point counts when it lies in the fixed mask and its image `T(x)` in the moving mask. The fixed image's range (4.5) is that of the points used, the moving one's that inside its mask.
+- **SyN**: each mask given is carried to the middle at every iteration (nearest voxel), as its image is in 4.6 step 1. A voxel is **valid** where both images are inside and every mask given is not 0; only valid voxels enter windows, tables, values and update vectors. The smoothing (step 4) then spreads the update into the masked parts.
+- A mask given for one image only MUST be used in both directions with its image. (ANTs, for the second direction, leaves in the other image's place the mask of the first: ITK-31; the difference in the brain extraction: 0.0004 mm in the median voxel, 0.18 at most.)
+- The lesion's call: the fixed mask is 1 everywhere, the moving one 0 in the lesion.
+

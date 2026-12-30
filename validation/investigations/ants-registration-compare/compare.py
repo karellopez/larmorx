@@ -6,7 +6,7 @@ of ANTs' source; ANTs is run as a black box). The measures and the limits: ``spe
     python -P compare.py words CASE                  a case's arguments, one line
     python -P compare.py run CASE... --tag TAG [--program 'COMMAND'] [--threads 4] [--seed 50495] [--perturb K]
                              [--edit 'OLD=>NEW'] ...
-    python -P compare.py table CASE... [--candidate TAG...] [--json FILE]
+    python -P compare.py table CASE... [--candidate TAG...] [--pairs] [--json FILE]
 
 ``COMMAND`` is started with antsRegistration's own arguments behind it (``larmorx ants antsRegistration``; the default
 is ANTs, the oracle's build), ``{threads}`` in it is the thread count, which it also gets as
@@ -253,9 +253,8 @@ def folds(case: str, folder: Path) -> dict[str, float]:
     if kind not in ("norm", "brain", "sdc"):
         return {}
     if kind == "norm":
-        t = [
-            x for x in itk.read(folder / "ants_t1_to_mniComposite.h5") if "Displacement" in x.name
-        ][0]
+        way = itk.read(folder / "ants_t1_to_mniComposite.h5")
+        t = next(x for x in way if "Displacement" in x.name)
         fixed = np.asarray(t.fixed_parameters)
         size, spacing = fixed[:3].astype(int), fixed[6:9]
         direction = fixed[9:].reshape(3, 3)
@@ -328,6 +327,47 @@ def laid(case: str, folder: Path) -> tuple[dict[str, float], dict[str, np.ndarra
     return facts, tissues
 
 
+def dense_metric(case: str, folder: Path) -> dict[str, float]:
+    """How well a linear call's result fits: the call's own last metric on every voxel of its last grid (ANTs' own
+    program started at the result and stopped after one iteration, whose line gives the value it started from)."""
+    if CASES[case][0] in ("norm", "brain", "sdc"):
+        return {}
+    words = words_of(case)
+    last = len(words) - 1 - words[::-1].index("--transform")
+    tail = [w for w in words[last:] if w != "-v"]
+    at = tail.index("--metric")
+    names = [
+        w.rstrip(",") for w in tail[at + 1 : at + 6]
+    ]  # Mattes[ fixed, moving, weight, bins, ...
+    at = tail.index("--convergence")
+    levels = tail[at + 2].rstrip(",").count("x") + 1
+    start = str(outputs(case, folder)[0][0])
+    call = ["-d", "3", "-r", f"[{start},0]", "-o", str(folder / "fit"), "-v", "-t", "Rigid[0.1]"]
+    call += ["-m", f"{names[0]}{names[1]},{names[2]},1,{names[4]},None,1]"]
+    call += ["-c", "[1,1e-9,10]", "-u", "1"]
+    for option in ("--smoothing-sigmas", "--shrink-factors"):
+        value = tail[tail.index(option) + 1]
+        unit = re.sub(r"[\d.x]", "", value.replace("vox", "")) if "mm" in value else ""
+        unit = unit or ("vox" if "vox" in value else "")
+        value = value.removesuffix("mm").removesuffix("vox").split("x")[levels - 1]
+        call += [option, value + unit]
+    for option in ("--masks", "--winsorize-image-intensities"):
+        if option in tail:
+            at = tail.index(option)
+            call += [option, "".join(tail[at + 1 : at + 5])]
+    env = {**os.environ, "ANTS_RANDOM_SEED": "1", "ITK_GLOBAL_DEFAULT_NUMBER_OF_THREADS": "4"}
+    ants = str(ORACLES / "ants-2.6.5/bin/antsRegistration")
+    p = subprocess.run(
+        [ants, *call], cwd=folder, env=env, capture_output=True, text=True, check=False
+    )
+    found = re.search(r"DIAGNOSTIC, *1, *(\S+),", p.stdout)
+    for made in folder.glob("fit*"):
+        made.unlink()
+    if not found:
+        raise RuntimeError(f"{case}: no metric value: {p.stderr[-300:]}")
+    return {"metric_on_every_voxel": float(found[1])}
+
+
 def measured(case: str, folder: Path) -> dict:
     """The run's own measures, kept beside it (the points' places as numbers)."""
     kept, places = folder / "measures.json", folder / "points.npz"
@@ -350,6 +390,7 @@ def measured(case: str, folder: Path) -> dict:
     if fixed is not None:
         save["forward"] = send(points_of(fixed), forward, fi)
     facts |= folds(case, folder)
+    facts |= dense_metric(case, folder)
     more, tissues = laid(case, folder)
     facts |= more
     np.savez(places, **save, **{f"tissue_{k}": v for k, v in tissues.items()})
@@ -370,7 +411,19 @@ def apart(x: Path, y: Path) -> dict:
     return out
 
 
-def table(case: str, candidates: list[str]) -> dict:
+def spread(rows: list[dict]) -> dict[str, list[float]]:
+    """Of the pairs' means, 95th percentiles and overlaps: the smallest, the average and the largest."""
+    out = {}
+    for name in rows[0]:
+        first = [r[name] for r in rows]
+        parts = {name: first}
+        if isinstance(first[0], list):
+            parts = {f"{name} mean": [v[0] for v in first], f"{name} 95 %": [v[1] for v in first]}
+        out |= {k: [min(v), float(np.mean(v)), max(v)] for k, v in parts.items()}
+    return out
+
+
+def table(case: str, candidates: list[str], every: bool = False) -> dict:
     base = WORK / case
     done = [p for p in sorted(base.glob("*")) if (p / "run.json").exists()]
     done = [p for p in done if json.loads((p / "run.json").read_text("utf-8"))["status"] == 0]
@@ -392,19 +445,30 @@ def table(case: str, candidates: list[str]) -> dict:
         first = [p.name, f"{r['seconds']:.0f}", str(r["threads"]), str(r["peak_mib"]), trip]
         print("| " + " | ".join(first + cells) + " |")
     pairs = {f"{x.name} : {y.name}": apart(x, y) for x, y in itertools.combinations(ants_runs, 2)}
-    pairs |= {f"{y.name} : {x.name}": apart(x, y) for y in others for x in ants_runs}
-    if pairs:
-        columns = list(next(iter(pairs.values())))
-        print("\n| Apart | " + " | ".join(columns) + " |\n|---|" + "---:|" * len(columns))
+    groups = {"ANTs among itself": list(pairs.values())} if pairs else {}
+    for y in others:
+        rows = {f"{y.name} : {x.name}": apart(x, y) for x in ants_runs}
+        groups[f"{y.name} from ANTs' runs"] = list(rows.values())
+        pairs |= rows
+    band = {name: spread(rows) for name, rows in groups.items() if rows}
+    if band:
+        columns = list(next(iter(band.values())))
+        print(
+            f"\n| Apart ({len(ants_runs)} runs of ANTs): least, average, most | "
+            + " | ".join(columns)
+            + " |"
+        )
+        print("|---|" + "---:|" * len(columns))
+        for name, row in band.items():
+            print(
+                f"| {name} | "
+                + " | ".join(", ".join(f"{v:.3f}" for v in row[c]) for c in columns)
+                + " |"
+            )
+    if every:
         for name, row in pairs.items():
-            cells = [
-                ", ".join(f"{v:.3f}" for v in row[c])
-                if isinstance(row[c], list)
-                else f"{row[c]:.4f}"
-                for c in columns
-            ]
-            print(f"| {name} | " + " | ".join(cells) + " |")
-    return {"runs": facts, "pairs": pairs}
+            print(name, json.dumps(row))
+    return {"runs": facts, "pairs": pairs, "band": band}
 
 
 def main() -> None:
@@ -420,6 +484,7 @@ def main() -> None:
     p.add_argument("--preload", help="a library for LD_PRELOAD (CORE-MATH's, a profiler)")
     p.add_argument("--again", action="store_true", help="run a case whose folder is there")
     p.add_argument("--candidate", action="append", default=[])
+    p.add_argument("--pairs", action="store_true", help="every pair's row too")
     p.add_argument("--json", type=Path)
     a = p.parse_args()
     if a.what == "cases":
@@ -438,7 +503,7 @@ def main() -> None:
         for case in a.cases:
             run(case, a)
     else:
-        out = {case: table(case, a.candidate) for case in a.cases}
+        out = {case: table(case, a.candidate, a.pairs) for case in a.cases}
         if a.json:
             a.json.write_text(json.dumps(out, indent=1), "utf-8")
 

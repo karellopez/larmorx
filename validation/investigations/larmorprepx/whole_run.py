@@ -3,7 +3,7 @@
 every file, with fMRIPrep's own spread for the same result where the recordings show it.
 
     whole_run.py measure PARTICIPANT OUTPUT --rows FILE [--heads FOLDER ...] [--average FSAVERAGE]
-    whole_run.py spread PARTICIPANT OUTPUT ... --rows FILE
+    whole_run.py spread PARTICIPANT OUTPUT ... --ours OUTPUT --rows FILE
     whole_run.py table FILE ... [--spread FILE ...]
 
 PARTICIPANT: ``ds000228-sub-pixar008``, one with a recorded run ``<PARTICIPANT>-surfaces``. OUTPUT: the command's folder. FILE: one JSON object a line, a
@@ -14,9 +14,10 @@ makes them of those recordings' T1w and brain (``larmorprepx-recon-all/reconstru
 The distances: of images 1 - r, of masks and labels 1 - Dice (the worst label), of transforms the mean movement of the brain's or a head's points (mm), of
 surfaces the mean distance from one to the other (mm), of maps on them 1 - r on fsaverage's vertices, of tables 1 - r of the worst main column.
 
-``spread``: OUTPUT ... are what ``as_fmriprep.py`` made: what fMRIPrep with surfaces writes for this participant with 1, 2 and 8 threads (and the recorded run
-again, a control). Each file's distances between every two of these and the record; on fsLR between every two of these alone, whose way there is larmorprepx's own, as
-MSM is not there to be run again.
+``spread``: OUTPUT ... are what ``as_fmriprep.py`` made: the recorded run again (a control), and what fMRIPrep with surfaces writes for this participant with 1, 2 and 8 threads.
+Each file's distances between every two of these and the record. Two kinds of file need care. On fsLR the way is larmorprepx's own in all of them, as MSM is not there to be run
+again: the record is left out, and ``--ours``, a whole run's folder, is compared with the control as well, the same method on both sides. In the template's space the anatomies recorded without
+surfaces were registered with a mask that FreeSurfer had not refined, which moves the child's way there by a millimetre: only pairs that share the kind of mask count.
 
 ``table``: the results of several participants side by side as Markdown: the distance, and in brackets the nearest and the furthest two of fMRIPrep's own (from
 ``--spread`` where it has the file). Bold: further than fMRIPrep's own.
@@ -28,11 +29,15 @@ import argparse
 import json
 import re
 import sys
+import tempfile
+from dataclasses import replace
 from itertools import combinations
 from pathlib import Path
 from typing import Any
 
+import nibabel as nb
 import numpy as np
+from scipy.ndimage import affine_transform
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "larmorprepx-recon-all"))
 import contextlib
@@ -82,7 +87,27 @@ def _measured(name: str, a: Path, b: Path, mask: Path) -> Difference:
     if a.suffix == ".h5":
         # points of the brain: in the T1w's space for the way to it... or in the template's, which are as good for a distance
         return compare("transform", Transform((a,), mask), Transform((b,), mask))
-    return compare({"mask": "mask", "dseg": "segmentation"}.get(end, end), a, b)
+    kind = {"mask": "mask", "dseg": "segmentation"}.get(end, end)
+    if ".nii" in a.name and a.suffix != ".nii":
+        first, second = nb.load(a), nb.load(b)
+        if first.shape != second.shape or np.abs(first.affine - second.affine).max() > 1e-3:
+            with tempfile.TemporaryDirectory(prefix="grid") as folder:
+                there = Path(folder) / b.name
+                nb.save(_on_grid(first, second, kind in ("mask", "segmentation")), there)
+                d = compare(kind, a, there)
+            text = f"another grid, {second.shape[:3]} for {first.shape[:3]}, {d.text}"
+            return replace(d, exact=False, text=text, numbers={**d.numbers, "grid": list(second.shape[:3])})  # fmt: skip
+    return compare(kind, a, b)
+
+
+def _on_grid(first: Any, second: Any, labels: bool) -> Any:
+    """``second`` where the voxels of ``first`` lie (linear, labels by the nearest)."""
+    way = np.linalg.inv(second.affine) @ first.affine
+    data = np.asanyarray(second.dataobj)
+    out = np.zeros((*first.shape[:3], *data.shape[3:]), dtype=data.dtype if labels else np.float32)
+    for t in np.ndindex(*data.shape[3:]):
+        out[(..., *t)] = affine_transform(data[(..., *t)], way[:3, :3], way[:3, 3], first.shape[:3], order=0 if labels else 1, mode="nearest")  # fmt: skip
+    return nb.Nifti1Image(out, first.affine)
 
 
 def measure(
@@ -143,7 +168,14 @@ def _head(c: dict[str, Any]) -> dict[str, float]:
     return out
 
 
-def spread(participant: str, outputs: list[Path], rows: Path) -> None:
+def _counts(name: str, i: int, j: int) -> bool:
+    """Whether two of the record (0), the control (1) and the others (2, ...) differ by threads alone."""
+    if "MNI152NLin6Asym" in name:  # recorded once
+        return False
+    return "MNI152NLin2009cAsym" not in name or (i < 2) == (j < 2)
+
+
+def spread(participant: str, outputs: list[Path], rows: Path, ours: Path | None) -> None:
     folder = root()
     assert folder is not None
     run = Recorded(f"{participant}-surfaces", folder.parent / YARDSTICK)
@@ -160,7 +192,10 @@ def spread(participant: str, outputs: list[Path], rows: Path) -> None:
             for i, j in combinations(range(len(there)), 2):
                 d = _measured(name, there[i], there[j], mask)
                 pairs[f"{i}-{j}"] = distance(name.split(".")[0], d)
-            row = {"participant": participant, "result": name, "pairs": pairs}
+            row: dict[str, Any] = {"participant": participant, "result": name, "pairs": pairs}
+            if ours is not None and "space-fsLR" in name:
+                d = _measured(name, made[0][name], _files(ours)[name], mask)
+                row["ours"] = distance(name.split(".")[0], d)
             f.write(json.dumps(row) + "\n")
             f.flush()
             print(name, " ".join(f"{k}: {_number(v)}" for k, v in pairs.items()), flush=True)
@@ -182,11 +217,22 @@ def _run_of(name: str) -> tuple[str, str]:
 
 def table(files: list[Path], spreads: list[Path]) -> None:
     said = [json.loads(line) for f in files for line in f.read_text("utf-8").splitlines()]
-    known = {
-        (r["participant"], r["result"]): sorted(v for k, v in r["pairs"].items() if v is not None)
-        for f in spreads
-        for r in map(json.loads, f.read_text("utf-8").splitlines())
-    }
+    known, same = {}, {}
+    for r in (r for f in spreads for r in map(json.loads, f.read_text("utf-8").splitlines())):
+        name, key = r["result"], (r["participant"], r["result"])
+        pairs = {tuple(map(int, k.split("-"))): v for k, v in r["pairs"].items() if v is not None}
+        if (
+            "space-fsLR" not in name
+        ):  # (1-2 and the like repeat 0-2: the control is the record; its own distance from it is ANTs' in a functional run)
+            pairs = {
+                (i, j): v
+                for (i, j), v in pairs.items()
+                if _counts(name, i, j) and i != 1 and ((i, j) != (0, 1) or _run_of(name)[0])
+            }
+        good = pairs.values()
+        known[key] = sorted(good)
+        if r.get("ours") is not None:
+            same[key] = r["ours"]
     who = list(dict.fromkeys(r["participant"] for r in said))
     lines: dict[str, dict[str, str]] = {}
     for r in said:
@@ -196,7 +242,14 @@ def table(files: list[Path], spreads: list[Path]) -> None:
         if r.get("numbers") and not r["exact"]:
             d = distance(name.split(".")[0], Difference(False, False, "", r["numbers"]))
         own = known.get((p, name)) or r.get("spread") or []
-        text = _number(d) + (f" ({_number(own[0])} to {_number(own[-1])})" if own else "")
+        if (p, name) in same:  # another method than MSM's: the same one on both sides beside it
+            text = f"{_number(d)}; the same method "
+            d = same[p, name]
+        text = (
+            (text if (p, name) in same else "")
+            + _number(d)
+            + (f" ({_number(own[0])} to {_number(own[-1])})" if own else "")
+        )
         text = f"**{text}**" if own and d > own[-1] else text
         run, what = ("", name) if name.startswith("freesurfer") else _run_of(name)
         cell = lines.setdefault(what if not run else f"functional: {what}", {})
@@ -223,11 +276,12 @@ def main() -> int:
     s.add_argument("participant")
     s.add_argument("outputs", type=Path, nargs="+")
     s.add_argument("--rows", type=Path, required=True)
+    s.add_argument("--ours", type=Path)
     args = p.parse_args()
     if args.what == "measure":
         measure(args.participant, args.output, args.rows, args.heads, args.average)
     elif args.what == "spread":
-        spread(args.participant, args.outputs, args.rows)
+        spread(args.participant, args.outputs, args.rows, args.ours)
     else:
         table(args.files, args.spread)
     return 0

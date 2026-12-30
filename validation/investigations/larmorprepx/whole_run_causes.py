@@ -115,7 +115,7 @@ def normalization(participants: list[str]) -> None:
             made = []
             for k, how in enumerate((THEIRS, OURS)):
                 (out := Path(scratch) / str(k)).mkdir()
-                way = anatomy.normalize(t1w, mask, head, run.lesion, out_dir=out, settings=replace(how, n_threads=threads))  # fmt: skip
+                way = anatomy.normalize(t1w, mask, head, None, out_dir=out, settings=replace(how, n_threads=threads))  # fmt: skip
                 made.append({"to": way.to_template, "from": way.from_template})
             anat = Path(output) / t1w.parent.relative_to(run.run.root / "out")
             made.append({k: anat / p.name for k, p in record.items()})

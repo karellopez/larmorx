@@ -3638,3 +3638,93 @@ pub fn run_case(case: &Case, mode: UpstreamDefects) -> (String, Vec<String>) {
     let uname = uname_of(case, &dir);
     (outcome(&dir, status, &out, &err, &uname), notices(&err))
 }
+
+/// How a call names a file whole.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Whole {
+    /// `/` between the folders.
+    Slashes,
+    /// `C:\folder\t1.mgz`.
+    Drive,
+    /// `\\server\share\folder\t1.mgz` (the system's own share of the drive).
+    Share,
+}
+
+/// The case with every file of its folder that it names, named whole. `None`: it names none.
+pub fn whole_names(case: &Case, how: Whole) -> Option<Case> {
+    let mut last = "";
+    let named = case.args.iter().any(|a| {
+        let folder = ["-csurfdir", "-patch"].contains(&std::mem::replace(&mut last, a));
+        folder || (!a.starts_with('-') && a.contains(['/', '.']))
+    });
+    if !named {
+        return None;
+    }
+    let (_tmp, dir) = fresh();
+    write_fixture(&dir, case);
+    let mut one = case.clone();
+    let mut named = false;
+    for a in &mut one.args {
+        if !a.is_empty() && !a.starts_with(['-', '<']) && dir.join(a.as_str()).exists() {
+            *a = format!("<D>/{a}");
+        }
+        if a.starts_with("<D>/") {
+            named = true;
+            *a = match how {
+                Whole::Slashes => continue,
+                Whole::Drive => a.replace('/', "\\"),
+                Whole::Share => a.replace("<D>", "<S>").replace('/', "\\"),
+            };
+        }
+    }
+    named.then_some(one)
+}
+
+/// The name of `dir` by the system's own share of its drive, where that can be reached.
+fn shared(dir: &str) -> Option<String> {
+    let (drive, rest) = dir.split_once(r":\")?;
+    let name = format!(r"\\localhost\{drive}$\{rest}");
+    Path::new(&name).is_dir().then_some(name)
+}
+
+/// [`variables_case`] of `named` (`<S>`: the case's folder by its share) in the folder of `case`: `None` without such
+/// a share.
+pub fn read_as(case: &Case, named: &Case, mode: UpstreamDefects) -> Option<String> {
+    let (_tmp, dir) = fresh();
+    write_fixture(&dir, case);
+    let (uname, d) = (uname_of(case, &dir), dir.to_string_lossy().into_owned());
+    let mut named = named.clone();
+    let mut share = String::new();
+    if named.args.iter().any(|a| a.starts_with("<S>")) {
+        share = shared(&d)?;
+        for a in &mut named.args {
+            *a = a.replace("<S>", &share);
+        }
+    }
+    let (status, _, err, vars) = run_variables(&named, &dir, mode);
+    let drive = |t: String| {
+        if share.is_empty() {
+            t
+        } else {
+            t.replace(&share, &d)
+        }
+    };
+    let err = mask(
+        drive(String::from_utf8_lossy(&err).into_owned()).as_bytes(),
+        &dir,
+        &uname,
+    );
+    let vars = variables_text(&drive(vars), &dir);
+    Some(format!("status {status}\n--err\n{err}--variables\n{vars}"))
+}
+
+/// [`run_case`] of `named` in the folder of `case`.
+pub fn run_as(case: &Case, named: &Case, mode: UpstreamDefects) -> String {
+    let (_tmp, dir) = fresh();
+    write_fixture(&dir, case);
+    let uname = uname_of(case, &dir);
+    let (status, out, err) = run_port(named, &dir, mode);
+    // (Python's text of a name doubles its `\`)
+    let one = |b: &[u8]| String::from_utf8_lossy(b).replace(r"\\", r"\").into_bytes();
+    outcome(&dir, status, &one(&out), &one(&err), &uname)
+}

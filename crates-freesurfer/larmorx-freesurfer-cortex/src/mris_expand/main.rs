@@ -565,7 +565,7 @@ pub fn main(g: &mut Globals, r: &mut Run, args: &[String]) -> Result<(), Fatal> 
         seconds % 60
     );
     // (the process ends here: the surface's records are left to it)
-    std::mem::forget(mris);
+    larmorx_freesurfer_core::leave::leave(mris);
     if written != NO_ERROR {
         g.notices.add(
             &FS_2064,

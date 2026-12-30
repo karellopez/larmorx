@@ -9,7 +9,7 @@ use std::io::Write;
 
 use larmorx_core::defects::FS_2084;
 use larmorx_freesurfer_core::run::Settings;
-use larmorx_freesurfer_volumes::csh::{basename, dirname};
+use larmorx_freesurfer_volumes::csh::{basename, dirname, inside};
 use larmorx_freesurfer_volumes::script::{Flow, Sh};
 
 use crate::common::{raw, run_script};
@@ -87,6 +87,6 @@ pub fn stem(name: &str) -> Option<String> {
     Some(match folder.as_str() {
         "." => s.to_owned(),
         "/" => format!("/{s}"),
-        _ => format!("{folder}/{s}"),
+        _ => inside(&folder, s),
     })
 }

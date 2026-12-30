@@ -8522,3 +8522,35 @@ def test_freesurfer_longitudinal_start_needs_no_more_memory_than_freesurfer(tmp_
     assert code == mine_code == 0
     print(f"rca-long-tp-init ({threads}): larmorx {mib:.1f} MiB, FreeSurfer {theirs:.1f}")
     assert mib <= allowance(theirs, entry), f"{mib:.1f} MiB, FreeSurfer {theirs:.1f}"
+
+
+def test_recon_all_replica_gives_its_programs_memory_back(tmp_path):
+    """recon-all's last steps in one process: no more than FreeSurfer's largest one of them, each a process of its
+    own there. Until 2026-12-30 each step kept its surfaces and volumes: 5.5 GiB at the end of these, 6.7 of a whole head."""
+    from larmorx_validation.freesurfer import replay
+    from larmorx_validation.freesurfer_unit import FS_HOME
+    from larmorx_validation.oracle_cache.store import workspace
+
+    lx, ws = _freesurfer_replica(), workspace()
+    run = ws / "oracles/freesurfer-8.2.0/runs/ds000005-sub-01-classic" if ws else None
+    if lx is None or run is None or not run.is_dir() or not Path("/usr/bin/time").is_file():
+        pytest.skip("larmorx-freesurfer, the ds000005 recording or /usr/bin/time was not found")
+    rec = replay.Recording(run)
+    first = next(s for s in rec.steps if s.program == "mri_relabel_hypointensities")
+    subjects = replay.rebuild(rec, first, tmp_path / "head").subjects_dir
+    flags = ["-hyporelabel", "-apas2aseg", "-aparc2aseg", "-wmparc", "-segstats"]
+    flags += ["-parcstats", "-parcstats2", "-parcstats3", "-openmp", "4"]
+    env = {"PATH": "/usr/bin:/bin", "LC_ALL": "C", "USER": "memory", "HOME": str(tmp_path)}
+    env |= {"FREESURFER_HOME": str(ws / FS_HOME), "SUBJECTS_DIR": str(subjects)}
+    call = [str(lx), "freesurfer", "recon-all", "-no-v8", "-s", rec.subject, *flags]
+    code, mib = _peak(call, env, tmp_path)
+    assert code == 0
+    ended = re.compile(r"@#@FSTIME +\S+ (\S+) N .* M (\d+) ")
+    logs = [subjects / rec.subject, run / "subjects" / rec.subject]
+    ours, theirs = (ended.findall((d / "scripts/recon-all.log").read_text("utf-8")) for d in logs)
+    programs = {p for p, _ in ours}
+    late = [p for p, _ in theirs].index("mri_relabel_hypointensities")
+    fs_mib = max(int(m) / 1024 for p, m in theirs[late:] if p in programs)
+    print(f"recon-all's last {len(ours)} programs: larmorx {mib:.0f} MiB, FreeSurfer {fs_mib:.0f}")
+    assert len(ours) >= 17, sorted(programs)
+    assert mib <= allowance(fs_mib), f"larmorx {mib:.0f} MiB, FreeSurfer's largest {fs_mib:.0f}"

@@ -58,6 +58,7 @@ use larmorx_freesurfer_core::globals::Globals;
 use larmorx_freesurfer_core::log::{
     self, ERROR_BADFILE, ERROR_BADPARM, ERROR_OUT_OF_BOUNDS, Fatal,
 };
+use larmorx_freesurfer_core::pathsep;
 use larmorx_freesurfer_core::ret::Ret;
 use larmorx_freesurfer_core::run::Environment;
 use larmorx_freesurfer_core::sse::{add64, div64, mul64, sqrt64, sub, sub64};
@@ -428,7 +429,7 @@ impl RegRobust {
     /// `setName(n)`: the name and its part after the last `/`.
     pub fn set_name(&mut self, n: &str) {
         self.name = n.to_owned();
-        self.nbase = match n.rfind('/') {
+        self.nbase = match pathsep::rfind_sep_str(n) {
             Some(p) => n[p + 1..].to_owned(),
             None => n.to_owned(),
         };

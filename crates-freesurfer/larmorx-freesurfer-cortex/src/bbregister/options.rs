@@ -5,6 +5,7 @@
 //! in the order they are given, each one's checks at once; the settings' checks after them.
 
 use larmorx_core::defects::{FS_2054, FS_2055};
+use larmorx_freesurfer_core::pathsep;
 use larmorx_freesurfer_volumes::csh;
 use larmorx_freesurfer_volumes::script::{Flow, Sh};
 use larmorx_freesurfer_volumes::seg2cc::main::debug_line;
@@ -512,7 +513,7 @@ pub fn check(sh: &mut Sh, o: &mut Options) -> Flow {
 /// `${name:r}`: the name without its extension (tcsh: the last `.` after the last `/`, not the name's first
 /// character).
 fn root(name: &str) -> &str {
-    let from = name.rfind('/').map_or(0, |p| p + 1);
+    let from = pathsep::rfind_sep_str(name).map_or(0, |p| p + 1);
     match name[from..].rfind('.') {
         Some(p) => &name[..from + p],
         None => name,

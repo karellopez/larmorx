@@ -62,7 +62,7 @@ fn unset(g: &mut Globals, r: &mut Run, opt: &str, what: &str, s: &str) -> Result
 
 /// A mode's end: status 0, the surface left to the process's end (FreeSurfer's `exit(0)`).
 fn end(surf: Mris) -> Fatal {
-    std::mem::forget(surf);
+    larmorx_freesurfer_core::leave::leave(surf);
     Fatal::Exit(0)
 }
 

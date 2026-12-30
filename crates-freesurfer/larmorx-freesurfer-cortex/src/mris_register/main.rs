@@ -50,6 +50,7 @@ use larmorx_freesurfer_core::log::{
     self, ERROR_BADFILE, ERROR_BADPARM, ERROR_NOFILE, ERROR_NOMEMORY, Fatal,
 };
 use larmorx_freesurfer_core::matrix_ops::fzero;
+use larmorx_freesurfer_core::pathsep;
 use larmorx_freesurfer_core::run::{Environment, Settings};
 use larmorx_freesurfer_core::system;
 use larmorx_freesurfer_core::timer::Timer;
@@ -1060,7 +1061,7 @@ fn single_template(
 ) -> Result<MrisP, Fatal> {
     let surf_dir = file_name_path(template_fname);
     // the file's last part, with the slash before it when there is one
-    let from = template_fname.rfind('/').unwrap_or(0);
+    let from = pathsep::rfind_sep_str(template_fname).unwrap_or(0);
     let Some(dot) = template_fname[from..].find('.').map(|i| from + i) else {
         let m = format!("{NAME}: could no scan hemi from {template_fname}");
         log::error_exit(g, io.err, ERROR_NOFILE, &m)?;

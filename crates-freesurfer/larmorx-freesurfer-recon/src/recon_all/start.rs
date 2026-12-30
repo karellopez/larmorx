@@ -8,6 +8,7 @@
 
 use larmorx_core::defects::{FS_1818, FS_1819, FS_1823};
 use larmorx_freesurfer_core::ctime;
+use larmorx_freesurfer_core::pathsep;
 use larmorx_freesurfer_core::version::get_all_info;
 use larmorx_freesurfer_volumes::script::{Flow, Log, Sh, reason};
 
@@ -48,9 +49,7 @@ impl Recon<'_, '_> {
     /// them from whatever folder a step is in (FS-1818).
     pub(super) fn full_names(&mut self) {
         let here = self.sh.cwd.to_string_lossy().into_owned();
-        let relative = |w: &str| {
-            !w.is_empty() && !w.starts_with('/') && !std::path::Path::new(w).is_absolute()
-        };
+        let relative = |w: &str| !w.is_empty() && !pathsep::is_absolute_name(w.as_bytes());
         let mut found = Vec::new();
         for name in RELATIVE {
             if !self.v.has(name) {

@@ -152,6 +152,6 @@ pub fn auto_detect_subject(
         &wm[0],
         AdSurfaces::One(&mut surf),
     );
-    std::mem::forget(surf);
+    larmorx_freesurfer_core::leave::leave(surf);
     e
 }

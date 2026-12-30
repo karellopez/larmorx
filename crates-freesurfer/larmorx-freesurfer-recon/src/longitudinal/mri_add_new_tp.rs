@@ -13,6 +13,7 @@
 use std::io::Write;
 
 use larmorx_core::defects::{FS_2083, FS_2201, FS_2202};
+use larmorx_freesurfer_core::pathsep;
 use larmorx_freesurfer_core::run::Settings;
 use larmorx_freesurfer_volumes::script::{Flow, Sh, reason};
 
@@ -195,7 +196,7 @@ fn main(sh: &mut Sh, args: &[String]) -> Flow {
 
 /// A subject's name without the `/` that ends it.
 fn plain(sh: &mut Sh, name: &str) -> String {
-    let short = name.trim_end_matches('/');
+    let short = pathsep::trim_end_seps_str(name);
     if short.is_empty() || short.len() == name.len() {
         return name.to_owned();
     }

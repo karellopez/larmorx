@@ -8,7 +8,7 @@
 
 use larmorx_core::defects::FS_1815;
 use larmorx_freesurfer_core::utils::make_temp_file;
-use larmorx_freesurfer_volumes::csh::{basename, dirname};
+use larmorx_freesurfer_volumes::csh::{basename, dirname, inside};
 use larmorx_freesurfer_volumes::script::Flow;
 
 use super::Recon;
@@ -201,7 +201,7 @@ impl Recon<'_, '_> {
             let dir = dirname(&f);
             self.sh.mkdir_p(&dir);
             self.sh.pushd(&dir, false)?;
-            let full = format!("{}/{}", self.sh.pwd(), basename(&f));
+            let full = inside(&self.sh.pwd(), &basename(&f));
             self.v.one(name, full);
             self.sh.popd(false)?;
         }

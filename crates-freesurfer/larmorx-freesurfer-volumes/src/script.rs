@@ -40,7 +40,9 @@ use std::time::Instant;
 use larmorx_core::defects::{Defect, FS_1277, FS_1278};
 use larmorx_freesurfer_core::ctime;
 use larmorx_freesurfer_core::globals::Globals;
+use larmorx_freesurfer_core::leave;
 use larmorx_freesurfer_core::log::{errno_of, strerror};
+use larmorx_freesurfer_core::pathsep;
 use larmorx_freesurfer_core::run::{Environment, Program, Settings};
 use larmorx_freesurfer_core::system;
 use larmorx_freesurfer_core::version::get_build_stamp;
@@ -129,6 +131,8 @@ impl<'a> Sh<'a> {
         out: &'a mut dyn Write,
         err: &'a mut dyn Write,
     ) -> Sh<'a> {
+        // (its programs run in this process, which goes on after them)
+        leave::goes_on();
         let start = match &settings.dir {
             Some(d) => d.clone(),
             None => std::env::current_dir().unwrap_or_else(|_| PathBuf::from(".")),
@@ -864,7 +868,7 @@ impl<'a> Sh<'a> {
             && std::fs::symlink_metadata(&src).is_ok_and(|m| !m.is_dir())
         {
             let base = crate::csh::basename(from);
-            shown = format!("{}/{base}", to.trim_end_matches('/'));
+            shown = format!("{}/{base}", pathsep::trim_end_seps_str(to));
             dst = dst.join(base);
         }
         // /dev/null is never moved (Linux: its folder is the system's)
@@ -1097,12 +1101,14 @@ fn shown_part(name: &str, full: &Path, at: &Path) -> String {
         .strip_prefix(at)
         .map(|r| r.components().count())
         .unwrap_or(0);
-    let mut parts: Vec<&str> = name.split('/').collect();
-    while parts.len() > 1 && parts.last() == Some(&"") {
-        parts.pop();
+    let name = pathsep::trim_end_seps_str(name);
+    let ends = name.bytes().enumerate().filter(|b| pathsep::is_sep(b.1));
+    let mut ends: Vec<usize> = ends.map(|b| b.0).collect();
+    ends.push(name.len());
+    match ends.len().saturating_sub(rest) {
+        0 => String::new(),
+        keep => name[..ends[keep - 1]].to_owned(),
     }
-    let keep = parts.len().saturating_sub(rest);
-    parts[..keep].join("/")
 }
 
 /// An I/O error's text as the C library gives it (Linux's `errno`).

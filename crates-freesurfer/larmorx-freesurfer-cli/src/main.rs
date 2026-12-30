@@ -235,8 +235,9 @@ Environment:
 }
 
 fn main() -> ExitCode {
-    // (this process runs one program: recon-all may set its file mask)
+    // (this process runs one program: recon-all may set its file mask, a program leaves its memory to the end)
     larmorx_freesurfer_recon::recon_all::own_process();
+    larmorx_freesurfer_core::leave::own_process();
     let args = std::env::args_os().map(|a| a.to_string_lossy().into_owned());
     // (on a terminal each line at once, as the C library)
     let terminal = io::IsTerminal::is_terminal(&io::stdout());

@@ -22,6 +22,7 @@ use larmorx_core::cfmt;
 use larmorx_core::defects::{FS_1648, FS_1940, FS_1944, FS_1945};
 use larmorx_freesurfer_core::globals::Globals;
 use larmorx_freesurfer_core::log::{Fatal, NO_ERROR};
+use larmorx_freesurfer_core::pathsep;
 use larmorx_freesurfer_core::run::Settings;
 use larmorx_freesurfer_core::sse::sub;
 use larmorx_freesurfer_core::system;
@@ -219,8 +220,8 @@ fn dump_options(g: &mut Globals, r: &mut Run, o: &Options, cmdline: &str) {
 /// `<hemi>.` before it (`basename`, `strrchr`, `strncmp`); and the file's name as FreeSurfer prints
 /// it from then on (`basename` and the cut change the name itself).
 fn label_name<'a>(file: &'a str, hemi: &str) -> (&'a str, &'a str) {
-    let whole = file.trim_end_matches('/');
-    let start = whole.rfind('/').map_or(0, |k| k + 1);
+    let whole = pathsep::trim_end_seps_str(file);
+    let start = pathsep::rfind_sep_str(whole).map_or(0, |k| k + 1);
     let end = whole[start..].rfind('.').map_or(whole.len(), |k| start + k);
     let name = &whole[start..end];
     let own = name

@@ -309,7 +309,7 @@ pub fn main(g: &mut Globals, r: &mut Run, args: &[String]) -> Result<(), Fatal> 
     let mut surf = read_surface(g, &mut sg, r, &o)?;
     let e = place(g, &mut sg, r, &mut o, &mut surf);
     // the surface's many lists are released with the process, as FreeSurfer's
-    std::mem::forget(surf);
+    larmorx_freesurfer_core::leave::leave(surf);
     e
 }
 
@@ -940,7 +940,7 @@ fn write_targets(
     }
     let name = format!("{}.target", o.outsurfpath.as_deref().expect("checked"));
     let e = readwrite::write(g, io, dir, &mut to, &name)?;
-    std::mem::forget(to);
+    larmorx_freesurfer_core::leave::leave(to);
     Ok(e == 0)
 }
 

@@ -14,7 +14,7 @@ use std::path::Path;
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
-use cases::Case;
+use cases::{Case, Whole};
 use larmorx_core::defects::UpstreamDefects::{self, Fix, Reproduce};
 use sha2::{Digest, Sha256};
 
@@ -366,4 +366,59 @@ fn every_flag() {
 #[test]
 fn random_calls() {
     check(cases::random_cases(), cases::variables_case, &RANDOM);
+}
+
+/// The files a call names, whole and as Windows writes them (`C:\folder\t1.mgz`, `\\server\share\t1.mgz`): the
+/// outcome of the same names with `/`, for every flag of recon-all and every script that takes one. Until 2026-12-30
+/// such a name was taken as one in the folder recon-all starts in. Elsewhere `\` is a letter of a name.
+#[test]
+fn names_as_windows_writes_them() {
+    if !cfg!(windows) {
+        return;
+    }
+    let modes = if cfg!(debug_assertions) {
+        &[Fix][..]
+    } else {
+        &[Fix, Reproduce]
+    };
+    let short = |c: &Case| !c.args.iter().any(|a| a == "-v8");
+    let read = cases::flag_cases().into_iter().filter(short);
+    let read = read.chain(cases::call_cases()).map(|c| (c, true));
+    let run = cases::helper_cases().into_iter().chain(cases::long_cases());
+    let run = run.filter(|c| !cases::replaced(c)).map(|c| (c, false));
+    let (mut n, mut shares, mut wrong) = (0, 0, Vec::new());
+    for (case, reading) in read.chain(run) {
+        let Some(slashes) = cases::whole_names(&case, Whole::Slashes) else {
+            continue;
+        };
+        for &mode in modes {
+            let outcome = |named: &Case| {
+                if reading {
+                    cases::read_as(&case, named, mode)
+                } else {
+                    Some(cases::run_as(&case, named, mode))
+                }
+            };
+            let a = outcome(&slashes).expect("no share");
+            for how in [Whole::Drive, Whole::Share] {
+                if how == Whole::Share && !reading {
+                    continue;
+                }
+                let named = cases::whole_names(&case, how).expect("the same names");
+                let Some(b) = outcome(&named) else { continue };
+                n += 1;
+                shares += usize::from(how == Whole::Share);
+                if a != b {
+                    let mut lines = a.lines().zip(b.lines());
+                    let (x, y) = lines.find(|(x, y)| x != y).unwrap_or(("(shorter)", ""));
+                    let call = format!("{} {} ({mode:?})", case.prog, named.args.join(" "));
+                    wrong.push(format!("{call}:\n  {x}\n  {y}"));
+                }
+            }
+        }
+    }
+    println!("{n} calls, {shares} of them by a share's name");
+    let k = wrong.len();
+    assert!(n > 100, "{n} calls");
+    assert!(k == 0, "{k} of {n} calls:\n{}", wrong.join("\n"));
 }

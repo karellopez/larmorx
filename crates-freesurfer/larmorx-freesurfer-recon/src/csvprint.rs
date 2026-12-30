@@ -10,6 +10,7 @@
 use std::io::Write;
 
 use larmorx_core::defects::FS_1830;
+use larmorx_freesurfer_core::pathsep;
 use larmorx_freesurfer_core::run::Settings;
 use larmorx_freesurfer_volumes::script::{Flow, Sh};
 
@@ -142,7 +143,7 @@ fn arguments(sh: &mut Sh, args: &[String]) -> Flow<Asked> {
         raw(sh, "ERROR: field needed\n");
         return Err(1);
     }
-    let name = asked.file.rsplit('/').next().unwrap_or("");
+    let name = &asked.file[pathsep::rfind_sep_str(&asked.file).map_or(0, |k| k + 1)..];
     match name.trim_start_matches('.').rsplit_once('.') {
         Some((_, "csv")) => asked.separator = ',',
         Some((_, "tsv")) => asked.separator = '\t',

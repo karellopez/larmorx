@@ -15,8 +15,8 @@ The changes on `main` since 0.1.0rc1, for the next release.
 - **`larmorprepx` runs the anatomy and the functional images** (a preview: `larmorprepx BIDS_DIR OUTPUT_DIR participant`; it writes no report yet):
   fMRIPrep's words where the meaning is the same, a run started again goes on from its results, and one participant that fails does not stop the others. One T1w reference, the brain,
   its tissues and the registration to the output spaces; for every functional run its reference, head motion, slice timing, field map, registration to the T1w, several echoes combined, each volume interpolated
-  once into every output space, and the confounds; the derivatives with fMRIPrep's names. With `--fs-reconall` it reconstructs the cortex itself: FreeSurfer's `recon-all` (the classic stream, larmorx's replica: the package `larmorx-freesurfer`, and FreeSurfer's atlases in `FREESURFER_HOME`)
-  with larmorprepx's brain mask, a T2w or FLAIR image for the outer surface, kept in the output's `sourcedata/freesurfer`; a run that is stopped goes on where it was. With these or finished reconstructions (`--fs-subjects-dir`) also the surfaces, the registration on the
+  once into every output space, and the confounds; the derivatives with fMRIPrep's names. It reconstructs the cortex as fMRIPrep does, by default: larmorx's own `recon-all` (FreeSurfer 8.2.0's classic stream, its clean room: two to three minutes a head on 3 threads, no FreeSurfer and no other package needed, its atlases fetched once)
+  with larmorprepx's brain mask, a T2w or FLAIR image for the outer surface, kept in the output's `sourcedata/freesurfer`; a run that is stopped goes on where it was, finished reconstructions are used (`--fs-subjects-dir`), and `--fs-no-reconall` leaves them out. `--derivatives NAME=FOLDER` takes the anatomy of an earlier run, fMRIPrep's too, or a brain mask drawn by hand; `--config-file fmriprep.toml` the choices of a run of fMRIPrep's. With the surfaces also the registration on the
   cortex' boundary and CIFTI files on fsLR (`--cifti-output`), where the way to fsLR is refined by the folds with larmorx's own registration in the place of fMRIPrep's MSM (`--no-msm`: without it), and the functional images on
   FreeSurfer's surfaces and other templates' as GIFTI files (`--output-spaces fsnative fsaverage5 onavg:den-10k`, `--medial-surface-nan`). Participants and runs go side by side within `--n-threads` and `--mem`. `--releases fmriprep-25.2.6` follows the releases inside that fMRIPrep where the steps changed since
   ([docs/larmorprepx/design.md](docs/larmorprepx/design.md)), compared with recorded fMRIPrep runs step by step
@@ -29,6 +29,10 @@ The changes on `main` since 0.1.0rc1, for the next release.
   (until now the Python package alone did). FreeSurfer's 114 files of recon-all's classic stream are in it, and larmorprepx's 50
   template files, each in one version of TemplateFlow's for good (TemplateFlow changes files under the same names; `--templates` takes
   another folder's as they are). Where a server wants to be asked slowly, the first line says how long it takes.
+
+- **The replica of `recon-all` on Windows and in less memory** (`larmorx-freesurfer`): a name as Windows writes it (`C:\folder\t1.mgz`,
+  `\\server\share\t1.mgz`) is a whole one for every option and script; a whole head in one process reaches 1.9 GiB (6.7 before), less than FreeSurfer's
+  largest single program; `-sbatch` hands the queue larmorx's own program.
 
 - **The scripts that `recon-all` starts, each one program** (`larmorx freesurfer rca-surfreg`, `label-cortex`, `mri_mergelabels`, `pctsurfcon`,
   `vertexvol`, `seg2cc`, `mergeseg`, `fscalc`, `defect2seg`, `rca-base-init`, `rca-long-tp-init`, `longmc`, `make_upright`, `fslregister`, `mni152reg` and
@@ -170,14 +174,15 @@ The changes on `main` since 0.1.0rc1, for the next release.
 - **FreeSurfer's nonlinear registration to its atlas** (`larmorx freesurfer mri_ca_register`,
   `lx.freesurfer.mri_ca_register`), one of recon-all's slowest steps: the morph from which the subcortical structures
   are labelled. A clean room of the whole program (`crates/larmorx-fs-atlas`, Apache-2.0), built for speed, experimental.
-  Its morphs are not FreeSurfer's bit for bit; on six heads with seven versions of each they are as far from
-  FreeSurfer's as FreeSurfer's own are from each other when the head's voxels change by one unit
+  By default it goes a quick way of its own, 19 s for recon-all's call on eight threads, 24 s on four (a first estimate; FreeSurfer 54 and 64 minutes): on six heads with seven versions of each its morphs lie 0.32 to 0.55 mm from
+  FreeSurfer's on average, FreeSurfer's own 0.42 to 0.66 mm from each other when the head's voxels change by one unit. With
+  `--upstream-defects reproduce` it makes every number as FreeSurfer makes it, and 40 of 42 whole registrations give FreeSurfer's morph, every node to the last bit
   (`docs/validation/freesurfer-mri-ca-register-clean-room.md`). The same bytes at any thread count. The atlas is FreeSurfer's file,
   which larmorx does not ship; the replica will be in `larmorx-freesurfer`.
   Its other options are there too: recon-all's longitudinal call, which starts from the morph of the subject's template (19 s on four
   threads for one head; FreeSurfer 26 min), atlases of several images, the atlas matched in other ways, the terms recon-all leaves out, and
   the morph written as a volume (`.mgz`, NIfTI), and enlarged ventricles registered first (`-bigventricles`). Every option is there; on
-  small heads they give FreeSurfer's files, the nodes to 0.0002 voxel where the steps have a fixed size, to 0.02 where a search finds them; on
+  small heads they give FreeSurfer's files, the morph byte for byte in 120 of 130 calls and to a last digit in all but one of the others; on
   whole heads with `-bigventricles` larmorx's runs lie no further from FreeSurfer's than FreeSurfer's from each other.
 - **FreeSurfer's affine registration to its atlas** (`larmorx freesurfer mri_em_register`,
   `lx.freesurfer.mri_em_register`): the transforms recon-all's skull stripping and subcortical steps start from. A clean
@@ -531,3 +536,9 @@ other records are the port's or the clean-room original's.
 
 <!-- the eighth clean-room chain, relay 8: into "Unreleased", after relay 7's line -->
 - recon-all's clean room runs a head's steps side by side: every step waits only for the files that it reads, the call's threads (`-openmp`) are shared by all that runs at once, and what is printed and logged keeps FreeSurfer's order. It needs no FreeSurfer on the computer: the files that it reads are fetched once into larmorx's data cache.
+
+<!-- the eighth clean-room chain, relay 9: into "Unreleased", after relay 8's line on recon-all -->
+- recon-all's clean room gives a call to a cluster's queue (`-sbatch <partition>`, SLURM), keeps the state after the atlas' labels in a file and begins from it (`-restart <file>`), and knows every flag of FreeSurfer's classic stream; new control points (`tmp/control.dat`) make `brain.mgz` again, which they did not.
+
+<!-- the eighth clean-room chain, relay 10: into "Unreleased", after relay 9's line on recon-all -->
+- recon-all's clean room finishes with a file of expert options (`-expert`, which larmorprepx gives for voxels below 1 mm): it ended at the registration of the surfaces. `larmorx --n-threads` counts for `recon-all` where neither `-openmp` nor `-parallel` is given, and a job given to a queue says it itself.

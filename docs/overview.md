@@ -80,7 +80,7 @@ exact AFNI replicas (Apache-2.0). The others:
   (decided 2026-10-16);
 - planned: `pip install "larmorx[prep,surfaces]"` (the pipeline and larmorx-freesurfer, the
   surfaces), and the pipeline itself,
-  `larmorprepx /data/bids /data/derivatives participant --participant-label 01` (a preview: without a report; `--fs-reconall` for the cortex' surfaces).
+  `larmorprepx /data/bids /data/derivatives participant --participant-label 01` (a preview: without a report; `--fs-no-reconall` leaves the cortex' surfaces out).
 
 - **One import for everything** (in place since 2026-10-11). `lx.afni.tshift(img, tr=2.0)`
   uses `implementation="auto"`: the replica when its package is installed, otherwise the
@@ -100,8 +100,8 @@ exact AFNI replicas (Apache-2.0). The others:
   them at its first use from their owners' servers, once, and names their owner and licence: larmorprepx
   its templates (e.g. MNI152) from TemplateFlow, in one fixed version. `larmorx fetch all` brings
   everything ahead ([api/fetch.md](api/fetch.md)).
-- **Without `surfaces`,** the pipeline runs without surfaces, like fMRIPrep's
-  `--fs-no-reconall`.
+- **The cortex' surfaces** need no other package and no FreeSurfer: larmorprepx runs larmorx's own
+  `recon-all`, as fMRIPrep runs FreeSurfer's; `--fs-no-reconall` leaves them out.
 - **Standalone programs** (no Python needed): each GitHub Release has `larmorx` (with `lx`),
   `larmorx-nc` and `larmorx-gpl` for each platform; two Linux container images
   (`ghcr.io/karellopez/larmorx:<version>` and `<version>-all`) serve Apptainer, Docker and

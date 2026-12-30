@@ -267,6 +267,23 @@ def mattes(f, m, masks, grid, n):
     return value, u
 
 
+def mean_squares(f, m, masks, grid, _):
+    """Section 8.2."""
+    valid = masks[0] & masks[1]
+    return ((f - m)[valid] ** 2).mean(), (np.where(valid, 2 * (f - m), 0))[..., None] * slope(m, grid)
+
+
+def demons(f, m, masks, grid, _):
+    valid = masks[0] & masks[1]
+    g, off = slope(f, grid), f - m
+    under = (g**2).sum(-1) + off**2 / (grid.spacing**2).mean()
+    use = valid & (np.abs(off) >= 0.001) & (under >= 1e-9)
+    return (off[valid] ** 2).mean(), np.where(use, off / np.where(use, under, 1), 0)[..., None] * g
+
+
+METRICS = {"CC": cc, "Mattes": mattes, "MeanSquares": mean_squares, "Demons": demons}
+
+
 def convergence(values, window):
     """Section 4.8."""
     if len(values) < window:
@@ -311,7 +328,7 @@ def syn(
             found = [[], []]
             for kind, p, w, f, m, mg in smooth:
                 fm, mm = read(f, grid, xf)[0], read(m, mg, xm)[0]
-                how = cc if kind == "CC" else mattes
+                how = METRICS[kind]
                 found[0].append((w, *how(fm, mm, valid, g, p)))
                 found[1].append((w, *how(mm, fm, valid[::-1], g, p)))
             updates = []
@@ -410,6 +427,10 @@ def main():
             "-x", f"[{work}/fmask.nii.gz,{work}/mmask.nii.gz]"],
             dict(pairs=[("CC", 2, 0.7, *plain, mg), ("Mattes", 32, 0.3, winsorized(f2, 0, 1), winsorized(m2, 0, 1), mg)],
             levels=[(3, 3, 0)], step=0.1, vu=3, vt=0, masks=(fmask, mmask), stop=(1e-6, 3))),
+        "mean-squares": (["-t", "SyN[0.1,3,0]", "-m", f"MeanSquares[{FIXED},{MOVING},1]", "-c", "[3,1e-6,3]", "-f", "3", "-s", "0vox"],
+            dict(pairs=[("MeanSquares", 0, 1, *plain, mg)], levels=[(3, 3, 0)], step=0.1, vu=3, vt=0, stop=(1e-6, 3))),
+        "demons": (["-t", "SyN[0.1,3,0]", "-m", f"Demons[{FIXED},{MOVING},1]", "-c", "[3,1e-6,3]", "-f", "3", "-s", "0vox"],
+            dict(pairs=[("Demons", 0, 1, *plain, mg)], levels=[(3, 3, 0)], step=0.1, vu=3, vt=0, stop=(1e-6, 3))),
     }  # fmt: skip
     for name in sys.argv[1:] or [*cases, "linear"]:
         if name == "linear":
@@ -451,7 +472,11 @@ def linear(work, plain, fg, mg, start, r):
     m, ok = read(plain[1], mg, (x - c) @ a.T + c + t)
     ranges = [(v.min(), v.max()) for v in plain]
     value, _ = table(f[ok], m[ok], ranges, 32)
-    print(f"linear: value at the start {lines[0][0]:.12f} {value:.12f}")
+    print(f"linear: Mattes' value at the start {lines[0][0]:.12f} {value:.12f}")
+    a, b = f[ok] - f[ok].mean(), m[ok] - m[ok].mean()
+    for name, own in (("GC", -((a @ b) ** 2) / (a @ a) / (b @ b)), ("MeanSquares", ((f - m)[ok] ** 2).mean())):
+        their = ants(work, [*r, *[w.replace("Mattes", name).replace("[30,", "[1,") for w in words]])
+        print(f"   {name}'s value at the start {their[0][0]:.12f} {own:.12f}")
     seen = [v for v, _ in lines]
     apart = [abs(convergence(seen[:k], 5) - lines[k - 1][1]) for k in range(5, len(seen) + 1)]
     print(

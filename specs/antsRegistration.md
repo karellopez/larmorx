@@ -225,3 +225,131 @@ with `a_k = 1 - s_k`, `b_k = s_k`, `q_k = a_k² + b_k²`:
 - A mask given for one image only MUST be used in both directions with its image. (ANTs, for the second direction, leaves in the other image's place the mask of the first: ITK-31; the difference in the brain extraction: 0.0004 mm in the median voxel, 0.18 at most.)
 - The lesion's call: the fixed mask is 1 everywhere, the moving one 0 in the lesion.
 
+### 4.10 What a stage's `-g` does
+`-g AxBxC` weighs the three world axes of the update vectors in SyN (4.6 step 3; weights all within 1e-4 of 1: nothing). In a linear stage it has one weight per parameter (rigid 6: the three angles, then the translation; affine 12: the matrix by rows, then the translation), multiplied into
+the scaled gradient. A list of another length is silently without effect (**observed**: `-g 1x1` with a rigid stage). `-g` is given for every stage up to the last one that needs it.
+
+## 5. What is printed
+
+Without `-v 1` a successful run prints nothing. With it (fMRIPrep's node reads the last two kinds of line; `lx.ants.registration` reads the iteration lines): MUST, in this order and form (**observed**):
+
+- `All_Command_lines_OK`, `Using single precision for computations.` or `Using double precision for computations.`; the initial transforms (`The composite transform comprises the following transforms (in order): ` between two rows of 77 `=`, one line each, `  1. <file> (type = AffineTransform)` or
+  `  1. Center of mass alignment using fixed image: <f> and moving image: <m> (type = Euler3DTransform)`); the masks (`  Reading mask(s).`, `    Registration stage 0`, `      Fixed mask = <file>`, `      No moving mask`).
+- `Registration using <n> total stages.` and for each stage `Stage <k>` (from 0), `  iterations = 100x70x50x20`, `  convergence threshold = 1e-06`, `  convergence window size = 10`, `  number of levels = 4`, one line per metric (`  using the CC metric (radius = 4, weight = 1, use gradient filter = 0)`,
+  `  using the Mattes MI metric (number of bins = 56, weight = 1, use gradient filter = 0)`), `  preprocessing:  winsorizing the image intensities`, `  preprocessing:  histogram matching the images`, `  Shrink factors (level 1 out of 4): [8, 8, 8]` per level, `  smoothing sigmas per level: [3, 2, 1, 0]`,
+  the sampling (`  regular sampling (percentage = 0.25)`, `  random sampling (percentage = 0.2)`, `  Using default NONE metricSamplingStrategy`), then `*** Running Euler3DTransform registration ***`, `*** Running AffineTransform registration ***` or
+  `*** Running SyN registration (varianceForUpdateField = 3, varianceForTotalField = 0) ***`.
+- Once per stage (SyN: once per level, as `XXDIAGNOSTIC,Iteration,...`): `DIAGNOSTIC,Iteration,metricValue,convergenceValue,ITERATION_TIME_INDEX,SINCE_LAST`, then one line per iteration: ` 2DIAGNOSTIC,` (linear) or ` 1DIAGNOSTIC,` (SyN), the iteration in five places, the value and the convergence with twelve
+  digits (`-7.932965159416e-01`; no convergence yet: `inf` with `--float 1`, `1.797693134862e+308` without), the seconds since the stage's start and since the last line with four (`2.9715e-01`), each followed by `, `.
+- `  Elapsed time (stage 0): 1.2378e+01`, and at the end `Total elapsed time: 8.0134e+00`.
+
+ANTs also prints each stage's objects before the first stage (`Stage 1 State` and some 140 lines of addresses and counters per stage): FREE to leave out. The state a clean room is in may be told in lines of its own on standard error.
+
+## 6. Speed
+
+### 6.1 Where the time goes
+<<TIMES>>
+
+### 6.2 The goal
+At least **five times** ANTs' speed at the same number of threads (1, 4 and 8), and as much more as the method gives. <<GOAL>>
+
+### 6.3 Where a faster method is free, and what it changes
+<<FREE>>
+
+## 7. How a result is judged
+<<JUDGE>>
+
+## 8. The rest of the program
+
+### 8.1 The options the pipelines do not use
+Everything here must be there before the clean room is called complete (`CLAUDE.md`, "What complete means"); nothing of it stands in the way of larmorprepx.
+
+| Option | What it does |
+|---|---|
+| `-d 2`, `-d 4` | the same mathematics in 2 and 4 dimensions (rigid in 2D: one angle and two translations). Without `-d` ANTs stops (status 1), although its help says it looks at the image. |
+| `-q` (as `-r`) | a transform before the **fixed** image: it is read at `T_q(x)`; the grid `Ω` stays the fixed image's. Not part of the written transforms. |
+| `-z 0` | one file per stage, numbered from the start's place on: `0Rigid.mat`, `1Affine.mat`, `2Warp.nii.gz`, ...; a start made from images as `0DerivedInitialMovingTranslation.mat`; velocity stages also `VelocityField.nii.gz`. With `-a 1` one composite of the parts. |
+| `-a 1` | composites only, no other transform file |
+| `-i 1` | a linear stage starts from the stage before it (translation → rigid → affine) and takes its place, a SyN stage from the SyN stage before it; needs `-a 1` (else `ERROR:  --initialize-transforms-per-stage requires --write-composite-transform`, status 1) and `-z 0` |
+| `-j`, `-k` | after a SyN stage: its two maps and their inverses written to and read from a composite `.h5`, so that a later call goes on where this one stopped. `-k` with `-r` or `-q`: refused. |
+| `-p n` | every `n`-th SyN iteration one more number in its line: the CC of radius 4 between the full-size images |
+| `--write-interval-volumes n` | every `n`-th iteration the warped image as `<prefix>Stage<s>_level<l>_Iter<iiii>.nii.gz` |
+| `-n` | the warped images' interpolation: section 8.6 |
+| a metric's 7th value | `1`: the gradient from a Gaussian derivative (`σ` the largest voxel size) of the image instead of central differences |
+| `--minc 1` | MINC transform files: refused by larmorx |
+| `--version`, `-h`, `--help` | larmorx's version line; ANTs' help texts, status 0 |
+
+### 8.2 The other image metrics
+In the notation of 4.7 (the update vector for the pair (`f`, `m`)); a linear stage takes `Σ_x u(x)·∂y/∂θ`, divided by the number of valid points, as the direction that improves the value. **(observed)**: the model of section 9 meets ANTs with each within 3e-6 mm.
+
+| Name | Value | `u(x)` |
+|---|---|---|
+| `MeanSquares` | the mean of `(f - m)²` | `2 (f - m) ∇m` |
+| `Demons` (SyN and the other fields only) | the mean of `(f - m)²` | `(f - m) ∇f / (|∇f|² + (f - m)²/k)`, `k` the mean of the squared voxel sizes; 0 where `|f - m| < 0.001` or the denominator is below 1e-9. **The gradient is the first image's.** |
+| `GC` | `-(Σ f̂ m̂)²/(Σ f̂² Σ m̂²)`, means over all valid points taken off | `2a/(bc) (f̂ - (a/c) m̂) ∇m` with the three sums `a`, `b`, `c`. (With a displacement field ANTs puts every vector into the first voxel: ITK-30, corrected.) |
+| `MI2` | the joint histogram (`n` bins, spacing `1/(n-5)`, two bins of margin; each pair counts in its nearest bin) smoothed by the discrete Gaussian of variance 1 (error 0.01); `-Σ p log2(p/(p_F p_M))` | not yet written. (ANTs swaps the margins: ITK-18, corrected.) |
+
+`Mattes` and `MI` are one metric. In a linear stage `Demons` throws (`The moving transform must be a displacement field transform`) and ANTs goes on without the stage, status 0 (**observed**): ANTS-49, by default an error, status 1.
+
+### 8.3 Refusals **(observed**, `command_line.py --verbose`; ANTs says them only with `-v 1`, larmorx always, on standard error: ANTS-45**)**
+All with status 1 and no file written, unless said otherwise.
+
+| What is wrong | The message |
+|---|---|
+| no `-d` | `Image dimensionality not specified.  See command line option --dimensionality` |
+| `-d 5` | `bad image dimension 5` |
+| no `-t`, `-m`, `-c`, `-f`, `-s` (tested in this order) | `ERROR: the transform option ('-t') must be specified.  See help menu.`; `metric`, `convergence`, `shrink factors`, `smoothing sigmas` |
+| no `-o` (tested after them) | `ERROR: the output option ('-o') must be specified.  See help menu.` |
+| an unknown option, or `--name=value` | `ERROR:  Invalid flag provided nonsense`, one line each, then `ERROR:  Invalid command line flags found! Aborting execution.` (also without `-v`) |
+| `-c`, `-f`, `-s` not once per `-t` | `ERROR: smoothing sigmas, shrink factors, and convergence options must be set once for each transform.` |
+| a window below 2 | `Convergence Window Size must be greater than or equal to 2` |
+| an unknown transform | `Unknown registration method "bend"` (in small letters) |
+| an unknown metric | `ERROR: Unrecognized metric. ` |
+| an unknown sampling | `ERROR: invalid sampling strategy specified: dense` |
+| a fraction outside (0, 1] | `sampling percentage outside expected (0,1] range` (in ITK's exception: `Exception Object caught: ` and five lines) |
+| fewer factors than levels | `ERROR:  The number of shrink factors does not match the number of levels.` and `Shrink Factors: 1` |
+| neither one `-x` nor one per stage | `The number of fixed masks must be equal to 1 (use the mask for all stages) or the number of fixed masks must be equal to the number of stages.` |
+| a start that is not there | `Can't read initial transform <file>`, and always `Transform file does not exist: <file>` |
+| an unknown interpolation, with a warped image asked for | `Error:  Unrecognized interpolation option. best`, **after** the registration, nothing written. By default: before it. |
+| an image that is not there | ` file <file> does not exist . ` and a crash (signal 11). By default the message and status 1. |
+| blanks inside **one** word (`'MeanSquares[ f.nii.gz, ...]'`) | ANTs keeps the blank in the file's name and crashes. By default read as without them. |
+| a mask that is not there, or the word `NULL` | not an error: ` file NULL does not exist . ` (standard error) and no mask |
+| an unknown feature (`-r [f,m,7]`) | not an error: as 0 |
+
+### 8.4 Levels of no iterations
+A SyN stage's level with 0 iterations is passed: its maps are carried to its grid and written on it (**observed**: `50x10x0` writes full-size fields). `-c 0`: fields of zeros. A linear stage whose **first** level has 0 iterations runs none in the later ones either; a later level of 0 runs one (what
+ANTs' counting does; `1000x0` in section 1's T1w-to-EPI call therefore makes one step at full size). FREE by default, as ANTs under `reproduce`.
+
+### 8.5 The other transforms
+Not yet written (the next relay): `Translation`, `Similarity`, `CompositeAffine`; `BSplineSyN` (SyN with the two smoothings done by B-spline fits), `GaussianDisplacementField`, `BSplineDisplacementField`, `BSpline`, `Exponential`, `BSplineExponential`, `TimeVaryingVelocityField`, `TimeVaryingBSplineVelocityField`. The point-set metrics
+`ICP`, `PSE`, `JHCT`, `IGDM`: the same.
+
+### 8.6 The interpolations of the warped images
+Those of `antsApplyTransforms -n`; they belong to its specification (not yet written). `Linear` as 4.1; `LanczosWindowedSinc` as section 3 says.
+
+### 8.7 The registered defects of these paths
+| Defect | ANTs | By default |
+|---|---|---|
+| ANTS-45 | refusals explained only with `-v` | always explained |
+| ANTS-49 | a linear stage that fails is dropped, status 0 | an error, status 1 |
+| ANTS-50, ANTS-74 | `-j` after linear stages writes nothing, or an older SyN's state | the state as it is |
+| ANTS-51 | without collapsing, files named after the wrong stage when the start is a composite | each file its own stage's name |
+| ANTS-71 | `-p` crashes without `-q`, or with several metrics | works |
+| ANTS-72 | a linear stage after a field scales its parameters from 1,000 voxels drawn by the clock | repeatable |
+| ANTS-73 | any image taken for a displacement field as a start | refused |
+| ITK-01 | an index just below a whole number read as the next voxel | the right voxel |
+| ITK-18, ITK-30 | 8.2 | corrected |
+| ITK-31 | 4.9: the mask of the other image left in place | each mask with its image |
+| ITK-97, ITK-99 | with sampling and a shrink factor, a sample beside the grid moves another voxel | dropped |
+| ITK-100, ITK-20 | an image of one value inside its mask: metric 0, or a crash | an error that says so |
+
+A clean room gives the default column. `reproduce` is the replica's (`--implementation replica`): ANTs' last bits cannot come from another method.
+
+## 9. Open points
+
+1. **May the clean room call larmorx's own readers and writers** (NIfTI, `.mat`, `.h5`, the interpolations of `antsApplyTransforms`), which are ports of ITK's, as a library through their documented interface, without reading their source? The licence allows it (ITK and ANTs are Apache-2.0); the
+   method of the clean room is the orchestrator's to decide. The spec writer's advice: yes for files and for the warped image, no for anything of section 4.
+2. Not yet in this specification: 8.2's `MI2`, 8.5, 8.6, the 2D and 4D particulars, the exact text of ANTs' help.
+
+**How the mathematics was checked.** The spec writer's model of sections 4.1 to 4.9 and 8.2, written from this text, meets ANTs on small images: seven SyN calls (CC, Mattes, mean squares, Demons, two metrics with masks, weights per axis, two levels) with every vector of the forward and inverse fields within 1e-5 mm, the values within 3e-8, the
+stop rule within 1e-7; Mattes', GC's and the mean squares' values of a linear stage within 3e-8.

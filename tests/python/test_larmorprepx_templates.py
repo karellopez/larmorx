@@ -4,12 +4,14 @@ version of them is read (:mod:`larmorx.pipelines.larmorprepx.templates`). Nothin
 
 from __future__ import annotations
 
+import dataclasses
 from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
 
 from larmorx import _core, _fetch
+from larmorx.pipelines.larmorprepx import cli, run
 from larmorx.pipelines.larmorprepx.derivatives import Derivatives
 from larmorx.pipelines.larmorprepx.settings import Settings
 from larmorx.pipelines.larmorprepx.templates import Space, TemplateError, Templates, templates_of
@@ -134,9 +136,20 @@ def test_the_table_has_what_the_runs_read(ours: Templates, monkeypatch) -> None:
     assert ours._client.asked == []
 
 
-def test_the_table_has_what_recon_all_reads() -> None:
-    """FreeSurfer's files that larmorprepx looks for before it reconstructs a cortex come with ``larmorx fetch freesurfer``."""
-    from larmorx.pipelines.larmorprepx.reconall import ATLASES
-
-    known = {path for row in _core.assets_table() if row[1] == "freesurfer" for path, *_ in row[7]}
-    assert set(ATLASES) <= known
+@pytest.mark.parametrize("kind", ["91k", "170k"])
+@pytest.mark.parametrize("mode", ["fix", "reproduce"])
+def test_what_a_run_with_cifti_files_reads(
+    ours: Templates, monkeypatch, kind: str, mode: str
+) -> None:
+    """Everything a run asks for before its first stage is there: at 1.6 mm TemplateFlow has the structures below the cortex
+    alone (``--cifti-output 170k`` looked for a head there and stopped)."""
+    monkeypatch.setattr(_fetch, "need", lambda family, path, **_: str(ours.root / path))
+    words = ["d", "o", "participant", "--cifti-output", kind, "--upstream-defects", mode]
+    request = cli._request(cli.build_parser().parse_args(words), [])
+    made = run._spaces(dataclasses.replace(request, templates=ours))
+    assert made.fslr is not None and made.below is not None
+    assert made.fslr.subcortex.name.endswith(f"_res-{'02' if kind == '91k' else '06'}_atlas-HCP_dseg.nii.gz")  # fmt: skip
+    grid = {"91k": "res-02_desc-brain_mask", "170k": "res-01_desc-brain_mask"}[kind]
+    if kind == "170k" and mode == "fix":
+        grid = "res-06_atlas-HCP_dseg"
+    assert made.below.brain_mask.name == f"tpl-MNI152NLin6Asym_{grid}.nii.gz"

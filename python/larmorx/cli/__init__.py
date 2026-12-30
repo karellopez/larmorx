@@ -71,8 +71,11 @@ def run(argv: Sequence[str], *, implementation: str | None = None) -> int:
 
 def own_program() -> str:
     """How this larmorx is started again, its words parted by ``\\x1f``: the clean room of recon-all runs its programs in
-    processes of its own."""
-    words = "import sys; from larmorx.cli import main; sys.argv[0] = 'larmorx'; sys.exit(main())"
+    processes of its own. They read this very package, wherever Python found it (a folder of ``PYTHONPATH``, which such a process does
+    not get)."""
+    here = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+    words = f"import sys; sys.path.insert(0, {here!r}); from larmorx.cli import main; "
+    words += "del sys.path[0]; sys.argv[0] = 'larmorx'; sys.exit(main())"
     return "\x1f".join([sys.executable, "-P", "-c", words])
 
 

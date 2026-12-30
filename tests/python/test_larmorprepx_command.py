@@ -10,6 +10,7 @@ from pathlib import Path
 import pytest
 
 import larmorx as lx
+from larmorx import _fetch
 from larmorx.pipelines.larmorprepx import cli, participants, run
 from larmorx.pipelines.larmorprepx.estimators import fmriprep_layout
 from larmorx.pipelines.larmorprepx.functional import Options
@@ -245,7 +246,7 @@ def test_words_about_the_surfaces(tmp_path, caplog):
         return cli._request(args, [])
 
     heads = ["--fs-subjects-dir", str(tmp_path)]
-    assert request().reconstructions is None and request().cifti is None
+    assert request("--fs-no-reconall").reconstructions is None and request().cifti is None
     made = request(*heads, "--cifti-output")
     assert made.reconstructions == tmp_path.absolute() and made.cifti == "91k"
     assert request(*heads, "--cifti-output", "170k").cifti == "170k"
@@ -266,15 +267,64 @@ def test_words_about_the_surfaces(tmp_path, caplog):
     assert made.functional.wall_nan and not request(*heads).functional.wall_nan
     with pytest.raises(ValueError, match="the surfaces there are fsaverage, fsaverage6"):
         request(*heads, "--output-spaces", "fsaverage3")
-    with pytest.raises(ValueError, match="needs the participants' surfaces"):
-        request("--cifti-output")
-    with pytest.raises(ValueError, match="there is no folder"):
-        request("--fs-subjects-dir", str(tmp_path / "none"))
+    with pytest.raises(ValueError, match="needs the cortex' surfaces, and --fs-no-reconall"):
+        request("--cifti-output", "--fs-no-reconall")
     # (fMRIPrep's --fs-no-reconall leaves them out as well, and says nothing)
     with caplog.at_level("INFO", logger="larmorx.larmorprepx"):
-        assert request(*spaces).surfaces == ()
-    assert "fsnative, fsaverage5, fsaverage: left out, as the participants' surfaces are not there" in caplog.text  # fmt: skip
+        assert request(*spaces, "--fs-no-reconall").surfaces == ()
+    assert "fsnative, fsaverage5, fsaverage: left out, as --fs-no-reconall" in caplog.text
     assert "--medial-surface-nan: no effect" in caplog.text
+
+
+def test_the_choices_of_a_run_of_fmripreps(tmp_path, monkeypatch, capsys):
+    """fMRIPrep's configuration file: its choices are this command's, and what the command line says goes before them."""
+    file = tmp_path / "fmriprep.toml"
+    file.write_text(
+        """[execution]
+bids_dir = "/data"
+participant_label = [ "01", "02",]
+output_spaces = "MNI152NLin2009cAsym:res-2 T1w func"
+debug = []
+fs_subjects_dir = "/out/sourcedata/freesurfer"
+[workflow]
+anat_only = false
+cifti_output = "91k"
+hires = true
+ignore = [ "slicetiming",]
+force = []
+level = "full"
+run_msmsulc = false
+run_reconall = true
+skull_strip_t1w = "force"
+slice_time_ref = 0.25
+use_syn_sdc = false
+regressors_fd_th = 0.3
+[nipype]
+nprocs = 64
+[seeds]
+master = 7
+ants = 50495
+"""
+    )
+    asked = []
+    monkeypatch.setattr(run, "run", lambda request: asked.append(request) or [])
+    line = ["d", "o", "participant", "--config-file", str(file)]
+    assert cli.main([*line, "--n-threads", "2"]) == 0
+    assert "from fmriprep.toml: --participant-label 01 02" in capsys.readouterr().err
+    (r,) = asked
+    assert r.participants == ("01", "02") and r.in_t1w and r.native and r.spaces == (Space("MNI152NLin2009cAsym", None, "2"),)  # fmt: skip
+    assert r.cifti == "91k" and r.folds is None and r.reconstruct and r.submillimetre
+    assert r.dataset.name == "d" and r.reconstructions == Path("o").absolute() / "sourcedata/freesurfer"  # fmt: skip
+    assert not r.functional.slice_timing and r.functional.slice_time_ref == 0.25
+    assert r.functional.fd_threshold == 0.3 and r.functional.without_fieldmap is False
+    assert r.settings.random_seed == 7 and r.settings.n_threads == 2
+    assert cli.main([*line, "--participant-label", "03", "--output-spaces", "T1w", "--msm"]) == 0
+    assert asked[1].participants == ("03",) and asked[1].spaces == () and asked[1].folds == "gentle"
+    for text, message in (("[a", "no TOML file"), ("[other]", "no configuration file"), ('[execution.bids_filters]\nbold = {task = "a"}', "--bids-filter-file")):  # fmt: skip
+        file.write_text(text)
+        with pytest.raises(SystemExit):
+            cli.main(line)
+        assert message in capsys.readouterr().err
 
 
 @pytest.mark.parametrize(
@@ -282,7 +332,10 @@ def test_words_about_the_surfaces(tmp_path, caplog):
     [
         (["--slice-time-ref", "2"], "a number from 0 to 1"),
         (["--fallback-total-readout-time", "no"], "a time in seconds"),
-        (["--config-file", "x", "--anat-only"], "does not have --config-file"),
+        (["--config-file", "x", "--anat-only"], "No such file"),
+        (["--derivatives", "a=x"], "there is no folder x"),
+        (["--derivatives", "raw=."], "'raw' cannot be a name here"),
+        (["--debug", "all"], "does not have --debug"),
         (["--anat-only", "--mem", "much"], "no amount of memory"),
         (["--anat-only", "--n-threads", "0"], "not 1 or more"),
     ],
@@ -294,15 +347,18 @@ def test_words_it_refuses(tmp_path, capsys, words, message):
     assert list(tmp_path.iterdir()) == []
 
 
-def test_what_stops_a_run_before_any_work(tmp_path, capsys, no_replica):
+def test_what_stops_a_run_before_any_work(tmp_path, capsys, no_replica, monkeypatch):
     data = _dataset(tmp_path / "d", "sub-01/anat/sub-01_T1w", "sub-02/anat/sub-02_T2w")
     twice = _dataset(tmp_path / "t", "sub-01/anat/sub-01_run-1_T1w", "sub-01/anat/sub-01_run-2_T1w")
     templates = ["--templates", str(_templates(tmp_path / "templates"))]
     out, work = tmp_path / "out", tmp_path / "work"
 
-    def stopped(code: int, *words: str, dataset: Path = data, output: Path = out) -> str:
+    def stopped(
+        code: int, *words: str, dataset: Path = data, output: Path = out, surfaces: bool = False
+    ) -> str:
         line = [str(dataset), str(output), "participant", "--anat-only", "-w", str(work)]
-        assert cli.main([*line, *templates, *words]) == code
+        alone = () if surfaces else ("--fs-no-reconall",)
+        assert cli.main([*line, *alone, *templates, *words]) == code
         assert not out.exists() and not work.exists()
         return capsys.readouterr().err
 
@@ -324,6 +380,15 @@ def test_what_stops_a_run_before_any_work(tmp_path, capsys, no_replica):
     replica = ("--implementation", "replica")
     assert "mri_robust_template (2 T1w images" in stopped(127, *replica, dataset=twice)
     assert "larmorx-nc" in stopped(127, *one, "--implementation", "replica")
+
+    # FreeSurfer's files, which recon-all reads, on a computer without a network
+    def no(names, *, say):
+        raise _fetch.FetchError("cannot fetch freesurfer-atlases")
+
+    monkeypatch.setattr(_fetch, "fetch_sets", no)
+    monkeypatch.delenv("FREESURFER_HOME", raising=False)
+    said = stopped(127, *one, surfaces=True)
+    assert "cannot fetch freesurfer-atlases" in said and "--fs-no-reconall" in said
 
     theirs = tmp_path / "fmriprep"
     theirs.mkdir()

@@ -209,7 +209,8 @@ def parse_surfaces(text: str) -> tuple[str, ...]:
     return tuple(known[den] for den in wanted)
 
 
-#: The two kinds of CIFTI file: fsLR's density, how many values, the voxels' size, TemplateFlow's resolution.
+#: The two kinds of CIFTI file: fsLR's density, how many values, the voxels' size, TemplateFlow's resolution of the structures below
+#: the cortex. (At 1.6 mm TemplateFlow has these alone, no head and no brain mask.)
 GRAYORDINATES = {"91k": ("32k", "91,282", "2mm", "02"), "170k": ("59k", "170,494", "1.6mm", "06")}
 
 
@@ -544,6 +545,19 @@ class Templates:
                 )
         self.used.update({f"atlases/{p.name}": p for p in found})
         return found
+
+    def below_cortex(self, name: str = "91k", *, once: bool = True) -> TemplateHead:
+        """The grid in MNI152NLin6Asym that a run is laid on for the structures below the cortex of a CIFTI file (``name`` of
+        :data:`GRAYORDINATES`). fMRIPrep lays it on the template's head: at 2 mm, and for ``"170k"``, whose voxels have 1.6 mm, at
+        1 mm; ``once``: on the structures' own grid instead, so that the run is interpolated only once (PIPE-115)."""
+        space, resolution = Space("MNI152NLin6Asym"), GRAYORDINATES[name][3]
+        if name == "91k" or not once:
+            return self.head(space, 2 if name == "91k" else 1)
+        grid = self.get(
+            space.template, resolution=resolution, atlas="HCP", desc=None, suffix="dseg"
+        )
+        assert grid is not None
+        return TemplateHead(space.name, grid, grid)
 
     def head(self, space: Space, resolution: int) -> TemplateHead:
         """A space's head and brain mask at ``resolution`` (or the template's first)."""

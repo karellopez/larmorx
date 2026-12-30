@@ -892,10 +892,14 @@ class Cortex:
     maps: CortexMaps | None = None
     #: What made the ribbon, the cortex' vertices and the sphere on fsLR.
     tools: tuple[Tool, ...] = ()
+    #: The sphere on fsLR as an earlier run refined it by the folds (:mod:`.precomputed`).
+    refined: Pair | None = None
 
     @property
     def to_fslr(self) -> Pair:
         """The sphere that leads to fsLR: the refined one when there is one."""
+        if self.refined is not None:
+            return self.refined
         return self.sphere if self.folds is None else self.folds.sphere
 
 
@@ -910,10 +914,12 @@ def fit_cortex(
     lesion: Path | None = None,
     distortion: Literal["gentle", "moderate"] = "gentle",
     cifti: bool = False,
+    refined: Pair | None = None,
 ) -> Cortex:
     """Stages 4 to 8. ``way`` is :func:`register_reconstruction`'s; ``t1w``: the T1w without its bias field; ``lesion``: a
     mask on its grid; ``cifti``: surfaces and maps on fsLR too. The way to fsLR is refined by the folds when ``template``
-    holds the average's, with this ``distortion`` (:func:`refine_by_folds`)."""
+    holds the average's, with this ``distortion`` (:func:`refine_by_folds`); ``refined``: the participant's sphere on fsLR as an earlier run
+    refined it, taken instead."""
     head = made["mri/T1.mgz"]
     aseg, aparc = (
         work.run(segmentation_on_t1w, made[f"mri/{name}.mgz"], head, t1w, way.to_t1w, settings=settings)
@@ -924,14 +930,31 @@ def fit_cortex(
     vertices = work.run(cortex_masks, native.midthickness, native.thickness, settings=settings)
     sphere = work.run(register_to_fslr, native.registration, template, settings=settings)
     folds = None
-    if template.folds is not None:
+    if refined is not None:
+        for one, own in zip(refined, native.sphere, strict=True):
+            count, wanted = (len(_gifti.read(p).arrays[0].data) for p in (one, own))
+            if count != wanted:
+                raise ValueError(f"{one.name} has {count:,} vertices and the reconstruction {wanted:,}: it is another one's")  # fmt: skip
+    if template.folds is not None and refined is None:
         hidden = {} if lesion is None else {"lesion": lesion, "white": native.white, "pial": native.pial}  # fmt: skip
         folds = work.run(
             refine_by_folds, native.sphere, native.sulc, sphere, template, distortion=distortion, **hidden, settings=settings
         )  # fmt: skip
         _tell(folds)
     tools = (_workbench(settings)[1],)
-    done = Cortex(made, way, aseg, aparc, native, ribbon, vertices, sphere, folds, tools=tools)
+    done = Cortex(
+        made,
+        way,
+        aseg,
+        aparc,
+        native,
+        ribbon,
+        vertices,
+        sphere,
+        folds,
+        tools=tools,
+        refined=refined,
+    )
     if not cifti:
         return done
     there = work.run(

@@ -38,6 +38,7 @@ part, `recon-all` included; the report has a page of its own ([report.md](report
 | `Cortex` | all of the surface part: the five above, the segmentations, the ribbon, the cortex' vertices, surfaces and maps on fsLR; `to_fslr`: the sphere in use | `fit_cortex` | the functional part |
 | `Anatomy` | the T1w reference, the brain, the tissues, the normalisations, and the `Cortex` when there is a reconstruction | `fit_anatomy` | the functional part |
 | `StandardVolumes` | T1w, mask, segmentation and probability maps in one standard space | `standard_volumes` | the report |
+| `Found` | the files an earlier run left of a participant's anatomy | `precomputed.find` | `fit_anatomy` |
 | `Derivatives` | the output folder and how files are named and described in it | the command | the end of each part |
 | `Request`, `Group`, `Outcome` | what the command was asked for; the images processed together (a participant's, or one session's); what became of them | the command, `collect`, `run` | `run` |
 | `BoldRun`, `Plan` | a functional run's echoes with their metadata and its single-band references; a participant's runs and each one's field map | `functional_runs`, `functional.plan` | `functional.py` |
@@ -54,7 +55,7 @@ part, `recon-all` included; the report has a page of its own ([report.md](report
 
 "Exact" means: given fMRIPrep's own input of the step, with `--upstream-defects reproduce`, the same voxels. "ANTs' threads" means: larmorx gives ANTs'
 one-thread result; fMRIPrep ran ANTs on 4 to 8 threads, where ANTs' own result changes with the thread count. The measured numbers are in
-[comparison.md](comparison.md).
+[comparison.md](comparison.md); whole runs, from the raw images to the last file, in [whole-runs.md](whole-runs.md).
 
 | Step (fMRIPrep's node) | Its settings | larmorprepx runs | Against fMRIPrep |
 |---|---|---|---|
@@ -88,10 +89,10 @@ one-thread result; fMRIPrep ran ANTs on 4 to 8 threads, where ANTs' own result c
 
 ## The surface part, step by step
 
-With `--fs-reconall` larmorprepx reconstructs the cortex itself; with `--fs-subjects-dir FOLDER` the participants' finished FreeSurfer reconstructions (`FOLDER/sub-01`, ...) are used; with both, those that are missing there are
-made ("`recon-all` inside larmorprepx", below). The brain mask is then refined by FreeSurfer's before the tissues and the normalisation
-read it, and every functional run is registered on the cortex' boundary. Without `--fs-reconall` a participant whose reconstruction is missing or not finished is left out, with the files that are missing named. "Exact" as above; the numbers are in
-[comparison.md](comparison.md).
+Every participant's cortex is reconstructed, as in fMRIPrep (`--fs-no-reconall` leaves it out, and everything below with it): by larmorx's own `recon-all`, in
+`OUTPUT/sourcedata/freesurfer` or in the folder of `--fs-subjects-dir`, where a finished reconstruction, FreeSurfer's or fMRIPrep's, is used as it is ("`recon-all` inside larmorprepx", below). With `--fs-no-resume` none is made: the
+finished ones are used, and a participant without one is left out, with the files that are missing named. The brain mask is then refined by FreeSurfer's before the tissues and the normalisation read it, and every functional run is
+registered on the cortex' boundary. "Exact" as above; the numbers are in [comparison.md](comparison.md).
 
 | Step (fMRIPrep's node) | Its programs and settings | larmorprepx runs | Against fMRIPrep |
 |---|---|---|---|
@@ -110,7 +111,7 @@ read it, and every functional run is registered on the cortex' boundary. Without
 | Curvature, depth and thickness there (`hcp_morphometrics_wf`, `morph_grayords_wf`) | `-metric-dilate 10 -nearest`, `-metric-resample ... ADAP_BARY_AREA` | `maps_on_fslr` | exact |
 | The T2w on the T1w (stage 7: `t2w_template_wf`, `bbreg`, `t2w_resample`) | as the T1w's reference; `bbregister --t2 --init-coreg --gm-proj-abs 2 --wm-proj-abs 1`; Lanczos | `anatomical_reference`, `second_contrast` | on no record; the two ways multiplied in the right order (PIPE-114) |
 | A functional run's way to the T1w (`bbreg_wf`, in place of `flirt`) | `mri_coreg` (on FreeSurfer's T2 when it has one: `--bold2anat-init`), `bbregister --t2`; the first kept when the second goes astray | `register_to_cortex` | exact |
-| A run on the cortex and below it (`bold_fsLR_resampling_wf`, `bold_MNI6_wf`, `bold_grayords_wf`) | `-volume-to-surface-mapping -ribbon-constrained`, `-metric-dilate`, `-metric-mask`, `-metric-resample`; `GenerateCifti` | `on_grayordinates`, `series_in_space` | exact |
+| A run on the cortex and below it (`bold_fsLR_resampling_wf`, `bold_MNI6_wf`, `bold_grayords_wf`) | `-volume-to-surface-mapping -ribbon-constrained`, `-metric-dilate`, `-metric-mask`, `-metric-resample`; `GenerateCifti` | `on_grayordinates`, `series_in_space` | exact; at 1.6 mm (`170k`) the run is interpolated once, not twice (PIPE-115) |
 | A run on the participant's own surface and on fsaverage (`bold_surf_wf`: `--output-spaces fsnative fsaverage5`) | `mri_vol2surf --projfrac-avg 0 1 0.2 --interp trilinear --trgsubject` | `on_surface` | exact (on no record: against fMRIPrep's own workflow in its image); `--medial-surface-nan` works (PIPE-111) |
 | A run on another template's surface (`init_wb_vol_surf_wf`, `init_wb_surf_surf_wf`: `--output-spaces onavg:den-10k fsLR:den-32k`) | as for the CIFTI file, without the cortex' mask | `on_template` | exact (on no record: against fMRIPrep's own workflows in its image); written without `--cifti-output` too (PIPE-112) |
 | Voxels with an unsteady signal left out of it (`--project-goodvoxels`, `goodvoxels_bold_mask_wf`) | `fslmaths`, `fslstats` | `good_voxels` | exact (on no record: against fMRIPrep's own workflow in its image) |
@@ -127,10 +128,8 @@ The clean rooms, on every computer, whatever is installed (the user, 2026-12-24)
 `pip install "larmorx[prep]"` is enough. `--implementation replica` runs the exact replicas of the packages with their own licences
 (`larmorx-nc`, `larmorx-freesurfer`, `larmorx-gpl`). ANTs' tools, AFNI's and fMRIPrep's own steps have one port, in the main package.
 
-A program that has no clean room yet runs its replica and says so once. Without its package the pipeline stops before anything starts, and the
-message names what to install and which images ask for it. **The volume part has none left** since 2026-12-25: `mri_robust_template` (a
-participant with several T1w images) and `mri_coreg` (every BOLD run) have their clean rooms. **Neither has the surface part from a finished reconstruction on**, since 2026-12-28 (`mris_convert`, `mris_expand`): the whole command runs, CIFTI files included, with no other package
-installed. `recon-all` itself still runs as its replica (`larmorx-freesurfer`), until its clean room is there.
+A program that has no clean room yet would run its replica and say so once; without its package the pipeline stops before anything starts, and the message names what to install. **None is left**: the volume part's last came on 2026-12-25 (`mri_robust_template`,
+`mri_coreg`), the surface part's on 2026-12-28 (`mris_convert`, `mris_expand`), and `recon-all` itself on 2026-12-29. The whole command, reconstruction and CIFTI files included, runs with `pip install "larmorx[prep]"` alone: no other package, no FreeSurfer, no FSL.
 
 `--releases` is another choice: where fMRIPrep's own steps changed between releases, the newest is followed, and with `--upstream-defects reproduce` those inside fMRIPrep 25.2.6. `--releases fmriprep-25.2.6` follows
 these with the errors corrected. The one difference that is seen in the results is the field map from images of opposite phase encoding (sdcflows 2.17.1 and 2.15.1: [comparison.md](comparison.md)).
@@ -163,23 +162,29 @@ fMRIPrep's words where the meaning is the same:
 
 ```
 larmorprepx BIDS_DIR OUTPUT_DIR participant [--participant-label 01 02] [--session-label ...] [--bids-filter-file F] [--task-id rest]
-            [-w WORK] [--anat-only] [--output-spaces MNI152NLin2009cAsym:res-2 T1w func] [--level minimal|resampling|full]
+            [-w WORK] [--derivatives NAME=FOLDER ...] [--config-file fmriprep.toml] [--anat-only] [--output-spaces MNI152NLin2009cAsym:res-2 T1w func] [--level minimal|resampling|full]
             [--ignore fieldmaps slicetiming sbref t2w flair fmap-jacobian] [--force bbr|no-bbr syn-sdc fmap-jacobian] [--use-syn-sdc [warn]]
             [--dummy-scans N] [--slice-time-ref 0.5] [--bold2anat-dof 6|9|12] [--bold2anat-init auto|t1w|t2w|header] [--fallback-total-readout-time 0.05|estimated]
             [--echo-idx N] [--me-t2s-fit-method curvefit|loglin] [--me-output-echos]
             [--return-all-components] [--fd-spike-threshold 0.5] [--dvars-spike-threshold 1.5]
             [--subject-anatomical-reference first-lex|unbiased|sessionwise]
-            [--fs-reconall] [--fs-subjects-dir FOLDER] [--fs-no-reconall] [--no-submm-recon] [--cifti-output 91k|170k] [--project-goodvoxels] [--no-msm] [--fslr-distortion gentle|moderate] [--medial-surface-nan]
+            [--fs-subjects-dir FOLDER] [--fs-no-resume] [--fs-no-reconall] [--no-submm-recon] [--cifti-output 91k|170k] [--project-goodvoxels] [--no-msm] [--fslr-distortion gentle|moderate] [--medial-surface-nan]
             [--skull-strip-t1w force|skip|auto] [--skull-strip-template OASIS30ANTs] [--random-seed N] [--sloppy]
             [--n-threads N] [--mem 16G] [--templates FOLDER] [--stop-on-first-crash] [-v] [--report-pilot] [--reports-only]
             [--implementation clean-room|replica] [--upstream-defects fix|reproduce] [--releases newest|fmriprep-25.2.6]
 ```
 
-Without `--fs-reconall` and `--fs-subjects-dir` every run is what fMRIPrep's is with `--fs-no-reconall`, the volume alone. (fMRIPrep runs `recon-all` unless it is told not to; larmorprepx will too, once `recon-all` runs without a package of another licence and without a
-FreeSurfer folder for its atlases.) `--cifti-output` needs the surfaces, and those among
-`--output-spaces` (`fsnative`, `fsaverage`, `fsaverage6`, `fsaverage5`, `fsaverage4`, `onavg:den-10k`, `fsLR:den-32k`) are left out without it, with a message. `--nprocs`, `--nthreads` and `--n-cpus` are `--n-threads`; `--omp-nthreads` is the most one tool may take.
+As in fMRIPrep, `recon-all` runs unless it is told not to; with `--fs-no-reconall` everything is processed in the volume alone. `--cifti-output` needs the surfaces, and those among
+`--output-spaces` (`fsnative`, `fsaverage`, `fsaverage6`, `fsaverage5`, `fsaverage4`, `onavg:den-10k`, `fsLR:den-32k`) are left out without them, with a message. `--nprocs`, `--nthreads` and `--n-cpus` are `--n-threads`; `--omp-nthreads` is the most one tool may take.
 Options of fMRIPrep's that make no sense here (`--notrack`, `--fs-license-file`, `--use-plugin`) are accepted and named in one line, so an
-existing command line runs. What does not exist yet (`--derivatives`, `--config-file`) is refused.
+existing command line runs. What does not exist here (`--debug`, `--boilerplate-only`, `--aggregate-session-reports`) is refused.
+
+**The anatomy of an earlier run** (`--derivatives NAME=FOLDER ...`, [`precomputed.py`](../../python/larmorx/pipelines/larmorprepx/precomputed.py)): what `FOLDER/sub-01/anat` holds under fMRIPrep's names, whoever made it, is taken in the place of the stages that would make it, each file by itself, as sMRIPrep does: the T1w without its
+bias field, the brain mask (then final: FreeSurfer's brain does not refine it), the tissues' segmentation, their three maps, the ways to a template and back, those between FreeSurfer's head and the T1w. Of several folders a later one goes before an earlier. The files taken are not written again; the JSON files name them as
+`bids:NAME:sub-01/...`. A mask drawn by hand is given in the same way. Two things are done otherwise than in sMRIPrep: the surfaces are always read from the reconstruction (some seconds, the same values), and the sphere on fsLR is taken whether MSM refined it (`desc-msmsulc`) or larmorx (`desc-larmorxsulc`): with fMRIPrep's
+output and its FreeSurfer folder (`--derivatives fmriprep=OUT --fs-subjects-dir OUT/sourcedata/freesurfer`) a vertex of the CIFTI files is the same vertex as in fMRIPrep's. The raw T1w has to be there all the same. The functional images are processed anew (fMRIPrep takes their references and transforms too).
+
+**The choices of a run of fMRIPrep's** (`--config-file fmriprep.toml`, which it leaves in `sub-01/log/<run>/`): its fields that have an option here are this command's; what the command line says as well goes before them. Folders, processors and memory are not taken from it: they are that computer's.
 
 The functional images are written in the templates of `--output-spaces`, with `T1w` in the T1w's space and with `func` in their own, as in fMRIPrep. fsaverage's spheres come from TemplateFlow, where they are FreeSurfer's own to the
 last bit, so no FreeSurfer has to be there ([the findings](../findings/fmriprep-surfaces.md)).
@@ -220,11 +225,12 @@ measured before another is offered.
 
 ## `recon-all` inside larmorprepx
 
-fMRIPrep's surfaces come from FreeSurfer's `recon-all`, some three hours of one participant's work on 4 threads, with the brain mask of the pipeline in the place of FreeSurfer's own. larmorprepx does the same with larmorx's programs since 2026-12-28 (`--fs-reconall`,
-[`reconall.py`](../../python/larmorx/pipelines/larmorprepx/reconall.py)). What comes out is, voxel by voxel and vertex by vertex, what FreeSurfer makes of the same images, 7.3.2 and 8.2.0 alike, in three heads of three ([comparison.md](comparison.md), "The reconstruction itself").
+fMRIPrep's surfaces come from FreeSurfer's `recon-all`, some three hours of one participant's work on 4 threads, with the brain mask of the pipeline in the place of FreeSurfer's own. larmorprepx does the same with larmorx's
+([`reconall.py`](../../python/larmorx/pipelines/larmorprepx/reconall.py)), by default since 2026-12-30: a head takes two to three minutes on 3 threads, and no FreeSurfer has to be there. The clean room of `recon-all` runs, the replica with `--implementation replica`. What the replica makes is, voxel by voxel and
+vertex by vertex, what FreeSurfer makes of the same images, 7.3.2 and 8.2.0 alike, in three heads of three; the clean room's lies as near to it as two of FreeSurfer's own lie to each other ([comparison.md](comparison.md), "The reconstruction itself").
 
-**One `recon-all`, the library's.** A person who wants the reconstruction alone runs `larmorx freesurfer recon-all` (or `lx.freesurfer.recon_all`); larmorprepx runs the same program. What the pipeline adds is small: the T1w reference as input, its brain mask,
-the place of the folder, the threads, going on after a stop. The program is there as a replica (its script, with every option); its clean room is being written.
+**One `recon-all`, the library's.** A person who wants the reconstruction alone runs `larmorx freesurfer recon-all` (or [`lx.freesurfer.recon_all`](../api/freesurfer-recon-all.md)); larmorprepx runs the same program. What the pipeline adds is small: the T1w reference as input, its brain mask,
+the place of the folder, the threads, going on after a stop.
 
 **What larmorprepx asks of it**, after sMRIPrep 0.19.2 (`init_surface_recon_wf`, `init_autorecon_resume_wf`):
 
@@ -236,40 +242,18 @@ the place of the folder, the threads, going on after a stop. The program is ther
 
 Afterwards the pipeline goes on: its mask refined by FreeSurfer's, the tissues, the normalisation, and the T2w image laid on the T1w by the cortex' surface.
 
-**The second half is 16 calls**, not one: what is kept after a stop is a call. They name every step of `-gcareg -autorecon2 -autorecon3` once, in its order, so `recon-all` runs the same commands in the same order (its own lists compared: `recon-all -dontrun`, 182 commands). fMRIPrep's cut makes eight calls of it, for its scheduler, and loses
-something at the seams ([the findings](../findings/fmriprep-surfaces.md): tables without the head's numbers, `-hires` forgotten).
+**The second half is two calls for the clean room**, cut after the atlas' fit, which takes a third of the time and beside which nothing else runs: `recon-all`'s clean room lets the steps of a call run side by side wherever they do not wait for each other, so another cut would cost time, and what a stop loses is
+two minutes at most. **For the replica it is 16**, as what is kept after a stop is a call, and the whole takes three quarters of an hour. Both name every step of `-gcareg -autorecon2 -autorecon3` once, in its order, so `recon-all` runs the same commands (its own lists compared: `recon-all -dontrun`, 182 commands). fMRIPrep's cut makes
+eight calls of it, for its scheduler, and loses something at the seams ([the findings](../findings/fmriprep-surfaces.md): tables without the head's numbers, `-hires` forgotten).
 
-**The steps, who has them, what they take.** FreeSurfer's seconds and peak memory are those of its own recorded run of the classic stream on ds000005-sub-01 (FreeSurfer 8.2.0, `-no-v8`, 4 threads, 10,181 s in all); larmorx's are its clean rooms' on the same inputs, on a quiet
-machine at 4 threads (2026-12-26), where every program of the row was timed. A step is a line of recon-all's log.
+**What it takes.** FreeSurfer 8.2.0's own `recon-all -no-v8` on ds000005-sub-01, on a quiet machine: 9,304, 5,307 and 4,710 s on 1, 4 and 8 threads; the same steps by larmorx's clean rooms 263, 100 and 77 s ([every step's figures](../../validation/investigations/freesurfer-recon-all-times/README.md)).
+By the replicas the whole takes 44 minutes on 2 threads (a first estimate, on a busy machine), 32 of them `mri_ca_register`'s.
 
-| Steps | What | FreeSurfer, s | larmorx, s | Peak of FreeSurfer's, GB | Without a clean room (batch 179) |
-|---|---|---:|---:|---:|---|
-| 1 to 10 | conform, bias field, Talairach, intensities | 364 | N4 not timed | 1.2 | `talairach_afd` (a check) |
-| (11, 12) | the skull taken off: not run, the mask is the pipeline's | 168 | | 0.8 | `mri_watershed`: not needed here, needed by `recon-all` alone |
-| 13 to 16 | the atlas: affine, intensities, the warp, the labels | 4,954 | 42 | 2.1 | none |
-| 17 | the corpus callosum | 19 | | 0.4 | `seg2cc` |
-| 18 to 24 | intensities again, the white matter, each hemisphere filled | 186 | 4 | 1.2 | none |
-| 25 to 36 | first surfaces, smoothed, inflated, a rough sphere | 144 | | 0.3 | `mri_tessellate`, `mris_extract_main_component` |
-| 37 to 43 | handles and holes taken out | 471 | | 0.7 | `defect2seg`, `mris_remesh`, `mris_remove_intersection` |
-| 44 to 51 | the white surface, the cortex' vertices | 462 | | 1.5 | none |
-| 52 to 59 | smoothed, inflated, their curvature | 106 | 4 | 0.3 | none |
-| 60 to 62 | the sphere, laid on fsaverage's folds | 1,717 | 18 | 0.3 | none |
-| 63 to 68 | areas, average curvature, the first parcels | 28 | | 1.6 | none |
-| 69 to 86 | the final white and pial surfaces and what is measured on them | 741 | | 1.5 | `vertexvol` |
-| 87 | the ribbon | 181 | 0.2 | 1.5 | none |
-| 88 to 93 | the other parcels, grey against white | 45 | | 1.6 | `pctsurfcon` |
-| 94 to 110 | labels in the volume, tables of statistics | 360 | | 0.8 | `mri_relabel_hypointensities` |
-| 111 to 192 | the labels of known areas, carried from fsaverage | 235 | | 0.5 | none |
+**The files it needs**: FreeSurfer's atlases and tables and the labels of `fsaverage`, 114 files, 470 MB. They come by the library's service ([the files from outside](../api/fetch.md)): from FreeSurfer's server at the first use, once, into larmorx's data cache, before any work of the run (`larmorx fetch freesurfer` brings them ahead).
+A FreeSurfer that is installed (`FREESURFER_HOME`) serves instead when every one of these files is there in 8.2.0's version, which is looked at by checksum: so every computer gives the same answer, whatever is installed on it. None of its programs is run.
 
-(18 s for the sphere: 7 timed, and 11 of `rca-surfreg` on a busy machine.) So the steps timed so far take 80 s in place of 7,938. Each of the eleven programs in the last column has its clean room written or being written (2026-12-28); most come with the next version of the main branch. Until the last is there
-`recon-all` needs `larmorx-freesurfer`, and the command says so before it starts.
-As it runs now, by the replicas, the whole takes 44 minutes on 2 threads (a first estimate, on a busy machine), 32 of them `mri_ca_register`'s.
-
-**The files it needs**: the atlases named on recon-all's command lines, and `fsaverage`. Today they are read from FreeSurfer's folder (`FREESURFER_HOME`; none of its programs is run), and the command looks for them before any work. They will come by *the library's service* (a folder the user names, an installed FreeSurfer, larmorx's cache,
-FreeSurfer's server at the first use), never by a downloader of the pipeline's. Tested by the orchestrator on 2026-12-27: 109 files, all right.
-
-**Threads and memory.** In seven of the calls the hemispheres go side by side, each with half of the threads (`-parallel`); the others take all of them one step after the other. Nothing in the result depends on it. The peak is 4.4 GB, in the last calls, where FreeSurfer's own largest program takes 2.1: the replica of `recon-all` keeps what its programs used until the
-call ends (track A has been told). While one participant's reconstruction runs, its normalisation waits, as it needs the refined mask.
+**Threads and memory.** The clean room shares the threads among the steps that can go side by side; the replica lets the two hemispheres do so in seven of its calls (`-parallel`). Nothing in the result depends on it. All programs of the clean room together hold 0.9 to 1.6 GB; the replica 4.4 at its peak, in the last
+calls, as it keeps what its programs used until a call ends. While one participant's reconstruction runs, its normalisation waits, as it needs the refined mask.
 
 **Stopping and starting again.** The reconstruction is a stage like the others, `<work>/reconall-<key>/sub-01/...`, whose key is made of the T1w's and the brain's contents, the options and the settings. The others begin anew when they were stopped; this one goes on (`@stage(..., goes_on=True)`, `work.Steps`):
 
@@ -283,11 +267,11 @@ FreeSurfer's own ways are left alone: `-make` goes by the files' times, which do
 **What it leaves.** FreeSurfer's folder of the participant, every file under FreeSurfer's name, in `sourcedata/freesurfer/sub-01` of the output, as fMRIPrep's: Freeview, `mri_glmfit`, a later `recon-all` and fMRIPrep itself (`--fs-subjects-dir`) can go on from it. It is written there in one move when it is complete. In `scripts/larmorprepx.json`
 stands what it was made of. With that folder, or with `--fs-subjects-dir FOLDER`:
 
-| What is there for a participant | What happens with `--fs-reconall` |
+| What is there for a participant | What happens |
 |---|---|
 | nothing | it is made there |
 | a finished reconstruction by another program | it is used as it is |
-| one that another program began | the participant is left out, with a message: finish it, or take it away |
+| one that another program began | the participant is left out, with a message: finish it, or take it away (or `--fs-no-reconall`) |
 | one of larmorprepx's, of the same T1w, brain and options | it is used, with whatever somebody has edited in it since; no working folder is needed |
 | one of larmorprepx's, of others | it is set aside under a name with the time, never removed, and a new one is made |
 
@@ -295,7 +279,7 @@ Like FreeSurfer's, its logs and the tags of its volumes and surfaces name the ac
 
 With `--upstream-defects reproduce` FreeSurfer's programs end where a file's name is long (215 bytes, FS-1571), as FreeSurfer's do: the command says so before any work when the working folder is too deep.
 
-**What is missing.** The clean room of `recon-all` itself, and so a run without `larmorx-freesurfer`; the atlases by the library's service; version 8's stream behind the same function, after fMRIPrep is matched; Windows, where FreeSurfer's link to `fsaverage` needs a right that not every account has (not tried);
-a whole head with `-hires` (one of 0.8 mm was begun, and its first surfaces remeshed as the option asks; its topology was not finished on 2026-12-28).
+**What is missing.** Version 8's stream behind the same function, after fMRIPrep is matched; a whole head with `-hires` (one of 0.8 mm was begun by the replica, and its first surfaces remeshed as the option asks; its topology was not finished on 2026-12-28). On Windows, where not every account may make the link to `fsaverage` that `recon-all` lays,
+the files that are read there are copied beside the participant while it works.
 
-**Which port runs**: the clean rooms by default, the replicas with `--implementation replica`, as everywhere (the user, 2026-12-24). The reconstruction runs as its replica in both, today.
+**Which port runs**: the clean rooms by default, the replicas with `--implementation replica`, as everywhere (the user, 2026-12-24).

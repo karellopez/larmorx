@@ -610,6 +610,39 @@ def test_a_run_on_grayordinates(tmp_path, cortex, template, settings):
     assert (names == known) != settings.reproduce
 
 
+@pytest.mark.parametrize("settings", [FIX, REPRODUCE], ids=["fix", "reproduce"])
+def test_a_run_below_the_cortex_at_170k(tmp_path, cortex, template, settings):
+    """Interpolated once, on the file's own grid (PIPE-115); fMRIPrep's way goes over a finer grid first."""
+    way, there, vertices = _on_template(cortex, template, tmp_path)
+    in_t1w = _volume(tmp_path / "t1w.nii", np.ones((SIZE, SIZE, SIZE, 2), np.float32))
+    affine = np.asarray(read(template.subcortex).affine)
+    names = {"name": "170k", "grayordinates": "170,494", "voxel": "1.6mm"}
+    large = dataclasses.replace(template, **names)
+
+    def rises(shape: tuple[int, int, int], affine: np.ndarray) -> np.ndarray:
+        """Values that rise along the head, twice as fast in the second volume: a spline keeps them."""
+        z, y = np.arange(shape[2]) * affine[2, 2], np.arange(shape[1]) * affine[1, 1]
+        one = np.broadcast_to(z + 2 * y[:, None] + 500, shape)
+        return np.stack([one, 2 * one], axis=3).astype(np.float32)
+
+    if settings.reproduce:
+        finer = affine @ np.diag([0.5, 0.5, 0.5, 1])
+        in_mni = _volume(tmp_path / "mni.nii", rises((40, 40, 40), finer), finer)
+    else:
+        in_mni = _volume(tmp_path / "mni.nii", rises((20, 20, 20), affine), affine)
+    with pytest.warns(lx.UpstreamDefectWarning) as said:
+        made = grayordinates.on_grayordinates(
+            in_t1w, in_mni, cortex.white, cortex.pial, cortex.midthickness, there.midthickness, way, vertices,
+            large, 1.5, out_dir=tmp_path, settings=settings,
+        )  # fmt: skip
+    assert {"PIPE-115", "PIPE-116"} <= {w.message.entry for w in said}
+    table, _ = _cifti.read_matrix(made.image)
+    wanted = np.array([500 + 4 * k + 8 * j for _, j, k in ((4, 5, 6), (4, 5, 7), (9, 9, 9))])
+    np.testing.assert_allclose(table[:, -3:], [wanted, 2 * wanted], atol=0.5 if settings.reproduce else 0)  # fmt: skip
+    volume = made.description["SpatialReference"]["VolumeReference"]
+    assert volume.endswith("_res-02_T1w.nii.gz" if settings.reproduce else "_res-02_atlas-HCP_dseg.nii.gz")  # fmt: skip
+
+
 def test_good_voxels(tmp_path):
     """A few voxels of the cortex swing twenty times as much as the others: they give nothing to the surface."""
     r = np.minimum(_radius(0), _radius(1))

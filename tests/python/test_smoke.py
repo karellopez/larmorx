@@ -89,9 +89,9 @@ def test_larmorprepx_says_where_the_surfaces_come_from(capsys):
     """The command says so before it does anything."""
     assert prep_cli.main([]) == 2
     err = capsys.readouterr().err
-    assert "--fs-reconall makes them" in err and prep_cli.ROADMAP in err
+    assert "--fs-no-reconall leaves them out" in err and prep_cli.ROADMAP in err
     result = run_process(script("larmorprepx"), "--help")
-    assert result.returncode == 0 and "--fs-reconall makes them" in " ".join(
+    assert result.returncode == 0 and "--fs-no-reconall leaves them out" in " ".join(
         result.stdout.split()
     ), result
 

@@ -362,9 +362,7 @@ def document(ctx: core.Context, tool: str, program: str, *, replica: str, clean:
         "cases_total": len(cases),
         "tables": tables,
         "examples": examples,
-        "speed": speed_chart(
-            [r for r in rep.get("speed", []) if "label" in r], program, rep.get("speed_note", "")
-        ),  # fmt: skip
+        "speed": speed_chart(timed, program, rep.get("speed_note", "")),
         "presentation": words.PRESENTATION,
         "fold_same": True,
         **(notes or {}),

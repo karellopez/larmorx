@@ -99,8 +99,6 @@ impl Reg<'_> {
             && w.l_ll != 0.0
             && w.l_jacobian != 0.0
             && w.l_smoothness != 0.0
-            && self.image.is_bytes()
-            && self.blurred.is_bytes()
             && self.dims.iter().all(|&n| n >= 3);
         if !usual {
             return false;

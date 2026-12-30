@@ -200,28 +200,33 @@ fn sha(b: &[u8]) -> String {
 }
 
 /// One run in `dir` at `threads`: the hashes of the morph, the label intensities and the output.
-fn run_once(dir: &std::path::Path, threads: usize) -> (String, String, String, i32) {
+fn run_once(
+    dir: &std::path::Path,
+    threads: usize,
+    mode: UpstreamDefects,
+) -> (String, String, String, i32) {
     let a = |s: &str| s.as_bytes().to_vec();
-    let argv = vec![
+    let mut argv = vec![
         a("mri_ca_register"),
         a("-nobigventricles"),
         a("-align-after"),
         a("-levels"),
         a("2"),
-        // the reset at the second level (a = 64): the original positions reset, the barrier's
-        // original volumes kept (spec §4.5 step 2, relay 32)
-        a("-reset_avgs"),
-        a("64"),
         a("-mask"),
         a("brainmask.mgh"),
         a("norm.mgh"),
         a("atlas.gca"),
         a("out.m3d"),
     ];
+    if mode == UpstreamDefects::Reproduce {
+        // the reset at the second level (a = 64): the original positions reset, the barrier's
+        // original volumes kept (spec §4.5 step 2, relay 32)
+        argv.splice(5..5, [a("-reset_avgs"), a("64")]);
+    }
     let out = Buf::default();
     let err = Buf::default();
     let opts = RunOptions {
-        mode: UpstreamDefects::Fix,
+        mode,
         threads: Some(threads),
         stage: Stage::Full,
         place: Default::default(),
@@ -292,21 +297,31 @@ fn whole_program_golden_and_threads() {
     std::fs::write(dir.join("norm.mgh"), volume_bytes(false)).unwrap();
     std::fs::write(dir.join("brainmask.mgh"), volume_bytes(true)).unwrap();
     std::env::set_current_dir(&*dir).unwrap();
-    let first = run_once(&dir, 1);
-    assert_eq!(first.3, 0, "the run failed");
-    for threads in [2, 3, 8] {
-        assert_eq!(
-            run_once(&dir, threads),
-            first,
-            "{threads} threads differ from 1"
-        );
-    }
-    // the same in every copy this processor has (larmorx_core::wide): the ordinary one, AVX2's,
-    // AVX-512's
-    for width in larmorx_core::wide::widths() {
-        larmorx_core::wide::limit(width);
-        assert_eq!(run_once(&dir, 2), first, "{width:?} differs");
-    }
+    // the quick way (the default) and FreeSurfer's own arithmetic (`reproduce`)
+    let modes = [UpstreamDefects::Fix, UpstreamDefects::Reproduce];
+    let [exact, first] = [modes[1], modes[0]].map(|mode| {
+        let first = run_once(&dir, 1, mode);
+        assert_eq!(first.3, 0, "the run failed");
+        for threads in [2, 3, 8] {
+            let r = run_once(&dir, threads, mode);
+            assert_eq!(r, first, "{threads} threads differ from 1, {mode:?}");
+        }
+        // the same in every copy this processor has (larmorx_core::wide): the ordinary one, AVX2's,
+        // AVX-512's
+        for width in larmorx_core::wide::widths() {
+            larmorx_core::wide::limit(width);
+            assert_eq!(
+                run_once(&dir, 2, mode),
+                first,
+                "{width:?} differs, {mode:?}"
+            );
+        }
+        first
+    });
+    // recorded on Linux x64 (relay 50: FreeSurfer's arithmetic to the last bit)
+    let got = format!("{} {} {}", exact.0, exact.1, exact.2);
+    let want = "fee25bd540976ea23ea83cc70940e2bcc8efa6f38b92819f6beb83b0fd0cc185 7000e22a82b6c4e316b32f7e69caa61e5a9a951382de903695ce40139bb6fa4d c3fb7d56d635cb36f9d649c0f7902efd42e798c80ab985a9dad8c8ed35a0afcd";
+    assert_eq!(got, want);
     // -invert-and-save of the morph just written (spec §2.5)
     let a = |s: &str| s.as_bytes().to_vec();
     let argv = vec![
@@ -332,8 +347,8 @@ fn whole_program_golden_and_threads() {
     assert_eq!(status, 0, "invert-and-save failed");
     let inv = sha(&std::fs::read(dir.join("inv.m3d")).unwrap_or_default());
     let got = format!("{} {} {} {inv}", first.0, first.1, first.2);
-    // recorded on Linux x64 (relay 50: FreeSurfer's arithmetic to the last bit)
-    let want = "fee25bd540976ea23ea83cc70940e2bcc8efa6f38b92819f6beb83b0fd0cc185 7000e22a82b6c4e316b32f7e69caa61e5a9a951382de903695ce40139bb6fa4d c3fb7d56d635cb36f9d649c0f7902efd42e798c80ab985a9dad8c8ed35a0afcd bfe81c317291ffce41f9cf147c00dfe78ab5b74209ec1d46e878c27d24ffc9f0";
+    // recorded on Linux x64 (relay 51: the quick way)
+    let want = "d3ec58864bf661a48807d766f212ab2ae758fc7da23aeac44e6cf14ad8e08f90 7000e22a82b6c4e316b32f7e69caa61e5a9a951382de903695ce40139bb6fa4d b2f518ce24aa291afc5f0a39c37b57eeb218d7298e4d89ea847cdcee58ee6ff5 e775b6f801500e9a30266fa74cd75f4c8dac6b0cec34714bf318ba77fd0d2f1a";
     if want != "RECORD" {
         assert_eq!(got, want);
     } else {
@@ -590,7 +605,7 @@ fn schedule_variants_golden_and_threads() {
     assert_eq!(count(&r.2, "MRIconvolve1d"), 0);
     hashes.push(r.0.clone());
     let got = hashes.join(" ");
-    let want = "72ae3c475355d75f75199799e1853414557d52fc32d84a46ffe0f33a392ff79d 0fb5681781691cde2c11dbe8e32864e8698c1ef458c41b98a93f59146e3bf51b e94e6db57c8fa6f412388fc288ea9465b9d8c2448c94c9537c566fb5d0159538 b485ea692799e9404cb8adcd27f062684a823d0d28e037665dafb1209f836053 a8bcb6054a9bcee0b25b5b61bd4247df222a4f216add308e10bf76975bdc310e";
+    let want = "aafc6b1c7e31e95a4afa20f93ce4638ea2cd89941c0575aab4731625f439975e 0fb5681781691cde2c11dbe8e32864e8698c1ef458c41b98a93f59146e3bf51b e94e6db57c8fa6f412388fc288ea9465b9d8c2448c94c9537c566fb5d0159538 b485ea692799e9404cb8adcd27f062684a823d0d28e037665dafb1209f836053 a8bcb6054a9bcee0b25b5b61bd4247df222a4f216add308e10bf76975bdc310e";
     if want != "RECORD" {
         assert_eq!(got, want);
     } else {

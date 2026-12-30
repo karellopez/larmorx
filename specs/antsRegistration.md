@@ -12,8 +12,8 @@ marked **(observed)**.
 
 **Whoever implements it must not open:** ANTs' and ITK's source (`<workspace>/tags/ANTs-*`, `ITK-*`, the clones `ANTs/`
 and `ITK/`), larmorx's ports of them (`crates/larmorx-ants`, `-registration`, `-transform`, `-interp`, `-image`), the findings
-`docs/findings/ants-*.md` and `itk-*.md`, the replica's permanent cases, `validation/investigations/ants-registration-profile`
-(it prints ANTs' own names). Open: this file, ANTs' own help (`antsRegistration --help`), the papers, ANTs' programs as
+`docs/findings/ants-*.md` and `itk-*.md`, the replica's permanent cases, every folder `validation/investigations/ants-*-spec-check/`
+(models written from ANTs' source, and a profiler that prints its names). Open: this file, ANTs' own help (`antsRegistration --help`), the papers, ANTs' programs as
 black boxes (`<workspace>/oracles/ants-2.6.5/bin`), and the comparison tool of section 7.
 
 **Papers.** Avants BB, Epstein CL, Grossman M, Gee JC (2008), *Symmetric diffeomorphic image registration with
@@ -191,7 +191,7 @@ evaluation of the value). At the end the parameters with the best value seen are
    - after the pass: end when `e_max ≤ 0.1` **or** `e_mean ≤ 0.001`, `e` being the error measured **before** this pass; else another, at most 20.
 
    The first error is about the new update itself, whose longest vector is `δ` = 0.1 voxel, and mean errors are mostly below 0.001: so the searches end after 1 to 2 passes (**measured**, 20 iterations at full size, a child's head: 21, 31, 22 and 30 passes for the four searches), far from an exact inverse. Each iteration's update enters the inverse
-   by about three quarters, and the second search takes the rest out of the map again. What happens otherwise (**measured**, 6.3): with the second search left out the maps fold in 800 to 10,000 voxels and end 2.5 to 4.5 mm away; with both searches carried to exactness they end 0.25 to 0.43 mm away, smoother and with a lower correlation.
+   by about three quarters, and the second search takes the rest out of the map again. What happens otherwise (**measured**, 6.3): with the second search left out the maps fold in 800 to 10,000 voxels and end 2.5 to 4.5 mm away; with both searches carried on to 20 passes they end 0.26 to 0.43 mm away, smoother and with a lower correlation.
    (The gradient step is read in single precision: in double 0.1 is then 0.1000000015, above the limit, and a first search never ends after its first pass because of it, **observed**; with `--float 1` this first comparison is a tie that rounding decides.)
 
 **The next level**: all four displacement fields are read by trilinear interpolation at the points of the new grid (0 outside the old one).
@@ -253,9 +253,19 @@ ANTs also prints each stage's objects before the first stage (`Stage 1 State` an
 ## 6. Speed
 
 ### 6.1 Where the time goes
-**One normalisation** (`norm-ds000228`; `Ω` at full size 8,530,021 voxels), 4 threads, first estimates on a busy machine (load 16 and 28 of 32), seconds:
+Every time here is a **first estimate**: the machine was busy (its load, of 32 threads, in brackets), and it was not the same for the two programs.
 
-| Part | Voxels or points | Iterations | ANTs | larmorx's port |
+**One normalisation** (`norm-ds000228`; `Ω` at full size 8,530,021 voxels), seconds:
+
+| Threads | ANTs | larmorx's port |
+|---:|---:|---:|
+| 1 | 4,215 (fMRIPrep's recorded run of 2026-12-25 on its own inputs; not measured again) | 591 (20) |
+| 4 | 1,205 (16), 1,166 (10), 1,143 (10) | 328 (28) |
+| 8 | 634 (11) | 152 (13) |
+
+The other heads at 4 threads: ANTs 1,106 to 1,444, the port 257 to 316. By part, the first pair at 4 threads:
+
+| Part | Voxels or points | Iterations | ANTs | The port |
 |---|---:|---:|---:|---:|
 | Linear stages, 2 mm (a quarter of the voxels) | 265,000 | 26 + 23 | 5 | 13 |
 | Linear stages, 1 mm | 2,130,000 | 19 + 24 | 21 | 58 |
@@ -264,31 +274,34 @@ ANTs also prints each stage's objects before the first stage (`Stage 1 State` an
 | SyN, 2 mm | 1,050,000 | 50 | 253 | 54 |
 | **SyN, 1 mm** | 8,530,000 | 20 | **873** | **184** |
 | Reading, preparing, writing | | | 9 | 9 |
-| **All** | | | **1,205** | **328** |
 
-- **Inside ANTs** (sampled over a whole run, 1.06 million samples of CPU time): about 93 % is spent on the windows of CC. For every voxel ANTs looks up the 81 voxels of the window's new slab one by one, and for each it goes through two displacement fields that are zero everywhere and interpolates both images at what is already a grid point. The composing and inverting of the
-  fields take about 4 %, the smoothing of the fields 1 %, the linear stages 2 %.
-- **Inside the port** (the four SyN levels together, 245 s): the metric 65 %, the inversions 16 %, smoothing 8 %, composing 5 %, the images in the middle 5 %. It still adds the 81 voxels of each slab, twice (once per direction).
-- **The brain extraction** is another case: its linear stages are the cost (`brain-ds004884` in the port, 4 threads: 578 of 651 s), because a threshold of 1e-8 is never met and all 1000, 500, 250 and 100 iterations run, each with one derivative and four to seven values (more near the end). Its SyN part: 50 iterations at 4 mm, 10 at 2 mm, none at 1 mm.
-- **The distortion's call** (Mattes on every voxel of a 1 mm grid, 40 to 200 iterations, `v_t` = 10): the metric and its smoothing with wide windows (`v_u` 6, `v_t` 10: 17 and 21 weights).
-- ANTs' largest memory: 2.4 GiB for the normalisation, 2.7 for the brain extraction. A clean room stays within 110 % of it (the user's rule).
+- **Inside ANTs** (sampled over a whole run, 1.06 million samples of CPU time): more than 90 % goes into the windows of CC. For every voxel ANTs looks up the 81 voxels of the window's new slab one by one, and for each it goes through two displacement fields that are zero everywhere and interpolates both images at what is already a grid point.
+  Everything else of SyN (smoothing, composing, inverting the fields, the images in the middle) is a few per cent.
+- **Inside the port** (the four SyN levels together, 245 s): the metric 65 %, the inversions 16 %, smoothing 8 %, composing 5 %, the images in the middle 5 %. It still adds the 81 voxels of each slab, once per direction. **In the linear stages the port is slower than ANTs** (71 against 26 s at 4 threads, 30 against 15 at 8).
+- **The brain extraction** is another case: its linear stages are most of the cost, because a threshold of 1e-8 is met late or never and up to 1000, 500, 250 and 100 iterations run in each stage, each with one derivative and four to seven values (more near the end). `brain-ds004884` at 4 threads: ANTs 377 s (11), 160 of them linear; the port 651 s (25), 578 linear.
+  Its SyN part: 50 iterations at 4 mm, 10 at 2 mm, none at 1 mm. The four heads: ANTs 307 to 397 s, the port 270 to 651 on a busier machine.
+- **The distortion's call** (two Mattes metrics on a 1 mm grid, 41 + 9 + 10 iterations on this image): ANTs 647 and 776 s (5), the port 1,078 (34).
+- ANTs' largest memory: 2.4 to 2.5 GiB for the normalisation, 2.7 for the brain extraction, 8.7 for the distortion. A clean room stays within 110 % of it (the user's rule).
 
 ### 6.2 The goal
-At least **five times** ANTs' speed at the same number of threads (1, 4 and 8), and as much more as the method gives. What the arithmetic allows is far more: an iteration at full size needs, per voxel, two trilinear reads (images), five running window sums, two gradients, 13 weights along three axes for two fields, two trilinear reads of a vector
-(composition) and about five more (inversion): some 2 to 3 s on one thread for 8.5 million voxels where ANTs takes about 170 s of processor time. A normalisation should come near one minute on one thread and 20 to 30 s on four; the reading, preparing and writing then count and want threads too.
+**Several times the speed of larmorx's port** at the same number of threads (1, 4 and 8), in every call of section 1: the port is what larmorprepx runs today, and it already takes a quarter of ANTs' time in the normalisation (but no less than ANTs' in the brain extraction, where the linear stages count).
+
+What the arithmetic allows (an estimate, nothing measured): an iteration at full size needs, per voxel, two trilinear reads (images), five running window sums, two gradients, 13 weights along three axes for two fields, two trilinear reads of a vector (composition) and about five more (inversion): some 2 to 3 s on one thread for 8.5 million voxels, where the port takes 16
+and ANTs about 170 s of processor time. That would put a normalisation near one to one and a half minutes on one thread, against the port's ten. The reading, preparing and writing (9 s today) then count and want threads too.
 
 ### 6.3 Where a faster method is free, and what it changes
 "Away": the mean distance of the brain's points from ANTs' run of the same input (7.2), on `norm-ds000228` and `norm-ds002422`; ANTs from itself: 7.3.
 
 | Freedom | What was measured |
 |---|---|
-| **Windows by running sums**: `A`, `B`, `C` from five sums (`f`, `m`, `f²`, `m²`, `fm`, and the count at edges and masks), each axis in turn | the same numbers as ANTs in the model (double). **In single precision a running sum carries the rounding of everything it has passed into the empty background, where `B` and `C` must come out as 0: beyond `ε` the noise becomes full-size vectors.** Sum in double, in whole numbers, or start the sum anew every few voxels. |
+| **Windows by running sums**: `A`, `B`, `C` from five sums (`f`, `m`, `f²`, `m²`, `fm`, and the count at edges and masks), each axis in turn | the same numbers as ANTs in the model (double). **Not measured, but sure to come: in single precision a running sum carries the rounding of everything it has passed into the empty background, where `B` and `C` must come out as 0: beyond `ε` the noise becomes full-size vectors.** Sum in double, in whole numbers, or start the sum anew every few voxels. |
 | **One set of windows for both directions**: `A`, `B`, `C` are the same for `u_F` and `u_M` | exact |
 | No identity transforms, no reading of images at grid points | exact |
-| **Every voxel in the linear metric instead of a sample** (or fewer points, well spread) | 0.07 and 0.09 mm away (95 %: 0.18 and 0.24). In the BOLD mask's calls every voxel gives a better fit than any of ANTs' seeds (7.3). |
-| **A better search in the linear stages** (Gauss-Newton or quasi-Newton steps on the same metric, the derivative gathered per point after the table is known: no table of derivatives per bin) | ANTs' own search stops early or crawls: <<BRAINFEWER>> |
-| Sums over voxels in double (the table's cells, the mean of `cc`) | ANTs adds millions of numbers in single precision with `--float 1`: its printed values shift by 0.003 to 0.004 with the number of threads. The sum in double is the right one. |
-| Fields in single precision, in voxels of `Ω` instead of mm, components apart; images and fields walked in blocks that fit the cache; vector instructions for the eight-corner reads | <<DOUBLE>> |
+| **Every voxel in the linear metric instead of a sample** (or fewer points, well spread) | 0.075 and 0.084 mm away (95 %: 0.18 and 0.23). In the BOLD mask's calls every voxel gives a better fit than any of ANTs' seeds (7.3). |
+| **A better search in the linear stages** (Gauss-Newton or quasi-Newton steps on the same metric, the derivative gathered per point after the table is known: no table of derivatives per bin) | ANTs' own search stops early or crawls. In the brain extraction a tenth to a fifth of the iterations (100×100×50×10) ends at the same values of the metric (two heads, within 0.0003 of 0.45 to 0.50), 0.27 and 0.15 mm away, where ANTs is 0.26 and 0.21 from itself; the template's brain laid on the head is the same (overlap 0.998 and 0.999). |
+| | The call took 56 and 62 s instead of 270 and 651 (the port, 4 threads, load 9 against 15 and 25). |
+| Sums over voxels in double (the table's cells, the mean of `cc`) | ANTs adds millions of numbers in single precision with `--float 1`: Mattes' printed value at 1 mm is -0.6723 on one thread, -0.6685 on 4, -0.6684 on 8, and -0.6682 in double, which is the right one. |
+| Fields in single precision, in voxels of `Ω` instead of mm, components apart; images and fields walked in blocks that fit the cache; vector instructions for the eight-corner reads | not measured on their own. Precision is not neutral, though: the same call in double (`--float 0`) ends 0.146 mm away (95 %: 0.38), above all because `ε` (4.7) is then 2.2e-16: keep 1.19e-7 with `--float 1` whatever the arithmetic inside. |
 | The work limited to where something happens: a brain on a background of zeros has no vectors further out than the window's radius plus the smoothing's reach | exact where the fields are exactly 0; else check with section 7 |
 | Smoothing the images by a true Gaussian | the values of the empty background change (4.3); smaller than the rest with `--float 1` |
 | The files: HDF5's chunks compressed on several threads, at any level | the content is the same (`.h5` files are compared by content) |
@@ -299,12 +312,61 @@ At least **five times** ANTs' speed at the same number of threads (1, 4 and 8), 
 | Change | Away |
 |---|---|
 | the second inversion left out (4.6 step 8) | 2.5 and 4.5 mm; 796 and 10,155 folded voxels |
-| both inversions carried to exactness | 0.25 and 0.43 mm (95 %: 0.60 and 1.15), smoother, the correlation with the template lower by 0.009 and 0.016 |
-| the last level (1 mm, 20 iterations) left out | <<NOFINEST>> |
+| both inversions carried on (up to 20 passes, to 0.001 voxel) | 0.26 and 0.43 mm (95 %: 0.62 and 1.15), smoother, the correlation with the template lower by 0.009 and 0.016 |
+| the last level (1 mm, 20 iterations) left out | 0.25 and 0.27 mm (95 %: 0.60 and 0.63), the correlation with the template lower by 0.043 (0.717 for 0.760; 0.612 for 0.654) |
 | the step length, the update's variance, the levels, the windows' radius | the user's settings: never changed |
 
 ## 7. How a result is judged
-<<JUDGE>>
+
+### 7.1 The tool
+`validation/investigations/ants-registration-compare/` (open; its README has the commands). `compare.py run CASE --tag TAG --program '...'` runs a recorded call with any program, `compare.py judge CASE... --candidate TAG` prints the table of 7.3 for ANTs' kept runs and the candidate, then 7.2's verdict; `command_line.py --candidate '...'` lays fifty short calls beside ANTs (section 8.3).
+
+### 7.2 The rule
+A candidate is laid beside **every** kept run of ANTs of the same case and the distances are averaged. Distances: where the brain's points (every 3 mm) go. "Back": from the head to the template; "forward": the other way.
+
+**The normalisation, the brain extraction and the distortion**, each on every head of 7.3:
+1. Both ways: mean at most **0.2 mm** and 95th percentile at most **0.5 mm** (PLAN.md §11.3), or at most the distance of ANTs' two furthest runs where that is more.
+2. The overlap (Dice) with what ANTs' runs lay on the template (grey matter, white matter, fluid; for the brain extraction the template's brain laid on the head): at least **0.97** each, or at least that of ANTs' two furthest runs where that is less.
+3. **The fit no worse**: the overlap of the head's brain and tissues with the template's, and the local correlation with it, at most **0.002** below ANTs' worst run.
+4. No more folded voxels than ANTs' runs (none in any run here).
+5. There and back again: the 95th percentile at most 1.5 times ANTs'.
+
+**The linear calls** (BOLD mask, field map, T1w to EPI). ANTs' answer there depends on the draw of its sample (up to 2.6 mm between two seeds), so the fit decides:
+1. The call's own metric, on **every** voxel, at the result (evaluated by ANTs) no worse than ANTs' worst run; a method that uses every voxel should reach ANTs' best.
+2. As near to ANTs' runs as those are to each other, **or** a better fit than any of them.
+3. BOLD mask: the overlap of the laid brain with fMRIPrep's final mask at most 0.002 below ANTs' worst run.
+
+And everywhere: the same result, bit for bit, on 1, 4 and 8 threads; the seed without effect unless a sample is drawn; times and memory by 6.2 and 6.1.
+
+**What the rule says of runs that are not ANTs** (it was written with these numbers in view, except for the 0.2, 0.5 and 0.97 of PLAN.md): larmorx's port passes in all 13 cases, in one of them only since item 2 allows ANTs' own furthest pair, as item 1 does
+(`norm-ds004884`, grey matter: the port 0.9696 on average, ANTs' furthest pair 0.9682; without that clause a run of ANTs would fail against another. The clause was added after the port had missed 0.97 by 0.0004); every voxel in the linear stages passes (two heads and the three small calls it was tried on); the inversions carried on, the second inversion left out and the last level left out all fail.
+The brain extraction with fewer iterations passes on ds004884 and misses item 1 on ds000228 by 0.012 mm: **ANTs' band there rests on a single pair of runs** and is not known well enough to refuse anything. Until more seeds are run (section 9, 3), item 1 is reported for `brain-*`, not decided on.
+
+### 7.3 ANTs' own spread **(observed)**
+The same inputs and words every time; the runs: 4 threads with fMRIPrep's seed, 4 threads with seed 2, 4 threads with the moving image changed by at most half a unit of its last digit (not for `brain-*`), and for ds000228 8 threads. Millimetres; least, average and most of the pairs.
+
+| Case | Runs | Back: mean | 95 % | Forward: mean | 95 % | Overlap of the average pair | Correlation with the template | There and back, 95 % |
+|---|---:|---|---|---|---|---|---|---:|
+| `norm-ds000228` (3.5 years) | 4 | 0.004, 0.029, 0.040 | 0.009, 0.073, 0.095 | 0.003, 0.024, 0.033 | 0.008, 0.063, 0.081 | GM 0.998, WM 0.997, CSF 0.994 | 0.7599 to 0.7605 | 0.019 |
+| `norm-ds002422` (large ventricles) | 3 | 0.009, 0.025, 0.036 | 0.027, 0.065, 0.089 | 0.009, 0.025, 0.036 | 0.027, 0.063, 0.086 | 0.994, 0.998, 0.994 | 0.6537 to 0.6541 | 0.036 |
+| `norm-ds000005` (adult) | 3 | 0.022, 0.033, 0.044 | 0.056, 0.086, 0.118 | 0.020, 0.029, 0.039 | 0.050, 0.076, 0.103 | 0.995, 0.998, 0.994 | 0.7715 to 0.7722 | 0.020 |
+| `norm-ds004884` (lesion masked) | 3 | 0.056, 0.116, 0.169 | 0.129, 0.270, 0.399 | 0.052, 0.108, 0.159 | 0.122, 0.255, 0.377 | 0.978, 0.990, 0.983 | 0.5704 to 0.5724 | 0.007 |
+| `brain-ds000228` | 2 | 0.261 | 0.655 | | | brain 0.998 | | 0.013 |
+| `brain-ds002422` | 2 | 0.196 | 0.435 | | | 0.999 | | 0.014 |
+| `brain-ds000005` | 2 | 0.081 | 0.227 | | | 0.999 | | 0.017 |
+| `brain-ds004884` | 2 | 0.213 | 0.528 | | | 0.998 | | 0.015 |
+| `sdc-ds000228` | 2 | 0.047 | 0.112 | | | | | 0.011 |
+
+| Case | Runs (6 seeds, 1 thread, changed digit) | Back: mean | 95 % | Metric on every voxel, worst to best | With every voxel: metric; distance from ANTs' runs |
+|---|---:|---|---|---|---|
+| `bold-ds005454` | 8 | 0.000, 0.834, 1.330 | 0.000, 1.471, 2.198 | -0.8987 to -0.9026 | **-0.9055**; 0.65 |
+| `bold-ds000228` | 8 | 0.083, 1.240, 2.590 | 0.126, 2.108, 4.393 | -0.8772 to -0.8992 | **-0.9205**; 4.88 |
+| `fmap-ds005454` | 8 | 0.000, 0.505, 0.955 | 0.000, 0.817, 1.575 | -0.4851 to -0.4912 | -0.4897; 0.43 |
+
+- In `bold-ds000228` every one of ANTs' runs stops 4 to 6 mm short of a better fit, which the same search finds with every voxel (the overlap with fMRIPrep's final mask 0.957 against 0.946 to 0.952). Being near ANTs is no merit there.
+- No run of ANTs folds a voxel in any of the nine calls with a field.
+- **The whole pipeline moves more than one call**: fMRIPrep's own recordings of these heads, where the threads change every step before the normalisation too, lie 0.04 to 0.08 mm (ds000228), 0.08 to 0.17 (ds002422) and 0.19 to 0.42 (ds004884) apart (`docs/larmorprepx/comparison.md`).
+- **The port** beside ANTs' runs: 0.021 to 0.027 mm on three heads and 0.156 on ds004884 (normalisation), 0.076 to 0.173 (brain extraction), 0.029 (distortion).
 
 ## 8. The rest of the program
 
@@ -402,7 +464,9 @@ A clean room gives the default column. `reproduce` is the replica's (`--implemen
 
 1. **May the clean room call larmorx's own readers and writers** (NIfTI, `.mat`, `.h5`, the interpolations of `antsApplyTransforms`), which are ports of ITK's, as a library through their documented interface, without reading their source? The licence allows it (ITK and ANTs are Apache-2.0); the
    method of the clean room is the orchestrator's to decide. The spec writer's advice: yes for files and for the warped image, no for anything of section 4.
-2. Not yet in this specification: 8.5's deformable transforms and point-set metrics, 8.6, the 2D and 4D particulars, the exact text of ANTs' help.
+2. **Not measured**: the brain extraction and the distortion with every voxel, the brain extraction with its inversions carried on (the trials were stopped with the relay).
+3. `brain-*` needs more of ANTs' runs before 7.2's item 1 can decide there: seeds 3 to 6 on the four heads, about 6 minutes each at 4 threads. All times of 6.1 want a quiet machine.
+4. Not yet in this specification: 8.5's deformable transforms and point-set metrics, 8.6, the 2D and 4D particulars, the exact text of ANTs' help.
 
 **How the mathematics was checked.** The spec writer's model of sections 4.1 to 4.9 and 8.2, written from this text, meets ANTs on small images: eight SyN calls (CC, Mattes, mean squares, Demons, `MI2`, two metrics with masks, weights per axis, two levels) with every vector of the forward and inverse fields within 1e-5 mm, the values within 3e-8, the
 stop rule within 1e-7; Mattes', GC's and the mean squares' values of a linear stage within 3e-8.

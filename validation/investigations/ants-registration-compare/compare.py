@@ -546,9 +546,10 @@ def judge(case: str, name: str, got: dict) -> list[tuple[bool, str]]:
         )
     for k in ("dice_GM", "dice_WM", "dice_CSF", "dice_mask"):
         if k in away and kind != "bold":
+            least = min(OVERLAP, own[k][0]) if own else OVERLAP
             check(
-                away[k][1] >= OVERLAP,
-                f"{k} with ANTs' results {away[k][1]:.4f} (at least {OVERLAP})",
+                away[k][1] >= least,
+                f"{k} with ANTs' results {away[k][1]:.4f} (at least {least:.4f})",
             )
     for k in mine:
         if k.startswith(("dice_template", "dice_final")) or k == "local_correlation":

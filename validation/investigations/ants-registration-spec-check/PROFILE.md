@@ -1,6 +1,6 @@
 # Where `antsRegistration` spends its time, and what a change of its method does
 
-**Closed to the clean room of `antsRegistration`** (it prints ANTs' own names and changes larmorx's port of it; `docs/porting-guide.md` §1). The results, without the names, are in `specs/antsRegistration.md`, sections 6.1 and 6.3.
+**Closed to the clean room of `antsRegistration`**, as this whole folder (it prints ANTs' own names and changes larmorx's port of it; `docs/porting-guide.md` §1). The results, without the names, are in `specs/antsRegistration.md`, sections 6.1 and 6.3.
 
 - `sampler.c`, `parts.py`: a sampling profiler that needs no administrator rights (`perf` is closed on this machine). The library, preloaded, notes about 250 times per second of CPU time where the program stands; `parts.py` adds the places up by function.
 

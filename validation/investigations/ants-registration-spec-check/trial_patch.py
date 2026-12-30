@@ -15,7 +15,7 @@ def r(a, b, n=1):
     s = s.replace(a, b)
 
 
-# the experiments of ants-registration-profile: what each part of a SyN iteration takes, and what a change does
+# the trials of PROFILE.md: what each part of a SyN iteration takes, and what a change does
 r(
     """pub fn zero_field<R: Real""",
     """pub mod trial {

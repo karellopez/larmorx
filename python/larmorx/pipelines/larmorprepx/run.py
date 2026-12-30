@@ -662,7 +662,7 @@ class _Case:
             | ({} if plan is None else _runs_read(r, plan)),
             "Derivatives": {}
             if self.before is None
-            else {k: self.hide(os.fspath(p)) for k, p in self.before.files.items()},
+            else {k: _below(r.derivatives, p) for k, p in self.before.files.items()},
             "UpstreamDefects": {
                 "Mode": r.settings.upstream_defects,
                 "Entries": defects,
@@ -703,6 +703,14 @@ def _or_none(function: Callable[..., Any], *args: Any) -> Any:
         return function(*args)
     except (OSError, ValueError):
         return None
+
+
+def _below(folders: Sequence[tuple[str, Path]], file: Path) -> str:
+    """A file of one of the named ``folders``, without where on this computer it lies."""
+    for name, folder in folders:
+        if file.is_relative_to(folder):
+            return f"<{name}>/{file.relative_to(folder).as_posix()}"
+    return file.name
 
 
 def _runs_read(r: Request, plan: Plan) -> dict[str, Any]:

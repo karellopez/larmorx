@@ -49,6 +49,7 @@ apptainer exec --cleanenv --contain --env OPENBLAS_CORETYPE=Haswell -B FOLDER:/e
 - `without_msm.py`: what MSM alone changes on fsLR, and what is left between the `larmorprepx` command's CIFTI files and fMRIPrep's without it. ds002422-sub-02, 2026-12-27: all of the difference is MSM's.
 - `whole_run.py`: the whole command from the raw images, its own reconstruction and CIFTI files included, beside fMRIPrep's recorded run with surfaces: which files each has, how far every file lies from fMRIPrep's, and how far fMRIPrep's lie
   from themselves (docs/larmorprepx/comparison.md, "Whole runs from the raw images"). It uses `compare_heads.py` of `../larmorprepx-recon-all` for the reconstruction.
+  `whole_run_page.py` gives its table in words, and keeps the numbers in `whole_runs.json`.
 - `as_fmriprep.py`: that yardstick. fMRIPrep with surfaces was recorded once a participant, its anatomy alone four times (1, 2 and 8 threads, and an earlier run); what those recordings lack is made as fMRIPrep does it, which is exact wherever no program of ANTs is at work. Its control, the recorded run itself made
   again in this way (ds000228-sub-pixar008, 2026-12-30): every file of the anatomy the same to the last bit; of the functional run head motion and the run's own space, the rest within what ANTs' start of the mask moves (Dice 0.9955, 0.026 mm).
 - `whole_run_causes.py`: what moves a functional run's mask, the tissues and the way to MNI152NLin6Asym from fMRIPrep's: one input or one correction after the other.

@@ -48,7 +48,7 @@ larmorprepx has its own registration in MSM's place, "the same method" is the di
 | the same: grey matter's map, 1 - r | **0.0013 (0.00083 to 0.0011)** | **0.015 (0.0039 to 0.0072)** | 0.0024 |
 | the same: white matter's map, 1 - r | **0.0013 (0.00064 to 0.00081)** | **0.0077 (0.0011 to 0.002)** | 0.0011 |
 | the same: fluid's map, 1 - r | **0.0052 (0.0041 to 0.0045)** | **0.023 (0.0081 to 0.015)** | 0.0048 |
-| **The reconstruction** (FreeSurfer's folder) | | | |
+| **The reconstruction (FreeSurfer's folder)** | | | |
 | white surface, mm | 0.098 (0.072 to 0.099) | 0.26 (0.21 to 0.38) | 0.089 |
 | outer surface, mm | 0.13 (0.1 to 0.13) | 0.22 (0.16 to 0.23) | 0.098 |
 | thickness, mm on average | 0.21 (0.2 to 0.22) | 0.28 (0.26 to 0.38) | 0.19 |
@@ -61,7 +61,7 @@ larmorprepx has its own registration in MSM's place, "the same method" is the di
 | the structures' volumes, relative (median) | 0.019 (0.012 to 0.022) | 0.046 (0.025 to 0.064) | 0.014 |
 | the parcels' thickness, relative (median) | 0.01 (0.0071 to 0.01) | 0.027 (0.018 to 0.1) | 0.011 |
 | the parcels' area, relative (median) | 0.013 (0.013 to 0.02) | 0.026 (0.018 to 0.05) | 0.015 |
-| **On fsLR** (MSM's place: another method) | | | |
+| **On fsLR (MSM's place: another method)** | | | |
 | middle surface on fsLR, left, mm | 1.6; the same method 0.51 (0.48 to 1.2) | 3.1; the same method 1.8 (1 to 1.9) | 1.3 |
 | middle surface on fsLR, right, mm | **2.5; the same method 1.5 (0.94 to 1.3)** | 2.2; the same method 1.2 (0.7 to 1.6) | 1.8 |
 | curvature on fsLR, 1 - r | 0.17; the same method 0.065 (0.045 to 0.074) | 0.2; the same method 0.065 (0.062 to 0.11) | 0.1 |

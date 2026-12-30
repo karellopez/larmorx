@@ -799,16 +799,14 @@ impl Stage<'_> {
     fn primary(&mut self) -> Result<(), Stop> {
         for h in self.each() {
             self.title(LABELS, &format!("Label V1 {h}"));
-            self.enter("label");
             if !path_of(&text![self.subjects, b"/V1_average"]).exists() {
-                self.enter("mri");
-
                 self.say(
                     To::OUT,
                     "ERROR: V1_average subject does not exist in SUBJECTS_DIR!",
                 );
                 return Err(self.failed());
             }
+            self.enter("label");
             let line = words!["predict_v1.sh", &self.subject, h];
             self.step(&line)?;
         }

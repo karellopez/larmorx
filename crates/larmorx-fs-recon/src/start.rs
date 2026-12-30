@@ -1,9 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The checks before anything runs (`specs/recon-all.md` §3), the subject's folders, and what a call sets up before its first step.
 
-use larmorx_core::defects::{
-    FS_1809, FS_1810, FS_1811, FS_1812, FS_1813, FS_1815, FS_1820, FS_2450, FS_2452,
-};
+use larmorx_core::defects::{FS_1810, FS_1811, FS_1812, FS_1813, FS_1815, FS_2450};
 use larmorx_fs_core::files::path_of;
 use larmorx_fs_core::{Environment, Process, Stop, system as machine};
 
@@ -26,55 +24,17 @@ pub(crate) fn start<'a>(
     parameters: [Option<Vec<u8>>; 2],
 ) -> Result<Stage<'a>, Stop> {
     let reproduce = p.mode().reproduce();
-    files(p, &mut o)?;
     let subjects = o
         .subjects
         .clone()
         .or_else(|| p.env.get("SUBJECTS_DIR").map(<[u8]>::to_vec))
         .unwrap_or_default();
+    if let Some(partition) = &o.sbatch {
+        return Err(crate::batch::submit(p, programs, &o, partition, args));
+    }
     if o.t2pial && o.flairpial {
         p.put_out(b"Cannot specify both T2 and FLAIR for pial correction.\n");
         return Err(early_exit(p, o.subject.as_deref(), Some(&subjects)));
-    }
-    if let Some(group) = o.group.clone() {
-        let own = own_group();
-        if own != group {
-            p.put_out(&text![
-                b"ERROR: current group (",
-                own,
-                b") does not equal specified group ",
-                group,
-                b"\n"
-            ]);
-            return Err(early_exit(p, o.subject.as_deref(), None));
-        }
-        p.note(
-            &FS_1809,
-            if reproduce {
-                "the group's name is a flag"
-            } else {
-                "the run goes on"
-            },
-        );
-        if reproduce {
-            p.put_out(&text![
-                b"ERROR: Flag ",
-                group,
-                b" unrecognized.\n",
-                args.join(&b' '),
-                b"\n"
-            ]);
-            return Err(early_exit(p, o.subject.as_deref(), None));
-        }
-    }
-    if let Some(mask) = &o.umask {
-        let good =
-            !mask.is_empty() && mask.len() <= 4 && mask.iter().all(|c| (b'0'..b'8').contains(c));
-        if !good {
-            p.note(&FS_1820, if reproduce { "status 0" } else { "status 1" });
-            p.put_err(b"umask: Improper mask.\n");
-            return Err(Stop::Exit(i32::from(!reproduce)));
-        }
     }
     let refuse = |p: &mut Process, text: &[u8]| {
         p.put_out(text);
@@ -235,9 +195,6 @@ pub(crate) fn lacking(p: &Process, args: &[Vec<u8>]) -> Option<String> {
     if let Some(text) = lacking_network(args) {
         return Some(text);
     }
-    if args.iter().any(|a| a == b"-sbatch") && !args.iter().any(|a| a == b"-no-sbatch") {
-        return Some("recon-all -sbatch: larmorx submits no jobs: put the call without -sbatch into a job script of your own".to_owned());
-    }
     let restart = args.iter().any(|a| a == b"-restart");
     restart.then(|| "recon-all -restart, a flag of FreeSurfer's developers, is not there: without it a call goes on where the last one stopped (-autorecon2, -autorecon3, single steps)".to_owned())
 }
@@ -303,6 +260,11 @@ pub(crate) fn versions_only(p: &mut Process, home: &[u8], args: &[Vec<u8>]) -> b
 /// `-skip-done`: the subject's folder where it is finished already.
 pub(crate) fn done_already(p: &Process, args: &[Vec<u8>]) -> Option<Vec<u8>> {
     args.iter().find(|a| *a == b"-skip-done")?;
+    // (a call for a cluster's queue is looked at by the job)
+    let last = |flag: &[u8]| args.iter().rposition(|a| a == flag);
+    if last(b"-sbatch") > last(b"-no-sbatch") {
+        return None;
+    }
     let after = |flags: &[&[u8]]| {
         args.iter()
             .rposition(|a| flags.contains(&&a[..]))
@@ -451,59 +413,6 @@ pub(crate) fn given_by_site(p: &Process, home: &[u8]) -> Vec<Vec<u8>> {
         }
     }
     flags
-}
-
-/// The files that the call names, by their whole names.
-fn files(p: &mut Process, o: &mut Options) -> Result<(), Stop> {
-    let subject = o.subject.clone();
-    let mut named: Vec<(&mut Vec<u8>, bool)> = o.inputs.iter_mut().map(|n| (n, true)).collect();
-    named.extend(
-        [
-            &mut o.t2,
-            &mut o.flair,
-            &mut o.xmask,
-            &mut o.emreg_mask,
-            &mut o.expert,
-        ]
-        .into_iter()
-        .flatten()
-        .map(|n| (n, false)),
-    );
-    for (name, image) in named {
-        let place = path_of(name);
-        if !place.exists() {
-            p.put_out(&text![b"ERROR: cannot find ", name, b"\n"]);
-            return Err(early_exit(p, subject.as_deref(), None));
-        }
-        if image && place.is_dir() {
-            p.put_out(texts::FOLDER.as_bytes());
-            return Err(early_exit(p, subject.as_deref(), None));
-        }
-        *name = physical(name);
-    }
-    if let Some(name) = o.twm.clone() {
-        if !path_of(&name).exists() {
-            p.put_out(&text![b"ERROR: cannot find ", name, b"\n"]);
-            return Err(early_exit(p, subject.as_deref(), None));
-        }
-        if !whole(&name) {
-            let reproduce = p.mode().reproduce();
-            let told = if reproduce {
-                "looked for from the subject's folder"
-            } else {
-                "from the folder of the call"
-            };
-            p.note(&FS_2452, told);
-        }
-        if !p.mode().reproduce() {
-            o.twm = Some(physical(&name));
-        }
-    }
-    if let Some(name) = &mut o.notify {
-        *name = physical(name);
-    }
-
-    Ok(())
 }
 
 /// `.` and `..` for a subject are the folder of the subjects itself and the one above it: FreeSurfer's script makes `mri`, `surf`, `scripts` ...
@@ -783,15 +692,20 @@ impl Stage<'_> {
     fn asks_more(&self) -> bool {
         let o = &self.o;
         let files = !o.inputs.is_empty() || o.t2.is_some() || o.flair.is_some();
+        let small = [
+            Clean::Lta,
+            Clean::FinalSurfs,
+            Clean::T2,
+            Clean::Flair,
+            Clean::Inferior,
+        ];
         files
             || o.t2pial
             || o.flairpial
             || o.conf2hires
             || o.parallel
             || o.surface_volume
-            || o.clean
-                .iter()
-                .any(|c| !matches!(c, Clean::Lta | Clean::FinalSurfs | Clean::T2 | Clean::Flair))
+            || o.clean.iter().any(|c| !small.contains(c))
             || o.super_clean
             || o.show_edits
             || o.versions_only
@@ -832,15 +746,18 @@ impl Stage<'_> {
 
     /// The atlases of the call must be there.
     fn atlases(&mut self) -> Result<(), Stop> {
-        for name in [self.gca(), self.gca_skull()] {
-            if !path_of(&name).exists() {
+        let skull = self.o.steps.has(Step::SkullStrip) || self.o.steps.has(Step::SkullLta);
+        for name in [Some(self.gca()), skull.then(|| self.gca_skull())] {
+            if let Some(name) = name.filter(|n| !path_of(n).exists()) {
                 return Err(self.refused(text![b"ERROR: cannot find ", name]));
             }
         }
-        for h in ["lh", "rh"] {
-            let name = self.gcs(h);
-            if !path_of(&name).exists() {
-                return Err(self.refused(text![b"ERROR: cannot find ", name, b"."]));
+        for h in self.o.sides.clone() {
+            let folds = text![self.folds_folder(), b"/", h, b".", self.folds()];
+            for name in [folds, self.gcs(h)] {
+                if !path_of(&name).exists() {
+                    return Err(self.refused(text![b"ERROR: cannot find ", name, b"."]));
+                }
             }
         }
         Ok(())
@@ -995,6 +912,9 @@ impl Stage<'_> {
         let (folder, to) = (self.at("tmp"), self.at("tmp/twm.dat"));
         self.put(To::ALL, &text![b"\n mkdir -p ", folder, b"\n"]);
         self.show(&words!["cp", "-vf", &from, &to]);
+        if self.o.dry {
+            return Ok(());
+        }
         match self.copy(&from, &to) {
             Ok(()) => self.say(To::BOTH, text![b"'", from, b"' -> '", to, b"'"]),
             Err(text) => {
@@ -1090,26 +1010,6 @@ impl Stage<'_> {
             .unwrap_or_else(|| b"DKaparc.atlas.acfb40.noaparc.i12.2016-08-02.gcs".to_vec());
         self.average(&self.o.cortex_folder, &text![side, b".", name])
     }
-}
-
-/// The name of this process's group.
-fn own_group() -> Vec<u8> {
-    let status = file("/proc/self/status");
-    let status = String::from_utf8_lossy(&status);
-    let id = status
-        .lines()
-        .find_map(|l| l.strip_prefix("Gid:"))
-        .and_then(|l| l.split_whitespace().nth(1).map(str::to_owned));
-    let table = file("/etc/group");
-    let table = String::from_utf8_lossy(&table);
-    let named = table.lines().find_map(|l| {
-        let mut parts = l.split(':');
-        let name = parts.next()?;
-        (parts.nth(1).map(str::to_owned) == id).then(|| name.as_bytes().to_vec())
-    });
-    named
-        .or_else(|| id.map(String::into_bytes))
-        .unwrap_or_default()
 }
 
 /// What `-clean` moves for each kind.

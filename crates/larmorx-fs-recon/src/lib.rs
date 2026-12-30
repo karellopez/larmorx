@@ -9,6 +9,7 @@
 //! (`validation/investigations/freesurfer-cleanroom-recon-all/`).
 #![forbid(unsafe_code)]
 
+mod batch;
 mod engine;
 mod files;
 mod folder;
@@ -29,7 +30,7 @@ mod words;
 
 pub use engine::AT_ONCE;
 pub use folder::{Folder, PROGRAMS};
-pub use programs::{Call, Ended, Programs, Stream, Used};
+pub use programs::{Call, Ended, Programs, Stream, Used, outside};
 
 use std::io::Write;
 use std::sync::atomic::{AtomicUsize, Ordering};

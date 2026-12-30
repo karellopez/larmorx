@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
 //! recon-all's arguments (`specs/recon-all.md` §2): read in order, a later one wins.
 
-use larmorx_core::defects::{FS_1817, FS_2451};
-use larmorx_fs_core::files::path_of;
+use larmorx_core::defects::{FS_1809, FS_1817, FS_1820, FS_2451, FS_2452};
+use larmorx_fs_core::files::{last_separator, path_of};
 use larmorx_fs_core::{Process, Stop};
 
 use crate::steps::{DASHED, GROUPS, NO_ASEG, NO_SUBCORTICAL, ON, ONE_SIDE, SINGLE, Step, Steps};
-use crate::system::last_part;
+use crate::system::{file, last_part, physical, whole};
 use crate::words::{Line, text};
 
 /// What a call asks for.
@@ -44,9 +44,11 @@ pub(crate) struct Options {
     pub append: bool,
     pub is_running: bool,
     pub versions_only: bool,
-    pub umask: Option<Vec<u8>>,
-    pub group: Option<Vec<u8>>,
     pub term: Line,
+    // the queue of a cluster
+    pub sbatch: Option<Vec<u8>>,
+    pub sbatch_account: Option<Vec<u8>>,
+    pub sbatch_name: Option<Vec<u8>>,
     pub wait_for: Line,
     // the expert options
     pub expert: Option<Vec<u8>>,
@@ -92,6 +94,12 @@ pub(crate) struct Options {
     pub norm2: [Option<Vec<u8>>; 2],
     pub seed: bool,
     pub ca_points: bool,
+    /// `-usecontrolpoints`: the control points are used, there or not.
+    pub points: bool,
+    /// `-gcatrain-iter`: the atlas of the registration, and the name in its results.
+    pub trained: Option<(Vec<u8>, Vec<u8>)>,
+    /// `-sb`: a subject of `xhemireg`, one side in the place of the other.
+    pub other_side: bool,
     // the skull
     pub watershed: Watershed,
     pub gcut: bool,
@@ -265,9 +273,10 @@ impl Options {
             append: true,
             is_running: true,
             versions_only: false,
-            umask: None,
-            group: None,
             term: Vec::new(),
+            sbatch: None,
+            sbatch_account: None,
+            sbatch_name: None,
             wait_for: Vec::new(),
             expert: None,
             experts: Kept::default(),
@@ -307,6 +316,9 @@ impl Options {
             norm2: [None, None],
             seed: true,
             ca_points: false,
+            points: false,
+            trained: None,
+            other_side: false,
             watershed: Watershed::default(),
             gcut: false,
             multistrip: false,
@@ -367,6 +379,7 @@ impl Options {
 
 /// The values after a flag.
 struct Values<'a> {
+    all: &'a [Vec<u8>],
     rest: std::slice::Iter<'a, Vec<u8>>,
 }
 
@@ -382,6 +395,12 @@ impl Values<'_> {
             Some(v) => Ok(v.clone()),
             None => Err(short(p, flag, "one argument")),
         }
+    }
+
+    /// A file's whole name.
+    fn file(&mut self, p: &mut Process, o: &Options, flag: &[u8]) -> Result<Vec<u8>, Stop> {
+        let name = self.one(p, flag)?;
+        there(p, o, &name)
     }
 
     fn two(&mut self, p: &mut Process, flag: &[u8]) -> Result<(Vec<u8>, Vec<u8>), Stop> {
@@ -421,7 +440,10 @@ impl From<Stop> for Unread {
 /// Reads the arguments.
 pub(crate) fn parse(p: &mut Process, args: &[Vec<u8>]) -> Result<Options, Unread> {
     let mut o = Options::new();
-    let mut v = Values { rest: args.iter() };
+    let mut v = Values {
+        all: args,
+        rest: args.iter(),
+    };
     while let Some(flag) = v.rest.next() {
         if flag == b"-nosubcortseg" {
             o.normed = false;
@@ -434,7 +456,9 @@ pub(crate) fn parse(p: &mut Process, args: &[Vec<u8>]) -> Result<Options, Unread
             b"-cm" => {
                 p.put_out(b"INFO: all volumes are conformed to the min voxel size\n");
             }
-            b"-hires" => p.put_out(b"INFO: hi-res volumes are conformed to the min voxel size\n"),
+            b"-hires" | b"-highres" => {
+                p.put_out(b"INFO: hi-res volumes are conformed to the min voxel size\n")
+            }
             b"-conform-dc" => p.put_out(b"INFO: keeping DC when conforming\n"),
             _ => {}
         }
@@ -446,6 +470,12 @@ pub(crate) fn parse(p: &mut Process, args: &[Vec<u8>]) -> Result<Options, Unread
             continue;
         }
         return Err(Unread::Flag(flag.clone(), o.subject));
+    }
+    if let Some((atlas, _)) = &o.trained {
+        o.given.gca = Some(atlas.clone());
+    }
+    if o.other_side {
+        o.steps.put(Step::AsegMerge, false);
     }
     Ok(o)
 }
@@ -542,6 +572,7 @@ fn switch(o: &mut Options, flag: &[u8]) -> bool {
         b"-noappendlog" | b"-noappendstatus" => o.append = false,
         b"-no-isrunning" | b"-noisrunning" => o.is_running = false,
         b"-nolog" => o.log = Some(b"/dev/null".to_vec()),
+        b"-no-sbatch" => o.sbatch = None,
         b"-onlyversions" => o.versions_only = true,
         b"-xopts-use" => o.experts.used = true,
         b"-xopts-clean" => o.experts.cleaned = true,
@@ -578,32 +609,25 @@ fn switch(o: &mut Options, flag: &[u8]) -> bool {
         b"-randomness" => o.seed = false,
         b"-norandomness" => o.seed = true,
         b"-highres" => (o.least, o.hires, o.given.decimate) = (true, true, true),
-        b"-no-cm" => o.least = false,
-        b"-no-hires" | b"-no-highres" => (o.least, o.hires) = (false, false),
         b"-3t" => (o.three_tesla, o.young) = (true, true),
         b"-asegbase" => o.aseg_base = true,
         b"-noasegbase" => o.aseg_base = false,
         b"-wscopy" => o.watershed.copy = true,
-        b"-no-wsless" => o.watershed.less = false,
-        b"-no-wsmore" => o.watershed.more = false,
-        b"-no-parallel" => o.parallel = false,
-        b"-no-secondpassrenorm" => o.renorm = false,
-        b"-no-uncompress" => o.uncompressed = false,
-        b"-no-cw256" => o.cw256 = false,
-        b"-no-conform-dc" => o.conform_dc = false,
         b"-noneg" => o.no_negative = true,
-        b"-no-noneg" => o.no_negative = false,
         b"-use-old-fixer" => o.new_fixer = false,
         b"-dkt2020" => o.dkt2020 = true,
-        b"-no-cerebellum" | b"-nocerebellum" | b"-no-Cerebellum" | b"-noCerebellum" => {
-            o.no_cerebellum = true
-        }
+        b"-no-cerebellum" | b"-nocerebellum" => o.no_cerebellum = true,
+        b"-usecontrolpoints" => o.points = true,
         b"-use-concat-lta-tal"
         | b"-svinitinflated"
         | b"-nosvinitinflated"
         | b"-verbose"
         | b"-chunk"
-        | b"-usecontrolpoints" => {}
+        | b"-fix_mtl"
+        | b"-fix-mtl"
+        | b"-nofix_mtl"
+        | b"-nofix-mtl"
+        | b"-no-fix-mtl" => {}
         b"-fixvertexarea" => o.vertex_area = Some(true),
         b"-nofixvertexarea" => o.vertex_area = Some(false),
         b"-clean-twm" => o.clean.push(Clean::Inferior),
@@ -750,10 +774,18 @@ fn valued(p: &mut Process, o: &mut Options, flag: &[u8], v: &mut Values) -> Resu
             // (its installation is taken before the flags are read, `lib.rs`)
             v.one(p, flag)?;
         }
-        b"-i" => o.inputs.push(v.one(p, flag)?),
-        b"-T2" => (o.t2, o.t2pial) = (Some(v.one(p, flag)?), true),
-        b"-FLAIR" => (o.flair, o.flairpial) = (Some(v.one(p, flag)?), true),
-        b"-xmask" => o.xmask = Some(v.one(p, flag)?),
+        b"-sb" => (o.subject, o.other_side) = (Some(v.one(p, flag)?), true),
+        b"-i" => {
+            let name = v.one(p, flag)?;
+            if path_of(&name).is_dir() {
+                p.put_out(crate::texts::FOLDER.as_bytes());
+                return Err(ended(p, o));
+            }
+            o.inputs.push(there(p, o, &name)?);
+        }
+        b"-T2" | b"-t2" => (o.t2, o.t2pial) = (Some(v.file(p, o, flag)?), true),
+        b"-FLAIR" | b"-flair" => (o.flair, o.flairpial) = (Some(v.file(p, o, flag)?), true),
+        b"-xmask" => o.xmask = Some(v.file(p, o, flag)?),
         b"-hemi" => {
             let one = side(p, o, flag, v)?;
             o.alone(one);
@@ -781,9 +813,18 @@ fn valued(p: &mut Process, o: &mut Options, flag: &[u8], v: &mut Values) -> Resu
         b"-log" => o.log = Some(v.one(p, flag)?),
         b"-status" => o.status = Some(v.one(p, flag)?),
         b"-done" => o.done = Some(v.one(p, flag)?),
-        b"-notify" => o.notify = Some(v.one(p, flag)?),
-        b"-umask" => o.umask = Some(v.one(p, flag)?),
-        b"-grp" => o.group = Some(v.one(p, flag)?),
+        b"-notify" => o.notify = Some(physical(&v.one(p, flag)?)),
+        b"-umask" => {
+            let mask = v.one(p, flag)?;
+            masked(p, &mask)?;
+        }
+        b"-sbatch" => o.sbatch = Some(v.one(p, flag)?),
+        b"-sbatch-account" => o.sbatch_account = Some(v.one(p, flag)?),
+        b"-sbatch-jobname" => o.sbatch_name = Some(v.one(p, flag)?),
+        b"-grp" => {
+            let group = v.one(p, flag)?;
+            of_group(p, o, &group, v.all)?;
+        }
         b"-mail" => {
             v.one(p, flag)?;
             p.put_err(b"larmorx: recon-all -mail: larmorx sends no mail\n");
@@ -800,9 +841,12 @@ fn valued(p: &mut Process, o: &mut Options, flag: &[u8], v: &mut Values) -> Resu
             }
             o.term.push(script);
         }
-        b"-expert" => o.expert = Some(v.one(p, flag)?),
+        b"-expert" => o.expert = Some(v.file(p, o, flag)?),
         b"-custom-tal-atlas" => o.tal_atlas = Some(v.one(p, flag)?),
-        b"-emregmask" => o.emreg_mask = Some(v.one(p, flag)?),
+        b"-emregmask" => {
+            let name = v.one(p, flag)?;
+            o.emreg_mask = Some(must_be(p, &name)?);
+        }
         b"-nuiterations" => o.nu_iterations = v.one(p, flag)?,
         b"-normmaxgrad" => o.gradient = v.one(p, flag)?,
         b"-norm3diters" => {
@@ -821,7 +865,40 @@ fn valued(p: &mut Process, o: &mut Options, flag: &[u8], v: &mut Values) -> Resu
         b"-gca-dir" => o.atlas_folder = Some(v.one(p, flag)?),
         b"-gcs" => o.cortex_atlas = Some(v.one(p, flag)?),
         b"-gcs-dir" => o.cortex_folder = Some(v.one(p, flag)?),
-        b"-twm" => o.twm = Some(v.one(p, flag)?),
+        b"-twm" => {
+            let name = v.one(p, flag)?;
+            let full = there(p, o, &name)?;
+            let reproduce = p.mode().reproduce();
+            if !whole(&name) {
+                let told = if reproduce {
+                    "looked for from the subject's folder"
+                } else {
+                    "from the folder of the call"
+                };
+                p.note(&FS_2452, told);
+            }
+            o.twm = Some(if reproduce { name } else { full });
+        }
+        b"-gcatrain-iter" => {
+            let (Some(atlas), Some(name)) = (v.rest.next(), v.rest.next()) else {
+                return Err(short(p, flag, "two argument"));
+            };
+            let atlas = must_be(p, atlas)?;
+            let at = last_separator(&atlas).unwrap_or(0);
+            o.atlas_folder = Some(atlas[..at].to_vec());
+            o.trained = Some((last_part(&atlas).to_vec(), name.clone()));
+            for (step, on) in [
+                (Step::GcaReg, true),
+                (Step::CaNorm, true),
+                (Step::CaReg, true),
+                (Step::RmNeck, false),
+                (Step::SkullLta, false),
+                (Step::CaLabel, false),
+                (Step::SegStats, false),
+            ] {
+                o.steps.put(step, on);
+            }
+        }
         b"-seg-wlo" => o.wlo = Some(v.one(p, flag)?),
         b"-seg-ghi" => o.ghi = Some(v.one(p, flag)?),
         b"-pons-crs" => o.seeds[0] = Some(v.three(p, flag)?),
@@ -865,7 +942,8 @@ fn valued(p: &mut Process, o: &mut Options, flag: &[u8], v: &mut Values) -> Resu
             o.long_samseg = Some(named(p, &base)?);
         }
         b"-brainstem-structures" => p.put_out(crate::texts::BRAINSTEM.as_bytes()),
-        b"-hippocampal-subfields-T1"
+        b"-hippo-subfields"
+        | b"-hippocampal-subfields-T1"
         | b"-hippocampal-subfields-T2"
         | b"-hippocampal-subfields-T1T2" => {
             p.put_out(crate::texts::HIPPOCAMPUS.as_bytes());
@@ -919,10 +997,7 @@ fn valued(p: &mut Process, o: &mut Options, flag: &[u8], v: &mut Values) -> Resu
         }
         b"-license" => {
             let license = v.one(p, flag)?;
-            if !path_of(&license).exists() {
-                p.put_out(&text![b"ERROR: cannot find ", license, b"\n"]);
-                return Err(Stop::Exit(1));
-            }
+            must_be(p, &license)?;
         }
         _ => return Ok(false),
     }
@@ -963,6 +1038,89 @@ fn runs(p: &Process, name: &[u8]) -> bool {
     }
     let list = p.env.get("PATH").map(path_of).unwrap_or_default();
     std::env::split_paths(&list).any(|d| d.join(&place).is_file())
+}
+
+/// The whole name of a file that must be there.
+fn there(p: &mut Process, o: &Options, name: &[u8]) -> Result<Vec<u8>, Stop> {
+    if path_of(name).exists() {
+        return Ok(physical(name));
+    }
+    p.put_out(&text![b"ERROR: cannot find ", name, b"\n"]);
+    Err(ended(p, o))
+}
+
+/// The same, with no word more than what is missing.
+fn must_be(p: &mut Process, name: &[u8]) -> Result<Vec<u8>, Stop> {
+    if path_of(name).exists() {
+        return Ok(physical(name));
+    }
+    p.put_out(&text![b"ERROR: cannot find ", name, b"\n"]);
+    Err(Stop::Exit(1))
+}
+
+/// `-umask`: the mode of the files that are made.
+fn masked(p: &mut Process, mask: &[u8]) -> Result<(), Stop> {
+    let octal = |c: &u8| (b'0'..b'8').contains(c);
+    if !mask.is_empty() && mask.len() <= 4 && mask.iter().all(octal) {
+        return Ok(());
+    }
+    let reproduce = p.mode().reproduce();
+    p.note(&FS_1820, if reproduce { "status 0" } else { "status 1" });
+    p.put_err(b"umask: Improper mask.\n");
+    Err(Stop::Exit(i32::from(!reproduce)))
+}
+
+/// `-grp`: the group that the person must be in.
+fn of_group(p: &mut Process, o: &Options, group: &[u8], args: &[Vec<u8>]) -> Result<(), Stop> {
+    let own = own_group();
+    if own != group {
+        p.put_out(&text![
+            b"ERROR: current group (",
+            own,
+            b") does not equal specified group ",
+            group,
+            b"\n"
+        ]);
+        return Err(ended(p, o));
+    }
+    let reproduce = p.mode().reproduce();
+    let told = if reproduce {
+        "the group's name is a flag"
+    } else {
+        "the run goes on"
+    };
+    p.note(&FS_1809, told);
+    if !reproduce {
+        return Ok(());
+    }
+    p.put_out(&text![
+        b"ERROR: Flag ",
+        group,
+        b" unrecognized.\n",
+        args.join(&b' '),
+        b"\n"
+    ]);
+    Err(ended(p, o))
+}
+
+/// The name of this process's group.
+fn own_group() -> Vec<u8> {
+    let status = file("/proc/self/status");
+    let status = String::from_utf8_lossy(&status);
+    let id = status
+        .lines()
+        .find_map(|l| l.strip_prefix("Gid:"))
+        .and_then(|l| l.split_whitespace().nth(1).map(str::to_owned));
+    let table = file("/etc/group");
+    let table = String::from_utf8_lossy(&table);
+    let named = table.lines().find_map(|l| {
+        let mut parts = l.split(':');
+        let name = parts.next()?;
+        (parts.nth(1).map(str::to_owned) == id).then(|| name.as_bytes().to_vec())
+    });
+    named
+        .or_else(|| id.map(String::into_bytes))
+        .unwrap_or_default()
 }
 
 /// The error exit while the flags are read.

@@ -25,6 +25,8 @@ impl Folder {
             "RB_all_withskull_2020_01_02.gca".to_owned(),
             format!("lh.{parcellation}"),
             format!("rh.{parcellation}"),
+            "lh.folding.atlas.acfb40.noaparc.i12.2016-08-02.tif".to_owned(),
+            "rh.folding.atlas.acfb40.noaparc.i12.2016-08-02.tif".to_owned(),
         ] {
             std::fs::write(place.join("home/average").join(name), b"").unwrap();
         }
@@ -273,6 +275,51 @@ fn what_is_up_to_date_is_not_made_again() {
     );
     // (this step has no such rule)
     assert!(second.iter().any(|c| c.starts_with("mri_normalize")));
+}
+
+#[test]
+fn new_control_points_make_the_brain_again() {
+    let folder = Folder::new("points");
+    std::fs::create_dir_all(folder.at("tmp")).unwrap();
+    let old = std::time::SystemTime::now() - std::time::Duration::from_secs(60);
+    for name in ["aseg.presurf", "brainmask", "norm", "brain"] {
+        let name = folder.at(&format!("mri/{name}.mgz"));
+        std::fs::write(&name, b"made before\n").unwrap();
+        let file = std::fs::File::options().write(true).open(&name).unwrap();
+        file.set_modified(old).unwrap();
+    }
+    let words = "-s s -no-v8 -normalization2";
+    let (status, said, calls) = run(&folder, words, UpstreamDefects::Fix, None);
+    assert_eq!((status, calls.len()), (0, 0), "{said}");
+    std::fs::write(folder.at("tmp/control.dat"), b"1 2 3\n").unwrap();
+    let (_, _, calls) = run(&folder, words, UpstreamDefects::Fix, None);
+    assert_eq!(calls.len(), 1, "{calls:?}");
+    let begun = "mri_normalize -seed 1234 -f ";
+    assert!(calls[0].starts_with(begun), "{calls:?}");
+}
+
+#[test]
+fn a_call_given_to_a_queue() {
+    let folder = Folder::new("queue");
+    let words = "-s s -no-v8 -all -openmp 3 -sbatch part";
+    let (status, said, calls) = run(&folder, words, UpstreamDefects::Fix, None);
+    assert_eq!((status, calls.len()), (1, 0));
+    assert!(said.starts_with("ERROR: no sbatch account name."), "{said}");
+    let words = "-s s -no-v8 -all -openmp 3 -sbatch part -sbatch-account a -sbatch-jobname j";
+    for (mode, parts) in [(UpstreamDefects::Fix, 5), (UpstreamDefects::Reproduce, 4)] {
+        let (status, said, calls) = run(&folder, words, mode, None);
+        assert_eq!((status, calls.len()), (0, 1), "{said}");
+        let begun = "sbatch --partition=part --nodes=1 --time=2-0 --ntasks-per-node=1 --cpus-per-task=3 --account=a --job-name=j --output=";
+        assert!(calls[0].starts_with(begun), "{calls:?}");
+        assert!(calls[0].ends_with(&format!(" --wrap=recon-all {words} -no-sbatch")));
+        let name = calls[0].split("/sbatch/sbatch.j.").nth(1).unwrap();
+        let name = name.split(' ').next().unwrap();
+        assert_eq!(name.split('.').count(), parts, "{name}");
+        // (the line that is told is the one that runs, or FreeSurfer's)
+        assert_eq!(said.contains("'--wrap="), parts == 5, "{said}");
+    }
+    assert!(folder.0.join("subjects/sbatch").is_dir());
+    assert!(!folder.at("scripts").exists());
 }
 
 #[test]

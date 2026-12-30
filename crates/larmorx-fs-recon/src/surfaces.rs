@@ -813,7 +813,13 @@ impl Stage<'_> {
             h,
             b".",
             atlas,
-            b".atlas.acfb40.noaparc.i12.2016-08-02.gcs"
+            b".atlas.acfb40.noaparc.i12.",
+            if self.o.dkt2020 && atlas == "DKTaparc" {
+                "2020-05-13"
+            } else {
+                "2016-08-02"
+            },
+            b".gcs"
         ]
     }
 

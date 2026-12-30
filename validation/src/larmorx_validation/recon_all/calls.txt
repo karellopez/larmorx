@@ -799,7 +799,6 @@ done+/sub/label/lh.cortex.label -s sub -no-v8 -cortex-label
 done+/sub/mri/aseg.presurf.mgz -s sub -no-v8 -normalization2
 done+/sub/mri/brainmask.mgz -s sub -no-v8 -normalization2
 done+/sub/mri/norm.mgz -s sub -no-v8 -normalization2
-done+/sub/tmp/control.dat -s sub -no-v8 -normalization2
 done+/sub/mri/orig.mgz -s sub -no-v8 -nuintensitycor
 done+/sub/mri/transforms/talairach.xfm -s sub -no-v8 -nuintensitycor
 done+/sub/mri/aseg.auto.mgz -s sub -no-v8 -asegmerge
@@ -958,3 +957,513 @@ done -s sub -no-v8 -normalization2 -maskbfs -segmentation -fill
 done -s sub -no-v8 -calabel
 done -s sub -no-v8 -calabel -clean-aseg
 done -s sub -no-v8 -fix @say=mris_euler_number=total\ defect\ index\ =\ 4
+## batch: The call given to a cluster's queue (-sbatch)
+new -s sub -no-v8 -all -sbatch part @sbatch
+new -s sub -no-v8 -all -sbatch part @sbatch @env=FS_SBATCH_ACCOUNT=acc
+new -s sub -no-v8 -all -sbatch part -sbatch-account other @sbatch @env=FS_SBATCH_ACCOUNT=acc
+new -s sub -no-v8 -all -sbatch part -sbatch-account acc -openmp 3 @sbatch
+new -s sub -no-v8 -all -sbatch part -sbatch-account acc -threads 3 -parallel @sbatch
+new -s sub -no-v8 -all -sbatch part -sbatch-account acc -parallel @sbatch
+new -s sub -no-v8 -all -sbatch part -sbatch-account acc -parallel -openmp 9 -itkthreads 2 @sbatch
+new -s sub -no-v8 -all -sbatch part -sbatch-account acc @sbatch @env=FS_OMP_NUM_THREADS=5
+new -s sub -no-v8 -all -sbatch part -sbatch-account acc @sbatch @env=OMP_NUM_THREADS=6
+new -s sub -no-v8 -all -sbatch part -sbatch-account acc @sbatch @fail=sbatch=3
+new -s sub -no-v8 -all -sbatch part -sbatch-account acc
+new -s sub -no-v8 -all -no-sbatch -sbatch part -sbatch-account acc @sbatch
+new -s sub -no-v8 -motioncor -dontrun -sbatch part -sbatch-account acc -no-sbatch
+new -s sub -no-v8 -motioncor -dontrun -sbatch part -sbatch-account acc @sbatch
+new -s sub -no-v8 -all -sbatch @sbatch
+new -s sub -no-v8 -all -sbatch-account @sbatch
+new -s sub -no-v8 -all -sbatch-account acc -sbatch @sbatch
+new -s sub -no-v8 -all -sbatch part -sbatch-name nom -sbatch-account acc @sbatch
+new -s sub -no-v8 -all -sbatch part -sbatch-job-name nom -sbatch-account acc @sbatch
+new -s sub -no-v8 -all -sbatch part -sbatch-time 1-0 -sbatch-account acc @sbatch
+new -s sub -no-v8 -all -sbatch part -sbatch-mem 10 -sbatch-account acc @sbatch
+new -s sub -no-v8 -all -sbatch part -sbatch-partition 10 -sbatch-account acc @sbatch
+new -no-v8 -all -sbatch part -sbatch-account acc @sbatch
+none -s neu -no-v8 -i T1.nii -all -sbatch part -sbatch-account acc @sbatch
+none -s neu -sd . -no-v8 -i T1.nii -all -sbatch part -sbatch-account acc @sbatch
+none -s neu -sd <SD>/nowhere -no-v8 -i T1.nii -all -sbatch part -sbatch-account acc @sbatch
+none -s neu/ -no-v8 -i T1.nii -sbatch part -sbatch-account acc @sbatch
+none -s neu -no-v8 -i T1.nii -i nothere.nii -all -sbatch part -sbatch-account acc @sbatch
+base -base b -tp t1 -tp t2 -no-v8 -all -sbatch part -sbatch-account acc @sbatch
+long -long t1 b -no-v8 -all -sbatch part -sbatch-account acc @sbatch
+done -s sub -no-v8 -skip-done -all -sbatch part -sbatch-account acc @sbatch
+global -s sub -no-v8 -all -sbatch part -sbatch-account acc @sbatch
+new -s sub -no-v8 -all -sbatch part -sbatch-account acc -hemi lh -nosuch @sbatch
+new -s sub -no-v8 -all -sbatch part -sbatch-account acc -sbatch-name @sbatch
+new -s sub -no-v8 -sbatch part -sbatch-account acc @sbatch
+new -s sub -no-v8 -all -sbatch part -sbatch-account acc -sbatch part2 -sbatch-account acc2 @sbatch
+new -s sub -no-v8 -all -sbatch part -sbatch-account acc -log l.txt -umask 9 -T2 x.nii @sbatch
+new -s sub -no-v8 -all -sbatch part -sbatch-account acc -- -s sub -no-v8 -all -sbatch part -sbatch-account acc @sbatch
+new -s sub -no-v8 -all -sbatch part -sbatch-jobname nom -sbatch-account acc @sbatch
+new -s sub -no-v8 -all -sbatch part -jobname nom -sbatch-account acc @sbatch
+new -s sub -no-v8 -all -sbatch part -job-name nom -sbatch-account acc @sbatch
+new -s sub -no-v8 -all -sbatch part -name nom -sbatch-account acc @sbatch
+new -s sub -no-v8 -all -sbatch part -sbatch-job nom -sbatch-account acc @sbatch
+new -s sub -no-v8 -all -sbatch part -sbatch-account acc @sbatch @env=FS_SBATCH_NAME=nom
+new -s sub -no-v8 -all -sbatch part -sbatch-account acc @sbatch @env=FS_SBATCH_JOB_NAME=nom
+done -s sub -no-v8 -T2pial -FLAIRpial -sbatch part -sbatch-account acc @sbatch
+new -s sub -no-v8 -all -sbatch part -sbatch-account acc -grp nogroup @sbatch
+new -s sub -no-v8 -all -sbatch part -sbatch-account acc -umask 002 @sbatch
+new -s sub -no-v8 -all -sbatch part -sbatch-account acc -T2 x.nii @sbatch
+new -s sub -no-v8 -all -sbatch part -sbatch-account acc -expert x.txt @sbatch
+new -s sub -no-v8 -all -sbatch part -sbatch-account acc -xopts-use @sbatch
+new -s sub -no-v8 -all -sbatch part -sbatch-account acc -done d.txt @sbatch
+new -s sub -no-v8 -all -sbatch part -sbatch-account acc -twm nothere @sbatch
+new -s sub -no-v8 -all -sbatch part -umask 9 @sbatch
+new -s sub -no-v8 -all -sbatch part -skip-done @sbatch
+new -s sub -no-v8 -all -sbatch part -onlyversions -sbatch-account acc @sbatch
+new -sb sub -no-v8 -all -sbatch part -sbatch-account acc @sbatch
+new -s sub -no-v8 -all -openmp x -sbatch part -sbatch-account acc @sbatch
+new -s sub -no-v8 -all -sbatch "part two" -sbatch-account acc @sbatch
+new -s sub -no-v8 -all -sbatch part -sbatch-account "" @sbatch
+new -s sub -no-v8 -all -sbatch part @sbatch @env=FS_SBATCH_ACCOUNT=
+new -s sub -no-v8 -all -sbatch -nosmooth2 -sbatch-account acc @sbatch
+new -s sub -no-v8 -all --sbatch part @sbatch
+new -s sub -no-v8 -autorecon-hemi lh -sbatch part -sbatch-account acc -long t1 b @sbatch
+new -s sub -no-v8 -no-sbatch -motioncor -dontrun
+## edits: What a person has put into a finished subject or changed there
+done+new/sub/tmp/control.dat -s sub -no-v8 -autorecon2-cp -autorecon3
+done+new/sub/tmp/control.dat -s sub -no-v8 -all
+done+new/sub/tmp/control.dat -s sub -no-v8 -all -canorm-usecps -show-edits
+done+new/sub/tmp/control.dat -s sub -no-v8 -normalization2 -clean-cp
+done+new/sub/tmp/control.dat -s sub -no-v8 -normalization -normalization2 -clean-cp -usecontrolpoints
+done+new/sub/tmp/twm.dat -s sub -no-v8 -all
+done+new/sub/tmp/twm.dat -s sub -no-v8 -all -twm <SD>/T1.nii
+done+new/sub/tmp/twm.dat+new/sub/tmp/control.dat -s sub -no-v8 -all
+done+new/sub/tmp/twm.dat -s sub -no-v8 -all -clean-twm
+done -s sub -no-v8 -all -twm <SD>/T1.nii
+done+new/sub/mri/aseg.manedit.mgz -s sub -no-v8 -all
+done+new/sub/mri/aseg.manedit.mgz -s sub -no-v8 -autorecon2
+done+new/sub/mri/orig/rawmask.mgz -s sub -no-v8 -all
+done+new/sub/mri/orig/rawmask.mgz -s sub -no-v8 -skullstrip -clean-bm
+done+new/sub/scripts/expert-options -s sub -no-v8 -all -xopts-use
+done+new/sub/scripts/expert-options -s sub -no-v8 -all
+done+new/sub/scripts/seed-cc.crs.man.dat -s sub -no-v8 -all
+done+new/sub/scripts/seed-ws.crs.man.dat -s sub -no-v8 -skullstrip
+done+new/sub/tmp/cw256 -s sub -no-v8 -all
+done+new/sub/tmp/cw256 -s sub -no-v8 -all -clean-cw256
+done+new/sub/tmp/cw256 -s sub -no-v8 -motioncor -no-cw256
+done+new/sub/mri/T2.mgz -s sub -no-v8 -all
+done+new/sub/mri/orig/T2raw.mgz -s sub -no-v8 -all
+done+new/sub/mri/orig/T2raw.mgz -s sub -no-v8 -all -T2pial
+done+new/sub/mri/orig/FLAIRraw.mgz -s sub -no-v8 -all -FLAIRpial
+done+new/sub/mri/orig/T2raw.mgz+new/sub/mri/T2.mgz -s sub -no-v8 -all -T2pial
+done+new/sub/mri/extern.emreg.mask.mgz -s sub -no-v8 -all
+done+new/sub/mri/brainmask.edit.mgz -s sub -no-v8 -all
+done+/sub/mri/brain.finalsurfs.manedit.mgz -s sub -no-v8 -autorecon3
+done+/sub/mri/brain.finalsurfs.manedit.mgz -s sub -no-v8 -autorecon-pial
+done+/sub/mri/wm.mgz -s sub -no-v8 -autorecon2-wm -autorecon3
+done+/sub/mri/brainmask.mgz -s sub -no-v8 -autorecon-pial
+done+/sub/mri/brainmask.mgz -s sub -no-v8 -autorecon2 -autorecon3
+done+/sub/mri/aseg.presurf.mgz -s sub -no-v8 -autorecon2-noaseg -autorecon3
+done+new/sub/tmp/control.dat -s sub -no-v8 -normalization2
+## flags: The other flags, alone and after -all
+done -s sub -no-v8 -T2pial-only -dontrun
+done -s sub -no-v8 -all -T2pial-only -dontrun
+done -s sub -no-v8 -allow-filled-edit -dontrun
+done -s sub -no-v8 -all -allow-filled-edit -dontrun
+done -s sub -no-v8 -ants-n3 -dontrun
+done -s sub -no-v8 -all -ants-n3 -dontrun
+done -s sub -no-v8 -asegfusion -dontrun
+done -s sub -no-v8 -all -asegfusion -dontrun
+done -s sub -no-v8 -autorecon-bfs -dontrun
+done -s sub -no-v8 -all -autorecon-bfs -dontrun
+done -s sub -no-v8 -autorecon2-noaseg -dontrun
+done -s sub -no-v8 -all -autorecon2-noaseg -dontrun
+done -s sub -no-v8 -autorecon3-T2pial -dontrun
+done -s sub -no-v8 -all -autorecon3-T2pial -dontrun
+done -s sub -no-v8 -base-init -dontrun
+done -s sub -no-v8 -all -base-init -dontrun
+done -s sub -no-v8 -ca-align -dontrun
+done -s sub -no-v8 -all -ca-align -dontrun
+done -s sub -no-v8 -ca-align-after -dontrun
+done -s sub -no-v8 -all -ca-align-after -dontrun
+done -s sub -no-v8 -chunk -dontrun
+done -s sub -no-v8 -all -chunk -dontrun
+done -s sub -no-v8 -clean-cpwm -dontrun
+done -s sub -no-v8 -all -clean-cpwm -dontrun
+done -s sub -no-v8 -clean-wmcp -dontrun
+done -s sub -no-v8 -all -clean-wmcp -dontrun
+done -s sub -no-v8 -conform-dc -dontrun
+done -s sub -no-v8 -all -conform-dc -dontrun
+done -s sub -no-v8 -dkt2020 -dontrun
+done -s sub -no-v8 -all -dkt2020 -dontrun
+done -s sub -no-v8 -emreg -dontrun
+done -s sub -no-v8 -all -emreg -dontrun
+done -s sub -no-v8 -emreg-aseg -dontrun
+done -s sub -no-v8 -all -emreg-aseg -dontrun
+done -s sub -no-v8 -emreg-strip -dontrun
+done -s sub -no-v8 -all -emreg-strip -dontrun
+done -s sub -no-v8 -filled -dontrun
+done -s sub -no-v8 -all -filled -dontrun
+done -s sub -no-v8 -first-peak-d1 -dontrun
+done -s sub -no-v8 -all -first-peak-d1 -dontrun
+done -s sub -no-v8 -fix-with-ga -dontrun
+done -s sub -no-v8 -all -fix-with-ga -dontrun
+done -s sub -no-v8 -fix-with-ga-errflag -dontrun
+done -s sub -no-v8 -all -fix-with-ga-errflag -dontrun
+done -s sub -no-v8 -fix_mtl -dontrun
+done -s sub -no-v8 -all -fix_mtl -dontrun
+done -s sub -no-v8 -fixvertexarea -dontrun
+done -s sub -no-v8 -all -fixvertexarea -dontrun
+done -s sub -no-v8 -flirt-motioncor -dontrun
+done -s sub -no-v8 -all -flirt-motioncor -dontrun
+done -s sub -no-v8 -gii -dontrun
+done -s sub -no-v8 -all -gii -dontrun
+done -s sub -no-v8 -gpu -dontrun
+done -s sub -no-v8 -all -gpu -dontrun
+done -s sub -no-v8 -highres -dontrun
+done -s sub -no-v8 -all -highres -dontrun
+done -s sub -no-v8 -hippo-subfields -dontrun
+done -s sub -no-v8 -all -hippo-subfields -dontrun
+done -s sub -no-v8 -lh-only -dontrun
+done -s sub -no-v8 -all -lh-only -dontrun
+done -s sub -no-v8 -make -dontrun
+done -s sub -no-v8 -all -make -dontrun
+done -s sub -no-v8 -mask-nodilate -dontrun
+done -s sub -no-v8 -all -mask-nodilate -dontrun
+done -s sub -no-v8 -motioncor-flirt -dontrun
+done -s sub -no-v8 -all -motioncor-flirt -dontrun
+done -s sub -no-v8 -motioncor-robust -dontrun
+done -s sub -no-v8 -all -motioncor-robust -dontrun
+done -s sub -no-v8 -no-aparc+aseg-stats -dontrun
+done -s sub -no-v8 -all -no-aparc+aseg-stats -dontrun
+done -s sub -no-v8 -no-asegmerge -dontrun
+done -s sub -no-v8 -all -no-asegmerge -dontrun
+done -s sub -no-v8 -no-ccseg -dontrun
+done -s sub -no-v8 -all -no-ccseg -dontrun
+done -s sub -no-v8 -no-cerebellum -dontrun
+done -s sub -no-v8 -all -no-cerebellum -dontrun
+done -s sub -no-v8 -no-Cerebellum -dontrun
+done -s sub -no-v8 -all -no-Cerebellum -dontrun
+done -s sub -no-v8 -noCerebellum -dontrun
+done -s sub -no-v8 -all -noCerebellum -dontrun
+done -s sub -no-v8 -no-cortex-label -dontrun
+done -s sub -no-v8 -all -no-cortex-label -dontrun
+done -s sub -no-v8 -no-defects-cortex -dontrun
+done -s sub -no-v8 -all -no-defects-cortex -dontrun
+done -s sub -no-v8 -no-fix-acj -dontrun
+done -s sub -no-v8 -all -no-fix-acj -dontrun
+done -s sub -no-v8 -no-fix-ento-wm -dontrun
+done -s sub -no-v8 -all -no-fix-ento-wm -dontrun
+done -s sub -no-v8 -no-fix-ga -dontrun
+done -s sub -no-v8 -all -no-fix-ga -dontrun
+done -s sub -no-v8 -no-fix-mca-dura -dontrun
+done -s sub -no-v8 -all -no-fix-mca-dura -dontrun
+done -s sub -no-v8 -no-fix-vsinus -dontrun
+done -s sub -no-v8 -all -no-fix-vsinus -dontrun
+done -s sub -no-v8 -no-tal-check -dontrun
+done -s sub -no-v8 -all -no-tal-check -dontrun
+done -s sub -no-v8 -no-talairach -dontrun
+done -s sub -no-v8 -all -no-talairach -dontrun
+done -s sub -no-v8 -nobigventricles -dontrun
+done -s sub -no-v8 -all -nobigventricles -dontrun
+done -s sub -no-v8 -nocerebellum -dontrun
+done -s sub -no-v8 -all -nocerebellum -dontrun
+done -s sub -no-v8 -nofixvertexarea -dontrun
+done -s sub -no-v8 -all -nofixvertexarea -dontrun
+done -s sub -no-v8 -nolog -dontrun
+done -s sub -no-v8 -all -nolog -dontrun
+done -s sub -no-v8 -nomask -dontrun
+done -s sub -no-v8 -all -nomask -dontrun
+done -s sub -no-v8 -noremesh -dontrun
+done -s sub -no-v8 -all -noremesh -dontrun
+done -s sub -no-v8 -nosvinitinflated -dontrun
+done -s sub -no-v8 -all -nosvinitinflated -dontrun
+done -s sub -no-v8 -notalcheck -dontrun
+done -s sub -no-v8 -all -notalcheck -dontrun
+done -s sub -no-v8 -no-talcheck -dontrun
+done -s sub -no-v8 -all -no-talcheck -dontrun
+done -s sub -no-v8 -no-talairach-check -dontrun
+done -s sub -no-v8 -all -no-talairach-check -dontrun
+done -s sub -no-v8 -notalairach-check -dontrun
+done -s sub -no-v8 -all -notalairach-check -dontrun
+done -s sub -no-v8 -nuintensitycor-3T -dontrun
+done -s sub -no-v8 -all -nuintensitycor-3T -dontrun
+done -s sub -no-v8 -nuintensitycor-3t -dontrun
+done -s sub -no-v8 -all -nuintensitycor-3t -dontrun
+done -s sub -no-v8 -nuintensitycor-mask -dontrun
+done -s sub -no-v8 -all -nuintensitycor-mask -dontrun
+done -s sub -no-v8 -numakeuchar -dontrun
+done -s sub -no-v8 -all -numakeuchar -dontrun
+done -s sub -no-v8 -pial-noaparc -dontrun
+done -s sub -no-v8 -all -pial-noaparc -dontrun
+done -s sub -no-v8 -pial_noaparc -dontrun
+done -s sub -no-v8 -all -pial_noaparc -dontrun
+done -s sub -no-v8 -rh-only -dontrun
+done -s sub -no-v8 -all -rh-only -dontrun
+done -s sub -no-v8 -rip-lesion -dontrun
+done -s sub -no-v8 -all -rip-lesion -dontrun
+done -s sub -no-v8 -rip-wmsa -dontrun
+done -s sub -no-v8 -all -rip-wmsa -dontrun
+done -s sub -no-v8 -robust-motioncor -dontrun
+done -s sub -no-v8 -all -robust-motioncor -dontrun
+done -s sub -no-v8 -super-clean -dontrun
+done -s sub -no-v8 -all -super-clean -dontrun
+done -s sub -no-v8 -surf -dontrun
+done -s sub -no-v8 -all -surf -dontrun
+done -s sub -no-v8 -surfonly -dontrun
+done -s sub -no-v8 -all -surfonly -dontrun
+done -s sub -no-v8 -surfs -dontrun
+done -s sub -no-v8 -all -surfs -dontrun
+done -s sub -no-v8 -surfsonly -dontrun
+done -s sub -no-v8 -all -surfsonly -dontrun
+done -s sub -no-v8 -svinitinflated -dontrun
+done -s sub -no-v8 -all -svinitinflated -dontrun
+done -s sub -no-v8 -time -dontrun
+done -s sub -no-v8 -all -time -dontrun
+done -s sub -no-v8 -notime -dontrun
+done -s sub -no-v8 -all -notime -dontrun
+done -s sub -no-v8 -no-time -dontrun
+done -s sub -no-v8 -all -no-time -dontrun
+done -s sub -no-v8 -transfer-base-bfs -dontrun
+done -s sub -no-v8 -all -transfer-base-bfs -dontrun
+done -s sub -no-v8 -use-concat-lta-tal -dontrun
+done -s sub -no-v8 -all -use-concat-lta-tal -dontrun
+done -s sub -no-v8 -use-old-fixer -dontrun
+done -s sub -no-v8 -all -use-old-fixer -dontrun
+done -s sub -no-v8 -usecontrolpoints -dontrun
+done -s sub -no-v8 -all -usecontrolpoints -dontrun
+done -s sub -no-v8 -no-usecontrolpoints -dontrun
+done -s sub -no-v8 -all -no-usecontrolpoints -dontrun
+done -s sub -no-v8 -wscopy -dontrun
+done -s sub -no-v8 -all -wscopy -dontrun
+done -s sub -no-v8 -wsgcaatlas -dontrun
+done -s sub -no-v8 -all -wsgcaatlas -dontrun
+done -s sub -no-v8 -t2pial -dontrun
+done -s sub -no-v8 -all -t2pial -dontrun
+done -s sub -no-v8 -flairpial -dontrun
+done -s sub -no-v8 -all -flairpial -dontrun
+done -s sub -no-v8 -nogpu -dontrun
+done -s sub -no-v8 -all -nogpu -dontrun
+done -s sub -no-v8 -no-gpu -dontrun
+done -s sub -no-v8 -all -no-gpu -dontrun
+done -s sub -no-v8 -talairach-check -dontrun
+done -s sub -no-v8 -all -talairach-check -dontrun
+done -s sub -no-v8 -talcheck -dontrun
+done -s sub -no-v8 -all -talcheck -dontrun
+done -s sub -no-v8 -nu_correct -dontrun
+done -s sub -no-v8 -all -nu_correct -dontrun
+done -s sub -no-v8 -nonu_correct -dontrun
+done -s sub -no-v8 -all -nonu_correct -dontrun
+done -s sub -no-v8 -mc -dontrun
+done -s sub -no-v8 -all -mc -dontrun
+done -s sub -no-v8 -nomc -dontrun
+done -s sub -no-v8 -all -nomc -dontrun
+done -s sub -no-v8 -segment -dontrun
+done -s sub -no-v8 -all -segment -dontrun
+done -s sub -no-v8 -nosegment -dontrun
+done -s sub -no-v8 -all -nosegment -dontrun
+done -s sub -no-v8 -tess -dontrun
+done -s sub -no-v8 -all -tess -dontrun
+done -s sub -no-v8 -notess -dontrun
+done -s sub -no-v8 -all -notess -dontrun
+done -s sub -no-v8 -white.preaparc -dontrun
+done -s sub -no-v8 -all -white.preaparc -dontrun
+done -s sub -no-v8 -white -dontrun
+done -s sub -no-v8 -all -white -dontrun
+done -s sub -no-v8 -nowhite -dontrun
+done -s sub -no-v8 -all -nowhite -dontrun
+done -s sub -no-v8 -pial -dontrun
+done -s sub -no-v8 -all -pial -dontrun
+done -s sub -no-v8 -nopial -dontrun
+done -s sub -no-v8 -all -nopial -dontrun
+done -s sub -no-v8 -ba_labels -dontrun
+done -s sub -no-v8 -all -ba_labels -dontrun
+done -s sub -no-v8 -ba-labels -dontrun
+done -s sub -no-v8 -all -ba-labels -dontrun
+done -s sub -no-v8 -label_ba -dontrun
+done -s sub -no-v8 -all -label_ba -dontrun
+done -s sub -no-v8 -label_BA -dontrun
+done -s sub -no-v8 -all -label_BA -dontrun
+done -s sub -no-v8 -no_ba-labels -dontrun
+done -s sub -no-v8 -all -no_ba-labels -dontrun
+done -s sub -no-v8 -no-ba-labels -dontrun
+done -s sub -no-v8 -all -no-ba-labels -dontrun
+done -s sub -no-v8 -label_v1 -dontrun
+done -s sub -no-v8 -all -label_v1 -dontrun
+done -s sub -no-v8 -label_V1 -dontrun
+done -s sub -no-v8 -all -label_V1 -dontrun
+done -s sub -no-v8 -label-v1 -dontrun
+done -s sub -no-v8 -all -label-v1 -dontrun
+done -s sub -no-v8 -label-V1 -dontrun
+done -s sub -no-v8 -all -label-V1 -dontrun
+done -s sub -no-v8 -lGI -dontrun
+done -s sub -no-v8 -all -lGI -dontrun
+done -s sub -no-v8 -localGI -dontrun
+done -s sub -no-v8 -all -localGI -dontrun
+done -s sub -no-v8 -vno_check -dontrun
+done -s sub -no-v8 -all -vno_check -dontrun
+done -s sub -no-v8 -vno-check -dontrun
+done -s sub -no-v8 -all -vno-check -dontrun
+done -s sub -no-v8 -vno_match_check -dontrun
+done -s sub -no-v8 -all -vno_match_check -dontrun
+done -s sub -no-v8 -fill -dontrun
+done -s sub -no-v8 -all -fill -dontrun
+done -s sub -no-v8 -nofinalsurfs -dontrun
+done -s sub -no-v8 -all -nofinalsurfs -dontrun
+done -s sub -no-v8 -finalsurfs -dontrun
+done -s sub -no-v8 -all -finalsurfs -dontrun
+done -s sub -no-v8 -no-multistrip -dontrun
+done -s sub -no-v8 -all -no-multistrip -dontrun
+done -s sub -no-v8 -no-fix-mtl -dontrun
+done -s sub -no-v8 -all -no-fix-mtl -dontrun
+done -s sub -no-v8 -no-fixvertexarea -dontrun
+done -s sub -no-v8 -all -no-fixvertexarea -dontrun
+done -s sub -no-v8 -bigventricles -dontrun
+done -s sub -no-v8 -all -bigventricles -dontrun
+done -s sub -no-v8 -no-bigventricles -dontrun
+done -s sub -no-v8 -all -no-bigventricles -dontrun
+done -s sub -no-v8 -T2_max_inside 1 -dontrun
+done -s sub -no-v8 -all -T2_max_inside 1 -dontrun
+done -s sub -no-v8 -T2_max_outside 1 -dontrun
+done -s sub -no-v8 -all -T2_max_outside 1 -dontrun
+done -s sub -no-v8 -T2_min_inside 1 -dontrun
+done -s sub -no-v8 -all -T2_min_inside 1 -dontrun
+done -s sub -no-v8 -T2_min_outside 1 -dontrun
+done -s sub -no-v8 -all -T2_min_outside 1 -dontrun
+done -s sub -no-v8 -nsigma_above 1 -dontrun
+done -s sub -no-v8 -all -nsigma_above 1 -dontrun
+done -s sub -no-v8 -nsigma_below 1 -dontrun
+done -s sub -no-v8 -all -nsigma_below 1 -dontrun
+done -s sub -no-v8 --threads 3 -dontrun
+done -s sub -no-v8 -all --threads 3 -dontrun
+done -s sub -no-v8 -avgcurvtif x.tif -dontrun
+done -s sub -no-v8 -all -avgcurvtif x.tif -dontrun
+done -s sub -no-v8 -avgcurvtifpath <SD> -dontrun
+done -s sub -no-v8 -all -avgcurvtifpath <SD> -dontrun
+done -s sub -no-v8 -gcareg-iters 3 -dontrun
+done -s sub -no-v8 -all -gcareg-iters 3 -dontrun
+done -s sub -no-v8 -gcareg-tol 0.1 -dontrun
+done -s sub -no-v8 -all -gcareg-tol 0.1 -dontrun
+done -s sub -no-v8 -mps_n_averages 4 -dontrun
+done -s sub -no-v8 -all -mps_n_averages 4 -dontrun
+done -s sub -no-v8 -rng-seed 77 -dontrun
+done -s sub -no-v8 -all -rng-seed 77 -dontrun
+done -s sub -no-v8 -wsizemm 9 -dontrun
+done -s sub -no-v8 -all -wsizemm 9 -dontrun
+done -s sub -no-v8 -t2 T2.nii -dontrun
+done -s sub -no-v8 -all -t2 T2.nii -dontrun
+done -s sub -no-v8 -flair FLAIR.nii -dontrun
+done -s sub -no-v8 -all -flair FLAIR.nii -dontrun
+done -s sub -no-v8 -mask-dilate 3 -dontrun
+done -s sub -no-v8 -all -mask-dilate 3 -dontrun
+done -s sub -no-v8 -patch nothere -dontrun
+done -s sub -no-v8 -all -patch nothere -dontrun
+done -sb sub -no-v8 -all -dontrun
+done -no-v8 -all -sb sub -dontrun
+done -s sub -no-v8 -gcatrain-iter RB_all_2020-01-02.gca nom -dontrun
+done -s sub -no-v8 -all -gcatrain-iter RB_all_2020-01-02.gca nom -dontrun
+done -s sub -no-v8 -all -gcatrain-iter T1.nii nom -dontrun
+done -s sub -no-v8 -gcatrain-iter T1.nii nom -dontrun
+new -s sub -no-v8 -gcatrain-iter T1.nii nom -autorecon2 -dontrun
+new -s sub -no-v8 -autorecon2 -gcatrain-iter T1.nii nom -dontrun
+new -s sub -no-v8 -gcatrain-iter T1.nii nom
+new -s sub -no-v8 -all -gcatrain-iter T1.nii nom -force-update
+new -s sub -no-v8 -gcatrain-iter T1.nii nom -gca T1b.nii -dontrun
+new -s sub -no-v8 -gcatrain-iter T1.nii -dontrun
+new -s sub -no-v8 -gcatrain-iter -dontrun
+new -s sub -no-v8 -gcatrain-iter
+new -s sub -no-v8 -all -usecontrolpoints -dontrun
+new -s sub -no-v8 -all -usecontrolpoints -no-usecontrolpoints -dontrun
+new -s sub -no-v8 -all -usecontrolpoints -canorm-usecps -dontrun
+new -s sub -no-v8 -all -usecontrolpoints -twm T1.nii -dontrun
+new -s sub -no-v8 -all -usecontrolpoints -clean-cp -dontrun
+new -s sub -no-v8 -all -usecontrolpoints -show-edits -dontrun
+done -s sub -no-v8 -all -nousecontrolpoints -dontrun
+new -s sub -no-v8 -all -avgcurvtif x.tif
+new -s sub -no-v8 -motioncor -avgcurvtifpath nowhere -dontrun
+new -s sub -no-v8 -all -avgcurvtif x.tif -hemi rh -dontrun
+new -no-v8 -all -avgcurvtif x.tif -dontrun
+new -s nosub -no-v8 -all -avgcurvtif x.tif -dontrun
+new -s sub -no-v8 -avgcurvtif x.tif -sbatch p
+done -sb sub -no-v8 -autorecon2 -dontrun
+done -sb sub -no-v8 -asegmerge -dontrun
+done -no-v8 -asegmerge -sb sub -dontrun
+new -sb sub -no-v8 -all
+new -sb -no-v8 -all -dontrun
+done -s sub -no-v8 -hippo-subfields -all -dontrun
+done -s sub -no-v8 -T2 T2.nii -t2pial -all -dontrun
+done -s sub -no-v8 -t2 nothere.nii -all -dontrun
+done -s sub -no-v8 -flair FLAIR.nii -flairpial -all -dontrun
+new -s sub -no-v8 -all -nosuch -T2 x.nii -dontrun
+new -s sub -no-v8 -all -T2 x.nii -nosuch -dontrun
+new -no-v8 -all -T2 x.nii -s sub -dontrun
+new -no-v8 -all -i x.nii -s sub -umask 9 -dontrun
+new -no-v8 -all -umask 9 -i x.nii -s sub -dontrun
+new -no-v8 -all -grp nogroup -i x.nii -s sub -dontrun
+new -no-v8 -all -expert x.nii -s sub -grp nogroup -dontrun
+new -no-v8 -all -twm x.nii -s sub -nosuch -dontrun
+new -no-v8 -all -i . -s sub -nosuch -dontrun
+new -no-v8 -all -xmask x.nii -s sub -nosuch -dontrun
+new -no-v8 -all -emregmask x.nii -s sub -nosuch -dontrun
+new -no-v8 -all -notify nowhere/x -s sub -dontrun
+done -s sub -no-v8 -all -dkt2020 -force-update -dontrun
+done -s sub -no-v8 -cortparc3 -dkt2020 -dontrun
+done -s sub -no-v8 -fix_mtl -all -dontrun
+done -s sub -no-v8 -no-fix_mtl -all -dontrun
+done -s sub -no-v8 -nofix_mtl -all -dontrun
+done -s sub -no-v8 -fix_MTL -all -dontrun
+done -s sub -no-v8 -fix-mtl -all -dontrun
+new -s sub -no-v8 -label-v1 -dontrun
+done -s sub -no-v8 -autorecon2-samseg -dontrun
+done -s sub -no-v8 -autorecon2-synthseg -dontrun
+done -s sub -no-v8 -clean-twm -dontrun
+done -s sub -no-v8 -fs-check-version -dontrun
+done -s sub -no-v8 -label-exvivo-EC-avg -dontrun
+done -s sub -no-v8 -label_exvivo_EC_avg -dontrun
+done -s sub -no-v8 -label_exvivo_ec_avg -dontrun
+done -s sub -no-v8 -no-FLAIRpial -dontrun
+done -s sub -no-v8 -no-T2pial -dontrun
+done -s sub -no-v8 -no-autodetgwstats -dontrun
+done -s sub -no-v8 -no-cm -dontrun
+done -s sub -no-v8 -no-conform-dc -dontrun
+done -s sub -no-v8 -no-cubic -dontrun
+done -s sub -no-v8 -no-cw256 -dontrun
+done -s sub -no-v8 -no-flairpial -dontrun
+done -s sub -no-v8 -no-fs-check-version -dontrun
+done -s sub -no-v8 -no-gcut -dontrun
+done -s sub -no-v8 -no-highres -dontrun
+done -s sub -no-v8 -no-hires -dontrun
+done -s sub -no-v8 -no-label-exvivo-ec-avg -dontrun
+done -s sub -no-v8 -no-mprage -dontrun
+done -s sub -no-v8 -no-noneg -dontrun
+done -s sub -no-v8 -no-parallel -dontrun
+done -s sub -no-v8 -no-pctsurfcon -dontrun
+done -s sub -no-v8 -no-sbatch -dontrun
+done -s sub -no-v8 -no-secondpassrenorm -dontrun
+done -s sub -no-v8 -no-t2pial -dontrun
+done -s sub -no-v8 -no-th3 -dontrun
+done -s sub -no-v8 -no-uncompress -dontrun
+done -s sub -no-v8 -no-version-check -dontrun
+done -s sub -no-v8 -no-white-preaparc -dontrun
+done -s sub -no-v8 -no-white.preaparc -dontrun
+done -s sub -no-v8 -no-wmseg-from-aseg -dontrun
+done -s sub -no-v8 -no-wsless -dontrun
+done -s sub -no-v8 -no-wsmore -dontrun
+done -s sub -no-v8 -no-wstalxfm -dontrun
+done -s sub -no-v8 -noFLAIRpial -dontrun
+done -s sub -no-v8 -noappendstatus -dontrun
+done -s sub -no-v8 -noasegbase -dontrun
+done -s sub -no-v8 -noba-labels -dontrun
+done -s sub -no-v8 -noba_labels -dontrun
+done -s sub -no-v8 -nocubic -dontrun
+done -s sub -no-v8 -nodeface -dontrun
+done -s sub -no-v8 -nofix-mtl -dontrun
+done -s sub -no-v8 -nofs-check-version -dontrun
+done -s sub -no-v8 -nogcut -dontrun
+done -s sub -no-v8 -noisrunning -dontrun
+done -s sub -no-v8 -nolabel-exvivo-EC-avg -dontrun
+done -s sub -no-v8 -nolabel-exvivo-ec-avg -dontrun
+done -s sub -no-v8 -nolabel_BA -dontrun
+done -s sub -no-v8 -nolabel_ba -dontrun
+done -s sub -no-v8 -nolabel_exvivo_EC_avg -dontrun
+done -s sub -no-v8 -nolabel_exvivo_ec_avg -dontrun
+done -s sub -no-v8 -nomultistrip -dontrun
+done -s sub -no-v8 -nonumakeuchar -dontrun
+done -s sub -no-v8 -nopialsurfs -dontrun
+done -s sub -no-v8 -nowhitesurfs -dontrun
+done -s sub -no-v8 -nuintensitycor-nomask -dontrun
+done -s sub -no-v8 -version-check -dontrun

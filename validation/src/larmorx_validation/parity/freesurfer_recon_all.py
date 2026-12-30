@@ -20,7 +20,7 @@ from larmorx_validation.recon_all import HERE, ask, calls, compare, draw, recon,
 SUITE = "freesurfer-recon-all-clean-room"
 #: FreeSurfer 8's own stream and its neural networks, and what larmorx leaves out: refused before anything runs, whatever the script does.
 REFUSED = re.compile(
-    r"-synth|-samseg|-topofit|-josareg|(?<!no)-fix-(ento|mca|vsinus)|-v8(?= |$)|-restart|-sbatch|-cblum"
+    r"-synth|-samseg|-topofit|-josareg|(?<!no)-fix-(ento|mca|vsinus)|-v8(?= |$)|-restart|-cblum|flirt"
 )
 NEWER = re.compile(r"(?<=no)-v8|-no-v8")
 #: Calls whose answers may differ, and why.

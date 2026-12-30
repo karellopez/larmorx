@@ -10,7 +10,7 @@ use std::sync::{OnceLock, mpsc};
 use larmorx_fs_core::Process;
 use larmorx_fs_core::files::path_of;
 
-use crate::programs::{Call, Ended, Programs, Stream};
+use crate::programs::{Call, Ended, Programs, Stream, outside};
 
 /// The variable that names the folder.
 pub const PROGRAMS: &str = "LARMORX_RECON_ALL_PROGRAMS";
@@ -73,7 +73,11 @@ impl Programs for Folder {
                 ..Ended::default()
             });
         }
-        let mut command = Command::new(self.0.join(path_of(&call.argv[0])));
+        let program = self.0.join(path_of(&call.argv[0]));
+        if !program.exists() {
+            return outside(call, text);
+        }
+        let mut command = Command::new(program);
         command
             .args(call.argv[1..].iter().map(|a| path_of(a)))
             .current_dir(path_of(call.folder));

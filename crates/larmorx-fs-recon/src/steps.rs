@@ -166,7 +166,6 @@ pub(crate) const SINGLE: &[(&str, &[Step])] = &[
     ("label_exvivo_EC_avg", &[ExvivoEcAvg]),
     ("label_ba", &[BaLabels]),
     ("label_BA", &[BaLabels]),
-    ("nu_correct", &[NuCorrect]),
     ("segment", &[Segmentation]),
     ("tess", &[Tessellate]),
 ];
@@ -183,13 +182,14 @@ pub(crate) const DASHED: &[(&str, &[Step])] = &[
     ("tal-check", &[TalCheck]),
     ("talairach-check", &[TalCheck]),
     ("talcheck", &[TalCheck]),
-    ("white.preaparc", &[WhitePreaparc]),
     ("ba-labels", &[BaLabels]),
     ("pctsurfcon", &[PctSurfCon]),
 ];
 
 /// The flags that only turn on.
 pub(crate) const ON: &[(&str, &[Step])] = &[
+    ("white.preaparc", &[WhitePreaparc]),
+    ("nu_correct", &[NuCorrect]),
     ("label-v1", &[LabelV1]),
     ("label_v1", &[LabelV1]),
     ("label_V1", &[LabelV1]),
@@ -377,6 +377,7 @@ pub(crate) const GROUPS: &[Group] = &[
     ("no-talairach", &[], &[Talairach, TalCheck]),
     ("notal-check", &[], &[TalCheck]),
     ("notalcheck", &[], &[TalCheck]),
+    ("notalairach-check", &[], &[TalCheck]),
 ];
 
 /// `-autorecon-hemi <h>`: what it turns on and off.

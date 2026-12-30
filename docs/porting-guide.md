@@ -38,7 +38,7 @@ rule 1):
 
 | Upstream | Replica (translation of the source) | Clean-room original (Apache-2.0) |
 |---|---|---|
-| ANTs, ITK, AFNI's NIH files, CORE-MATH, nibabel, SciPy, numpy, nitransforms, fMRIPrep | main package (`crates/`), with the upstream's notice | not needed |
+| ANTs, ITK, AFNI's NIH files, CORE-MATH, nibabel, SciPy, numpy, nitransforms, fMRIPrep | main package (`crates/`), with the upstream's notice | not needed for the licence; for speed, ANTs' programs first (the user, 2026-12-30), from program-level specs (`specs/antsRegistration.md`) |
 | AFNI's MCW files (CC BY 4.0 from 26.3.05; GPL-2 before) | main package since 2026-10-29 (`crates/larmorx-afni-replica`), with CC BY 4.0's attribution | main package, from a spec (built for speed) |
 | Workbench (GPL) | `larmorx-gpl` (`crates-gpl/`) | main package, from a spec |
 | FSL | `larmorx-nc` (`crates-nc/`) | main package, from a spec |

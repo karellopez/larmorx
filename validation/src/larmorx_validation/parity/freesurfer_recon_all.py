@@ -20,7 +20,7 @@ from larmorx_validation.recon_all import HERE, ask, calls, compare, draw, recon,
 SUITE = "freesurfer-recon-all-clean-room"
 #: FreeSurfer 8's own stream and its neural networks, and what larmorx leaves out: refused before anything runs, whatever the script does.
 REFUSED = re.compile(
-    r"-synth|-samseg|-topofit|-josareg|(?<!no)-fix-(ento|mca|vsinus)|-v8(?= |$)|-restart|-sbatch|-cblum"
+    r"-synth|-samseg|-topofit|-josareg|(?<!no)-fix-(ento|mca|vsinus)|-v8(?= |$)|-cblum"
 )
 NEWER = re.compile(r"(?<=no)-v8|-no-v8")
 #: Calls whose answers may differ, and why.
@@ -194,7 +194,7 @@ def highlights(results: list[CaseResult]) -> list[str]:
         f"**Compared:** {n} chosen calls (every flag alone and after `-all`, the checks and their messages, new and finished subjects, second runs, failures of programs, a base and its "
         "time points) and drawn ones: the exit status, both streams, every program's call with its folder and threads, every file, the records in `scripts/`; and the lists of commands of every "
         "recorded classic head.",
-        "**Refused by larmorx** before anything runs: FreeSurfer 8's own stream and its neural networks (`--implementation replica` runs them), `-restart`, `-sbatch`.",
+        "**Refused by larmorx** before anything runs: FreeSurfer 8's own stream and its neural networks (`--implementation replica` runs them), and the few programs that have no clean room yet (FSL's motion correction, `-deface`, `-gcut` ...).",
     ]  # fmt: skip
 
 

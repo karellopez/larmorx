@@ -8,9 +8,9 @@ use std::process::{Command, Stdio};
 use std::sync::{OnceLock, mpsc};
 
 use larmorx_fs_core::Process;
-use larmorx_fs_core::files::path_of;
+use larmorx_fs_core::files::{Here, as_path, path_of};
 
-use crate::programs::{Call, Ended, Programs, Stream};
+use crate::programs::{Call, Ended, Programs, Stream, outside};
 
 /// The variable that names the folder.
 pub const PROGRAMS: &str = "LARMORX_RECON_ALL_PROGRAMS";
@@ -34,17 +34,21 @@ impl Folder {
 
 /// A program of the folder as a step of such a script.
 fn standing(name: &[u8]) -> Option<larmorx_fs_scripts::Body> {
-    let there = FOLDER.get()?.join(path_of(name)).exists();
+    let there = FOLDER.get()?.join(as_path(name)).exists();
     there.then_some(|p: &mut Process, argv: &[Vec<u8>]| {
         let program = FOLDER
             .get()
-            .map(|f| f.join(path_of(&argv[0])))
+            .map(|f| f.join(as_path(&argv[0])))
             .unwrap_or_default();
         let mut command = Command::new(program);
-        command.args(argv[1..].iter().map(|a| path_of(a)));
+        command.args(argv[1..].iter().map(|a| as_path(a)));
         command
             .env_clear()
-            .envs(p.env.iter().map(|(k, v)| (path_of(k), path_of(v))));
+            .envs(p.env.iter().map(|(k, v)| (as_path(k), as_path(v))));
+        // (the script's own folder, where it is not the process's)
+        if let Some(folder) = Here::now().folder() {
+            command.current_dir(folder);
+        }
         let Ok(out) = command.stdin(Stdio::null()).output() else {
             return Ok(127);
         };
@@ -73,7 +77,11 @@ impl Programs for Folder {
                 ..Ended::default()
             });
         }
-        let mut command = Command::new(self.0.join(path_of(&call.argv[0])));
+        let program = self.0.join(path_of(&call.argv[0]));
+        if !program.exists() {
+            return outside(call, text);
+        }
+        let mut command = Command::new(program);
         command
             .args(call.argv[1..].iter().map(|a| path_of(a)))
             .current_dir(path_of(call.folder));

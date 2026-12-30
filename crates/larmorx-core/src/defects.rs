@@ -5681,8 +5681,20 @@ defects! {
         "recon-all -twm <file> looks for a name given relative to the starting folder from the subject's folder, where it is not: 'cp: cannot stat', the error exit; corrected: from the starting folder, as its other files";
     FS_2453 = "FS-2453", "FreeSurfer", true,
         "recon-all with one hemisphere and then the other in a call (-hemi lh -autorecon-hemi rh): the surface steps run the last one, mri_ca_label, mri_em_register, seg2cc and mri_relabel_hypointensities get both flags (-lh -rh); corrected: the last one's alone";
+    FS_2454 = "FS-2454", "FreeSurfer", true,
+        "recon-all -sbatch names the text of the job by the year, the month, the hour and the minute (sbatch.<name>.2026.12.10.44) and leaves the day out: a subject given to the queue again at the same minute of another day of the month writes over its first text; corrected: with the day";
+    FS_2455 = "FS-2455", "FreeSurfer", true,
+        "recon-all -restart <file> puts the folder of the last step before the corpus callosum into its file: with no step of the volumes in the call that is the whole subject, which the next call unpacks into the subject's mri; corrected: the folder mri";
+    FS_2456 = "FS-2456", "FreeSurfer", true,
+        "recon-all -restart <file> that goes on from its file ends at the first table of mri_segstats (-wmparc, -segstats, -aparc+aseg-stats, so -all) with the shell's 'synthsegtiv: Undefined variable.', status 1, and leaves IsRunning behind; corrected: the tables are made";
+    FS_2457 = "FS-2457", "FreeSurfer", true,
+        "recon-all -restart <file> with -dontrun writes or unpacks the file for real, and a file that is no archive is passed over: the run goes on with what lies in the folder and ends with status 0; corrected: nothing is written with -dontrun, and a file that cannot be read is an error";
+    FS_2458 = "FS-2458", "FreeSurfer", true,
+        "recon-all -surfreg gives rca-surfreg the expert-options file as --expert, which that script does not know (it takes -expert: 'ERROR: Flag --expert unrecognized.', status 1), so that a run which gets past FS-1834 ends there; corrected: -expert (reproduce: FS-1834's end comes first)";
     FS_2462 = "FS-2462", "FreeSurfer", true,
         "mris_convert --combinesurfs to a FreeSurfer surface file writes the old quadrangle format, which loses faces when it is read again (7,669 of 10,240 of two surfaces come back); corrected: the triangle file, as every other output of this program";
+    FS_2467 = "FS-2467", "FreeSurfer", true,
+        "recon-all takes the points of an earlier -twm (tmp/twm.dat) for control points in every later call: mri_normalize is asked for a tmp/control.dat that is not there and ends the run, and mri_ca_register is not given the points; corrected: they count for mri_ca_register alone, as in the call that gave them";
     FS_2490 = "FS-2490", "FreeSurfer", true,
         "mri_fwhm --mask with a mask of several frames counts the voxels of all of them as the search region and works with the first frame, so that the region and the count of resels are several times too large; larmorx counts the first frame's by default (reproduce: FreeSurfer's count), noted";
     FS_2491 = "FS-2491", "FreeSurfer", true,

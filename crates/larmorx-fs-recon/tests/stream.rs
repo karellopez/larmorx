@@ -25,6 +25,8 @@ impl Folder {
             "RB_all_withskull_2020_01_02.gca".to_owned(),
             format!("lh.{parcellation}"),
             format!("rh.{parcellation}"),
+            "lh.folding.atlas.acfb40.noaparc.i12.2016-08-02.tif".to_owned(),
+            "rh.folding.atlas.acfb40.noaparc.i12.2016-08-02.tif".to_owned(),
         ] {
             std::fs::write(place.join("home/average").join(name), b"").unwrap();
         }
@@ -54,6 +56,8 @@ struct Made {
     slow: bool,
     /// The threads given out now and at the most, and the programs that ran at once.
     out: Mutex<[usize; 4]>,
+    /// The threads that recon-all's own command was asked for with.
+    own: Mutex<Vec<Option<usize>>>,
 }
 
 /// The names in a call that a program writes: the last word, and what follows a flag for a result.
@@ -69,6 +73,11 @@ fn results(argv: &[String]) -> Vec<String> {
 }
 
 impl Programs for Made {
+    fn own(&self, _: UpstreamDefects, threads: Option<usize>) -> Vec<Vec<u8>> {
+        self.own.lock().unwrap().push(threads);
+        vec![b"recon-all".to_vec()]
+    }
+
     fn has(&self, _: &str) -> bool {
         true
     }
@@ -168,27 +177,38 @@ fn run_with(
     fails: Option<&'static str>,
     at_once: Option<&str>,
 ) -> (i32, String, Made) {
+    let made = Made {
+        fails,
+        slow: at_once.is_some(),
+        ..Made::default()
+    };
+    let more = at_once.map(|n| (larmorx_fs_recon::AT_ONCE, n));
+    run_in(folder, words, mode, made, more.as_slice())
+}
+
+/// [`run`] of a call with more in its environment.
+fn run_in(
+    folder: &Folder,
+    words: &str,
+    mode: UpstreamDefects,
+    programs: Made,
+    more: &[(&str, &str)],
+) -> (i32, String, Made) {
     let mut env = Environment::default();
     let name = |n: &str| folder.0.join(n).to_str().unwrap().as_bytes().to_vec();
     env.set(b"FREESURFER_HOME", &name("home"));
     env.set(b"SUBJECTS_DIR", &name("subjects"));
     env.set(b"FS_TIME_ALLOW", b"0");
     env.set(b"TZ", b"UTC");
-    if let Some(n) = at_once {
-        env.set(larmorx_fs_recon::AT_ONCE.as_bytes(), n.as_bytes());
+    for (name, value) in more {
+        env.set(name.as_bytes(), value.as_bytes());
     }
     let args: Vec<Vec<u8>> = words
         .split_whitespace()
-        .map(|w| w.as_bytes().to_vec())
+        // (the test's own folder, whose name may have a blank)
+        .map(|w| w.replace("<F>", folder.0.to_str().unwrap()).into_bytes())
         .collect();
-    let (programs, text) = (
-        Made {
-            fails,
-            slow: at_once.is_some(),
-            ..Made::default()
-        },
-        Text::default(),
-    );
+    let text = Text::default();
     let status = larmorx_fs_recon::run(
         &args,
         env,
@@ -273,6 +293,143 @@ fn what_is_up_to_date_is_not_made_again() {
     );
     // (this step has no such rule)
     assert!(second.iter().any(|c| c.starts_with("mri_normalize")));
+}
+
+#[test]
+fn new_control_points_make_the_brain_again() {
+    let folder = Folder::new("points");
+    std::fs::create_dir_all(folder.at("tmp")).unwrap();
+    let old = std::time::SystemTime::now() - std::time::Duration::from_secs(60);
+    for name in ["aseg.presurf", "brainmask", "norm", "brain"] {
+        let name = folder.at(&format!("mri/{name}.mgz"));
+        std::fs::write(&name, b"made before\n").unwrap();
+        let file = std::fs::File::options().write(true).open(&name).unwrap();
+        file.set_modified(old).unwrap();
+    }
+    let words = "-s s -no-v8 -normalization2";
+    let (status, said, calls) = run(&folder, words, UpstreamDefects::Fix, None);
+    assert_eq!((status, calls.len()), (0, 0), "{said}");
+    std::fs::write(folder.at("tmp/control.dat"), b"1 2 3\n").unwrap();
+    let (_, _, calls) = run(&folder, words, UpstreamDefects::Fix, None);
+    assert_eq!(calls.len(), 1, "{calls:?}");
+    let begun = "mri_normalize -seed 1234 -f ";
+    assert!(calls[0].starts_with(begun), "{calls:?}");
+}
+
+#[test]
+fn a_run_goes_on_from_its_file() {
+    let folder = Folder::new("file");
+    std::fs::create_dir_all(folder.at("surf")).unwrap();
+    for h in ["lh", "rh"] {
+        std::fs::write(folder.at(&format!("surf/{h}.orig.nofix")), b"surface\n").unwrap();
+    }
+    let file = folder.0.join("subjects/state.tar");
+    let words =
+        "-s s -no-v8 -autorecon1 -careg -canorm -gcareg -smooth1 -restart <F>/subjects/state.tar";
+    let (status, said, first) = run(&folder, words, UpstreamDefects::Fix, None);
+    assert_eq!(status, 0, "{said}");
+    assert!(said.contains("Create Restart File "), "{said}");
+    let norm = std::fs::read(folder.at("mri/norm.mgz")).unwrap();
+    // (what lies there is put back as it was after the labels)
+    std::fs::write(folder.at("mri/norm.mgz"), b"spoilt\n").unwrap();
+    std::fs::remove_file(folder.at("mri/transforms/talairach.lta")).unwrap();
+    let words = format!("{words} -segstats");
+    let (status, said, second) = run(&folder, &words, UpstreamDefects::Fix, None);
+    assert_eq!(status, 0, "{said}");
+    assert_eq!(std::fs::read(folder.at("mri/norm.mgz")).unwrap(), norm);
+    assert!(folder.at("mri/transforms/talairach.lta").exists());
+    let ran = |calls: &[String], program: &str| calls.iter().any(|c| c.starts_with(program));
+    assert!(ran(&first, "mri_ca_register") && !ran(&second, "mri_ca_register"));
+    assert!(ran(&second, "mris_smooth") && ran(&second, "mri_segstats"));
+    // FreeSurfer's ends at the tables; a dry call and a file that is no archive
+    // (its script parts a name with a blank; a relative one is looked for in the subject's folder and in mri)
+    for place in ["x.tar", "mri/x.tar"] {
+        std::fs::copy(&file, folder.at(place)).unwrap();
+    }
+    let near = "-s s -no-v8 -smooth1 -segstats -restart x.tar";
+    let (status, said, third) = run(&folder, near, UpstreamDefects::Reproduce, None);
+    assert_eq!(status, 1, "{said}");
+    assert!(ran(&third, "mris_smooth") && !ran(&third, "mri_segstats"));
+    std::fs::remove_file(folder.at("scripts/IsRunning.lh+rh")).unwrap();
+    std::fs::write(&file, b"no archive\n").unwrap();
+    let (status, said, fourth) = run(&folder, &words, UpstreamDefects::Fix, None);
+    assert_eq!((status, fourth.len()), (1, 0), "{said}");
+    assert!(said.contains("no archive"), "{said}");
+    std::fs::remove_file(&file).unwrap();
+    let (status, _, _) = run(
+        &folder,
+        &format!("{words} -dontrun"),
+        UpstreamDefects::Fix,
+        None,
+    );
+    assert_eq!((status, file.exists()), (0, false));
+}
+
+#[test]
+fn a_call_given_to_a_queue() {
+    let folder = Folder::new("queue");
+    let words = "-s s -no-v8 -all -openmp 3 -sbatch part";
+    let (status, said, calls) = run(&folder, words, UpstreamDefects::Fix, None);
+    assert_eq!((status, calls.len()), (1, 0));
+    assert!(said.starts_with("ERROR: no sbatch account name."), "{said}");
+    let words = "-s s -no-v8 -all -openmp 3 -sbatch part -sbatch-account a -sbatch-jobname j";
+    for (mode, parts) in [(UpstreamDefects::Fix, 5), (UpstreamDefects::Reproduce, 4)] {
+        let (status, said, calls) = run(&folder, words, mode, None);
+        assert_eq!((status, calls.len()), (0, 1), "{said}");
+        let begun = "sbatch --partition=part --nodes=1 --time=2-0 --ntasks-per-node=1 --cpus-per-task=3 --account=a --job-name=j --output=";
+        assert!(calls[0].starts_with(begun), "{calls:?}");
+        assert!(calls[0].ends_with(&format!(" --wrap=recon-all {words} -no-sbatch")));
+        let name = calls[0].split("/sbatch/sbatch.j.").nth(1).unwrap();
+        let name = name.split(' ').next().unwrap();
+        assert_eq!(name.split('.').count(), parts, "{name}");
+        // (the line that is told is the one that runs, or FreeSurfer's)
+        assert_eq!(said.contains("'--wrap="), parts == 5, "{said}");
+    }
+    assert!(folder.0.join("subjects/sbatch").is_dir());
+    assert!(!folder.at("scripts").exists());
+}
+
+#[test]
+fn a_job_takes_the_threads_that_its_call_does_not_say() {
+    let folder = Folder::new("queue-threads");
+    for (flags, count, told) in [
+        ("", "5", Some(5)),
+        ("-openmp 3", "3", None),
+        ("-parallel", "4", None),
+    ] {
+        let words = format!("-s s -no-v8 -all {flags} -sbatch part -sbatch-account a");
+        let env = [("FS_OMP_NUM_THREADS", "5")];
+        let (status, said, programs) =
+            run_in(&folder, &words, UpstreamDefects::Fix, Made::default(), &env);
+        let (calls, own) = (
+            programs.calls.into_inner().unwrap(),
+            programs.own.into_inner().unwrap(),
+        );
+        assert_eq!((status, calls.len(), own), (0, 1, vec![told]), "{said}");
+        assert!(
+            calls[0].contains(&format!(" --cpus-per-task={count} ")),
+            "{calls:?}"
+        );
+    }
+}
+
+/// FS-1834 and FS-2458: a file of expert options ends FreeSurfer's run at the registration of the surfaces; by default the script that makes it gets
+/// the file by the option that it knows.
+#[test]
+fn the_registration_gets_the_file_of_options() {
+    let folder = with_surfaces("expert");
+    std::fs::write(folder.0.join("x.txt"), b"mris_inflate -n 50\n").unwrap();
+    let words = "-s s -no-v8 -surfreg -force-update -expert <F>/x.txt -xopts-overwrite";
+    let (status, said, calls) = run(&folder, words, UpstreamDefects::Fix, None);
+    assert_eq!(status, 0, "{said}");
+    let call = calls.iter().find(|c| c.starts_with("rca-surfreg"));
+    let call = call.unwrap().replace('\\', "/");
+    let known = call.contains(" -expert ") && call.ends_with("/s/scripts/expert-options");
+    assert!(known, "{call}");
+    let (status, said, calls) = run(&folder, words, UpstreamDefects::Reproduce, None);
+    assert_eq!(status, 1, "{said}");
+    assert!(said.contains("if: Expression Syntax."), "{said}");
+    assert!(!calls.iter().any(|c| c.starts_with("rca-surfreg")));
 }
 
 #[test]

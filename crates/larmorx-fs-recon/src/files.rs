@@ -69,7 +69,7 @@ const ROWS: &[Row] = &[
     row("mris_place_surface", "", "--o --curv-map:4 --area-map:2 --thickness:5", 6.8, ANY, 350),
     row("label-cortex", "mri/aseg.presurf.mgz surf/{h}.white.preaparc", "label/{h}.cortex.label", 0.3, 4, 190),
     row("mris_curvature", "", "$1.H $1.K", 2.3, 4, 180),
-    row("rca-surfreg", "surf/{h}.smoothwm surf/{h}.sphere surf/{h}.sulc surf/{h}.inflated.H surf/{h}.curv", "surf/{h}.fsaverage.sphere.reg surf/{h}.sphere.reg", 9.0, ANY, 230),
+    row("rca-surfreg", "surf/{h}.smoothwm surf/{h}.sphere surf/{h}.sulc surf/{h}.inflated.H surf/{h}.curv", "surf/{h}.fsaverage.sphere.reg surf/{h}.sphere.reg", 9.0, ANY, 290),
     row("mris_jacobian", "", "$1", 0.2, 1, 160),
     row("mris_register", "surf/{h}.smoothwm surf/{h}.sulc surf/{h}.inflated.H surf/{h}.curv", "$1 -jacobian", 4.0, ANY, 400),
     row("mrisp_paint", "", "$1", 0.1, 1, 40),

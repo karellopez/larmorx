@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The first steps and the steps on the volumes (`specs/recon-all.md` §7, §8).
 
-use larmorx_core::defects::{FS_1819, FS_1821, FS_1827, FS_1828, FS_1831};
+use larmorx_core::defects::{FS_1819, FS_1821, FS_1827, FS_1828, FS_1831, FS_2467};
 use larmorx_fs_core::Stop;
 use larmorx_fs_core::files::path_of;
 
@@ -25,6 +25,16 @@ const TAL: &str = "transforms/talairach.xfm";
 
 impl Stage<'_> {
     pub fn volumes(&mut self) -> Result<(), Stop> {
+        if !self.restarts() {
+            self.until_labels()?;
+        }
+        self.restart_place()?;
+        self.labels()?;
+        self.white_matter()
+    }
+
+    /// From the images to the atlas' labels.
+    fn until_labels(&mut self) -> Result<(), Stop> {
         if self.o.show_edits {
             self.show_edits()?;
         }
@@ -74,8 +84,7 @@ impl Stage<'_> {
         self.intensities()?;
         self.skull()?;
         self.atlas()?;
-        self.labels()?;
-        self.white_matter()
+        self.atlas_labels()
     }
 
     // ------------------------------------------------------------------ what a person edited
@@ -335,7 +344,7 @@ impl Stage<'_> {
     }
 
     /// The runs of a subject, by their names.
-    fn runs(&self) -> Vec<Vec<u8>> {
+    pub fn runs(&self) -> Vec<Vec<u8>> {
         let found = |folder: &str| -> Vec<Vec<u8>> {
             let place = self.at(folder);
             let names = std::fs::read_dir(path_of(&place))
@@ -413,6 +422,11 @@ impl Stage<'_> {
                 "--lta",
                 each(".lta")
             ];
+            let line = if self.o.flirt {
+                words!["mri_motion_correct.fsl", "-o", &raw, "-wild", &runs]
+            } else {
+                line
+            };
             self.say(To::OUT, format!("#{}", "-".repeat(47)));
             self.go("");
             self.step(&line)?;
@@ -867,8 +881,7 @@ impl Stage<'_> {
                 .base
                 .as_ref()
                 .map(|_| words![["-W", "ctrl_vol.mgz", "bias_vol.mgz"]]);
-            let points = self.at("tmp/control.dat");
-            let points = path_of(&points).exists().then(|| words!["-f", points]);
+            let points = self.control_points().map(|n| words!["-f", n]);
             let mut own = self.x("mri_normalize");
             if self.long() {
                 let theirs = self.x("mri_nu_correct.mni");
@@ -1269,7 +1282,17 @@ impl Stage<'_> {
     // ------------------------------------------------------------------ the atlas
 
     fn atlas(&mut self) -> Result<(), Stop> {
-        let (atlas, lta) = (self.gca(), "transforms/talairach.lta");
+        let atlas = self.gca();
+        // (`-gcatrain-iter`: a name of the results' own, before their endings)
+        let more = match &self.o.trained {
+            Some((_, name)) => format!(".{}", String::from_utf8_lossy(name)),
+            None => String::new(),
+        };
+        let lta = &format!("transforms/talairach{more}.lta");
+        let (norm, warp) = (
+            &format!("norm{more}.mgz"),
+            &format!("transforms/talairach{more}.m3z"),
+        );
         let mask = if self.o.emreg_mask.is_some() {
             "extern.emreg.mask.mgz"
         } else {
@@ -1312,7 +1335,7 @@ impl Stage<'_> {
                 self.x("mri_em_register"),
                 from,
                 &atlas,
-                lta
+                &lta[..]
             ];
             self.step(&line)?;
             self.touch("em_register", &line);
@@ -1330,7 +1353,7 @@ impl Stage<'_> {
                     text![b"aseg_", last_part(&self.base_folder()), b".mgz"]
                 ]
             } else {
-                words![["-c", "ctrl_pts.mgz"]]
+                words!["-c", format!("ctrl_pts{more}.mgz")]
             };
             let from = if self.o.base.is_some() {
                 "norm_template.mgz"
@@ -1348,8 +1371,8 @@ impl Stage<'_> {
                 self.x("mri_ca_normalize"),
                 from,
                 &atlas,
-                lta,
-                "norm.mgz"
+                &lta[..],
+                &norm[..]
             ];
             self.step(&line)?;
             self.touch("ca_normalize", &line);
@@ -1375,7 +1398,7 @@ impl Stage<'_> {
             let (begun, twm) = if self.long() {
                 (words![twm, self.of_base()], None)
             } else {
-                (words!["-T", lta], twm)
+                (words!["-T", &lta[..]], twm)
             };
             let line = words![
                 "mri_ca_register",
@@ -1395,9 +1418,9 @@ impl Stage<'_> {
             let line = words![
                 line,
                 self.x("mri_ca_register"),
-                "norm.mgz",
+                &norm[..],
                 &atlas,
-                "transforms/talairach.m3z"
+                &warp[..]
             ];
             self.step(&line)?;
             self.touch("ca_register", &line);
@@ -1406,6 +1429,7 @@ impl Stage<'_> {
             self.title(CA, "Remove Neck");
             self.enter("mri");
             let mut transform = "transforms/talairach.m3z";
+            let lta = "transforms/talairach.lta";
             if !self.there(transform) {
                 transform = lta;
                 self.say(
@@ -1432,7 +1456,7 @@ impl Stage<'_> {
             let line = words![
                 "mri_em_register",
                 "-skull",
-                ["-t", lta],
+                ["-t", "transforms/talairach.lta"],
                 self.x("mri_em_register"),
                 "nu_noneck.mgz",
                 skull,
@@ -1444,7 +1468,7 @@ impl Stage<'_> {
         Ok(())
     }
 
-    fn labels(&mut self) -> Result<(), Stop> {
+    fn atlas_labels(&mut self) -> Result<(), Stop> {
         let atlas = self.gca();
         if self.o.steps.has(Step::CaLabel) {
             self.title(CA, "SubCort Seg");
@@ -1490,6 +1514,11 @@ impl Stage<'_> {
                 }
             }
         }
+        Ok(())
+    }
+
+    /// The corpus callosum, and what a person changed.
+    fn labels(&mut self) -> Result<(), Stop> {
         if self.o.steps.has(Step::CcSeg) {
             self.title(CA, "CC Seg");
             let side = self.side_option();
@@ -1548,7 +1577,7 @@ impl Stage<'_> {
                 "--merged",
                 EDITS
             ])?;
-            self.step(&words!["rm", made])?;
+            self.aside(&words!["rm", made]);
         }
         Ok(())
     }
@@ -1577,6 +1606,7 @@ impl Stage<'_> {
             self.enter("mri");
             let sources = words![
                 ["aseg.presurf.mgz", "brainmask.mgz"],
+                self.control_points(),
                 self.o.normed.then_some("norm.mgz")
             ];
             if self.needed("brain.mgz", &sources) {
@@ -1596,10 +1626,29 @@ impl Stage<'_> {
         self.filled_of_base()
     }
 
+    /// The file of a person's control points where they count: it is there, or `-usecontrolpoints` says so. FreeSurfer's script takes the points of an
+    /// earlier `-twm` for them too (FS-2467).
+    fn control_points(&mut self) -> Option<Vec<u8>> {
+        let there = |n: Vec<u8>| path_of(&n).exists();
+        if self.o.points || there(self.at("tmp/control.dat")) {
+            return Some(self.at("tmp/control.dat"));
+        }
+        if self.o.twm.is_some() || !there(self.at("tmp/twm.dat")) {
+            return None;
+        }
+        let reproduce = self.mode().reproduce();
+        let told = if reproduce {
+            "taken for control points"
+        } else {
+            "the points of the registration to the atlas"
+        };
+        self.p.note(&FS_2467, told);
+        reproduce.then(|| self.at("tmp/control.dat"))
+    }
+
     fn normalize_again(&mut self) -> Result<(), Stop> {
         self.go("mri");
-        let points = self.at("tmp/control.dat");
-        let points = path_of(&points).exists().then(|| words!["-f", points]);
+        let points = self.control_points().map(|n| words!["-f", n]);
         let aseg = (self.o.use_aseg && self.o.inorm2_aseg).then_some(["-aseg", "aseg.presurf.mgz"]);
         let from = if self.o.normed {
             "norm.mgz"
@@ -1608,8 +1657,8 @@ impl Stage<'_> {
         };
         let line = words![
             "mri_normalize",
-            points,
             self.seed(),
+            points,
             self.times(&self.o.norm2),
             self.protocol(),
             self.o.least.then_some("-noconform"),

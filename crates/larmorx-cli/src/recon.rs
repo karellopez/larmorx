@@ -18,9 +18,10 @@ use std::sync::{Arc, Mutex, PoisonError};
 
 use larmorx_core::defects::{self, UpstreamDefects};
 use larmorx_fs_core::Environment;
+use larmorx_fs_core::env::os_bytes;
 use larmorx_fs_core::files::path_of;
 use larmorx_fs_core::usage::{ResourceUsage, resource_usage};
-use larmorx_fs_recon::{Call, Ended, Programs, Stream, Used};
+use larmorx_fs_recon::{Call, Ended, Programs, Stream, Used, outside};
 
 use crate::freesurfer::{self, Run};
 
@@ -168,6 +169,19 @@ impl Workers {
 }
 
 impl Programs for Workers {
+    fn own(&self, mode: UpstreamDefects, threads: Option<usize>) -> Vec<Vec<u8>> {
+        let mut own: Vec<Vec<u8>> = self.command.iter().map(|w| os_bytes(w)).collect();
+        let mut add = |words: &[&str]| own.extend(words.iter().map(|w| w.as_bytes().to_vec()));
+        if let Some(n) = threads {
+            add(&["--n-threads", &n.to_string()]);
+        }
+        if mode.reproduce() {
+            add(&["--upstream-defects", "reproduce"]);
+        }
+        add(&WORDS);
+        own
+    }
+
     fn has(&self, program: &str) -> bool {
         program != larmorx_fs_recon::NAME && freesurfer::has_clean_room(program)
     }
@@ -209,21 +223,6 @@ impl Programs for Workers {
             }
         }
     }
-}
-
-/// A program of the user's own (`-termscript`).
-fn outside(call: &Call, text: &mut dyn FnMut(Stream, &[u8])) -> io::Result<Ended> {
-    let mut program = Command::new(path_of(&call.argv[0]));
-    program.args(call.argv[1..].iter().map(|a| path_of(a)));
-    program.envs(call.env.iter().map(|(k, v)| (path_of(k), path_of(v))));
-    program.current_dir(path_of(call.folder));
-    let done = program.stdin(Stdio::null()).output()?;
-    text(Stream::Out, &done.stdout);
-    text(Stream::Err, &done.stderr);
-    Ok(Ended {
-        status: done.status.code().unwrap_or(1),
-        ..Ended::default()
-    })
 }
 
 impl Worker {

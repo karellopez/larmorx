@@ -20,8 +20,13 @@ from larmorx_validation.recon_all import ask, recon
 
 #: Never compared: FreeSurfer's script copies itself, and leaves the lists of commands of its jobs behind.
 LEFT_OUT = re.compile(
-    r"(^|/)scripts/recon-all\.local-copy$|/scripts/log$|^e\.txt$|/(?!recon-all)[\w.-]+\.cmd$"
+    r"(^|/)r\.tar$|(^|/)scripts/recon-all\.local-copy$|/scripts/log$|^e\.txt$|/(?!recon-all)[\w.-]+\.cmd$"
 )
+#: When a call was given to ``sbatch``, in its job's name.
+MINUTE = r"(/sbatch/sbatch\.\S*?)\d{4}\.\d\d\.\d\d\.\d\d(?!\S)"
+
+#: What follows ``-restart``'s own line on standard output, to the next step's head or the end.
+RESTART = r"(?ms)^((?:Create Restart File|Restart using) [^\n]*<\n).*?(?=^#--|^Started at |\Z)"
 
 
 def masked(name: str, text: str) -> str:
@@ -30,6 +35,8 @@ def masked(name: str, text: str) -> str:
     # (in their place larmorx's log says what ran)
     text = re.sub(r"(?m)^larmorx( \S+: recon-all and the programs|'s own: ).*\n", "", text)
     if name == "err":
+        # (`-restart`: the system's tar, and larmorx's own words)
+        text = re.sub(r"(?m)^(tar|larmorx: recon-all -restart [^:]*): .*\n", "", text)
         text = text.replace("mri_info: said on standard error\n", "").replace(
             "(standard_in) 1: syntax error\n", ""
         )
@@ -37,6 +44,9 @@ def masked(name: str, text: str) -> str:
     text = re.sub(r"(?m)^mri_motion_correct.fsl .*\n", "", text)
     text = re.sub(r"(?m)^(Mem:|Swap:) .*$", r"\1 *", text)
     text = re.sub(r"/tmp/larmorx\.[\w.-]+", "<TMP>", text)
+    text = re.sub(MINUTE, r"\1*", text)
+    # (`-restart`: the names in the folder's own order, then every variable of FreeSurfer's shell)
+    text = re.sub(RESTART, r"\1", text)
     text = re.sub(r"PIDs? ?\(?\d[\d ]*\)?|of \([\d ]+\)", "PID *", text)
     text = re.sub(r"(PROCESSID) \d+", r"\1 *", text)
     text = re.sub(r"(?m)^(#@#%# recon-all-run-time-hours|RUNTIME_HOURS) .*$", r"\1 *", text)
@@ -49,8 +59,12 @@ def masked(name: str, text: str) -> str:
 
 
 def whole(call: list[str]) -> list[str]:
-    """A call of a longitudinal script's step: larmorx's stay where recon-all is and give every name whole."""
+    """A call of a longitudinal script's step (larmorx's stay where recon-all is and give every name whole) or of ``sbatch``."""
     folder, *rest = call
+    if rest[1] == "sbatch":
+        # (larmorx is a program and no text for a shell: its job is a line for one)
+        words = [re.sub(r"^--wrap=(?:.* )?recon-all ", "<FS>/bin/recon-all ", w) for w in rest]
+        return [folder, *(re.sub(MINUTE, r"\1*", w) for w in words)]
     if rest[1] not in (
         "mri_concatenate_lta",
         "mri_convert",

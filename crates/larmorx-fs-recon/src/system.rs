@@ -21,6 +21,12 @@ pub(crate) fn why(e: &std::io::Error) -> String {
 pub(crate) fn date(p: &mut Process, now: i64) -> Vec<u8> {
     let text = p.local_c_string(now).unwrap_or_default();
     let zone = p.localtime(now).map(|t| t.zone).unwrap_or_default();
+    // (a system that names no zone, as Windows, gives the time of this one)
+    let zone = if zone.is_empty() {
+        b"UTC".to_vec()
+    } else {
+        zone
+    };
     // (the year is the last word)
     let at = text.iter().rposition(|&c| c == b' ').unwrap_or(text.len());
     text![text[..at], b" ", zone, text[at..]]

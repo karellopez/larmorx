@@ -505,7 +505,12 @@ pub fn run_given(
     out: &mut dyn Write,
     err: &mut dyn Write,
 ) -> Option<u8> {
-    let env = environment(given);
+    let mut env = environment(given);
+    if let Some(n) = given.n_threads.filter(|_| tool == larmorx_fs_recon::NAME) {
+        // (recon-all does not ask OMP_NUM_THREADS; its own flags -openmp and -parallel still win)
+        let n = larmorx_core::parallel::resolve_threads(n).to_string();
+        env.set(b"FS_OMP_NUM_THREADS", n.as_bytes());
+    }
     let (dir, atlases) = (None, None);
     let r = Run {
         args,

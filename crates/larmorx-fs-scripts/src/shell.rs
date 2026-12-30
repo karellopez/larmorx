@@ -2,7 +2,7 @@
 //! What FreeSurfer's scripts ask of their shell and of the system's small programs, answered without either
 //! (`specs/seg2cc.md` §2).
 
-use std::time::{Instant, SystemTime};
+use std::time::{Duration, Instant, SystemTime};
 
 use larmorx_fs_core::clib::strerror;
 use larmorx_fs_core::env::os_bytes;
@@ -416,6 +416,17 @@ impl Clocked {
 
     /// Its lines at the end: how the program ended when it failed, then the time, the memory and the machine's load.
     pub fn stop(self, p: &mut Process, status: i32, signal: Option<i32>) -> Vec<u8> {
+        self.stop_after(p, status, signal, None)
+    }
+
+    /// [`Clocked::stop`] for a program that took so long, beside another one: the processor's time is what both used since the start.
+    pub fn stop_after(
+        self,
+        p: &mut Process,
+        status: i32,
+        signal: Option<i32>,
+        took: Option<Duration>,
+    ) -> Vec<u8> {
         let mut text = match (signal, status) {
             (Some(n), _) => format!("Command terminated by signal {n}\n"),
             (None, 0) => String::new(),
@@ -423,7 +434,7 @@ impl Clocked {
         }
         .into_bytes();
         let now = resource_usage();
-        let elapsed = self.begun.elapsed().as_secs_f64();
+        let elapsed = took.unwrap_or_else(|| self.begun.elapsed()).as_secs_f64();
         let (user, system) = (now.utime - self.used.utime, now.stime - self.used.stime);
         let share = if elapsed > 0.0 {
             ((user + system) * 100.0 / elapsed) as i64

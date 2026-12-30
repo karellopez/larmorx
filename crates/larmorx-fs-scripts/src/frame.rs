@@ -651,6 +651,18 @@ impl<'a> Frame<'a> {
         self.checked(status)
     }
 
+    /// [`Frame::timed`], or the turn of a program that has run already beside another; `clock`: from its start.
+    pub fn timed_or(
+        &mut self,
+        kept: Option<Kept>,
+        clock: Option<Clocked>,
+        argv: &[Vec<u8>],
+        env: &Environment,
+    ) -> Result<(), Stop> {
+        let status = self.call(argv, env, clock, Logged::Both, kept)?;
+        self.checked(status)
+    }
+
     /// A step: a program run with both its streams printed and logged. A step that fails ends the script.
     pub fn run(&mut self, argv: &[Vec<u8>], env: &Environment) -> Result<(), Stop> {
         self.run_or(None, argv, env)
@@ -688,6 +700,7 @@ impl<'a> Frame<'a> {
         self.p.flush();
         let mode = self.p.mode();
         let mut tee = self.opened();
+        let took = kept.as_ref().map(Kept::took);
         let ended = launch_or(kept, argv, env, mode, |from, text| {
             if logged == Logged::Output && from == Stream::Err {
                 self.p.put_err(text);
@@ -705,7 +718,7 @@ impl<'a> Frame<'a> {
             self.p.note(n.defect, n.detail);
         }
         if let Some(clock) = clock {
-            let text = clock.stop(self.p, status, signal);
+            let text = clock.stop_after(self.p, status, signal, took);
             self.pass(&mut tee, &text);
         }
         Ok(match (status, tee) {

@@ -3,9 +3,11 @@
 //! processes of its own program; a test gives stand-ins.
 
 use std::io;
+use std::process::{Command, Stdio};
 
 use larmorx_core::defects::UpstreamDefects;
 use larmorx_fs_core::Environment;
+use larmorx_fs_core::files::path_of;
 
 /// Which of its streams a program wrote on.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -52,9 +54,31 @@ pub struct Used {
 
 /// Runs programs; two calls may be made at once.
 pub trait Programs: Sync {
+    /// The words that start this recon-all again from a shell, before the call's own arguments; `threads`: how many it is to take where those say
+    /// nothing.
+    fn own(&self, mode: UpstreamDefects, threads: Option<usize>) -> Vec<Vec<u8>> {
+        let _ = (mode, threads);
+        vec![crate::NAME.as_bytes().to_vec()]
+    }
+
     /// Whether there is a program of this name.
     fn has(&self, program: &str) -> bool;
 
     /// Runs one to its end; what it writes goes to `text` as it comes.
     fn run(&self, call: &Call, text: &mut dyn FnMut(Stream, &[u8])) -> io::Result<Ended>;
+}
+
+/// Runs a program of the computer's own (`-termscript`, `-sbatch`): the call's search path finds it.
+pub fn outside(call: &Call, text: &mut dyn FnMut(Stream, &[u8])) -> io::Result<Ended> {
+    let mut program = Command::new(path_of(&call.argv[0]));
+    program.args(call.argv[1..].iter().map(|a| path_of(a)));
+    program.envs(call.env.iter().map(|(k, v)| (path_of(k), path_of(v))));
+    program.current_dir(path_of(call.folder));
+    let done = program.stdin(Stdio::null()).output()?;
+    text(Stream::Out, &done.stdout);
+    text(Stream::Err, &done.stderr);
+    Ok(Ended {
+        status: done.status.code().unwrap_or(1),
+        ..Ended::default()
+    })
 }

@@ -10,8 +10,10 @@ use std::borrow::Cow;
 use std::io::Write;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex, OnceLock, PoisonError, mpsc};
+use std::time::{Duration, Instant};
 
 use larmorx_core::defects::{Notice, UpstreamDefects};
+use larmorx_core::parallel;
 use larmorx_fs_core::env::os_bytes;
 use larmorx_fs_core::files::{Here, path_of};
 use larmorx_fs_core::romp::thread_count;
@@ -199,7 +201,7 @@ pub(crate) fn launch(
 ) -> Option<Ended> {
     let body = body(argv.first()?)?;
     let (to, pieces) = mpsc::channel();
-    let here = Here::now();
+    let (here, share) = (Here::now(), parallel::share());
     std::thread::scope(|scope| {
         let step = scope.spawn(move || {
             let pipe = Pipe {
@@ -222,8 +224,7 @@ pub(crate) fn launch(
             let mut p = Process::new(env.clone(), mode, Box::new(out), Box::new(told));
             p.progname = argv[0].clone();
             p.set_io_threads(thread_count(p.env.get("OMP_NUM_THREADS")));
-            let status = here
-                .enter(|| body(&mut p, argv))
+            let status = parallel::sharing(share, || here.enter(|| body(&mut p, argv)))
                 .unwrap_or_else(Stop::status);
             let notices = p.take_notices().into_vec();
             let ended = Ended { status, notices };
@@ -249,21 +250,23 @@ pub(crate) fn together(
     env: &Environment,
     mode: UpstreamDefects,
 ) -> Option<Vec<Kept>> {
-    let threads = thread_count(env.get("OMP_NUM_THREADS"));
+    let threads = parallel::allowed(thread_count(env.get("OMP_NUM_THREADS")));
     if threads < 2 || all.len() < 2 || !all.iter().all(|argv| known(&argv[0])) {
         return None;
     }
-    let mut env = env.clone();
-    let part = (threads / all.len()).max(1).to_string();
-    env.set(b"OMP_NUM_THREADS", part.as_bytes());
-    let (env, here) = (&env, Here::now());
+    // (their words and their environment keep the number that the script gives)
+    let part = Some((threads / all.len()).max(1));
+    let here = Here::now();
     let run = |argv: &[Vec<u8>]| {
         here.enter(|| {
-            let mut said = Vec::new();
-            let ended = launch(argv, env, mode, |from, text| {
-                said.push((from, text.to_vec()));
+            let (mut said, begun) = (Vec::new(), Instant::now());
+            let ended = parallel::sharing(part, || {
+                launch(argv, env, mode, |from, text| {
+                    said.push((from, text.to_vec()));
+                })
             })?;
-            Some(Kept { said, ended })
+            let took = begun.elapsed();
+            Some(Kept { said, ended, took })
         })
     };
     std::thread::scope(|scope| {
@@ -320,9 +323,15 @@ pub(crate) fn launch_or(
 pub(crate) struct Kept {
     said: Vec<(Stream, Vec<u8>)>,
     ended: Ended,
+    took: Duration,
 }
 
 impl Kept {
+    /// How long it ran.
+    pub fn took(&self) -> Duration {
+        self.took
+    }
+
     /// Its turn: its text as it came, then its end.
     fn told(self, mut text: impl FnMut(Stream, &[u8])) -> Ended {
         for (from, piece) in self.said {

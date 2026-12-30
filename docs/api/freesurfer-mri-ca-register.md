@@ -29,14 +29,22 @@ package of its own, `larmorx-freesurfer` (built from `crates-freesurfer/` until 
 and `"auto"` (the default) takes the replica where that program is found. Without it `"replica"`
 raises `larmorx.ReplicaNotFoundError` in Python and ends the command with exit status 127.
 
-Its morph is FreeSurfer's, every node to the last bit, in 40 of 42 whole registrations: recon-all's call
-on six heads, each as recorded and with its voxels changed by one unit in six ways. A registration makes some
-500 steps, and each step's size hangs on the last digits of sums over two million nodes. Where one of those
-digits differs once, the two programs take different ways from there, as FreeSurfer's own runs do when a voxel
-changes by one unit. That happens in the two other registrations, both of one head: one morph lies at most
-0.0005 voxel from FreeSurfer's, the other 0.04 mm on average; FreeSurfer's own runs lie 0.4 to 0.9 mm from each
-other ([the record](../validation/freesurfer-mri-ca-register-clean-room.md)). The
-result is the same bytes at any thread count and on every processor.
+It has two ways to the morph:
+
+- **By default** it goes a quick way of its own: FreeSurfer's model, terms, schedule and rules, with sums and
+  roundings made for speed. Its morphs lie as far from FreeSurfer's as FreeSurfer's own lie from each other: @@LOW@@ to
+  @@HIGH@@ mm on average in the brain on six heads, where FreeSurfer's runs lie @@FSLOW@@ to @@FSHIGH@@ mm apart when a quarter of the
+  head's voxels change by one unit. After it @@AGREE@@ % of the voxels get the same label.
+- **With `upstream_defects="reproduce"`** (`--upstream-defects reproduce`) it makes every number as FreeSurfer makes it, and
+  its morph is FreeSurfer's, every node to the last bit, in @@EXACT@@ of 42 whole registrations: recon-all's call on the
+  same six heads, each as recorded and with its voxels changed by one unit in six ways. It takes about three times
+  as long as the quick way.
+
+A registration makes some 500 steps, and the size of each hangs on the last digits of sums over two million nodes.
+Where one of those digits differs, two runs go different ways from there; that is why the quick way's morph is not
+FreeSurfer's node for node, and why FreeSurfer's own changes with one voxel
+([the record](../validation/freesurfer-mri-ca-register-clean-room.md)). Either way the result is the same bytes at any
+thread count and on every processor. The options that recon-all does not use are always computed as FreeSurfer computes them.
 
 ## `mri_ca_register`
 
@@ -223,7 +231,8 @@ larmorx freesurfer mri_ca_register -invert-and-save transforms/talairach.m3z inv
 ### Defects of FreeSurfer's program
 
 Corrected by default. `upstream_defects="reproduce"` (`--upstream-defects reproduce`) gives FreeSurfer's
-behaviour where it has one ([the register](upstream-defects.md)). recon-all's call meets none of them.
+behaviour where it has one ([the register](upstream-defects.md)), and FreeSurfer's own arithmetic. recon-all's call meets
+none of the defects.
 
 - **FS-271**: an option without its number or file. FreeSurfer reads past the end of the command line: it
   crashes, or goes on with the name `(null)`. Here the command ends with a message.
@@ -283,15 +292,16 @@ number of threads, on a machine that other jobs were using (2026-12-22):
 | 4 | 64 min | 5.3 min |
 | 8 | 54 min | 3.4 min |
 
-These times are of an earlier build (2026-12-21), before the loops were rewritten for the processor's
-wide vectors. That and leaving out repeated work halved the time: run at the same time on four threads,
-the build just before those changes took 889 s and the present one 457 s, with the same bytes
-written.
+These times are of an earlier build (2026-12-21). The present one (2026-12-30), a run of each in turns on one head
+(ds000005), on a machine that other jobs were using, so a first estimate:
 
-The present build (2026-12-29) gives FreeSurfer's morph to the last bit. Near the end of each search it computes
-every energy whole, as FreeSurfer does, and that takes time: the same call took 81 to 83 s on four threads, the
-build of the day before, whose morphs parted from FreeSurfer's, 52 s in turns with it (a first estimate, on a
-machine that other jobs were using).
+@@TIMES@@
+
+The time went from four places. A look at the nodes' places gives their energy and the direction of the next step in one
+pass, as both need the same volumes and brightnesses. A search for a step's size tries several sizes in one pass: along a line the
+volume of a cell is a cubic, whose four numbers are made once. A direction that is smoothed over 6 or 13 nodes is made on a coarser grid, and a
+cubic spline puts the rest between, within 0.005 % of the full sum. And a step that is taken back keeps its direction for
+the next one.
 
 recon-all's longitudinal call for one time point (ds000114, `-levels 2 -A 1 -L`) took 19 s on four threads
 on a machine that other jobs were using; FreeSurfer's program took 26 min on four threads in the recorded run (a first

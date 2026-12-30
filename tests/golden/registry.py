@@ -11937,8 +11937,8 @@ def _car_text(text: str, *folders: str | os.PathLike[str]) -> str:
 @case("cli.freesurfer.mri_ca_register", covers=("cli:freesurfer mri_ca_register",))
 def _(ctx: Context) -> dict[str, Any]:
     """``larmorx --n-threads 2 freesurfer mri_ca_register`` as recon-all calls it (two levels, no
-    linear transform): the morph, the label intensities, the messages; the options recon-all does
-    not use with ``--upstream-defects reproduce``; the morph's inverse; the messages of wrong command
+    linear transform), by default and with ``--upstream-defects reproduce``: the morph, the label
+    intensities, the messages; the options recon-all does not use with ``reproduce``; the morph's inverse; the messages of wrong command
     lines and of a missing head; ``--implementation replica``."""
     _car_atlas(ctx.dir / "atlas.gca")
     for name, data in zip(("norm.mgh", "brainmask.mgh"), _car_head(), strict=True):
@@ -11967,6 +11967,9 @@ def _(ctx: Context) -> dict[str, Any]:
         folders = (os.getcwd(), ctx.dir)
         for name, globals_, argv in (
             ("recon-all", ["--n-threads", "2"], [*recon, "norm.mgh", "atlas.gca", "out.m3d"]),
+            # (FreeSurfer's own arithmetic; the default goes a quicker way)
+            ("exact", ["--n-threads", "2", "--upstream-defects", "reproduce"],
+             [*recon, "norm.mgh", "atlas.gca", "exact.m3d"]),
             ("others", ["--n-threads", "3", "--upstream-defects", "reproduce"],
              [*others, "norm.mgh", "atlas.gca", "others.m3d"]),
             ("inverse", ["--n-threads", "2"], ["-invert-and-save", "out.m3d", "inverse.m3d"]),
@@ -11983,7 +11986,7 @@ def _(ctx: Context) -> dict[str, Any]:
         os.chdir(saved_dir)
         os.environ.clear()
         os.environ.update(saved_env)
-    for name in ("out.m3d", "others.m3d", "inverse.m3d", "out.label_intensities.txt", "vf.txt"):
+    for name in ("out.m3d", "exact.m3d", "others.m3d", "inverse.m3d", "out.label_intensities.txt", "vf.txt"):  # fmt: skip
         out[name] = hashlib.sha256((ctx.dir / name).read_bytes()).hexdigest()
     return out
 

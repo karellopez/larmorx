@@ -21,9 +21,10 @@ open comparison tool `validation/investigations/freesurfer-mri-ca-register-compa
 
 It is judged on the program's outputs against FreeSurfer's own measured spread (the spec's §6), not call by call:
 `docs/porting-guide.md`, "Program-level clean rooms for the heavy programs" (the user, 2026-12-10).
-Since relay 50 (2026-12-29) its arithmetic is FreeSurfer's step by step, found by black-box runs on made images, grids and
-heads (`validation/investigations/freesurfer-cleanroom-careg/tools/bits/`, the README's section "To the last bit"): most whole
-registrations give FreeSurfer's morph byte for byte.
+Since relay 50 (2026-12-29) its arithmetic with `--upstream-defects reproduce` is FreeSurfer's step by step, found by black-box runs on made
+images, grids and heads (`validation/investigations/freesurfer-cleanroom-careg/tools/bits/`, the README's section "To the last bit"): most whole
+registrations give FreeSurfer's morph byte for byte. Since relay 51 (2026-12-30) recon-all's options go a quick way by default (`quick/`): the
+same model, terms, schedule and rules, the numbers made by this crate's own design, judged by the spread.
 
 ## Pieces
 
@@ -37,6 +38,7 @@ registrations give FreeSurfer's morph byte for byte.
 | the input's samplers, gradient and Gaussian blur (`image.rs`; `specs/freesurfer-volume.md` §15, §18, §28, `specs/freesurfer-filter.md` §9) | §4.4, §4.5, §4.7 | 27 |
 | the energies, the gradient's terms, its length limit, smoothing and borders (`reg.rs`; relay 30: the length limit of §4.7 step 5, `-MAX_GRAD`; §4.4's unknown labels 0, 190, 191, 255; the label marks left as they were by a gradient whose label weight is 0; relay 31: the barrier's original volumes computed once, at the affine's placement, a reset changing the original positions only) | §4.4, §4.5 step 2, §4.7 | 27, 30, 31 |
 | the descent, the searched and momentum steps, the switches, the folds and the unfolding, the schedule (`descent.rs`; relay 28: §4.7's exact end rule, the search's range and rounds, the parabola in single precision; relay 29: the unfolding's exact rounds, the fold descent, §4.4.1's negative count by the original area; relay 30: the fold descent's lines, base step (FS-1407) and label state; relay 31: §4.7's "Taking a move back", the fold descent's last round as the last move; relay 36: the parabola's rows from the double products; relay 37: a round of the search stops at its first candidate whose RMS is above the one before it, FREE; the parabola's fit in the order of §4.7's "The fit's arithmetic", the refinement's sizes as it writes them) | §4.4.1, §4.5 to §4.7 | 27, 28, 29, 30, 31, 37 |
+| the quick way (`quick/`, own design): energy and direction in one pass (`mod.rs`, `cells.rs`, `pull.rs`), a search's sizes in one pass by the cells' cubics (`cells.rs`), the smoothness energy as one product with the direction's sum, the directions' smoothing on a coarser grid by the cubic B-spline nearest to §4.7's kernel (`smoothing.rs`) | §4.4 to 4.7 | 51 |
 | the label term (`label.rs`) | §4.8 | 27 |
 | the smoothness sums over the 26 neighbours from box sums (`smooth.rs`; relay 38, in place of relay 37's sums node by node: `S(d) - 27 d`, and the same for the products; FREE) | §4.4, §4.7 step 3 | 38 |
 | the volume barrier and its direction in single precision relative to the start's grid, a row of nodes at a time in the copy compiled for the processor's vectors (`barrier.rs`, with `larmorx_core::wide`; the plain forms are in its tests; FREE); the gradient's end (`lanes.rs`) | §4.4, §4.7 steps 4 and 5 | 38, 39 |

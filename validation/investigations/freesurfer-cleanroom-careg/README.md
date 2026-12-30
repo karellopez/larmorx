@@ -290,3 +290,23 @@ rounding it is sampled with, broken by the last double bit that an earlier trial
 numbers; a cell with no room left where a search starts, which the smallest size turns over and larger ones do not (`heads.py whole` with larmorx's every energy whole,
 `LARMORX_CAREG_X=WHOLE`, against the ordinary run found that one: once in some twenty thousand steps). The atlas the last registrations match is renormalised on the way: one tissue's scale a last
 place off makes two whole runs part while every step from every state, both programs given one atlas, is the same; FreeSurfer writes it (`-write_gca`). `crates/larmorx-fs-atlas/PROVENANCE.md` lists the rules' places in the source.
+
+## Two ways (relay 51, 2026-12-30)
+
+FreeSurfer's own arithmetic costs time: near the end of a search every energy is made whole, each size tried leaves its rounding in the places. So it is what
+`--upstream-defects reproduce` asks for, and recon-all's options go a quick way by default (`crates/larmorx-fs-atlas/src/quick/`). Seconds of recon-all's call on
+ds000005, four threads, the programs in turns on a busy machine (first estimates):
+
+@@README@@
+
+What the quick way does otherwise, and what it brought: one pass for a place's energy and its direction (the next step begins where the last one's energy was
+looked for); the sizes of a search in one pass, a cell's volume along the line being a cubic in the size; the smoothness energy as `-2 sum d . (sum of the neighbours - 26 d)`, the
+direction's own sum; the smoothing of a direction on every fourth or second node, a cubic B-spline between them (within 5e-5 of the kernel's sum); moves in place; a direction kept when its step
+is taken back. The label term's classes are looked up where a half step of brightness has one winner for certain (both ways, the same answers).
+
+What the compiler does not say, found by measuring each kernel (`cargo test --release -p larmorx-fs-atlas --lib quick::tests::times -- --ignored --nocapture`): a closure
+given to an array's `map` or `from_fn` is a function of its own, compiled for every processor (three times slower kernels); `if x > c { x } else { c }` squared becomes two squares, of which one may be a
+denormal number (`max` does not); sums over sixteen lanes in single precision become vectors, comparisons gathered with `|` or counted in integers do not.
+
+How near it comes: on small heads with recon-all's options the nodes lie within one last place of single precision from FreeSurfer's (`small.py --mode fix`); after a whole schedule in fixed steps 6e-6 voxel on average;
+after twenty searched steps 0.05 voxel, for the size of a searched step hangs on five sums' last digits. Whole registrations: the trial below, as FreeSurfer's own runs on heads changed by one unit.

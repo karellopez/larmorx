@@ -181,7 +181,8 @@ fn run_with(
     }
     let args: Vec<Vec<u8>> = words
         .split_whitespace()
-        .map(|w| w.as_bytes().to_vec())
+        // (the test's own folder, whose name may have a blank)
+        .map(|w| w.replace("<F>", folder.0.to_str().unwrap()).into_bytes())
         .collect();
     let (programs, text) = (
         Made {
@@ -306,11 +307,9 @@ fn a_run_goes_on_from_its_file() {
         std::fs::write(folder.at(&format!("surf/{h}.orig.nofix")), b"surface\n").unwrap();
     }
     let file = folder.0.join("subjects/state.tar");
-    let words = format!(
-        "-s s -no-v8 -autorecon1 -careg -canorm -gcareg -smooth1 -restart {}",
-        file.display()
-    );
-    let (status, said, first) = run(&folder, &words, UpstreamDefects::Fix, None);
+    let words =
+        "-s s -no-v8 -autorecon1 -careg -canorm -gcareg -smooth1 -restart <F>/subjects/state.tar";
+    let (status, said, first) = run(&folder, words, UpstreamDefects::Fix, None);
     assert_eq!(status, 0, "{said}");
     assert!(said.contains("Create Restart File "), "{said}");
     let norm = std::fs::read(folder.at("mri/norm.mgz")).unwrap();
@@ -326,7 +325,12 @@ fn a_run_goes_on_from_its_file() {
     assert!(ran(&first, "mri_ca_register") && !ran(&second, "mri_ca_register"));
     assert!(ran(&second, "mris_smooth") && ran(&second, "mri_segstats"));
     // FreeSurfer's ends at the tables; a dry call and a file that is no archive
-    let (status, said, third) = run(&folder, &words, UpstreamDefects::Reproduce, None);
+    // (its script parts a name with a blank; a relative one is looked for in the subject's folder and in mri)
+    for place in ["x.tar", "mri/x.tar"] {
+        std::fs::copy(&file, folder.at(place)).unwrap();
+    }
+    let near = "-s s -no-v8 -smooth1 -segstats -restart x.tar";
+    let (status, said, third) = run(&folder, near, UpstreamDefects::Reproduce, None);
     assert_eq!(status, 1, "{said}");
     assert!(ran(&third, "mris_smooth") && !ran(&third, "mri_segstats"));
     std::fs::remove_file(folder.at("scripts/IsRunning.lh+rh")).unwrap();

@@ -20,6 +20,7 @@ import pytest
 
 import larmorx as lx
 from larmorx import _fetch, _replica
+from larmorx.cli import own_program
 from larmorx.image import Image
 from larmorx.io.mgh import read_mgh, write_mgh
 from larmorx.pipelines.larmorprepx import cli, reconall, run, surfaces
@@ -502,6 +503,19 @@ def test_the_folder_of_freesurfer(tmp_path, program, caplog):
     assert len(program.calls) == 1 + len(reconall.SECOND) and made["surf/lh.white"].read_text() == "white"  # fmt: skip
     assert len(aside) == 1 and (aside[0] / "surf/lh.white").read_text() == "by hand"
     assert "was made of another T1w or brain mask" in caplog.text
+
+
+def test_recon_all_starts_this_larmorx_again(tmp_path):
+    """The clean room runs its programs in processes of larmorx's own, which do not get this process's variables: they are of this very
+    package, not of another larmorx that is installed."""
+    env = {k: v for k, v in os.environ.items() if k != "PYTHONPATH"}
+    command = [*own_program().split("\x1f"), "--version"]
+    done = subprocess.run(
+        command, env=env, cwd=tmp_path, capture_output=True, text=True, check=True
+    )
+    assert done.stdout.strip() == f"larmorx {lx.__version__}"
+    here = os.path.dirname(os.path.dirname(os.path.abspath(lx.__file__)))
+    assert repr(here) in command[3]
 
 
 # -- the command -----------------------------------------------------------------------------------

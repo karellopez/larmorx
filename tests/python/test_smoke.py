@@ -2,7 +2,6 @@
 """Smoke tests of the installed package: import, version and command lines."""
 
 import importlib.metadata
-import os
 import shutil
 import subprocess
 import sys
@@ -13,7 +12,7 @@ from packaging.requirements import Requirement
 
 import larmorx
 from larmorx import _core
-from larmorx.cli import own_program, run
+from larmorx.cli import run
 from larmorx.pipelines.larmorprepx import cli as prep_cli
 
 VERSION = importlib.metadata.version("larmorx")
@@ -101,15 +100,3 @@ def test_prep_extra_matches_the_checked_modules():
     requires = [Requirement(req) for req in importlib.metadata.requires("larmorx") or []]
     prep = {req.name for req in requires if req.marker and req.marker.evaluate({"extra": "prep"})}
     assert prep == set(prep_cli.PREP_MODULES)
-
-
-def test_a_program_of_its_own_is_this_larmorx(tmp_path):
-    """recon-all's clean room starts larmorx again, without this process's variables: not another larmorx that is installed."""
-    env = {k: v for k, v in os.environ.items() if k != "PYTHONPATH"}
-    command = [*own_program().split("\x1f"), "--version"]
-    done = subprocess.run(
-        command, env=env, cwd=tmp_path, capture_output=True, text=True, check=True
-    )
-    assert done.stdout == f"larmorx {VERSION}\n"
-    here = os.path.dirname(os.path.dirname(os.path.abspath(larmorx.__file__)))
-    assert repr(here) in command[3]

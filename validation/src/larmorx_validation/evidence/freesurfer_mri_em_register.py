@@ -155,13 +155,13 @@ def clean_cases(ctx: core.Context, rec: dict) -> list[dict]:
     """The comparison suite's cases, with its own words for each."""
     text = fs.repo_file(ctx.repo, f"docs/validation/{CLEAN_RECORD}.md").read_text(encoding="utf-8")
     what = dict(re.findall(r"^\| `([^`]+)` \| \S+ \| [^|]+ \| (.+?) \|$", text, re.M))
-    verdict = {"pass": "bit-identical", "expected-divergence": "divergence", "both-error": "both-reject"}  # fmt: skip
+    verdict = {"pass": "bit-identical", "expected-divergence": "d13", "both-error": "both-reject"}
     out = []
     for r in rec["results"]:
         case = {
             "id": r["case"], "category": "recon-all" if r["category"] == "head" else "options", "description": what.get(r["case"], r["case"]), "command": "",
             "results": {"clean-room": {
-                "outcome": r["status"], "verdict": verdict.get(r["status"], "open"), "checks": f"{r['checks_passed']}/{r['checks_total']}",
+                "outcome": "corrected" if r["status"] == "expected-divergence" else r["status"], "verdict": verdict.get(r["status"], "open"), "checks": f"{r['checks_passed']}/{r['checks_total']}",
                 "reason": r["reason"] or "FreeSurfer's transform, files and lines, every one, in `reproduce`",
             }},
         }  # fmt: skip
@@ -170,6 +170,10 @@ def clean_cases(ctx: core.Context, rec: dict) -> list[dict]:
         out.append(case)
     return out
 
+
+#: recon-all's calls by their step's number (version 8's stream has only the one with the skull), and the rows of the speed chart.
+WHAT = {"0011": "recon-all's call with the skull", "0012": "recon-all's call, FreeSurfer 8's stream", "0013": "recon-all's call on the brain"}  # fmt: skip
+SPEED = ["with the skull, ds000005", "the brain alone, ds000005"]
 
 #: The heads of the table of transforms.
 HEADS = ("ds000005-sub-01", "ds000228-sub-pixar008", "ds005003-sub-RS001", "ds002422-sub-02")
@@ -188,5 +192,5 @@ def export(ctx: core.Context) -> dict:
     exs, entries = [e for e, _ in made], [c for _, c in made]
     table = {(f"{h}-classic", call): step(ctx, f"{h}-classic", call) for h in HEADS for call in CALLS}  # fmt: skip
     entries += [e for e in table.values() if e.case not in {x.case for x in entries}]
-    cases = page.merged(fs.cases_of(rep, "replica"), clean_cases(ctx, clean))
-    return page.document(ctx, TOOL, PROGRAM, replica=REPLICA_RECORD, clean=CLEAN_RECORD, cases=cases, examples=exs, entries=entries, tables=[numbers(table)], both=True)  # fmt: skip
+    cases = page.merged(space.replica_cases(rep, WHAT, "FreeSurfer's transform, every number of the file, in {modes}"), clean_cases(ctx, clean))  # fmt: skip
+    return space.document(ctx, space.with_speed(rep, SPEED), TOOL, PROGRAM, replica=REPLICA_RECORD, clean=CLEAN_RECORD, cases=cases, examples=exs, entries=entries, tables=[numbers(table)], both=True)  # fmt: skip

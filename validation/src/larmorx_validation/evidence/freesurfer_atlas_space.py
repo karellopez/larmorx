@@ -70,3 +70,44 @@ def as_image(values: np.ndarray):
 def apart(a: np.ndarray, b: np.ndarray) -> np.ndarray:
     """How far apart two answers put each node (mm: the heads' voxels are 1 mm)."""
     return np.linalg.norm(a.astype(np.float64) - b, axis=-1)
+
+
+# ------------------------------------------------------------------------- the replicas' records
+
+
+def replica_cases(rep: dict, description: dict[str, str], reason: str) -> list[dict]:
+    """The recorded calls of a replica's record as the case explorer lists them. ``description``: a call, by its step's number."""
+    calls: dict[str, list[dict]] = {}
+    for s in rep["recorded_steps"]:
+        calls.setdefault(f"{s['run']}/{s['step']}", []).append(s)
+    out = []
+    for name, runs in sorted(calls.items()):
+        run, step = name.split("/")
+        good = [r for r in runs if r["verdict"] == "reproduced"]
+        modes = " and ".join(f"`{r['mode']}`" for r in runs)
+        out.append({
+            "id": name, "category": "recon-all", "description": f"{description.get(step.split('-')[0], 'recon-all' + chr(39) + 's call')}: {run}", "command": "",
+            "results": {"replica": {
+                "outcome": "reproduced" if len(good) == len(runs) else "differs", "verdict": "bit-identical" if len(good) == len(runs) else "open",
+                "checks": f"{len(good)}/{len(runs)}", "reason": reason.format(modes=modes),
+            }},
+        })  # fmt: skip
+    return out
+
+
+def with_speed(rep: dict, labels: list[str]) -> dict:
+    """A replica's record whose speed is told as the chart reads it (``labels``: its rows' names)."""
+    rows = []
+    for r, label in zip(rep["speed"], labels, strict=True):
+        threads = {n: {"official_s": t["official_median_s"], "port_s": t["port_median_s"]} for n, t in r["threads"].items() if n.isdigit()}  # fmt: skip
+        rows.append({"label": label, "threads": threads})
+    note = "The original and the replica in turns, on a machine busy with other work: first estimates. The clean room's times are in the table below."  # fmt: skip
+    return {**rep, "speed": rows, "speed_note": note}
+
+
+def document(ctx, rep: dict, tool: str, program: str, **parts) -> dict:
+    """:func:`freesurfer_page.document` with the replica's record as given."""
+    from larmorx_validation.evidence import freesurfer_page as page
+
+    doc = page.document(ctx, tool, program, **parts)
+    return {**doc, "speed": page.speed_chart(rep["speed"], program, rep["speed_note"])}

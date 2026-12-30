@@ -134,7 +134,9 @@ def example(ctx: core.Context, ex_id: str, run: str, *, title: str, summary: str
             x["reason"] = f"{apart:.2f} mm apart on average in the brain, FreeSurfer's own runs {low:.2f} to {high:.2f} mm."  # fmt: skip
     effect["reason"] = "What the program does: the linear transform lays the whole head on the atlas, the morph then moves each node on its own, some millimetres, to where the head's brightness fits the structure the atlas has there."  # fmt: skip
     for out in ("head", "way"):
-        change = np.abs(ex.values(ex.key("fs", out)).astype(float) - ex.values(ex.key("linear", out)))
+        change = np.abs(
+            ex.values(ex.key("fs", out)).astype(float) - ex.values(ex.key("linear", out))
+        )
         effect.setdefault("range", {})[out] = float(np.percentile(change[change > 0], 98))
     s = exm.PLANE_AXES[plane][0]
     target = ex.grid.take(np.isin(labels, structure) & brain)
@@ -227,7 +229,7 @@ def clean_cases(ctx: core.Context, rec: dict) -> list[dict]:
         case = {
             "id": r["case"], "category": GROUPS.get(r["category"], "random"), "description": what.get(r["case"], r["case"]), "command": "",
             "results": {"clean-room": {
-                "outcome": r["status"], "verdict": verdict if ok else "divergence" if divergence else "both-reject" if both else "open",
+                "outcome": "corrected" if divergence else r["status"], "verdict": verdict if ok else "d13" if divergence else "both-reject" if both else "open",
                 "checks": f"{r['checks_passed']}/{r['checks_total']}", "reason": r["reason"] or reason,
             }},
         }  # fmt: skip
@@ -251,7 +253,7 @@ def export(ctx: core.Context) -> dict:
                 shows="With `reproduce` every node is FreeSurfer's. By default the clean room's morph lies {ours} mm from it on average, FreeSurfer's own seven lie {low} to {high} mm from each other."),
     ]  # fmt: skip
     exs, entries = [e for e, _ in made], [c for _, c in made]
-    cases = page.merged(fs.cases_of(rep, "replica"), clean_cases(ctx, clean))
-    doc = page.document(ctx, TOOL, PROGRAM, replica=REPLICA_RECORD, clean=CLEAN_RECORD, cases=cases, examples=exs, entries=entries, tables=[trial(ctx, clean)], both=True)  # fmt: skip
+    cases = page.merged(space.replica_cases(rep, {}, "FreeSurfer's morph, every node, in {modes}"), clean_cases(ctx, clean))  # fmt: skip
+    doc = space.document(ctx, space.with_speed(rep, ["recon-all's call, ds000005"]), TOOL, PROGRAM, replica=REPLICA_RECORD, clean=CLEAN_RECORD, cases=cases, examples=exs, entries=entries, tables=[trial(ctx, clean)], both=True)  # fmt: skip
     doc["lines"] = {"ventricles": pairs(ctx)}
     return doc

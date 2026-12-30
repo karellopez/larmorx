@@ -67,6 +67,16 @@ On the same volumes larmorprepx's values are fMRIPrep's bit for bit on the three
 the branch of the "goodvoxels" mask, a few lines above, reckons with them alone (`cifti_output or surf_std`). *Read*, in 25.2.6 and the development version. Rule A: larmorprepx writes them whenever they are asked for; `reproduce` leaves them out with a notice.
 With `--cifti-output` fMRIPrep's three workflows for them, run in its image, give larmorprepx's values bit for bit on `onavg:den-10k` and `fsLR:den-32k` (the same check as above).
 
+## CIFTI files of 170,494 values: twice interpolated, and an address without a file (PIPE-115, PIPE-116)
+
+Below the cortex a CIFTI file holds voxels of MNI152NLin6Asym: of 2 mm in the file of 91,282 values, of 1.6 mm in that of 170,494 (`--cifti-output 170k`). TemplateFlow has the structures at both sizes, but at 1.6 mm no head and no brain mask. fMRIPrep needs one of these for
+its resampling, and takes the 1 mm ones (`init_bold_wf`: `res = 2 if 91k else 1`). So the run is laid on voxels of 1 mm, and `GenerateCifti` finds another grid than its labels' and interpolates once more, with nilearn's cubic splines and a warning ("Resampling bold volume to match label dimensions").
+
+**PIPE-115.** What the second interpolation costs is little: of waves whose true values are known everywhere it keeps 99.4 % of the amplitude at a length of 6 mm, 99.8 % at 8 mm, all of it from 12 mm on (`validation/investigations/larmorprepx/cifti_170k_check.py`). The way over 1 mm also needs four times the memory: 7.2 million voxels a volume instead of
+1.7. larmorprepx lays the run on the file's own grid at once, taken from the image of the structures; with `--upstream-defects reproduce` it goes fMRIPrep's way, and the 62,053 voxels below the cortex get niworkflows' values bit for bit (the same check, in fMRIPrep's image, four volumes). No recorded run used the option.
+
+**PIPE-116.** The JSON file and the CIFTI file's own metadata name the volume space by an address in TemplateFlow, `tpl-MNI152NLin6Asym_res-06_T1w.nii.gz`. There never was such a file. larmorprepx names the image of the structures, `tpl-MNI152NLin6Asym_res-06_atlas-HCP_dseg.nii.gz`, which defines the grid.
+
 ## Smaller ones
 
 - **PIPE-109**: niworkflows' `GenerateCifti` writes, into the CIFTI file and its JSON file, which surfaces the rows belong to under `CIFTI_STRUCTURE_LEFT_CORTEX` and `CIFTI_STRUCTURE_RIGHT_CORTEX`. The format's names, and those

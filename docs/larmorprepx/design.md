@@ -38,6 +38,7 @@ part, `recon-all` included; the report has a page of its own ([report.md](report
 | `Cortex` | all of the surface part: the five above, the segmentations, the ribbon, the cortex' vertices, surfaces and maps on fsLR; `to_fslr`: the sphere in use | `fit_cortex` | the functional part |
 | `Anatomy` | the T1w reference, the brain, the tissues, the normalisations, and the `Cortex` when there is a reconstruction | `fit_anatomy` | the functional part |
 | `StandardVolumes` | T1w, mask, segmentation and probability maps in one standard space | `standard_volumes` | the report |
+| `Found` | the files an earlier run left of a participant's anatomy | `precomputed.find` | `fit_anatomy` |
 | `Derivatives` | the output folder and how files are named and described in it | the command | the end of each part |
 | `Request`, `Group`, `Outcome` | what the command was asked for; the images processed together (a participant's, or one session's); what became of them | the command, `collect`, `run` | `run` |
 | `BoldRun`, `Plan` | a functional run's echoes with their metadata and its single-band references; a participant's runs and each one's field map | `functional_runs`, `functional.plan` | `functional.py` |
@@ -110,7 +111,7 @@ registered on the cortex' boundary. "Exact" as above; the numbers are in [compar
 | Curvature, depth and thickness there (`hcp_morphometrics_wf`, `morph_grayords_wf`) | `-metric-dilate 10 -nearest`, `-metric-resample ... ADAP_BARY_AREA` | `maps_on_fslr` | exact |
 | The T2w on the T1w (stage 7: `t2w_template_wf`, `bbreg`, `t2w_resample`) | as the T1w's reference; `bbregister --t2 --init-coreg --gm-proj-abs 2 --wm-proj-abs 1`; Lanczos | `anatomical_reference`, `second_contrast` | on no record; the two ways multiplied in the right order (PIPE-114) |
 | A functional run's way to the T1w (`bbreg_wf`, in place of `flirt`) | `mri_coreg` (on FreeSurfer's T2 when it has one: `--bold2anat-init`), `bbregister --t2`; the first kept when the second goes astray | `register_to_cortex` | exact |
-| A run on the cortex and below it (`bold_fsLR_resampling_wf`, `bold_MNI6_wf`, `bold_grayords_wf`) | `-volume-to-surface-mapping -ribbon-constrained`, `-metric-dilate`, `-metric-mask`, `-metric-resample`; `GenerateCifti` | `on_grayordinates`, `series_in_space` | exact |
+| A run on the cortex and below it (`bold_fsLR_resampling_wf`, `bold_MNI6_wf`, `bold_grayords_wf`) | `-volume-to-surface-mapping -ribbon-constrained`, `-metric-dilate`, `-metric-mask`, `-metric-resample`; `GenerateCifti` | `on_grayordinates`, `series_in_space` | exact; at 1.6 mm (`170k`) the run is interpolated once, not twice (PIPE-115) |
 | A run on the participant's own surface and on fsaverage (`bold_surf_wf`: `--output-spaces fsnative fsaverage5`) | `mri_vol2surf --projfrac-avg 0 1 0.2 --interp trilinear --trgsubject` | `on_surface` | exact (on no record: against fMRIPrep's own workflow in its image); `--medial-surface-nan` works (PIPE-111) |
 | A run on another template's surface (`init_wb_vol_surf_wf`, `init_wb_surf_surf_wf`: `--output-spaces onavg:den-10k fsLR:den-32k`) | as for the CIFTI file, without the cortex' mask | `on_template` | exact (on no record: against fMRIPrep's own workflows in its image); written without `--cifti-output` too (PIPE-112) |
 | Voxels with an unsteady signal left out of it (`--project-goodvoxels`, `goodvoxels_bold_mask_wf`) | `fslmaths`, `fslstats` | `good_voxels` | exact (on no record: against fMRIPrep's own workflow in its image) |
@@ -161,7 +162,7 @@ fMRIPrep's words where the meaning is the same:
 
 ```
 larmorprepx BIDS_DIR OUTPUT_DIR participant [--participant-label 01 02] [--session-label ...] [--bids-filter-file F] [--task-id rest]
-            [-w WORK] [--anat-only] [--output-spaces MNI152NLin2009cAsym:res-2 T1w func] [--level minimal|resampling|full]
+            [-w WORK] [--derivatives NAME=FOLDER ...] [--config-file fmriprep.toml] [--anat-only] [--output-spaces MNI152NLin2009cAsym:res-2 T1w func] [--level minimal|resampling|full]
             [--ignore fieldmaps slicetiming sbref t2w flair fmap-jacobian] [--force bbr|no-bbr syn-sdc fmap-jacobian] [--use-syn-sdc [warn]]
             [--dummy-scans N] [--slice-time-ref 0.5] [--bold2anat-dof 6|9|12] [--bold2anat-init auto|t1w|t2w|header] [--fallback-total-readout-time 0.05|estimated]
             [--echo-idx N] [--me-t2s-fit-method curvefit|loglin] [--me-output-echos]
@@ -176,7 +177,14 @@ larmorprepx BIDS_DIR OUTPUT_DIR participant [--participant-label 01 02] [--sessi
 As in fMRIPrep, `recon-all` runs unless it is told not to; with `--fs-no-reconall` everything is processed in the volume alone. `--cifti-output` needs the surfaces, and those among
 `--output-spaces` (`fsnative`, `fsaverage`, `fsaverage6`, `fsaverage5`, `fsaverage4`, `onavg:den-10k`, `fsLR:den-32k`) are left out without them, with a message. `--nprocs`, `--nthreads` and `--n-cpus` are `--n-threads`; `--omp-nthreads` is the most one tool may take.
 Options of fMRIPrep's that make no sense here (`--notrack`, `--fs-license-file`, `--use-plugin`) are accepted and named in one line, so an
-existing command line runs. What does not exist yet (`--derivatives`, `--config-file`) is refused.
+existing command line runs. What does not exist here (`--debug`, `--boilerplate-only`, `--aggregate-session-reports`) is refused.
+
+**The anatomy of an earlier run** (`--derivatives NAME=FOLDER ...`, [`precomputed.py`](../../python/larmorx/pipelines/larmorprepx/precomputed.py)): what `FOLDER/sub-01/anat` holds under fMRIPrep's names, whoever made it, is taken in the place of the stages that would make it, each file by itself, as sMRIPrep does: the T1w without its
+bias field, the brain mask (then final: FreeSurfer's brain does not refine it), the tissues' segmentation, their three maps, the ways to a template and back, those between FreeSurfer's head and the T1w. Of several folders a later one goes before an earlier. The files taken are not written again; the JSON files name them as
+`bids:NAME:sub-01/...`. A mask drawn by hand is given in the same way. Two things are done otherwise than in sMRIPrep: the surfaces are always read from the reconstruction (some seconds, the same values), and the sphere on fsLR is taken whether MSM refined it (`desc-msmsulc`) or larmorx (`desc-larmorxsulc`): with fMRIPrep's
+output and its FreeSurfer folder (`--derivatives fmriprep=OUT --fs-subjects-dir OUT/sourcedata/freesurfer`) a vertex of the CIFTI files is the same vertex as in fMRIPrep's. The raw T1w has to be there all the same. The functional images are processed anew (fMRIPrep takes their references and transforms too).
+
+**The choices of a run of fMRIPrep's** (`--config-file fmriprep.toml`, which it leaves in `sub-01/log/<run>/`): its fields that have an option here are this command's; what the command line says as well goes before them. Folders, processors and memory are not taken from it: they are that computer's.
 
 The functional images are written in the templates of `--output-spaces`, with `T1w` in the T1w's space and with `func` in their own, as in fMRIPrep. fsaverage's spheres come from TemplateFlow, where they are FreeSurfer's own to the
 last bit, so no FreeSurfer has to be there ([the findings](../findings/fmriprep-surfaces.md)).

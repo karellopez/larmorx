@@ -520,7 +520,7 @@ fn write_stats(
 /// them, and the port leaves their release to the process's end as well (a surface's many small
 /// allocations take time to release).
 fn leave<T>(x: T) {
-    std::mem::forget(x);
+    larmorx_freesurfer_core::leave::leave(x);
 }
 
 /// `mris_autodet_gwstats`' `main`.

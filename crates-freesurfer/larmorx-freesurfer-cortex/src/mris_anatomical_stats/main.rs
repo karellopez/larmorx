@@ -28,6 +28,7 @@ use larmorx_freesurfer_core::histo::{histo_alloc, histo_plot};
 use larmorx_freesurfer_core::log::{
     self, ERROR_BADFILE, ERROR_BADPARM, ERROR_NOFILE, Fatal, NO_ERROR,
 };
+use larmorx_freesurfer_core::pathsep;
 use larmorx_freesurfer_core::run::Settings;
 use larmorx_freesurfer_core::sse::{add, add64, div, div64, mul, mul64, sub64};
 use larmorx_freesurfer_core::system;
@@ -171,7 +172,7 @@ fn vertex_volumes(
         .ok_or(Fatal::Exit(1))?;
     let (volumes, _) =
         volume_th3(g, &mut r.io(), &white, &pial, Some(&mask))?.ok_or(Fatal::Exit(1))?;
-    std::mem::forget((white, pial));
+    larmorx_freesurfer_core::leave::leave((white, pial));
     Ok(volumes)
 }
 
@@ -287,7 +288,8 @@ fn limit_to_label(
         mris.vertex_mut(vno).marked = -1;
     }
     label_mark(g, &area, mris);
-    let mut full = if label.starts_with('/') || label.starts_with("./") {
+    let here = label.starts_with("./") || (cfg!(windows) && label.starts_with(".\\"));
+    let mut full = if pathsep::is_absolute_name(label.as_bytes()) || here {
         label.to_owned()
     } else if label.contains(".label") {
         cut(r, format!("{folder}/{label}"), 471)
@@ -878,7 +880,7 @@ fn whole(g: &mut Globals, r: &mut Run, args: &[String], files: &mut Files) -> Re
     let _ = writeln!(r.out, "exec_time_sec {}", seconds());
     let _ = r.out.flush();
     let _ = writeln!(r.out, "mris_anatomical_stats done");
-    std::mem::forget(mris);
+    larmorx_freesurfer_core::leave::leave(mris);
     if unwritten {
         g.notices.add(
             &FS_1642,

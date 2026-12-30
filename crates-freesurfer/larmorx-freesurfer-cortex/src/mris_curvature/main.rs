@@ -528,7 +528,7 @@ fn curvs_inner(g: &mut Globals, r: &mut Run, option: &str, rest: &[String]) -> R
         };
         write_kind(g, &mut io, r.dir, &mut mri, &surf, field, base)?;
     }
-    std::mem::forget(surf);
+    larmorx_freesurfer_core::leave::leave(surf);
     Ok(())
 }
 
@@ -698,7 +698,7 @@ pub fn main(g: &mut Globals, r: &mut Run, args: &[String]) -> Result<(), Fatal> 
         mris
     };
     let res = body(g, &mut sg, r, &o, &env, &mut mris, &path, &name);
-    std::mem::forget(mris);
+    larmorx_freesurfer_core::leave::leave(mris);
     res?;
     let _ = writeln!(r.out, "mris_curvature done.");
     Ok(())

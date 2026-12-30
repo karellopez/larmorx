@@ -1,6 +1,6 @@
 # Validation: FreeSurfer's `recon-all`, its helpers and `mri_seg_diff` (replica)
 
-Status `experimental`. Generated 2026-12-27 on Linux x86_64 from commit `72b2a342734d` with
+Status `experimental`. Generated 2026-12-30 on Linux x86_64 from commit `1630c661eb7a` with
 `validation/probes/fs-recon-all/record.py` (queue items 3.7-01 to 3.7-13).
 
 - **Replica:** `crates-freesurfer/larmorx-freesurfer-recon`, the larmorx-freesurfer program (`larmorx-freesurfer
@@ -33,6 +33,7 @@ reproduced": tcsh's trace of its own lines (`-debug`, `-verbose`, `-echo`), a na
 | `long-runs` | recon-all -base, -long, -long-samseg, -addtp and -restart with stand-ins: a base made, a time point from it, both again after edits, a failure at their programs; the same | 49 | 48 | 1 | 0 | 14 | 35 | 0 |
 | `random-long` | random calls of -base and -long with the steps' flags, a program that fails in a third of them; the same | 800 | 800 | 0 | 0 | 640 | 160 | 0 |
 | `edits` | recon-all -show-edits on a subject edited by hand, with FreeSurfer's and larmorx's own mri_compile_edits, and SET_FS_CMD_TIMING's two files; the same | 14 | 14 | 0 | 0 | 10 | 4 | 0 |
+| `sbatch` | recon-all -sbatch with a program in the queue's place that writes down what it is given: the account, the job's name, the threads, no account, no queue, a queue that fails; the status, both streams and every file | 20 | 20 | 0 | 0 | 5 | 15 | 0 |
 | `calls` | recon-all's calls: sMRIPrep's and the reference runs', the longitudinal stream's, every refusal; the status, the messages and every variable of the script once its checks are done | 148 | 148 | 0 | 0 | 131 | 17 | 0 |
 | `flags` | every flag of recon-all by each of its names and every parameter, in both streams; the same | 1028 | 1022 | 6 | 0 | 1006 | 22 | 0 |
 | `random` | random calls of three to eight flags; the same | 400 | 400 | 0 | 0 | 367 | 33 | 0 |
@@ -66,12 +67,13 @@ voxels under 1 mm, a wide field of view, both streams, everything again on the f
 recon-all runs it only on a second run after a person's edit, which no recording has: here with recon-all's own relabelling
 of the hypointensities in the place of the edit, on the six classic recordings (the difference of two equal segmentations,
 of two different ones, and the difference merged back): 18 of 18 calls give FreeSurfer's volumes, voxels and header, in
-both modes. Wall times, medians of the six heads, one run each beside other jobs (a first estimate): equal: FreeSurfer 3.90 s, larmorx 0.81 s; diff: FreeSurfer 3.83 s, larmorx 0.96 s; merge: FreeSurfer 4.01 s, larmorx 1.02 s. (Measured by
+both modes. Wall times, medians of the six heads, one run each beside other jobs (a first estimate): equal: FreeSurfer 5.44 s, larmorx 0.89 s; diff: FreeSurfer 5.61 s, larmorx 1.05 s; merge: FreeSurfer 5.64 s, larmorx 1.21 s. (Measured by
 relay 81 on `b0be2a30e`, the program unchanged since.)
 
 ## Memory
 
-- mri_seg_diff diff (reproduce): larmorx 201.5 MiB, FreeSurfer 205.8
-- mri_seg_diff diff (fix): larmorx 201.8 MiB, FreeSurfer 205.8
-- mri_seg_diff merge (reproduce): larmorx 201.5 MiB, FreeSurfer 205.8
-- mri_seg_diff merge (fix): larmorx 201.0 MiB, FreeSurfer 205.8
+- mri_seg_diff diff (reproduce): larmorx 200.5 MiB, FreeSurfer 205.8
+- mri_seg_diff diff (fix): larmorx 200.5 MiB, FreeSurfer 205.8
+- mri_seg_diff merge (reproduce): larmorx 200.0 MiB, FreeSurfer 205.8
+- mri_seg_diff merge (fix): larmorx 200.8 MiB, FreeSurfer 205.8
+- recon-all's last 29 programs: larmorx 652 MiB, FreeSurfer 822

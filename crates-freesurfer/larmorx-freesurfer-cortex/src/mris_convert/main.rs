@@ -630,7 +630,7 @@ fn output(
         }
     }
     // (the memory goes with the process)
-    std::mem::forget(mris);
+    larmorx_freesurfer_core::leave::leave(mris);
     Ok(())
 }
 

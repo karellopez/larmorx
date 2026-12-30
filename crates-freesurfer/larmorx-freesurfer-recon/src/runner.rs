@@ -12,6 +12,7 @@ use std::process::Stdio;
 use std::sync::Arc;
 
 use larmorx_freesurfer_core::globals::Globals;
+use larmorx_freesurfer_core::pathsep;
 use larmorx_freesurfer_core::run::Settings;
 use larmorx_freesurfer_volumes::csh::basename;
 use larmorx_freesurfer_volumes::script::Sh;
@@ -175,7 +176,7 @@ pub fn there_is(sh: &mut Sh, prog: &str) -> bool {
 
 /// A program of the user's: a file, or a name on the `PATH`.
 fn elsewhere(sh: &mut Sh, prog: &str) -> Option<String> {
-    if prog.contains('/') {
+    if pathsep::has_sep_str(prog) {
         return sh.exists(prog).then(|| prog.to_owned());
     }
     let (found, path) = sh.which_line(prog);

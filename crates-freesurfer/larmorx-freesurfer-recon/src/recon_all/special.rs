@@ -5,7 +5,8 @@
 //! subjects they name, checked and made full names, and the flags with rules of their own.
 
 use larmorx_core::defects::{FS_1809, FS_1810, FS_1811, FS_1816, FS_1817, FS_1820};
-use larmorx_freesurfer_volumes::csh::{basename, dirname, split_output};
+use larmorx_freesurfer_core::pathsep;
+use larmorx_freesurfer_volumes::csh::{basename, dirname, inside, split_output};
 use larmorx_freesurfer_volumes::script::Flow;
 
 use super::Recon;
@@ -236,7 +237,7 @@ impl Recon<'_, '_> {
             }
             Special::Termscript => {
                 let s = self.take()?;
-                let there = if s.contains('/') {
+                let there = if pathsep::has_sep_str(&s) {
                     self.sh.exists(&s)
                 } else {
                     self.sh.which_line(&s).0 || crate::runner::stand_in()
@@ -329,7 +330,7 @@ impl Recon<'_, '_> {
         self.sh.pushd(&dirname(name), false)?;
         let dir = self.sh.pwd();
         self.sh.popd(false)?;
-        Ok(format!("{dir}/{}", basename(name)))
+        Ok(inside(&dir, &basename(name)))
     }
 
     /// An image's name (`-i`, `-T2`, `-FLAIR`), checked; `files_only`: a folder is refused.

@@ -123,6 +123,13 @@ const OPS: &[&str] = &[
 
 const OFFICIAL_STDOUT_SHA256: &str =
     "911c0be0e87830f19968776ae86d4346d298849ddce84c79b4226f6380469d50";
+/// The default's: the unfolding leaves the grid's faces where they are (FS-2465, 2026-12-30), and as this case has moved
+/// them too, one fold beside them stays.
+const FIX_SHA256: [&str; 3] = [
+    "589f8f8f704fa4f5aca9f41407e26b024695608c311e258485a91a6f99061dbd",
+    "f1a60ee01ceb0b4a684bb00740b9edb4c2133bc2211ae934d79afbd6bfb0b2db",
+    OFFICIAL_M3Z_SHA256,
+];
 const OFFICIAL_STDERR_SHA256: &str =
     "5e97c12ca27cfb9b48b5422e04c6095908ab14cab970c48136b42603afe7be46";
 const OFFICIAL_M3Z_SHA256: &str =
@@ -172,14 +179,19 @@ fn small_case_gives_the_official_outputs_at_any_thread_count() {
             let (status, out, err) = probe::run(mode, threads, &args, Some(dir.path()), &env);
             let what = format!("{mode:?} at {threads} threads");
             assert_eq!(status, 0, "{what}: {}", String::from_utf8_lossy(&err));
-            assert_eq!(
-                hex(&untimed(&out)),
-                OFFICIAL_STDOUT_SHA256,
-                "{what}: standard output (timings masked)"
-            );
-            assert_eq!(hex(&err), OFFICIAL_STDERR_SHA256, "{what}: standard error");
             let m3z = std::fs::read(dir.path().join("small.m3z")).unwrap();
-            assert_eq!(hex(&m3z), OFFICIAL_M3Z_SHA256, "{what}: the morph");
+            // (standard output with its timings masked, standard error, the morph)
+            let got = [&untimed(&out), &err, &m3z].map(|b| hex(b));
+            let expected = if mode == UpstreamDefects::Fix {
+                FIX_SHA256
+            } else {
+                [
+                    OFFICIAL_STDOUT_SHA256,
+                    OFFICIAL_STDERR_SHA256,
+                    OFFICIAL_M3Z_SHA256,
+                ]
+            };
+            assert_eq!(got, expected, "{what}");
         }
     }
 }

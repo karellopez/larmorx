@@ -109,6 +109,15 @@ a 16-byte `Cell`): no visible effect, and no type-1 cell is left when `-wat` rea
   ten passes towards the image's gradient in the pass that ends it (`graditer = 1`): never run.
 - **FS-1671.** The exclusion masks' table holds 20 (`xmasks[20]`) and neither `-xmask` nor `-sa-xmask`
   checks its count: the official program ends with status 139 when it applies a 21st.
+- **FS-1853** (2026-12-30, track A's relay 89, from chain 4's black-box runs): for an input that is conformed first the
+  script of `main` makes the LTA's matrix `MatrixMultiply(m_conform, m_L)`, where `m_conform` takes a conformed voxel to the
+  input's and `m_L` an input's voxel to the atlas's: the product must be `m_L x m_conform`. The atlas then lies elsewhere (Dice
+  of the brain with the right one 0.32 to 0.90 on three heads put on their scanner's grid). By default the right product.
+- **FS-1851** (the same day): `MRIconform` gives a volume whose cached map (`i_to_r__`) is that of the empty volume
+  `MRIallocHeader` made, whose centre is the scanner's origin; the template is fitted, and the surfaces are written, by it (5 to 34 mm
+  off). By default the map is made again after the conforming (`conformed_map`).
+  Both: `validation/investigations/freesurfer-watershed-conformed/`: three heads, two calls each; `reproduce` gives FreeSurfer's volumes
+  and surfaces, the default gives the clean room's in every voxel and vertex (it was written without the source).
 - Same answer, not a defect: a `-s` seed in the two-voxel border (counted, never sorted: the official
   program's output is the port's).
 - Not `mri_watershed`'s own: a `-mask` name of 1,100 bytes ends in the library's name handling (FS-249,

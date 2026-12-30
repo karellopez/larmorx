@@ -14,7 +14,7 @@ use std::path::Path;
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
-use cases::Case;
+use cases::{Case, Whole};
 use larmorx_core::defects::UpstreamDefects::{self, Fix, Reproduce};
 use sha2::{Digest, Sha256};
 
@@ -182,6 +182,13 @@ const EDITS: Digests = Digests {
     official_quick: "b9a9987b7303634e51201a462603ab99958757eef12e075bf5768092a6ea5034",
     fix: "b6e9e167c46569f81a57f9eb5094f74dc9d6c9f975cf76f1d983fe4f3686cae8",
     fix_quick: "680124ed441fe0389afcb3ef2fa8dd0ca6c75ec1387546028877873bb36886e7",
+};
+// recorded 2026-12-30 (a stand-in for the queue's program, a Unix shell's: no case of it is the same everywhere)
+const QUEUE: Digests = Digests {
+    official: "b4e8122826efdc601026f85ba427932a7d0e050c82b78cb048fef712c8eb75bd",
+    official_quick: "eb54559fe058f5aab33c84c7da5efe1e995ebded105b9eba8aa4e0da0c8599c3",
+    fix: "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    fix_quick: "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
 };
 const RUNS: Digests = Digests {
     official: "81a082a045786a0bb469f167189ce1bb10156a1145e95304ff9b9aa1a425a584",
@@ -354,6 +361,11 @@ fn edits_by_hand_and_the_systems_files() {
 }
 
 #[test]
+fn given_to_the_queue() {
+    check(cases::sbatch_cases(), cases::run_case, &QUEUE);
+}
+
+#[test]
 fn calls() {
     check(cases::call_cases(), cases::variables_case, &CALLS);
 }
@@ -366,4 +378,59 @@ fn every_flag() {
 #[test]
 fn random_calls() {
     check(cases::random_cases(), cases::variables_case, &RANDOM);
+}
+
+/// The files a call names, whole and as Windows writes them (`C:\folder\t1.mgz`, `\\server\share\t1.mgz`): the
+/// outcome of the same names with `/`, for every flag of recon-all and every script that takes one. Until 2026-12-30
+/// such a name was taken as one in the folder recon-all starts in. Elsewhere `\` is a letter of a name.
+#[test]
+fn names_as_windows_writes_them() {
+    if !cfg!(windows) {
+        return;
+    }
+    let modes = if cfg!(debug_assertions) {
+        &[Fix][..]
+    } else {
+        &[Fix, Reproduce]
+    };
+    let short = |c: &Case| !c.args.iter().any(|a| a == "-v8");
+    let read = cases::flag_cases().into_iter().filter(short);
+    let read = read.chain(cases::call_cases()).map(|c| (c, true));
+    let run = cases::helper_cases().into_iter().chain(cases::long_cases());
+    let run = run.filter(|c| !cases::replaced(c)).map(|c| (c, false));
+    let (mut n, mut shares, mut wrong) = (0, 0, Vec::new());
+    for (case, reading) in read.chain(run) {
+        let Some(slashes) = cases::whole_names(&case, Whole::Slashes) else {
+            continue;
+        };
+        for &mode in modes {
+            let outcome = |named: &Case| {
+                if reading {
+                    cases::read_as(&case, named, mode)
+                } else {
+                    Some(cases::run_as(&case, named, mode))
+                }
+            };
+            let a = outcome(&slashes).expect("no share");
+            for how in [Whole::Drive, Whole::Share] {
+                if how == Whole::Share && !reading {
+                    continue;
+                }
+                let named = cases::whole_names(&case, how).expect("the same names");
+                let Some(b) = outcome(&named) else { continue };
+                n += 1;
+                shares += usize::from(how == Whole::Share);
+                if a != b {
+                    let mut lines = a.lines().zip(b.lines());
+                    let (x, y) = lines.find(|(x, y)| x != y).unwrap_or(("(shorter)", ""));
+                    let call = format!("{} {} ({mode:?})", case.prog, named.args.join(" "));
+                    wrong.push(format!("{call}:\n  {x}\n  {y}"));
+                }
+            }
+        }
+    }
+    println!("{n} calls, {shares} of them by a share's name");
+    let k = wrong.len();
+    assert!(n > 100, "{n} calls");
+    assert!(k == 0, "{k} of {n} calls:\n{}", wrong.join("\n"));
 }

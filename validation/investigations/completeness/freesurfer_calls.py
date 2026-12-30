@@ -251,13 +251,8 @@ TRACED = "tcsh's echo of the script's own lines on standard error is no result o
 
 #: Why a row is still open, where the last call's own words do not say it.
 OPEN: dict[str, dict[str, str]] = {
-    "mri_convert": dict.fromkeys(
-        ("-createBIDS", "--createBIDS", "-dcm2niix-createBIDS", "--dcm2niix-createBIDS"),
-        "it starts dcm2niix on DICOM files (dcm2niix's port is under way)",
-    ),
     "mri_robust_template": {"--test": "a test mode of its authors: it writes many files of its own names"},
     "recon-all": {
-        "-sbatch": "it submits the run to a cluster with `sbatch`",
         "-grp": "it needs a group of the user's own",
     },
 }  # fmt: skip
@@ -403,7 +398,7 @@ SAME_ANYWAY["mri_segstats"] = {"--sum-in": "it prints the table it read and ends
 DEAD["fslregister"] = {
     "--betfunc": "it starts `betfunc`, a program FSL 6 does not have: both stop with `ERROR: bet mov`"
 }
-OPEN["mri_convert"] |= dict.fromkeys(
+OPEN["mri_convert"] = dict.fromkeys(
     ("-ot gelx", "-ot lx"), "FreeSurfer refuses it, and larmorx does with another message"
 )
 

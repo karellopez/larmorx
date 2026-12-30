@@ -432,35 +432,65 @@ pub fn echo(words: &[String]) -> Vec<u8> {
     out
 }
 
-/// GNU `dirname` of one operand.
+/// GNU `dirname` of one operand (on Windows by [`dirname_on`]'s rule for Windows).
 pub fn dirname(s: &str) -> String {
-    dirname_on(s, false)
+    dirname_on(s, cfg!(windows))
 }
 
-/// GNU `basename` of one operand.
+/// GNU `basename` of one operand (on Windows by [`basename_on`]'s rule for Windows).
 pub fn basename(s: &str) -> String {
-    basename_on(s, false)
+    basename_on(s, cfg!(windows))
 }
 
-/// [`dirname`] with `\` a separator as well (`windows`: the port's rule on Windows).
+/// A name's drive (`C:`, and with `\\?\` before it) and the rest, by Windows' rule; else no drive.
+fn split_drive(s: &str, windows: bool) -> (&str, &str) {
+    let b = s.as_bytes();
+    let from = if s.starts_with(r"\\?\") { 4 } else { 0 };
+    let drive = windows
+        && b.get(from).is_some_and(u8::is_ascii_alphabetic)
+        && b.get(from + 1) == Some(&b':');
+    if drive { s.split_at(from + 2) } else { ("", s) }
+}
+
+/// [`dirname`] with Windows' rule (`windows`): `\` separates folders as well, and a drive's top folder keeps its
+/// separator (`C:\t1.mgz`: `C:\`; `C:` alone is the drive's current folder).
 pub fn dirname_on(s: &str, windows: bool) -> String {
     let sep = |c: char| c == '/' || (windows && c == '\\');
+    let (drive, s) = split_drive(s, windows);
     let b = s.trim_end_matches(sep);
-    if b.is_empty() {
-        return if s.starts_with(sep) { "/" } else { "." }.to_owned();
-    }
-    match b.rfind(sep) {
-        None => ".".to_owned(),
-        Some(k) => {
-            let d = b[..k].trim_end_matches(sep);
-            if d.is_empty() { &b[..1] } else { d }.to_owned()
+    let folder = if b.is_empty() {
+        match s.get(..1) {
+            Some(top) if !drive.is_empty() => top,
+            Some(_) => "/",
+            None => "",
         }
+    } else {
+        match b.rfind(sep) {
+            None => "",
+            Some(k) => {
+                let d = b[..k].trim_end_matches(sep);
+                if d.is_empty() { &b[..1] } else { d }
+            }
+        }
+    };
+    if drive.is_empty() && folder.is_empty() {
+        return ".".to_owned();
     }
+    format!("{drive}{folder}")
 }
 
-/// [`basename`] with `\` a separator as well (`windows`).
+/// `<folder>/<name>`; on Windows without a second separator after a drive's top folder (`C:\`).
+pub fn inside(folder: &str, name: &str) -> String {
+    if cfg!(windows) && folder.ends_with(['/', '\\']) {
+        return format!("{folder}{name}");
+    }
+    format!("{folder}/{name}")
+}
+
+/// [`basename`] with Windows' rule (`windows`): `\` separates folders as well, and a drive is no part of the name.
 pub fn basename_on(s: &str, windows: bool) -> String {
     let sep = |c: char| c == '/' || (windows && c == '\\');
+    let (_, s) = split_drive(s, windows);
     let b = s.trim_end_matches(sep);
     if b.is_empty() {
         return if s.is_empty() { "" } else { &s[..1] }.to_owned();
@@ -615,6 +645,41 @@ mod tests {
         ] {
             assert_eq!((dirname(s).as_str(), basename(s).as_str()), (d, b), "{s}");
         }
+    }
+
+    #[test]
+    fn dirname_and_basename_by_windows_rule() {
+        for (s, d, b) in [
+            (r"C:\folder\t1.mgz", r"C:\folder", "t1.mgz"),
+            (r"C:\folder/sub\\t1.mgz", r"C:\folder/sub", "t1.mgz"),
+            (r"C:\t1.mgz", r"C:\", "t1.mgz"),
+            ("C:/t1.mgz", "C:/", "t1.mgz"),
+            (r"C:\", r"C:\", r"\"),
+            ("C:t1.mgz", "C:", "t1.mgz"),
+            (r"C:sub\t1.mgz", "C:sub", "t1.mgz"),
+            (r"\\server\share\t1.mgz", r"\\server\share", "t1.mgz"),
+            (
+                r"\\server\share\sub\t1.mgz",
+                r"\\server\share\sub",
+                "t1.mgz",
+            ),
+            (r"\\?\C:\sub\t1.mgz", r"\\?\C:\sub", "t1.mgz"),
+            (r"\\?\C:\t1.mgz", r"\\?\C:\", "t1.mgz"),
+            (r"\t1.mgz", r"\", "t1.mgz"),
+            (r"sub\t1.mgz", "sub", "t1.mgz"),
+            ("t1.mgz", ".", "t1.mgz"),
+            ("", ".", ""),
+            ("/", "/", "/"),
+        ] {
+            let got = (dirname_on(s, true), basename_on(s, true));
+            assert_eq!((got.0.as_str(), got.1.as_str()), (d, b), "{s}");
+        }
+        // elsewhere a drive and `\` are letters of a name
+        let one = r"C:\folder\t1.mgz";
+        assert_eq!(
+            (dirname_on(one, false), basename_on(one, false)),
+            (".".into(), one.into())
+        );
     }
 
     #[test]

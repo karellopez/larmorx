@@ -52,6 +52,7 @@ use larmorx_core::glibc_random::GlibcRandom;
 use larmorx_freesurfer_core::ctime;
 use larmorx_freesurfer_core::globals::Globals;
 use larmorx_freesurfer_core::log::{self, Fatal};
+use larmorx_freesurfer_core::pathsep;
 use larmorx_freesurfer_core::run::Settings;
 use larmorx_freesurfer_core::system;
 use larmorx_freesurfer_core::timer::Timer;
@@ -111,7 +112,7 @@ fn get_random_number(g: &mut Globals, start: i32, end: i32, seed: &mut u32) -> i
 /// The debug files' folder (`MR.setOutdir`): FreeSurfer's `P.mean.substr(0, pos - 1)` for the
 /// last `/` at `pos` (FS-1098, noted with `--debug`, the only output it reaches), `./` without one.
 fn outdir(g: &mut Globals, mean: &str, debug: bool) -> String {
-    let Some(pos) = mean.rfind('/') else {
+    let Some(pos) = pathsep::rfind_sep_str(mean) else {
         return "./".to_owned();
     };
     // substr(0, pos - 1): pos 0 wraps to npos (the whole name)

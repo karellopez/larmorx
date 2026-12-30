@@ -521,7 +521,7 @@ fn whole(g: &mut Globals, r: &mut Run, args: &[String], files: &mut Files) -> Re
             ),
         );
     }
-    std::mem::forget(mris);
+    larmorx_freesurfer_core::leave::leave(mris);
     files.say(r, "\n\n");
     not_written(g, &t)
 }

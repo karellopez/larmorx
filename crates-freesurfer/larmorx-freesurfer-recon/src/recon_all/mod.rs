@@ -48,7 +48,7 @@ mod white_matter;
 
 use std::io::Write;
 
-use larmorx_core::defects::FS_1343;
+use larmorx_core::defects::{FS_1343, FS_2300};
 use larmorx_freesurfer_core::run::Settings;
 use larmorx_freesurfer_core::version::{get_build_stamp, get_version};
 use larmorx_freesurfer_volumes::script::{Flow, Sh};
@@ -106,6 +106,26 @@ pub fn run(args: &[String], settings: &Settings, out: &mut dyn Write, err: &mut 
         let mut r = Recon::new(sh, args);
         r.main()
     })
+}
+
+/// larmorx's own `recon-all` with `args` as a line of a Unix shell (`sbatch` takes a script or, with `--wrap`, a line;
+/// this program is no script).
+fn own_command(args: &[String]) -> String {
+    let plain = |c: char| c.is_ascii_alphanumeric() || "_@%+=:,./-".contains(c);
+    let word = |w: &str| {
+        if !w.is_empty() && w.chars().all(plain) {
+            w.to_owned()
+        } else {
+            format!("'{}'", w.replace('\'', r"'\''"))
+        }
+    };
+    let program = std::env::current_exe().map_or_else(
+        |_| "larmorx-freesurfer".to_owned(),
+        |p| p.to_string_lossy().into_owned(),
+    );
+    let mut line = vec![word(&program), "freesurfer".to_owned(), NAME.to_owned()];
+    line.extend(args.iter().map(|a| word(a)));
+    line.join(" ")
 }
 
 /// A run's variables and its environment.
@@ -251,13 +271,28 @@ impl<'s, 'a> Recon<'s, 'a> {
             &self.sh.env,
             larmorx_freesurfer_core::ctime::now(),
         );
-        // (`%Y.%m.%H.%M`: the script leaves the day out)
+        // (FS-2300: the script's `%Y.%m.%H.%M` leaves the day out)
+        let reproduce = self.sh.reproduce();
+        let day = if reproduce {
+            String::new()
+        } else {
+            format!("{:02}.", tm.mday)
+        };
         let dt = format!(
-            "{}.{:02}.{:02}.{:02}",
+            "{}.{:02}.{day}{:02}.{:02}",
             tm.year + 1900,
             tm.mon + 1,
             tm.hour,
             tm.min
+        );
+        let how = if reproduce {
+            "without the day, and the job runs FreeSurfer's script, as in FreeSurfer"
+        } else {
+            "with the day too (FreeSurfer leaves it out: a later day's job of the same minute writes over it), and the job runs larmorx's recon-all"
+        };
+        self.sh.notice(
+            &FS_2300,
+            format!("recon-all: -sbatch: the job's log is named {how}"),
         );
         let mut cmd = vec![
             "sbatch".to_owned(),
@@ -272,10 +307,14 @@ impl<'s, 'a> Recon<'s, 'a> {
             format!("--account={account}"),
             format!("--job-name={job}"),
             format!("--output={subjects}/sbatch/sbatch.{job}.{dt}"),
-            self.own_name(),
         ];
-        cmd.extend(self.input.iter().cloned());
-        cmd.push("-no-sbatch".to_owned());
+        let call = [self.input.as_slice(), &["-no-sbatch".to_owned()]].concat();
+        if reproduce {
+            cmd.push(self.own_name());
+            cmd.extend(call);
+        } else {
+            cmd.push(format!("--wrap={}", own_command(&call)));
+        }
         self.sh.echo(&cmd);
         match crate::common::external(self.sh, &cmd[0])
             .args(&cmd[1..])
@@ -355,5 +394,19 @@ impl<'s, 'a> Recon<'s, 'a> {
     /// Runs a program in this process with its two streams in one ([`crate::runner`]).
     pub(crate) fn run_here(&mut self, prog: &str, args: &[String]) -> (u8, Vec<u8>) {
         crate::runner::output(self.sh, prog, args)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::own_command;
+
+    /// The line of the queue's job: larmorx's own program, each word one word of a Unix shell.
+    #[test]
+    fn the_jobs_line() {
+        let args = ["-s", "tp1", "-i", "/a b/it's.nii", "-openmp", "8", ""];
+        let line = own_command(&args.map(str::to_owned));
+        let end = r" freesurfer recon-all -s tp1 -i '/a b/it'\''s.nii' -openmp 8 ''";
+        assert!(line.ends_with(end), "{line}");
     }
 }

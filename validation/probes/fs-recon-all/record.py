@@ -56,6 +56,8 @@ SETS = {
     "random-long": "random calls of -base and -long with the steps' flags, a program that fails in a third of them; the same",
     "edits": "recon-all -show-edits on a subject edited by hand, with FreeSurfer's and larmorx's own mri_compile_edits, and "
     "SET_FS_CMD_TIMING's two files; the same",
+    "sbatch": "recon-all -sbatch with a program in the queue's place that writes down what it is given: the account, the job's name, the "
+    "threads, no account, no queue, a queue that fails; the status, both streams and every file",
     "calls": "recon-all's calls: sMRIPrep's and the reference runs', the longitudinal stream's, every refusal; the "
     "status, the messages and every variable of the script once its checks are done",
     "flags": "every flag of recon-all by each of its names and every parameter, in both streams; the same",
@@ -101,7 +103,7 @@ def main() -> int:
     prep = json.loads((a.folder / "smriprep.json").read_text())
     real = json.loads((a.folder / "segdiff.json").read_text())
     lines = [x.lstrip(".") for x in a.memory.read_text().splitlines()]
-    memory = [x for x in lines if x.startswith("mri_seg_diff ")]
+    memory = [x for x in lines if x.startswith(("mri_seg_diff ", "recon-all's last "))]
     day = datetime.date.today().isoformat()
     stamp = commit()
     data = {

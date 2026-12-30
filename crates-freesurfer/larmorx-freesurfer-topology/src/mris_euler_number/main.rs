@@ -245,7 +245,7 @@ fn write_holes(g: &mut Globals, r: &mut Run, outfile: &str, holes: i32) -> Resul
 /// `docs/findings/freesurfer-mris-euler-number.md` §4); a run inside another process (the golden
 /// tests' small surfaces) keeps that memory until the process ends.
 fn leave(mris: larmorx_freesurfer_surf::mris::Mris) {
-    std::mem::forget(mris);
+    larmorx_freesurfer_core::leave::leave(mris);
 }
 
 /// `mris_euler_number`'s `main`.

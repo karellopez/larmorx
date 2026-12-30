@@ -347,7 +347,7 @@ pub fn main(g: &mut Globals, r: &mut Run, args: &[String]) -> Result<(), Fatal> 
         env: &env,
     };
     let written = write_curvature(g, &mut io, r.dir, &mut mris, &out_fname, None)?;
-    std::mem::forget(mris);
+    larmorx_freesurfer_core::leave::leave(mris);
     if written != NO_ERROR {
         // FS-1611: FreeSurfer ignores the writer's answer and ends with status 0
         g.notices.add(

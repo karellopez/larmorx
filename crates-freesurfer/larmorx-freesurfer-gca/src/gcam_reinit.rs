@@ -15,6 +15,7 @@
 use std::io::Write;
 use std::path::Path;
 
+use larmorx_core::defects::FS_2460;
 use larmorx_freesurfer_core::cstd::fmt_f;
 use larmorx_freesurfer_core::diag::{DIAG_SHOW, DIAG_WRITE, verbose_on};
 use larmorx_freesurfer_core::globals::Globals;
@@ -325,6 +326,26 @@ pub fn gcam_reinit_with_lta(
     if !any {
         not_ported(g, err, "no node with a transform of the array")?;
     }
+    // FS-2460: FreeSurfer puts the positions aside in the targets' place after each linear step of the first round
+    let kept = !g.notices.reproduce();
+    let targets: Vec<[f64; 3]> = if kept {
+        gcam.nodes.iter().map(|n| [n.xs, n.ys, n.zs]).collect()
+    } else {
+        Vec::new()
+    };
+    let with_targets = |gcam: &mut Gcam| {
+        for (n, t) in gcam.nodes.iter_mut().zip(&targets) {
+            [n.xs, n.ys, n.zs] = *t;
+        }
+    };
+    g.notices.add(
+        &FS_2460,
+        if kept {
+            "the nodes drawn to where their structures' affines put them, in every step (FreeSurfer loses those places after the first)"
+        } else {
+            "the places where the structures' affines put the nodes are lost after the first linear step, as in FreeSurfer"
+        },
+    );
     // recompute original properties
     gcam_copy_node_positions(g, err, gcam, CURRENT_POSITIONS, ORIGINAL_POSITIONS);
     gcam_compute_metric_properties(g, out, err, env, gcam)?;
@@ -339,6 +360,7 @@ pub fn gcam_reinit_with_lta(
             let mut pct_change: f32;
             loop {
                 gcam_clear_gradient(gcam);
+                with_targets(gcam);
                 m_l = gcam_compute_optimal_target_linear_transform(
                     g,
                     out,
@@ -417,6 +439,7 @@ pub fn gcam_reinit_with_lta(
             first = false;
             gcam_clear_gradient(gcam);
             last_rms = gcam_compute_rms(g, out, err, env, gcam, gca, mri, parms)? as f32;
+            with_targets(gcam);
             gcam_compute_target_gradient(gcam);
             gcam_smoothness_term(g, out, gcam, parms.l_smoothness);
             gcam_jacobian_term(g, out, err, gcam, parms.l_jacobian, parms.ratio_thresh);

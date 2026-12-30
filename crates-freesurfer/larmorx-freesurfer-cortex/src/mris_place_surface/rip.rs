@@ -477,7 +477,7 @@ impl RipManager {
                     surf.vertex_mut(vno).ripflag = 1;
                 }
             }
-            std::mem::forget(o);
+            larmorx_freesurfer_core::leave::leave(o);
         }
         Ok(0)
     }

@@ -113,7 +113,7 @@ fn whole(g: &mut Globals, r: &mut Run, mut o: Options) -> Result<(), Fatal> {
     let _ = writeln!(r.out, "Starting Surf2VolSeg free\nfree done");
     let _ = r.out.flush();
     // (the memory goes with the process)
-    std::mem::forget((scene, loaded));
+    larmorx_freesurfer_core::leave::leave((scene, loaded));
     let _ = writeln!(r.out, "#VMPC# {NAME} VmPeak  {}", get_vm_peak(g));
     let _ = writeln!(r.out, "{NAME} done");
     if status == NO_ERROR {

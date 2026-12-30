@@ -180,9 +180,8 @@ fn as_named(cwd: &Path, args: &[String]) -> Outcome {
     let Some(name) = args.first().filter(|n| !n.is_empty()) else {
         return Outcome::out(b"getfullpath filename\n", 1);
     };
-    // on Windows `\` separates folders too (the port's rule, larmorx_freesurfer_core::pathsep)
-    let windows = cfg!(windows);
-    let folder = csh::dirname_on(name, windows);
+    // (on Windows `\` separates folders too, larmorx_freesurfer_core::pathsep)
+    let folder = csh::dirname(name);
     let at = if Path::new(&folder).is_absolute() || folder.starts_with('/') {
         PathBuf::from(&folder)
     } else {
@@ -197,15 +196,11 @@ fn as_named(cwd: &Path, args: &[String]) -> Outcome {
             stdout: Vec::new(),
             stderr: format!("{msg}\n").into_bytes(),
         },
-        Ok(phys) => Outcome::out(
-            format!(
-                "{}/{}\n",
-                phys.to_string_lossy(),
-                csh::basename_on(name, windows)
-            )
-            .as_bytes(),
-            0,
-        ),
+        Ok(phys) => {
+            let name = csh::basename(name);
+            let whole = csh::inside(&phys.to_string_lossy(), &name);
+            Outcome::out(format!("{whole}\n").as_bytes(), 0)
+        }
     }
 }
 

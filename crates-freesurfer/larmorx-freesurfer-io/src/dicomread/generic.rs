@@ -23,6 +23,7 @@ use larmorx_freesurfer_core::globals::Globals;
 use larmorx_freesurfer_core::log::Fatal;
 use larmorx_freesurfer_core::matrix::Matrix;
 use larmorx_freesurfer_core::matrix_ops::fzero;
+use larmorx_freesurfer_core::pathsep;
 use larmorx_freesurfer_core::run::Environment;
 use larmorx_freesurfer_core::sse;
 use larmorx_freesurfer_core::utils::{deblank, resolve};
@@ -823,7 +824,7 @@ pub fn load_volume_oldest(
 
 fn read0(r: &mut Reader, file: &str) -> Result<Option<Mri>, Fatal> {
     // (the folder keeps its slash, the names get another)
-    let folder = file.rfind('/').map_or("", |k| &file[..=k]);
+    let folder = pathsep::rfind_sep_str(file).map_or("", |k| &file[..=k]);
     let names = scan_dir(r, folder).unwrap_or_else(|| {
         r.report("ScanDir encountered an error");
         Vec::new()

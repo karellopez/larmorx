@@ -27,7 +27,7 @@
 //! - The C library's behaviour they need, larmorx's own code: [`cstd`] (conversions), [`cglob`]
 //!   (`glob`, `fnmatch`), [`ctime`] (`gmtime`, `localtime` with the time-zone files,
 //!   `strftime("%c")`), [`system`] (the user's and the machine's names); [`pathsep`] (the folder
-//!   separator: `/`, and `\` too on Windows only).
+//!   separator: `/`, and `\` too on Windows only); [`leave`] (what a program holds at its end).
 //! - `fs.spline` (queue item 3.1-54): [`spline`], John Burkardt's 2006 cubic spline as FreeSurfer
 //!   changed it (`SplineCubicSet`, `SplineCubicValue`, `d3_np_fs`, `OpenSpline`, `OpenSplint`; FS-103).
 #![forbid(unsafe_code)]
@@ -53,6 +53,7 @@ pub mod fsenv;
 pub mod globals;
 pub mod help_xml;
 pub mod histo;
+pub mod leave;
 pub mod log;
 pub mod machine;
 pub mod matrix;

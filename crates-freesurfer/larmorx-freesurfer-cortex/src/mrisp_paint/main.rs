@@ -479,7 +479,7 @@ fn compare(
         cfmt::f(f64::from(root), 6)
     );
     let _ = writeln!(io.err, "\nXXXXXXXXXXXXXXXXXXX\n");
-    std::mem::forget(var);
+    larmorx_freesurfer_core::leave::leave(var);
     Ok(())
 }
 
@@ -543,7 +543,7 @@ pub fn main(g: &mut Globals, r: &mut Run, args: &[String]) -> Result<(), Fatal> 
         restore_vertex_positions(g, &mut io, &mut mris, WHITE_VERTICES)?;
         let _ = writeln!(io.out, "writing surface to {out_fname}");
         let written = readwrite::write(g, &mut io, dir, &mut mris, out_fname)?;
-        std::mem::forget(mris);
+        larmorx_freesurfer_core::leave::leave(mris);
         return if written == NO_ERROR {
             Ok(())
         } else {
@@ -592,7 +592,7 @@ pub fn main(g: &mut Globals, r: &mut Run, args: &[String]) -> Result<(), Fatal> 
         copy_values_to_curvature(&mut mris);
     }
     let written = write_curvature(g, &mut io, dir, &mut mris, out_fname, None)?;
-    std::mem::forget(mris);
+    larmorx_freesurfer_core::leave::leave(mris);
     if written == NO_ERROR {
         Ok(())
     } else {

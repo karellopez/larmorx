@@ -381,12 +381,23 @@ def test_the_command_session_by_session(tmp_path, templates, capsys):
         _save(path, data, HEAD_AFFINE)
     (raw / "dataset_description.json").write_text('{"Name": "x", "BIDSVersion": "1.9.0"}')
     out = tmp_path / "out"
-    line = [str(raw), str(out), "participant", "--anat-only", "--sloppy", "--n-threads", "4"]
+    line = [
+        str(raw),
+        str(out),
+        "participant",
+        "--fs-no-reconall",
+        "--anat-only",
+        "--sloppy",
+        "--n-threads",
+        "4",
+    ]
     line += ["-w", str(tmp_path / "work"), "--templates", str(templates.folder)]
     line += ["--output-spaces", "T1w", "--subject-anatomical-reference", "sessionwise"]
     assert cli.main([*line, "--skull-strip-t1w", "auto"]) == 0
     said = capsys.readouterr().err
-    assert "sub-01_ses-a, sub-01_ses-b; 2 T1w images; output spaces: T1w\n" in said
+    assert (
+        "sub-01_ses-a, sub-01_ses-b; 2 T1w images, the volume alone; output spaces: T1w\n" in said
+    )
     for name, second in (("a", "brain"), ("b", "stripped")):
         folder = out / "sub-01" / f"ses-{name}"
         assert len([p for p in (folder / "anat").iterdir() if "space-" in p.name]) == 0
@@ -477,7 +488,16 @@ def test_the_command(tmp_path, templates, capsys):
     (raw / "sub-03/anat/sub-03_T1w.nii.gz").write_bytes(b"no image")
     (raw / "dataset_description.json").write_text('{"Name": "x", "BIDSVersion": "1.9.0"}')
     out, work = tmp_path / "out", tmp_path / "work"
-    line = [str(raw), str(out), "participant", "--anat-only", "--sloppy", "--n-threads", "4"]
+    line = [
+        str(raw),
+        str(out),
+        "participant",
+        "--fs-no-reconall",
+        "--anat-only",
+        "--sloppy",
+        "--n-threads",
+        "4",
+    ]
     line += ["-w", str(work), "--templates", str(templates.folder)]
     line += ["--output-spaces", "MNI152NLin2009cAsym:res-2", "T1w", "--mem", "500"]
     assert cli.main(line) == 1
@@ -534,7 +554,17 @@ def test_the_command_with_functional_images(tmp_path, templates, capsys):
         (func / f"sub-01_task-{task}_bold.json").write_text(json.dumps(about))
     (raw / "dataset_description.json").write_text('{"Name": "x", "BIDSVersion": "1.9.0"}')
     out, work = tmp_path / "elsewhere" / "out", tmp_path / "work"
-    line = [str(raw), str(out), "participant", "--sloppy", "--n-threads", "4", "-w", str(work)]
+    line = [
+        str(raw),
+        str(out),
+        "participant",
+        "--fs-no-reconall",
+        "--sloppy",
+        "--n-threads",
+        "4",
+        "-w",
+        str(work),
+    ]
     line += [
         "--templates",
         str(templates.folder),
@@ -544,9 +574,9 @@ def test_the_command_with_functional_images(tmp_path, templates, capsys):
     ]
     assert cli.main(line) == 1
     said = capsys.readouterr().err
-    assert "no surfaces: the volume alone" in said and "task-rest: no field map" in said
+    assert ", the volume alone; output spaces" in said and "task-rest: no field map" in said
     assert "sub-02 is left out: no functional run to process" in said and "1 of 2 done" in said
-    assert "2 functional runs, 0 field maps; output spaces: " in said
+    assert "2 functional runs, 0 field maps, the volume alone; output spaces: " in said
     assert "task-more: confounds: " in said
     # the raw dataset lies neither beside the output nor around it
     assert "add DatasetLinks.raw" in said
@@ -625,7 +655,15 @@ def test_participants_side_by_side(tmp_path, templates, capsys):
     (raw / "dataset_description.json").write_text('{"Name": "x", "BIDSVersion": "1.9.0"}')
 
     def command(name: str, threads: int, *words: str) -> tuple[int, str]:
-        line = [str(raw), str(tmp_path / name), "participant", "--sloppy", "--anat-only", *words]
+        line = [
+            str(raw),
+            str(tmp_path / name),
+            "participant",
+            "--fs-no-reconall",
+            "--sloppy",
+            "--anat-only",
+            *words,
+        ]
         line += ["--n-threads", str(threads), "-w", str(tmp_path / f"work {name}")]
         code = cli.main([*line, "--templates", str(templates.folder)])
         return code, capsys.readouterr().err

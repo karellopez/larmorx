@@ -178,7 +178,9 @@ def run(request: Request) -> list[Outcome]:
         )
         check(needed, r.settings)
         if to_make:
-            reconall.atlases(any(any(reconall.contrast(*_contrasts(r, g))) for g in todo))
+            reconall.atlases(
+                r.settings, any(any(reconall.contrast(*_contrasts(r, g))) for g in todo)
+            )
             for g in todo:
                 if isinstance(head := heads.get(g.name), reconall.ToMake):
                     reconall.check_folder(
@@ -191,7 +193,10 @@ def run(request: Request) -> list[Outcome]:
         Derivatives(r.output, r.templates, r.settings, r.dataset).names_of_labels(spaces.labels)
     name = f"{time.strftime('%Y%m%d-%H%M%S')}_{uuid.uuid4()}"
     _LOGGER.info(
-        "larmorprepx %s, %s threads: %s", __version__, r.settings.n_threads, _said(todo, plans, r)
+        "larmorprepx %s, %s threads: %s",
+        __version__,
+        r.settings.n_threads,
+        _said(todo, plans, heads, r),
     )
     _check_memory(r, todo, plans, spaces)
     outcomes = [Outcome(k, 0.0, error=v) for k, v in problems.items()]
@@ -425,7 +430,7 @@ def _check_memory(
             runs = plans[g.name].runs if g.name in plans else ()
             grids = [head.head for _, head in spaces.written]
             each = [functional.memory(run, grids) for run in runs]
-            made = reconall.MEMORY if r.reconstruct else 0
+            made = reconall.memory(r.settings) if r.reconstruct else 0
             needed[g.name] = max(anatomy.memory(g.images["t1w"]), *each, made)
         except (OSError, ValueError):  # a file that is no image: its participant fails and says so
             continue
@@ -443,7 +448,12 @@ def _check_memory(
         _LOGGER.info("memory: about %.1f GB at most (%s)", needed[name], name)
 
 
-def _said(todo: Sequence[Group], plans: Mapping[str, Plan], r: Request) -> str:
+def _said(
+    todo: Sequence[Group],
+    plans: Mapping[str, Plan],
+    heads: Mapping[str, surfaces.Reconstruction | reconall.ToMake],
+    r: Request,
+) -> str:
     """What the run will do, in one line."""
     count = sum(len(g.images["t1w"]) for g in todo)
     names = ", ".join(g.name for g in todo[:6]) + (", ..." if len(todo) > 6 else "")
@@ -454,7 +464,10 @@ def _said(todo: Sequence[Group], plans: Mapping[str, Plan], r: Request) -> str:
         maps = sum(len(p.estimators) for p in plans.values())
         images += f", {runs} functional run{'s' * (runs != 1)}, {maps} field map{'s' * (maps != 1)}"
     if r.reconstructions is not None:
-        images += ", recon-all" if r.reconstruct else ", FreeSurfer's surfaces"
+        to_make = any(isinstance(heads.get(g.name), reconall.ToMake) for g in todo)
+        images += ", recon-all" if to_make else ", FreeSurfer's surfaces"
+    else:
+        images += ", the volume alone"
     if plans:
         spaces += "".join(f", {name}" for name in r.surfaces)
     spaces += f", fsLR ({r.cifti} CIFTI files)" if r.cifti is not None else ""
@@ -511,7 +524,7 @@ class _Case:
             g.name,
             _anatomy_first,
             words,
-            memory=_memory(g, self.head),
+            memory=_memory(g, self.head, self.r.settings),
             threads=FOR_AN_ANATOMY,
             group=g.name,
         )
@@ -635,10 +648,12 @@ class _Case:
         self.outcome = Outcome(name, seconds, files, error)
 
 
-def _memory(group: Group, head: surfaces.Reconstruction | reconall.ToMake | None) -> float:
+def _memory(
+    group: Group, head: surfaces.Reconstruction | reconall.ToMake | None, settings: Settings
+) -> float:
     """What a participant's anatomy needs (GB)."""
     needed = _or_none(anatomy.memory, group.images["t1w"]) or 0.0
-    return max(needed, reconall.MEMORY) if isinstance(head, reconall.ToMake) else needed
+    return max(needed, reconall.memory(settings)) if isinstance(head, reconall.ToMake) else needed
 
 
 def _or_none(function: Callable[..., Any], *args: Any) -> Any:

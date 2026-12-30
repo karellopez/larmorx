@@ -8,7 +8,7 @@ with the pipeline's brain mask in the place of FreeSurfer's (docs/larmorprepx/de
 1. The first half: the head conformed, its bias field, Talairach's space, its intensities (``-autorecon1 -noskullstrip``).
 2. :func:`put_brain`: the pipeline's brain where ``recon-all`` would have its own (``mri/brainmask.mgz``).
 3. The second half: the atlas, the structures, the white matter, the surfaces, the parcels and the tables (``-gcareg
-   -autorecon2 -autorecon3``), as the calls of :data:`SECOND`, which run the same commands in the same order as one call would.
+   -autorecon2 -autorecon3``), as the calls of :func:`second`, which run the same commands as one call would.
 4. The surface in the middle of the cortex, which fMRIPrep adds to FreeSurfer's folder.
 
 With a T2w or a FLAIR image the outer surface is placed once more by it (``-T2pial``, ``-FLAIRpial``), where the T1w hardly tells the
@@ -30,6 +30,7 @@ Corrected by default (``upstream_defects="reproduce"`` gives fMRIPrep's result):
 from __future__ import annotations
 
 import gzip
+import hashlib
 import json
 import logging
 import os
@@ -44,7 +45,7 @@ from typing import Any
 
 import numpy as np
 
-from larmorx import _defects, _replica
+from larmorx import _core, _defects, _fetch, _replica
 from larmorx.image import Image
 from larmorx.pipelines.larmorprepx import surfaces
 from larmorx.pipelines.larmorprepx._images import read
@@ -63,10 +64,12 @@ __all__ = [
     "contrast",
     "high_resolution",
     "is_ours",
+    "memory",
     "obtain",
     "programs",
     "put_brain",
     "reconstruct",
+    "second",
     "wide",
 ]
 
@@ -84,7 +87,7 @@ class Call:
 
 
 FIRST = Call("the head conformed", ("-noskullstrip", "-noT2pial", "-noFLAIRpial"))
-#: ``-gcareg -autorecon2 -autorecon3``, cut where a stop costs little.
+#: ``-gcareg -autorecon2 -autorecon3``, cut where a stop costs little (the replica: three quarters of an hour).
 SECOND = (
     Call("the atlas laid on the head", ("-gcareg", "-canorm")),
     Call("the atlas fitted to the brain", ("-careg",)),
@@ -109,35 +112,34 @@ SECOND = (
     ),
     Call("the labels of known areas", ("-balabels",), True),
 )
+#: The same steps for the clean room, some minutes in all: it runs side by side whatever can, over the whole of a call, and nothing beside
+#: the atlas' fit, so one cut after that costs no time.
+_FIT = 2
+SECOND_SIDE_BY_SIDE = (
+    Call(SECOND[_FIT - 1].what, tuple(f for c in SECOND[:_FIT] for f in c.flags)),
+    Call(
+        "the structures, the surfaces, the parcels and the tables",
+        tuple(f for c in SECOND[_FIT:] for f in c.flags),
+    ),
+)
 
-#: About how much memory :func:`reconstruct` takes at its peak (GB): measured, in the tables at the end (the replica of ``recon-all`` keeps
-#: what its programs used until the call ends).
-MEMORY = 5.0
+#: About how much memory :func:`reconstruct` takes at its peak (GB), all of its programs together: measured. (The replica of ``recon-all``
+#: keeps what its programs used until the call ends: its peak is in the tables at the end.)
+MEMORY = {"clean-room": 2.0, "replica": 5.0}
 #: The longest name of a participant's folder in which FreeSurfer's own programs still work (bytes).
 LONGEST = 165
 #: In a reconstruction of larmorprepx's: what it was made of, and by what.
 RECORD = "scripts/larmorprepx.json"
-#: What the classic stream reads of FreeSurfer's own folder, below ``FREESURFER_HOME``.
-_FOLDS = "folding.atlas.acfb40.noaparc.i12.2016-08-02.tif"
-ATLASES = (
-    "SubCorticalMassLUT.txt",
-    "WMParcStatsLUT.txt",
-    "ASegStatsLUT.txt",
-    "average/RB_all_2020-01-02.gca",
-    *(f"average/{h}.{_FOLDS}" for _, h in HEMISPHERES),
-    *(
-        f"average/{h}.{a}aparc.atlas.acfb40.noaparc.i12.2016-08-02.gcs"
-        for _, h in HEMISPHERES
-        for a in ("DK", "CD", "DKT")
-    ),
-    *(f"subjects/fsaverage/surf/{h}.{s}" for _, h in HEMISPHERES for s in ("white", "sphere.reg")),
-    *(
-        f"subjects/fsaverage/label/{h}.{a}_exvivo{t}.label"
-        for _, h in HEMISPHERES
-        for a in ("BA1", "BA44", "V1", "MT", "entorhinal", "perirhinal")
-        for t in ("", ".thresh")
-    ),
-)
+
+
+def second(implementation: str) -> tuple[Call, ...]:
+    """The calls of the second half, for the port of ``recon-all`` that runs."""
+    return SECOND if implementation == "replica" else SECOND_SIDE_BY_SIDE
+
+
+def memory(settings: Settings) -> float:
+    """:data:`MEMORY` of the port that runs."""
+    return MEMORY[port("freesurfer", "recon-all", settings)[0]]
 
 
 def programs() -> list[tuple[str, str, str]]:
@@ -176,12 +178,16 @@ def _larmorx() -> str:
 def _recon_all(
     words: Sequence[str | os.PathLike[str]], subjects: Path, *, home: Path, settings: Settings
 ) -> None:
-    """``recon-all``, run as :func:`larmorx.freesurfer.recon_all` runs it, with two variables more: ``FREESURFER``, which FreeSurfer's
-    set-up script sets beside ``FREESURFER_HOME`` and without which some of its scripts end (FS-1995, with ``"reproduce"``),
-    and where larmorx's own program is."""
+    """``recon-all``, run as :func:`larmorx.freesurfer.recon_all` runs it, with ``FREESURFER`` too, which FreeSurfer's
+    set-up script sets beside ``FREESURFER_HOME`` and without which some of its scripts end (FS-1995, with ``"reproduce"``);
+    the replica also gets the place of larmorx's own program."""
     from larmorx.freesurfer import _run
 
     implementation, _ = port("freesurfer", "recon-all", settings)
+    folders = {"SUBJECTS_DIR": subjects, "FREESURFER_HOME": home, "FREESURFER": home}
+    variables = {name: os.fspath(folder) for name, folder in folders.items()}
+    if implementation == "replica":
+        variables["LARMORX_BIN"] = _larmorx()
     _run.run_chosen(
         "recon-all",
         [os.fspath(w) for w in words],
@@ -189,41 +195,72 @@ def _recon_all(
         upstream_defects=settings.upstream_defects,
         cwd=os.fspath(subjects),
         n_threads=settings.n_threads,
-        settings={
-            "SUBJECTS_DIR": os.fspath(subjects),
-            "FREESURFER_HOME": os.fspath(home),
-            "FREESURFER": os.fspath(home),
-            "LARMORX_BIN": _larmorx(),
-        },
+        settings=variables,
         above=2,
     )
 
 
-def atlases(contrast: bool = False) -> Path:
-    """FreeSurfer's folder, whose atlases and average participant ``recon-all`` reads: ``FREESURFER_HOME``.
-    :class:`.tools.MissingToolError` when they, or the programs that ``recon-all``'s replica starts, are not there: larmorx's own, and
-    with a T2w or FLAIR image (``contrast``) ``tkregister2_cmdl``'s replica, whatever the settings say."""
-    known = _replica.registry()["freesurfer", "tkregister2_cmdl"]
-    if contrast and _replica.find("freesurfer", "tkregister2_cmdl") is None:
+def _table() -> dict[str, tuple[int, str]]:
+    """The files of FreeSurfer 8.2.0's that ``recon-all``'s classic stream reads, by their places in its folder: size and SHA-256
+    (larmorx's table of the files from outside)."""
+    rows = (row for _, family, *_, files in _core.assets_table() if family == "freesurfer" for row in files)  # fmt: skip
+    return {name: (size, digest) for name, size, digest, *_ in rows}
+
+
+def _others(home: Path) -> list[str]:
+    """Which of those files ``home`` does not hold, or holds in another version."""
+
+    def right(file: Path, size: int, digest: str) -> bool:
+        try:
+            if file.stat().st_size != size:
+                return False
+            with file.open("rb") as f:
+                return hashlib.file_digest(f, "sha256").hexdigest() == digest
+        except OSError:
+            return False
+
+    return [name for name, (size, digest) in _table().items() if not right(home / name, size, digest)]  # fmt: skip
+
+
+def atlases(settings: Settings, contrast: bool = False) -> Path:
+    """A folder laid out as FreeSurfer 8.2.0's, with the atlases, the tables and the average participant that ``recon-all`` reads:
+    ``FREESURFER_HOME`` when all of them are there in that version, so that every computer gets the same answer; else larmorx's data cache,
+    into which those that are not there are fetched, once (``larmorx fetch freesurfer`` brings them ahead).
+
+    :class:`.tools.MissingToolError` when they cannot be had, or when a program that ``recon-all``'s replica starts is not there: larmorx's
+    own, and with a T2w or FLAIR image (``contrast``) ``tkregister2_cmdl``'s replica."""
+    implementation, _ = port("freesurfer", "recon-all", settings)
+    if implementation == "replica":
+        if contrast and _replica.find("freesurfer", "tkregister2_cmdl") is None:
+            known = _replica.registry()["freesurfer", "tkregister2_cmdl"]
+            raise MissingToolError(
+                f"recon-all with a T2w or FLAIR image starts tkregister2_cmdl, which is not installed: {known.install}; "
+                "or leave the image out (--ignore t2w flair)"
+            )
+        _larmorx()
+    if said := os.environ.get("FREESURFER_HOME"):
+        others = _others(Path(said))
+        if not others:
+            return Path(said)
+        more = f" and {len(others) - 1} more files" if len(others) > 1 else ""
+        _LOGGER.info(
+            "FREESURFER_HOME lacks %s%s of FreeSurfer 8.2.0's, or has another version: larmorx's own copies are read", others[0], more
+        )  # fmt: skip
+    try:
+        folders = set(_fetch.fetch_sets(["freesurfer"], say=_LOGGER.info).values())
+    except _fetch.FetchError as exc:
         raise MissingToolError(
-            f"recon-all with a T2w or FLAIR image starts tkregister2_cmdl, which is not installed: {known.install}; "
-            "or leave the image out (--ignore t2w flair)"
-        )
-    _larmorx()
-    said = os.environ.get("FREESURFER_HOME")
-    if not said:
-        raise MissingToolError(
-            "recon-all reads FreeSurfer's atlases and its average participant: set FREESURFER_HOME to the folder of "
-            "a FreeSurfer 8.2.0 (its programs are not run), or give finished reconstructions (--fs-subjects-dir)"
-        )
-    home = Path(said)
-    missing = [name for name in ATLASES if not (home / name).is_file()]
-    if missing:
-        more = f" and {len(missing) - 1} more files" if len(missing) > 1 else ""
-        raise MissingToolError(
-            f"FREESURFER_HOME ({home}) lacks {missing[0]}{more} of FreeSurfer 8.2.0's, which recon-all reads"
-        )
+            f"recon-all reads FreeSurfer's atlases and its average participant: {exc}\n"
+            "(--fs-no-reconall processes the volume alone, without them)"
+        ) from exc
+    (home,) = folders
     return home
+
+
+def _version() -> str:
+    """What those files are, in a few letters."""
+    said = "".join(f"{name} {digest}\n" for name, (_, digest) in sorted(_table().items()))
+    return hashlib.sha256(said.encode()).hexdigest()[:16]
 
 
 def check_folder(work: Path, subject: str, settings: Settings) -> None:
@@ -290,7 +327,7 @@ def put_brain(head: Path, brain: Path, folder: Path, settings: Settings) -> None
         (folder / name).write_bytes(packed)
 
 
-@stage("reconall", version=1, goes_on=True)
+@stage("reconall", version=2, goes_on=True)
 def reconstruct(
     t1w: Path,
     brain: Path,
@@ -306,13 +343,14 @@ def reconstruct(
     T1w inside the mask) from the pipeline, in ``out_dir/<subject>``.
 
     ``submillimetre``: with ``-hires`` when the voxels are that small (fMRIPrep's ``--no-submm-recon`` leaves it out).
-    ``t2w``, ``flair``: a raw image that refines the outer surface (:func:`contrast` chooses it). With two threads or more the
-    two hemispheres go side by side where they can. A folder ``out_dir`` in which this was stopped is gone on with."""
+    ``t2w``, ``flair``: a raw image that refines the outer surface (:func:`contrast` chooses it). With two threads or more
+    whatever can go side by side does (the replica: the two hemispheres). A folder ``out_dir`` in which this was stopped is gone on with."""
     out = Path(out_dir)
-    home = atlases(t2w is not None or flair is not None)
+    home = atlases(settings, t2w is not None or flair is not None)
     if t2w is not None and flair is not None:
         raise ValueError("the outer surface is refined by a T2w or by a FLAIR image, not by both")
-    _, tool = port("freesurfer", "recon-all", settings)
+    implementation, tool = port("freesurfer", "recon-all", settings)
+    calls = second(implementation)
     pial = ("-T2pial",) if t2w is not None else ("-FLAIRpial",) if flair is not None else ()
     fine = submillimetre and high_resolution(t1w)
     size = (("-hires",) if fine else ()) + (("-cw256",) if wide(t1w) else ())
@@ -321,18 +359,18 @@ def reconstruct(
         "t1w": t1w,
         "brain": brain,
         "contrast": [t2w, flair],
-        "calls": [[c.what, *c.flags] for c in (FIRST, *SECOND)],
+        "calls": [[c.what, *c.flags] for c in (FIRST, *calls)],
         "more": [*size, *pial],
         "settings": settings.key(),
         "program": [tool.port, tool.package, tool.version],
-        "atlases": _stamp(home),
+        "atlases": _version(),
     }
     steps = Steps(out / "steps.json", out / subject, of, apart=("scripts",))
-    count = len(SECOND) + 3
+    count = len(calls) + 3
 
     def call(c: Call, more: Sequence[str | Path] = ()) -> None:
         n = settings.n_threads
-        side = c.hemispheres and n > 1
+        side = implementation == "replica" and c.hemispheres and n > 1
         threads = ["-openmp", str(n // 2 if side else n), *(["-parallel"] if side else [])]
         words = ["-s", subject, "-no-v8", *threads, *more, *c.flags]
         _recon_all(words, out, home=home, settings=settings)
@@ -358,16 +396,19 @@ def reconstruct(
     mri = out / subject / "mri"
     todo = [(FIRST.what, first)]
     todo.append(("the pipeline's brain", lambda: put_brain(mri / "T1.mgz", brain, mri, settings)))
-    for c in SECOND:
+    for c in calls:
         more = (*again, *pial) if "-pial" in c.flags else again
         todo.append((c.what, lambda c=c, more=more: call(c, more)))
     todo.append(("the middle surface", lambda: _middle(out / subject, settings)))
     assert len(todo) == count
+    _average(home, out)
     for i, (what, step) in enumerate(todo, 1):
         steps.run(f"recon-all, {i} of {count}: {what}", step)
     average = out / "fsaverage"
     if average.is_symlink():  # recon-all's link to FreeSurfer's folder
         average.unlink()
+    elif average.is_dir():
+        shutil.rmtree(average)
     named = ("recon-all", "mris_expand")
     tools = tuple(port("freesurfer", name, settings)[1] for name in named)
     return replace(surfaces.reconstruction(out / subject), tools=tools)
@@ -480,12 +521,16 @@ def _middle(folder: Path, settings: Settings) -> None:
     beside.rmdir()
 
 
-def _stamp(home: Path) -> str:
-    """Which FreeSurfer the atlases are of."""
-    try:
-        return (home / "build-stamp.txt").read_text(encoding="utf-8").strip()
-    except OSError:
-        return ""
+def _average(home: Path, out: Path) -> None:
+    """On Windows, where not every account may make the link that ``recon-all`` lays to the average participant: the files that are read
+    there, copied beside the participant."""
+    if os.name != "nt":
+        return
+    for name in _table():
+        if name.startswith("subjects/fsaverage/"):
+            to = out / Path(name).relative_to("subjects")
+            to.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(home / name, to)
 
 
 def _stopped(folder: Path) -> None:
@@ -493,7 +538,8 @@ def _stopped(folder: Path) -> None:
     :class:`.work.Busy` when it runs still (its larmorprepx was killed, and the program was not)."""
     for mark in (folder / "scripts").glob("IsRunning*"):
         found = re.search(r"PROCESSID\s+(\d+)", mark.read_text(encoding="utf-8", errors="replace"))
-        if found and _runs(int(found[1])):
+        # (the clean room runs in this process: a mark with its number is of a call of it that failed)
+        if found and int(found[1]) != os.getpid() and _runs(int(found[1])):
             raise Busy(
                 f"recon-all (process {found[1]}) works in {folder} still: wait until it ends, or stop it "
                 f"(if that process is another program, delete {mark})"

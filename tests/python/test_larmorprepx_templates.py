@@ -132,11 +132,3 @@ def test_the_table_has_what_the_runs_read(ours: Templates, monkeypatch) -> None:
     assert asked["templateflow"] == set(_table())
     assert asked["surface"] == set(_fetch.known("surface"))
     assert ours._client.asked == []
-
-
-def test_the_table_has_what_recon_all_reads() -> None:
-    """FreeSurfer's files that larmorprepx looks for before it reconstructs a cortex come with ``larmorx fetch freesurfer``."""
-    from larmorx.pipelines.larmorprepx.reconall import ATLASES
-
-    known = {path for row in _core.assets_table() if row[1] == "freesurfer" for path, *_ in row[7]}
-    assert set(ATLASES) <= known

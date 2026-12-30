@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import dataclasses
 import gzip
+import hashlib
 import json
 import os
 import subprocess
@@ -18,7 +19,7 @@ import numpy as np
 import pytest
 
 import larmorx as lx
-from larmorx import _replica
+from larmorx import _fetch, _replica
 from larmorx.image import Image
 from larmorx.io.mgh import read_mgh, write_mgh
 from larmorx.pipelines.larmorprepx import cli, reconall, run, surfaces
@@ -28,6 +29,7 @@ from larmorx.pipelines.larmorprepx.tools import MissingToolError, Tool
 from larmorx.pipelines.larmorprepx.work import Busy, Steps, Work, alone, stage
 
 FIX = Settings(implementation="replica", n_threads=4)
+CLEAN = dataclasses.replace(FIX, implementation="clean-room")
 REPRODUCE = dataclasses.replace(FIX, upstream_defects="reproduce", versions=FMRIPREP_25_2_6)
 
 
@@ -236,13 +238,18 @@ def test_what_the_voxels_ask_for(tmp_path, size, n, fine, wide):
 # -- recon-all --------------------------------------------------------------------------------------
 
 
+#: Some of the files that recon-all reads, and what they hold here.
+READ = ("SubCorticalMassLUT.txt", "average/atlas.gca", "subjects/fsaverage/label/lh.V1.label")
+
+
 @pytest.fixture
 def home(tmp_path, monkeypatch) -> Path:
-    """A folder with the names of FreeSurfer's atlases."""
-    folder = tmp_path / "freesurfer"
-    for name in reconall.ATLASES:
-        _put(folder / name, "")
-    _put(folder / "build-stamp.txt", "freesurfer-8.2.0\n")
+    """An installed FreeSurfer, with the files that are read there."""
+    folder, table = tmp_path / "freesurfer", {}
+    for name in READ:
+        _put(folder / name, name)
+        table[name] = (len(name), hashlib.sha256(name.encode()).hexdigest())
+    monkeypatch.setattr(reconall, "_table", lambda: table)
     monkeypatch.setenv("FREESURFER_HOME", str(folder))
     monkeypatch.setattr(_replica, "search_dirs", lambda: [str(tmp_path / "scripts")])
     program = tmp_path / "scripts" / ("larmorx.exe" if os.name == "nt" else "larmorx")
@@ -255,9 +262,9 @@ class Program:
     """A stand-in for ``recon-all``: every call is noted, and writes files of FreeSurfer's names. ``stop``: the flag of the call that
     fails after it has begun."""
 
-    def __init__(self) -> None:
+    def __init__(self, implementation: str = "replica") -> None:
         self.calls: list[tuple[list[str], dict]] = []
-        self.stop = ""
+        self.stop, self.implementation = "", implementation
 
     def __call__(self, said, subjects_dir, *, home, settings):
         words: dict = {"-parallel": False}
@@ -270,7 +277,7 @@ class Program:
             else:
                 flags.append(word)
         self.calls.append((flags, words))
-        assert words["-no-v8"] and home.is_dir() and settings.implementation == "replica"
+        assert words["-no-v8"] and home.is_dir()
         images, folder = words.get("-i"), Path(subjects_dir) / words["-s"]
         if images and folder.exists():
             raise RuntimeError("you are trying to re-run an existing subject")
@@ -285,7 +292,11 @@ class Program:
         if images:
             assert words["-autorecon1"] is True
             _head(folder / "mri")
-            (Path(subjects_dir) / "fsaverage").symlink_to(folder) if os.name != "nt" else None
+            average = Path(subjects_dir) / "fsaverage"
+            if os.name == "nt":  # recon-all could not make the link, and finds the files
+                assert (average / "label/lh.V1.label").is_file()
+            else:
+                average.symlink_to(folder)
         if "-segstats" in flags:
             for name in surfaces.VOLUMES:
                 if name not in ("mri/T1.mgz", "mri/brainmask.mgz"):
@@ -297,21 +308,25 @@ class Program:
         (scripts / "IsRunning.lh+rh").unlink()
 
 
-@pytest.fixture
-def program(monkeypatch, home) -> Program:
-    made = Program()
+def _program(monkeypatch, implementation: str) -> Program:
+    made = Program(implementation)
 
     def middle(found, h, out, settings):
         _put(out / f"{h}.midthickness", "middle")
         return out / f"{h}.midthickness", None
 
     def port(family, name, settings):
-        return "replica", Tool(name, "replica", "larmorx-freesurfer", "1")
+        return implementation, Tool(name, implementation, "package", "1")
 
     monkeypatch.setattr(reconall, "_recon_all", made)
     monkeypatch.setattr(surfaces, "_middle", middle)
     monkeypatch.setattr(reconall, "port", port)
     return made
+
+
+@pytest.fixture
+def program(monkeypatch, home) -> Program:
+    return _program(monkeypatch, "replica")
 
 
 def _images(folder: Path, size: tuple[float, float, float] = (1.0, 1.5, 1.25)) -> tuple[Path, Path]:
@@ -333,7 +348,7 @@ def test_the_reconstruction(tmp_path, program):
         assert (words["-parallel"], words["-openmp"]) == ((True, "2") if side else (False, "4")), flags  # fmt: skip
     assert made.folder.name == "sub-01" and "surf/lh.midthickness" in made.files
     assert (made.folder / "mri/brainmask.mgz").is_file()
-    assert not (made.folder.parent / "fsaverage").is_symlink()
+    assert not (made.folder.parent / "fsaverage").exists()
     one = Work(tmp_path / "one")
     program.calls.clear()
     one.run(reconall.reconstruct, t1w, brain, subject="sub-01", settings=dataclasses.replace(FIX, n_threads=1))  # fmt: skip
@@ -341,6 +356,28 @@ def test_the_reconstruction(tmp_path, program):
     assert one.key(reconall.reconstruct, (t1w,), {"settings": FIX}) == work.key(
         reconall.reconstruct, (t1w,), {"settings": dataclasses.replace(FIX, n_threads=1)}
     )
+
+
+def test_the_reconstruction_by_the_clean_room(tmp_path, home, monkeypatch):
+    """The same steps in two calls, each with all of the threads: recon-all's clean room knows itself what can go side by side."""
+    program = _program(monkeypatch, "clean-room")
+    t1w, brain = _images(tmp_path / "in")
+    made = Work(tmp_path / "work").run(
+        reconall.reconstruct, t1w, brain, subject="sub-01", settings=FIX
+    )
+    first, *second = program.calls
+    assert first[0] == ["-noskullstrip", "-noT2pial", "-noFLAIRpial"] and len(second) == 2
+    assert [f for flags, _ in second for f in flags] == [f for c in reconall.SECOND for f in c.flags]  # fmt: skip
+    assert second[0][0] == ["-gcareg", "-canorm", "-careg"]
+    assert {(w["-parallel"], w["-openmp"]) for _, w in program.calls} == {(False, "4")}
+    assert made.tools[0].port == "clean-room"
+    assert not (made.folder.parent / "fsaverage").exists()
+    # nothing of the replica's is asked for
+    monkeypatch.setattr(_replica, "search_dirs", lambda: [])
+    monkeypatch.setattr(_replica, "find", lambda family, name: None)
+    monkeypatch.setenv("PATH", str(tmp_path / "nothing"))
+    assert reconall.atlases(FIX, contrast=True) == home
+    assert reconall.memory(FIX) < 3
 
 
 def test_a_reconstruction_that_was_stopped(tmp_path, program):
@@ -366,9 +403,13 @@ def test_a_reconstruction_that_was_stopped(tmp_path, program):
     with pytest.raises(RuntimeError):
         Work(tmp_path / "other").run(reconall.reconstruct, t1w, brain, subject="s", settings=FIX)
     (folder,) = (tmp_path / "other").glob("reconall-*")
-    _put(folder / "s/scripts/IsRunning.lh+rh", f"PROCESSID {os.getpid()}\n")
-    with pytest.raises(Busy, match=f"process {os.getpid()}"):
+    _put(folder / "s/scripts/IsRunning.lh+rh", f"PROCESSID {os.getppid()}\n")
+    with pytest.raises(Busy, match=f"process {os.getppid()}"):
         Work(tmp_path / "other").run(reconall.reconstruct, t1w, brain, subject="s", settings=FIX)
+    # (the mark of a call that failed in this process is none)
+    _put(folder / "s/scripts/IsRunning.lh+rh", f"PROCESSID {os.getpid()}\n")
+    program.stop = ""
+    Work(tmp_path / "other").run(reconall.reconstruct, t1w, brain, subject="s", settings=FIX)
 
 
 @pytest.mark.parametrize("settings", [FIX, REPRODUCE])
@@ -425,8 +466,8 @@ def test_a_second_contrast(tmp_path, program, monkeypatch):
     # the program that recon-all's replica starts for it
     monkeypatch.setattr(_replica, "find", lambda family, name: None)
     with pytest.raises(MissingToolError, match="starts tkregister2_cmdl, which is not installed"):
-        reconall.atlases(True)
-    assert reconall.atlases()
+        reconall.atlases(FIX, contrast=True)
+    assert reconall.atlases(FIX)
 
 
 def test_the_folder_of_freesurfer(tmp_path, program, caplog):
@@ -439,7 +480,7 @@ def test_the_folder_of_freesurfer(tmp_path, program, caplog):
     assert record["Tools"][0] == {
         "name": "recon-all",
         "port": "replica",
-        "package": "larmorx-freesurfer",
+        "package": "package",
         "version": "1",
     }
     assert [t.name for t in made.tools] == ["recon-all", "mris_expand"]
@@ -471,28 +512,36 @@ def _request(*words: str) -> run.Request:
 
 
 def test_words_about_the_reconstruction(tmp_path):
-    made = _request("--fs-reconall", "--cifti-output")
+    """fMRIPrep's words: a reconstruction by default."""
+    made = _request("--cifti-output")
     assert made.reconstruct and made.submillimetre
     assert made.reconstructions == Path("o").absolute() / "sourcedata/freesurfer"
-    made = _request("--fs-reconall", "--fs-subjects-dir", str(tmp_path / "new"), "--no-submm-recon")
-    assert made.reconstructions == tmp_path / "new" and not made.submillimetre
-    made = _request("--fs-reconall", "--fs-no-reconall")
+    assert _request("--fs-reconall").reconstruct  # (said before it was the default)
+    made = _request("--fs-subjects-dir", str(tmp_path / "new"), "--no-submm-recon")
+    assert made.reconstruct and made.reconstructions == tmp_path / "new" and not made.submillimetre
+    made = _request("--fs-no-reconall", "--fs-subjects-dir", str(tmp_path))
     assert not made.reconstruct and made.reconstructions is None
-    assert not _request("--fs-subjects-dir", str(tmp_path)).reconstruct
+    with pytest.raises(ValueError, match="not both"):
+        _request("--fs-reconall", "--fs-no-reconall")
+    # finished ones alone
+    made = _request("--fs-subjects-dir", str(tmp_path), "--fs-no-resume")
+    assert not made.reconstruct and made.reconstructions == tmp_path
+    with pytest.raises(ValueError, match="there is no folder"):
+        _request("--fs-subjects-dir", str(tmp_path / "none"), "--fs-no-resume")
     # the images of other contrasts, and what a functional run is laid on first
-    assert _request("--fs-reconall").contrasts == ("t2w", "flair")
-    assert _request("--fs-reconall", "--ignore", "t2w").contrasts == ("flair",)
-    assert _request("--fs-reconall", "--bold2anat-init", "header").functional.start == "header"
-    with pytest.raises(ValueError, match="needs the cortex' surfaces"):
-        _request("--bold2anat-init", "header")
+    assert _request().contrasts == ("t2w", "flair")
+    assert _request("--ignore", "t2w").contrasts == ("flair",)
+    assert _request("--bold2anat-init", "header").functional.start == "header"
+    with pytest.raises(ValueError, match="--fs-no-reconall leaves them out"):
+        _request("--bold2anat-init", "header", "--fs-no-reconall")
     with pytest.raises(ValueError, match="no-bbr leaves it out"):
-        _request("--fs-reconall", "--bold2anat-init", "header", "--force", "no-bbr")
-    r, group = _request("--fs-reconall", "--ignore", "flair"), Group("01", None, {"t2w": ("a",), "flair": ("b",)})  # fmt: skip
+        _request("--bold2anat-init", "header", "--force", "no-bbr")
+    r, group = _request("--ignore", "flair"), Group("01", None, {"t2w": ("a",), "flair": ("b",)})
     assert run._contrasts(r, group) == (("a",), ())
 
 
 def test_what_is_made_and_what_is_used(tmp_path, caplog):
-    r = _request("--fs-reconall", "--fs-subjects-dir", str(tmp_path))
+    r = _request("--fs-subjects-dir", str(tmp_path))
     group = Group("01", None, {"t1w": []})
     place = tmp_path / "sub-01"
     assert run._reconstruction(r, tmp_path, group) == reconall.ToMake(place)
@@ -514,24 +563,56 @@ def test_what_is_made_and_what_is_used(tmp_path, caplog):
     # finished, by larmorprepx: whether of the same images is seen when they are there
     _put(place / reconall.RECORD, '{"MadeOf": "k", "Tools": []}')
     assert run._reconstruction(r, tmp_path, group) == reconall.ToMake(place)
-    only = _request("--fs-subjects-dir", str(tmp_path))
+    only = _request("--fs-subjects-dir", str(tmp_path), "--fs-no-resume")
     assert isinstance(run._reconstruction(only, tmp_path, group), surfaces.Reconstruction)
 
 
-def test_freesurfers_atlases(home, monkeypatch, tmp_path):
-    assert reconall.atlases() == home
-    (home / "average/RB_all_2020-01-02.gca").unlink()
+def test_freesurfers_files(home, monkeypatch, tmp_path, caplog):
+    """An installed FreeSurfer's when they are 8.2.0's, else larmorx's own copies: the same everywhere."""
+    asked, cache = [], tmp_path / "cache"
+
+    def fetch(names, *, say):
+        asked.append(names)
+        return {"freesurfer-atlases": cache, "freesurfer-fsaverage": cache}
+
+    monkeypatch.setattr(_fetch, "fetch_sets", fetch)
+    assert reconall.atlases(CLEAN) == home and asked == []
+    _put(home / "average/atlas.gca", "average/atlas.GCA")  # of another release, as long
     (home / "SubCorticalMassLUT.txt").unlink()
-    with pytest.raises(MissingToolError, match=r"lacks SubCorticalMassLUT\.txt and 1 more files"):
-        reconall.atlases()
-    # the program of ours that recon-all starts: beside Python, whatever the PATH says
+    with caplog.at_level("INFO", logger="larmorx.larmorprepx"):
+        assert reconall.atlases(CLEAN) == cache and asked == [["freesurfer"]]
+    assert "FREESURFER_HOME lacks SubCorticalMassLUT.txt and 1 more files" in caplog.text
+    monkeypatch.delenv("FREESURFER_HOME")
+    assert reconall.atlases(CLEAN) == cache
+
+    def no(names, *, say):
+        raise _fetch.FetchError("no network: save it")
+
+    monkeypatch.setattr(_fetch, "fetch_sets", no)
+    with pytest.raises(MissingToolError, match=r"no network: save it\n.*--fs-no-reconall"):
+        reconall.atlases(CLEAN)
+
+
+def test_the_program_that_the_replica_starts(home, program, monkeypatch, tmp_path):
+    """larmorx's own: beside Python, whatever the PATH says."""
     monkeypatch.setenv("PATH", str(tmp_path / "nothing"))
     assert Path(reconall._larmorx()).parent == tmp_path / "scripts"
     monkeypatch.setattr(_replica, "search_dirs", lambda: [])
     with pytest.raises(MissingToolError, match="starts the program larmorx"):
-        reconall.atlases()
+        reconall.atlases(FIX)
     monkeypatch.setenv("PATH", str(tmp_path / "scripts"))
     assert Path(reconall._larmorx()).parent == tmp_path / "scripts"
-    monkeypatch.delenv("FREESURFER_HOME")
-    with pytest.raises(MissingToolError, match="set FREESURFER_HOME"):
-        reconall.atlases()
+
+
+def test_the_table_of_freesurfers_files():
+    """What recon-all was seen to read is in larmorx's table of the files from outside."""
+    table, sides = reconall._table(), ("lh", "rh")
+    areas = ("BA1", "BA44", "V1", "MT", "entorhinal", "perirhinal")
+    seen = {"SubCorticalMassLUT.txt", "WMParcStatsLUT.txt", "ASegStatsLUT.txt", "average/RB_all_2020-01-02.gca"}  # fmt: skip
+    for h in sides:
+        seen.add(f"average/{h}.folding.atlas.acfb40.noaparc.i12.2016-08-02.tif")
+        seen |= {f"average/{h}.{a}aparc.atlas.acfb40.noaparc.i12.2016-08-02.gcs" for a in ("DK", "CD", "DKT")}  # fmt: skip
+        seen |= {f"subjects/fsaverage/surf/{h}.{s}" for s in ("white", "sphere.reg")}
+        seen |= {f"subjects/fsaverage/label/{h}.{a}_exvivo{e}.label" for a in areas for e in ("", ".thresh")}  # fmt: skip
+    assert seen <= set(table) and len(table) > 100
+    assert reconall._version() == reconall._version() and len(reconall._version()) == 16

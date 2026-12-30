@@ -893,7 +893,6 @@ new -s sub -no-v8 -motioncor -waitfor T1.nii -dontrun
 new -s sub -no-v8 -motioncor -notify n.txt
 new -s sub -no-v8 -motioncor -done d.txt
 new -s sub -no-v8 -motioncor -onlyversions
-new -s sub -no-v8 -all -restart r -dontrun
 new -version
 new -s sub -no-v8 -all -washu_mprage
 new -s sub -no-v8 -all -gca-dir /nothere
@@ -1467,3 +1466,39 @@ done -s sub -no-v8 -nopialsurfs -dontrun
 done -s sub -no-v8 -nowhitesurfs -dontrun
 done -s sub -no-v8 -nuintensitycor-nomask -dontrun
 done -s sub -no-v8 -version-check -dontrun
+## restart: The state after the labels in a file (-restart)
+new -s sub -no-v8 -all -restart <SD>/r.tar
+new -s sub -no-v8 -all -restart <SD>/r.tar -- -s sub -no-v8 -all -restart <SD>/r.tar
+new -s sub -no-v8 -all -restart r.tar
+new -s sub -no-v8 -all -restart <SD>/r.tar -dontrun
+new -s sub -no-v8 -motioncor -restart <SD>/r.tar
+new -s sub -no-v8 -all -restart
+done+new/r.tar -s sub -no-v8 -all -restart <SD>/r.tar -dontrun
+done -s sub -no-v8 -calabel -restart <SD>/r.tar -- -s sub -no-v8 -segstats -restart <SD>/r.tar
+done -s sub -no-v8 -calabel -restart <SD>/r.tar -- -s sub -no-v8 -parcstats -restart <SD>/r.tar
+done -s sub -no-v8 -calabel -restart <SD>/r.tar -- -s sub -no-v8 -wmparc -restart <SD>/r.tar
+done -s sub -no-v8 -calabel -restart <SD>/r.tar -- -s sub -no-v8 -autorecon2 -restart <SD>/r.tar
+done -s sub -no-v8 -calabel -restart <SD>/r.tar -- -s sub -no-v8 -autorecon1 -restart <SD>/r.tar
+done -s sub -no-v8 -calabel -restart <SD>/r.tar -- -s sub -no-v8 -parcstats2 -balabels -restart <SD>/r.tar
+done -s sub -no-v8 -calabel -restart <SD>/r.tar -- -s sub -no-v8 -aparc+aseg-stats -restart <SD>/r.tar
+done -s sub -no-v8 -calabel -restart r.tar -- -s sub -no-v8 -autorecon2 -restart r.tar -- -s sub -no-v8 -autorecon2 -restart sub/mri/r.tar
+done -s sub -no-v8 -calabel -restart nowhere/r.tar
+done -s sub -no-v8 -inflate1 -restart <SD>/r.tar
+done -s sub -no-v8 -calabel -restart <SD>/r.tar -- -s sub -no-v8 -smooth1 -restart <SD>/r.tar -dontrun
+done+new/r.tar -s sub -no-v8 -smooth1 -restart <SD>/r.tar
+done -s sub -no-v8 -calabel -restart <SD>/r.tar -- -s sub -no-v8 -smooth1 -restart <SD>/r.tar -T2 T2.nii -T2pial
+none -s neu -no-v8 -i T1.nii -autorecon1 -restart <SD>/r.tar
+done -s sub -no-v8 -segstats -dontrun
+done -s sub -no-v8 -all -segstats
+done+new/sub/r.tar -s sub -no-v8 -smooth1 -restart r.tar
+done -s sub -no-v8 -calabel -restart mri/r.tar -- -s sub -no-v8 -calabel -restart mri/r.tar
+new -s sub -no-v8 -autorecon1 -parallel -openmp 4 -restart <SD>/r.tar -- -s sub -no-v8 -autorecon2 -parallel -openmp 4 -restart <SD>/r.tar
+long -long t1 b -no-v8 -autorecon1 -autorecon2 -restart <SD>/r.tar -- -long t1 b -no-v8 -autorecon2 -restart <SD>/r.tar
+done -s sub -no-v8 -calabel -restart <SD>/r.tar -restart <SD>/x/r.tar
+done -s sub -no-v8 -show-edits -calabel -restart <SD>/r.tar -- -s sub -no-v8 -show-edits -smooth1 -restart <SD>/r.tar
+## motion: Several runs averaged by FSL's FLIRT
+two -s sub -no-v8 -motioncor -flirt-motioncor -dontrun
+two -s sub -no-v8 -flirt-motioncor -cubic -cm -dontrun
+two -s sub -no-v8 -flirt-motioncor -robust-motioncor -dontrun
+two -s sub -no-v8 -motioncor-flirt -hires -dontrun
+two -s sub -no-v8 -motioncor-flirt -nomotioncor -normalization -dontrun

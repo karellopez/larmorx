@@ -138,6 +138,8 @@ pub(crate) fn start<'a>(
         parameters,
         running: Vec::new(),
         later: std::cell::RefCell::default(),
+        restart: None,
+        restarted: false,
     };
     s.programs_there()?;
     let _ = std::fs::create_dir_all(path_of(&s.own));
@@ -195,8 +197,7 @@ pub(crate) fn lacking(p: &Process, args: &[Vec<u8>]) -> Option<String> {
     if let Some(text) = lacking_network(args) {
         return Some(text);
     }
-    let restart = args.iter().any(|a| a == b"-restart");
-    restart.then(|| "recon-all -restart, a flag of FreeSurfer's developers, is not there: without it a call goes on where the last one stopped (-autorecon2, -autorecon3, single steps)".to_owned())
+    None
 }
 
 /// The options that the subjects' folder gives every call: the `recon-all` line of its `global-expert-options.txt`.
@@ -575,6 +576,11 @@ impl Stage<'_> {
         let fields = steps.has(Step::Subfields);
         let stripped = steps.has(Step::SkullStrip);
         let asked = [
+            (
+                o.flirt && steps.has(Step::MotionCor) && o.inputs.len().max(self.runs().len()) > 1,
+                "-flirt-motioncor",
+                "mri_motion_correct.fsl",
+            ),
             (steps.has(Step::Deface), "-deface", "mri_deface"),
             (
                 o.mritotal && steps.has(Step::Talairach),

@@ -5681,6 +5681,12 @@ defects! {
         "recon-all with one hemisphere and then the other in a call (-hemi lh -autorecon-hemi rh): the surface steps run the last one, mri_ca_label, mri_em_register, seg2cc and mri_relabel_hypointensities get both flags (-lh -rh); corrected: the last one's alone";
     FS_2454 = "FS-2454", "FreeSurfer", true,
         "recon-all -sbatch names the text of the job by the year, the month, the hour and the minute (sbatch.<name>.2026.12.10.44) and leaves the day out: a subject given to the queue again at the same minute of another day of the month writes over its first text; corrected: with the day";
+    FS_2455 = "FS-2455", "FreeSurfer", true,
+        "recon-all -restart <file> puts the folder of the last step before the corpus callosum into its file: with no step of the volumes in the call that is the whole subject, which the next call unpacks into the subject's mri; corrected: the folder mri";
+    FS_2456 = "FS-2456", "FreeSurfer", true,
+        "recon-all -restart <file> that goes on from its file ends at the first table of mri_segstats (-wmparc, -segstats, -aparc+aseg-stats, so -all) with the shell's 'synthsegtiv: Undefined variable.', status 1, and leaves IsRunning behind; corrected: the tables are made";
+    FS_2457 = "FS-2457", "FreeSurfer", true,
+        "recon-all -restart <file> with -dontrun writes or unpacks the file for real, and a file that is no archive is passed over: the run goes on with what lies in the folder and ends with status 0; corrected: nothing is written with -dontrun, and a file that cannot be read is an error";
     FS_2462 = "FS-2462", "FreeSurfer", true,
         "mris_convert --combinesurfs to a FreeSurfer surface file writes the old quadrangle format, which loses faces when it is read again (7,669 of 10,240 of two surfaces come back); corrected: the triangle file, as every other output of this program";
     FS_2467 = "FS-2467", "FreeSurfer", true,

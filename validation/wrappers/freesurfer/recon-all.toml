@@ -88,6 +88,12 @@ changed in the same way (0.42 to 0.64 and 0.18 to 0.20 mm; 0.20 mm). The table:
 `validation/investigations/freesurfer-cleanroom-recon-all/README.md`.
 
 **Refused**, before anything is written: FreeSurfer 8's own stream and its networks (`implementation="replica"` runs them with your own FreeSurfer), and the
-flags whose programs have no clean room yet (`-deface`, `-gcut`, `-multistrip`, `-rmneck`, `-use-mritotal`, `-high-myelin`, `-conf2hires`, `-lgi`, `-label-v1`,
+flags whose programs have no clean room yet (`-flirt-motioncor` with several images, `-deface`, `-gcut`, `-multistrip`, `-rmneck`, `-use-mritotal`, `-high-myelin`, `-conf2hires`, `-lgi`, `-label-v1`,
 `-label-exvivo-ec-avg`, `-stopmask-scm`, `-subfields`); each message names the program. A subject cannot be named `.` or `..` (FreeSurfer makes a subject's
-folders in `SUBJECTS_DIR` itself or above it, FS-2450). `-mail` and `-sbatch` do nothing here but say so."""
+folders in `SUBJECTS_DIR` itself or above it, FS-2450). `-mail` does nothing here but say so.
+
+**On a cluster**: `-sbatch <partition>` gives the call to SLURM (`sbatch`, with the account of `-sbatch-account` or `FS_SBATCH_ACCOUNT` and as many processors as the call has
+threads) and ends; the job is this larmorx's own command, as the printed line says. `sbatch` itself has to be there; what the job prints goes to `<subjects>/sbatch/`.
+
+**`-restart <file>`** is not needed to go on after a run that stopped (a call with the steps that are left does that): it keeps the folder `mri` as it is after the atlas'
+labels, and a second call with the same file begins from there, to try the later steps again and again (a `tar` file, the same as FreeSurfer's)."""

@@ -211,6 +211,8 @@ pub(crate) const ON: &[(&str, &[Step])] = &[
     ("pial-noaparc", &[Pial]),
     ("pial_noaparc", &[Pial]),
     ("robust-motioncor", &[MotionCor]),
+    ("flirt-motioncor", &[MotionCor]),
+    ("motioncor-flirt", &[MotionCor]),
     ("motioncor-robust", &[MotionCor]),
     ("subfields", &[Subfields]),
 ];

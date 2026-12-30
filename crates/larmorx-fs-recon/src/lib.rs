@@ -9,6 +9,7 @@
 //! (`validation/investigations/freesurfer-cleanroom-recon-all/`).
 #![forbid(unsafe_code)]
 
+mod archive;
 mod batch;
 mod engine;
 mod files;
@@ -18,6 +19,7 @@ mod options;
 mod place;
 mod programs;
 mod records;
+mod restart;
 mod stage;
 mod start;
 mod steps;

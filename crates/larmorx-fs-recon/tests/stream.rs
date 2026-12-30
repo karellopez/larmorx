@@ -299,6 +299,52 @@ fn new_control_points_make_the_brain_again() {
 }
 
 #[test]
+fn a_run_goes_on_from_its_file() {
+    let folder = Folder::new("file");
+    std::fs::create_dir_all(folder.at("surf")).unwrap();
+    for h in ["lh", "rh"] {
+        std::fs::write(folder.at(&format!("surf/{h}.orig.nofix")), b"surface\n").unwrap();
+    }
+    let file = folder.0.join("subjects/state.tar");
+    let words = format!(
+        "-s s -no-v8 -autorecon1 -careg -canorm -gcareg -smooth1 -restart {}",
+        file.display()
+    );
+    let (status, said, first) = run(&folder, &words, UpstreamDefects::Fix, None);
+    assert_eq!(status, 0, "{said}");
+    assert!(said.contains("Create Restart File "), "{said}");
+    let norm = std::fs::read(folder.at("mri/norm.mgz")).unwrap();
+    // (what lies there is put back as it was after the labels)
+    std::fs::write(folder.at("mri/norm.mgz"), b"spoilt\n").unwrap();
+    std::fs::remove_file(folder.at("mri/transforms/talairach.lta")).unwrap();
+    let words = format!("{words} -segstats");
+    let (status, said, second) = run(&folder, &words, UpstreamDefects::Fix, None);
+    assert_eq!(status, 0, "{said}");
+    assert_eq!(std::fs::read(folder.at("mri/norm.mgz")).unwrap(), norm);
+    assert!(folder.at("mri/transforms/talairach.lta").exists());
+    let ran = |calls: &[String], program: &str| calls.iter().any(|c| c.starts_with(program));
+    assert!(ran(&first, "mri_ca_register") && !ran(&second, "mri_ca_register"));
+    assert!(ran(&second, "mris_smooth") && ran(&second, "mri_segstats"));
+    // FreeSurfer's ends at the tables; a dry call and a file that is no archive
+    let (status, said, third) = run(&folder, &words, UpstreamDefects::Reproduce, None);
+    assert_eq!(status, 1, "{said}");
+    assert!(ran(&third, "mris_smooth") && !ran(&third, "mri_segstats"));
+    std::fs::remove_file(folder.at("scripts/IsRunning.lh+rh")).unwrap();
+    std::fs::write(&file, b"no archive\n").unwrap();
+    let (status, said, fourth) = run(&folder, &words, UpstreamDefects::Fix, None);
+    assert_eq!((status, fourth.len()), (1, 0), "{said}");
+    assert!(said.contains("no archive"), "{said}");
+    std::fs::remove_file(&file).unwrap();
+    let (status, _, _) = run(
+        &folder,
+        &format!("{words} -dontrun"),
+        UpstreamDefects::Fix,
+        None,
+    );
+    assert_eq!((status, file.exists()), (0, false));
+}
+
+#[test]
 fn a_call_given_to_a_queue() {
     let folder = Folder::new("queue");
     let words = "-s s -no-v8 -all -openmp 3 -sbatch part";

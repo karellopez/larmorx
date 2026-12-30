@@ -300,6 +300,7 @@ impl Stage<'_> {
     }
 
     fn wmparc_table(&mut self) -> Result<(), Stop> {
+        self.restart_table()?;
         self.enter("");
         let etiv = self
             .there(self.at("mri/transforms/talairach.xfm"))
@@ -431,6 +432,7 @@ impl Stage<'_> {
         if self.o.steps.has(Step::SegStats) {
             self.title(LONG, "ASeg Stats");
             self.go("");
+            self.restart_table()?;
             let there = |s: &Stage, n: &str| s.there(s.at(n));
             let ribbon = there(self, "mri/ribbon.mgz");
             if !ribbon {
@@ -503,6 +505,7 @@ impl Stage<'_> {
         }
         if self.o.steps.has(Step::AparcAsegStats) {
             self.title(LONG, "AParcASeg Stats");
+            self.restart_table()?;
             let etiv = self
                 .there(self.at("mri/transforms/talairach.xfm"))
                 .then_some("--etiv");

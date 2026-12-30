@@ -25,6 +25,16 @@ const TAL: &str = "transforms/talairach.xfm";
 
 impl Stage<'_> {
     pub fn volumes(&mut self) -> Result<(), Stop> {
+        if !self.restarts() {
+            self.until_labels()?;
+        }
+        self.restart_place()?;
+        self.labels()?;
+        self.white_matter()
+    }
+
+    /// From the images to the atlas' labels.
+    fn until_labels(&mut self) -> Result<(), Stop> {
         if self.o.show_edits {
             self.show_edits()?;
         }
@@ -74,8 +84,7 @@ impl Stage<'_> {
         self.intensities()?;
         self.skull()?;
         self.atlas()?;
-        self.labels()?;
-        self.white_matter()
+        self.atlas_labels()
     }
 
     // ------------------------------------------------------------------ what a person edited
@@ -335,7 +344,7 @@ impl Stage<'_> {
     }
 
     /// The runs of a subject, by their names.
-    fn runs(&self) -> Vec<Vec<u8>> {
+    pub fn runs(&self) -> Vec<Vec<u8>> {
         let found = |folder: &str| -> Vec<Vec<u8>> {
             let place = self.at(folder);
             let names = std::fs::read_dir(path_of(&place))
@@ -413,6 +422,11 @@ impl Stage<'_> {
                 "--lta",
                 each(".lta")
             ];
+            let line = if self.o.flirt {
+                words!["mri_motion_correct.fsl", "-o", &raw, "-wild", &runs]
+            } else {
+                line
+            };
             self.say(To::OUT, format!("#{}", "-".repeat(47)));
             self.go("");
             self.step(&line)?;
@@ -1454,7 +1468,7 @@ impl Stage<'_> {
         Ok(())
     }
 
-    fn labels(&mut self) -> Result<(), Stop> {
+    fn atlas_labels(&mut self) -> Result<(), Stop> {
         let atlas = self.gca();
         if self.o.steps.has(Step::CaLabel) {
             self.title(CA, "SubCort Seg");
@@ -1500,6 +1514,11 @@ impl Stage<'_> {
                 }
             }
         }
+        Ok(())
+    }
+
+    /// The corpus callosum, and what a person changed.
+    fn labels(&mut self) -> Result<(), Stop> {
         if self.o.steps.has(Step::CcSeg) {
             self.title(CA, "CC Seg");
             let side = self.side_option();

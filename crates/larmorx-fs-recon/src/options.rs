@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! recon-all's arguments (`specs/recon-all.md` §2): read in order, a later one wins.
 
-use larmorx_core::defects::{FS_1809, FS_1817, FS_1820, FS_2451, FS_2452};
+use larmorx_core::defects::{FS_1809, FS_1817, FS_1818, FS_1820, FS_2451, FS_2452};
 use larmorx_fs_core::files::{last_separator, path_of};
 use larmorx_fs_core::{Process, Stop};
 
@@ -45,6 +45,7 @@ pub(crate) struct Options {
     pub is_running: bool,
     pub versions_only: bool,
     pub term: Line,
+    pub restart: Option<Vec<u8>>,
     // the queue of a cluster
     pub sbatch: Option<Vec<u8>>,
     pub sbatch_account: Option<Vec<u8>>,
@@ -94,6 +95,8 @@ pub(crate) struct Options {
     pub norm2: [Option<Vec<u8>>; 2],
     pub seed: bool,
     pub ca_points: bool,
+    /// `-flirt-motioncor`: several runs are averaged by FSL's FLIRT.
+    pub flirt: bool,
     /// `-usecontrolpoints`: the control points are used, there or not.
     pub points: bool,
     /// `-gcatrain-iter`: the atlas of the registration, and the name in its results.
@@ -274,6 +277,7 @@ impl Options {
             is_running: true,
             versions_only: false,
             term: Vec::new(),
+            restart: None,
             sbatch: None,
             sbatch_account: None,
             sbatch_name: None,
@@ -316,6 +320,7 @@ impl Options {
             norm2: [None, None],
             seed: true,
             ca_points: false,
+            flirt: false,
             points: false,
             trained: None,
             other_side: false,
@@ -403,6 +408,12 @@ impl Values<'_> {
         there(p, o, &name)
     }
 
+    /// A folder's name, whole by default: the script reads it from the folder of each step (FS-1818).
+    fn folder(&mut self, p: &mut Process, flag: &[u8]) -> Result<Vec<u8>, Stop> {
+        let name = self.one(p, flag)?;
+        Ok(from_here(p, name))
+    }
+
     fn two(&mut self, p: &mut Process, flag: &[u8]) -> Result<(Vec<u8>, Vec<u8>), Stop> {
         match (self.rest.next(), self.rest.next()) {
             (Some(a), Some(b)) => Ok((a.clone(), b.clone())),
@@ -450,6 +461,8 @@ pub(crate) fn parse(p: &mut Process, args: &[Vec<u8>]) -> Result<Options, Unread
         }
         match &flag[..] {
             b"-canorm-usecps" => o.ca_points = true,
+            b"-flirt-motioncor" | b"-motioncor-flirt" => o.flirt = true,
+            b"-robust-motioncor" | b"-motioncor-robust" => o.flirt = false,
             b"-nuintensitycor-3T" | b"-nuintensitycor-3t" => o.three_tesla = true,
             b"-fix-diag-only" => o.diagonal_only = true,
             b"-T2pial-only" | b"-autorecon3-T2pial" => o.t2pial = true,
@@ -803,7 +816,7 @@ fn valued(p: &mut Process, o: &mut Options, flag: &[u8], v: &mut Values) -> Resu
         b"-wsizemm" => o.window = v.one(p, flag)?,
         b"-gcareg-iters" => o.iterations = Some(v.one(p, flag)?),
         b"-gcareg-tol" => o.tol = Some(v.one(p, flag)?),
-        b"-avgcurvtifpath" => o.folds_folder = Some(v.one(p, flag)?),
+        b"-avgcurvtifpath" => o.folds_folder = Some(v.folder(p, flag)?),
         b"-avgcurvtif" => o.folds = Some(v.one(p, flag)?),
         b"-T2_max_inside" | b"-T2_min_inside" | b"-T2_min_outside" | b"-T2_max_outside"
         | b"-nsigma_below" | b"-nsigma_above" => {
@@ -818,6 +831,7 @@ fn valued(p: &mut Process, o: &mut Options, flag: &[u8], v: &mut Values) -> Resu
             let mask = v.one(p, flag)?;
             masked(p, &mask)?;
         }
+        b"-restart" => o.restart = Some(v.folder(p, flag)?),
         b"-sbatch" => o.sbatch = Some(v.one(p, flag)?),
         b"-sbatch-account" => o.sbatch_account = Some(v.one(p, flag)?),
         b"-sbatch-jobname" => o.sbatch_name = Some(v.one(p, flag)?),
@@ -862,9 +876,9 @@ fn valued(p: &mut Process, o: &mut Options, flag: &[u8], v: &mut Values) -> Resu
             let seed = v.three(p, flag)?;
             o.watershed.seeds.push(seed);
         }
-        b"-gca-dir" => o.atlas_folder = Some(v.one(p, flag)?),
+        b"-gca-dir" => o.atlas_folder = Some(v.folder(p, flag)?),
         b"-gcs" => o.cortex_atlas = Some(v.one(p, flag)?),
-        b"-gcs-dir" => o.cortex_folder = Some(v.one(p, flag)?),
+        b"-gcs-dir" => o.cortex_folder = Some(v.folder(p, flag)?),
         b"-twm" => {
             let name = v.one(p, flag)?;
             let full = there(p, o, &name)?;
@@ -1038,6 +1052,21 @@ fn runs(p: &Process, name: &[u8]) -> bool {
     }
     let list = p.env.get("PATH").map(path_of).unwrap_or_default();
     std::env::split_paths(&list).any(|d| d.join(&place).is_file())
+}
+
+/// A name that the script reads from the folder of each step: by default from the folder of the call (FS-1818).
+pub(crate) fn from_here(p: &mut Process, name: Vec<u8>) -> Vec<u8> {
+    if whole(&name) {
+        return name;
+    }
+    let reproduce = p.mode().reproduce();
+    let told = if reproduce {
+        "a relative name from every folder"
+    } else {
+        "from the folder of the call"
+    };
+    p.note(&FS_1818, told);
+    if reproduce { name } else { physical(&name) }
 }
 
 /// The whole name of a file that must be there.

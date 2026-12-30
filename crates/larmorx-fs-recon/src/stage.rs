@@ -90,6 +90,9 @@ pub(crate) struct Stage<'a> {
     /// The texts of `recon-config.yaml` and `unknown-args.txt`.
     pub parameters: [Option<Vec<u8>>; 2],
     pub later: std::cell::RefCell<Vec<u8>>,
+    /// The file of `-restart`, and whether the run goes on from it.
+    pub restart: Option<Vec<u8>>,
+    pub restarted: bool,
     /// What runs side by side.
     pub engine: Engine,
     /// The options of a person's own that programs got.
@@ -952,12 +955,20 @@ pub(crate) fn appended(name: &[u8]) -> std::io::Result<File> {
 
 /// A symbolic link; where the system has none for this account, a copy of the file (`whole`: where the link leads).
 #[cfg(unix)]
-fn linked(to: &std::path::Path, _whole: &[u8], place: &std::path::Path) -> std::io::Result<()> {
+pub(crate) fn linked(
+    to: &std::path::Path,
+    _whole: &[u8],
+    place: &std::path::Path,
+) -> std::io::Result<()> {
     std::os::unix::fs::symlink(to, place)
 }
 
 #[cfg(windows)]
-fn linked(to: &std::path::Path, whole: &[u8], place: &std::path::Path) -> std::io::Result<()> {
+pub(crate) fn linked(
+    to: &std::path::Path,
+    whole: &[u8],
+    place: &std::path::Path,
+) -> std::io::Result<()> {
     let real = place
         .parent()
         .map_or_else(|| to.to_path_buf(), |f| f.join(to));

@@ -14,6 +14,10 @@ Corrected by default (``upstream_defects="reproduce"`` gives fMRIPrep's result):
 - PIPE-109: the JSON file and the CIFTI file name the cortex' surfaces ``CIFTI_STRUCTURE_LEFT_CORTEX`` and
   ``..._RIGHT_CORTEX``; the structures of the format, and of the file's own rows, are ``CIFTI_STRUCTURE_CORTEX_LEFT`` and
   ``..._RIGHT``.
+- PIPE-115: for ``--cifti-output 170k`` the run is interpolated twice below the cortex, onto voxels of 1 mm and from these onto
+  the file's of 1.6 mm. Here it comes on the file's own grid at once.
+- PIPE-116: that file's volume space is described by an address, ``tpl-MNI152NLin6Asym_res-06_T1w.nii.gz``, where TemplateFlow never had
+  a file. The structures' own (``..._res-06_atlas-HCP_dseg.nii.gz``), which defines the grid, is named here.
 """
 
 from __future__ import annotations
@@ -26,6 +30,7 @@ from typing import Any
 import numpy as np
 
 from larmorx import _defects
+from larmorx.image import Image
 from larmorx.pipelines.larmorprepx import _cifti
 from larmorx.pipelines.larmorprepx._images import read, write_like
 from larmorx.pipelines.larmorprepx.settings import Settings
@@ -128,7 +133,8 @@ def on_grayordinates(
     out_dir: Path,
     settings: Settings,
 ) -> Grayordinates:
-    """``in_t1w``, ``in_mni``: the run's volumes in the T1w's space and in MNI152NLin6Asym at the file's voxel size.
+    """``in_t1w``, ``in_mni``: the run's volumes in the T1w's space and in MNI152NLin6Asym at the file's voxel size (as
+    :meth:`.templates.Templates.below_cortex` gives the grid; from another one they are interpolated once more).
     ``midthickness`` and ``on_fslr``: the middle surface with the participant's vertices and with fsLR's; ``sphere``: the
     participant's, on fsLR; ``cortex``: the vertices that are cortex; ``good_voxels``: only these voxels give their
     values to the surface."""
@@ -151,10 +157,16 @@ def on_grayordinates(
         part = parts[i]
         assert isinstance(part, _cifti.Cortex)
         columns.append(np.asarray(moved.data)[part.vertices].T)
-    volumes, affine = _left_first(read(in_mni))
-    labels, _ = _left_first(read(template.subcortex))
-    if labels.shape != volumes.shape[:3]:
-        raise ValueError(f"{in_mni} has the size {volumes.shape[:3]}, and {template.subcortex.name} {labels.shape}")  # fmt: skip
+    below, grid = read(in_mni), read(template.subcortex)
+    if np.asarray(below.data).shape[:3] != np.asarray(grid.data).shape:
+        below = _once_more(below, grid, settings)
+    if template.name == "170k":
+        detail = "the run is laid on the file's voxels of 1.6 mm at once (fMRIPrep: on voxels of 1 mm, and from these on the file's)"
+        if settings.reproduce:
+            detail = "the run is laid on voxels of 1 mm, and from these on the file's of 1.6 mm"
+        _defects.warn([("PIPE-115", "fMRIPrep init_bold_wf", settings.upstream_defects, detail)])
+    volumes, affine = _left_first(below)
+    labels, _ = _left_first(grid)
     backwards = labels.T  # so that the first axis runs fastest, as in the HCP's files
     for name, label in BELOW.items():
         k, j, i = np.nonzero(backwards == label)
@@ -170,6 +182,26 @@ def on_grayordinates(
         about,
     )
     return Grayordinates(path, about, (tool,))
+
+
+def _once_more(series: Any, grid: Any, settings: Settings) -> Image:
+    """nilearn's ``resample_to_img`` (cubic splines) for two grids whose axes are parallel: ``series`` on ``grid``."""
+    from larmorx.ndimage import affine_transform
+    from larmorx.transforms._linalg import matmul, scipy_inv
+
+    scipy, there = settings.versions.scipy, np.asarray(grid.affine, dtype=np.float64)
+    way = matmul(scipy_inv(np.asarray(series.affine, np.float64), scipy_version=scipy), there)
+    steps = np.diag(way[:3, :3])
+    if not np.array_equal(np.diag(steps), way[:3, :3]):
+        raise ValueError("the series' axes are not parallel to those of the structures below the cortex")  # fmt: skip
+    data = np.asanyarray(series.data)
+    out = np.zeros((*np.asarray(grid.data).shape, data.shape[3]), dtype=np.float32, order="F")
+    for t in range(data.shape[3]):
+        out[..., t] = affine_transform(
+            data[..., t], steps, way[:3, 3], out.shape[:3], np.float32, order=3,
+            scipy_version=scipy, **settings.tool,
+        )  # fmt: skip
+    return Image(out, there)
 
 
 def _left_first(image: Any) -> tuple[np.ndarray, np.ndarray]:
@@ -194,7 +226,13 @@ def _left_first(image: Any) -> tuple[np.ndarray, np.ndarray]:
 def _described(template: FsLR, settings: Settings) -> dict[str, Any]:
     surface = f"{_TEMPLATES}/tpl-fsLR/tpl-fsLR_den-{template.density}_hemi-%s_midthickness.surf.gii"
     resolution = template.subcortex.name.split("_res-")[-1].split("_")[0]
-    volume = f"{_TEMPLATES}/tpl-MNI152NLin6Asym/tpl-MNI152NLin6Asym_res-{resolution}_T1w.nii.gz"
+    what = "T1w"
+    if template.name == "170k":
+        detail = "the file's volume space is described by "
+        detail += "a file that TemplateFlow never had" if settings.reproduce else "the image of its structures (niworkflows: by a file that TemplateFlow never had)"  # fmt: skip
+        _defects.warn([("PIPE-116", "niworkflows GenerateCifti", settings.upstream_defects, detail)])  # fmt: skip
+        what = "T1w" if settings.reproduce else "atlas-HCP_dseg"
+    volume = f"{_TEMPLATES}/tpl-MNI152NLin6Asym/tpl-MNI152NLin6Asym_res-{resolution}_{what}.nii.gz"
     names = ("CORTEX_LEFT", "CORTEX_RIGHT")
     detail = "the surfaces' addresses stand under "
     if settings.reproduce:

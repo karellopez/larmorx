@@ -17,6 +17,7 @@ import argparse
 import logging
 import os
 import sys
+import tomllib
 from collections.abc import Sequence
 from pathlib import Path
 from typing import Any
@@ -59,10 +60,62 @@ NO_MEANING: dict[tuple[str, ...], int | str] = {
 NOT_THERE: dict[tuple[str, ...], int | str] = {
     ("-d", "--derivatives"): "+",
     ("--boilerplate-only", "--boilerplate_only"): 0,
-    ("--config-file",): 1,
     ("--debug",): "+",
     ("--aggregate-session-reports",): 1,
 }
+
+
+#: The fields of fMRIPrep's configuration file that have an option here. (The others say what its computer had, or mean nothing here.)
+CONFIG = {
+    "execution": {
+        "participant_label": "--participant-label", "session_label": "--session-label", "task_id": "--task-id",
+        "echo_idx": "--echo-idx", "output_spaces": "--output-spaces", "me_output_echos": "--me-output-echos", "sloppy": "--sloppy",
+    },
+    "workflow": {
+        "anat_only": "--anat-only", "bold2anat_dof": "--bold2anat-dof", "bold2anat_init": "--bold2anat-init",
+        "cifti_output": "--cifti-output", "dummy_scans": "--dummy-scans", "force_syn": "--force-syn",
+        "fallback_total_readout_time": "--fallback-total-readout-time", "fs_no_resume": "--fs-no-resume", "ignore": "--ignore",
+        "force": "--force", "level": "--level", "medial_surface_nan": "--medial-surface-nan",
+        "project_goodvoxels": "--project-goodvoxels", "regressors_all_comps": "--return-all-components",
+        "regressors_dvars_th": "--dvars-spike-threshold", "regressors_fd_th": "--fd-spike-threshold",
+        "skull_strip_template": "--skull-strip-template", "skull_strip_t1w": "--skull-strip-t1w",
+        "slice_time_ref": "--slice-time-ref", "subject_anatomical_reference": "--subject-anatomical-reference",
+        "use_syn_sdc": "--use-syn-sdc", "me_t2s_fit_method": "--me-t2s-fit-method",
+        # two words: when it is false
+        "run_reconall": ("", "--fs-no-reconall"), "hires": ("", "--no-submm-recon"), "run_msmsulc": ("", "--no-msm"),
+        "use_bbr": ("--force-bbr", "--force-no-bbr"),
+    },
+    "nipype": {"stop_on_first_crash": "--stop-on-first-crash"},
+    "seeds": {"master": "--random-seed"},
+}  # fmt: skip
+
+
+def config_words(path: Path) -> list[str]:
+    """The options that fMRIPrep's configuration file (``fmriprep.toml``, which it leaves in each participant's ``log`` folder) stands
+    for. ``ValueError`` for a file that is none."""
+    try:
+        said = tomllib.loads(path.read_text(encoding="utf-8"))
+    except (tomllib.TOMLDecodeError, UnicodeDecodeError) as exc:
+        raise ValueError(f"--config-file {path}: no TOML file ({exc})") from exc
+    if not any(isinstance(said.get(section), dict) for section in CONFIG):
+        raise ValueError(f"--config-file {path} is no configuration file of fMRIPrep's (no [workflow], no [execution])")  # fmt: skip
+    if (said.get("execution") or {}).get("bids_filters"):
+        raise ValueError(f"--config-file {path} chooses among the images (bids_filters): give that choice by --bids-filter-file")  # fmt: skip
+    words = []
+    for section, fields in CONFIG.items():
+        for name, option in fields.items():
+            value = (said.get(section) or {}).get(name)
+            if value is None or value == []:
+                continue
+            if isinstance(option, tuple):
+                words += [option[not value]] if option[not value] else []
+            elif isinstance(value, bool):
+                words += [option] if value else []
+            elif isinstance(value, list):
+                words += [option, *map(str, value)]
+            else:
+                words += [option, *(str(value).split() if name == "output_spaces" else [str(value)])]  # fmt: skip
+    return words
 
 
 class _Said(argparse.Action):
@@ -159,6 +212,11 @@ def build_parser() -> argparse.ArgumentParser:
     g.add_argument(
         "--bids-filter-file", type=Path, metavar="FILE",
         help='a JSON file that chooses among the images: {"t1w": {"acquisition": "highres"}}',
+    )  # fmt: skip
+    g.add_argument(
+        "--config-file", type=Path, metavar="FILE",
+        help="the choices of a run of fMRIPrep's: its fmriprep.toml (OUTPUT/sub-01/log/*/fmriprep.toml). What this command line says as well "
+        "goes before it; folders, processors and memory are not taken from it",
     )  # fmt: skip
     g.add_argument("-t", "--task-id", metavar="TASK", help="only this task's functional images")
     g.add_argument(
@@ -575,6 +633,16 @@ def main(argv: Sequence[str] | None = None) -> int:
         print(f"larmorprepx: a BIDS dataset in, fMRIPrep-compatible derivatives out. {SURFACES}. ({ROADMAP})", file=sys.stderr)  # fmt: skip
         return 2
     args = parser.parse_args(words)
+    from_file: list[str] = []
+    if args.config_file is not None:
+        try:
+            from_file = config_words(args.config_file)
+        except (OSError, ValueError) as exc:
+            parser.error(str(exc))
+        bare = ["dataset", "output", "participant"]
+        plain, chosen = (vars(parser.parse_args([*bare, *w])) for w in ([], from_file))
+        parser.set_defaults(**{k: v for k, v in chosen.items() if v != plain[k]})
+        args = parser.parse_args(words)
 
     log = logging.getLogger("larmorx.larmorprepx")
     screen = logging.StreamHandler(sys.stderr)
@@ -588,6 +656,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     log.setLevel(logging.DEBUG)
     log.propagate = False
     try:
+        if args.config_file is not None:
+            log.info("from %s: %s", args.config_file.name, " ".join(from_file))
         return _main(args, words, log)
     except KeyboardInterrupt:
         log.error("stopped: the same command goes on from the steps that are complete")

@@ -47,7 +47,6 @@ from larmorx.pipelines.larmorprepx.participants import (
 )
 from larmorx.pipelines.larmorprepx.settings import Settings
 from larmorx.pipelines.larmorprepx.templates import (
-    GRAYORDINATES,
     BoldTemplate,
     FsLR,
     Space,
@@ -395,7 +394,9 @@ def _spaces(r: Request) -> _Spaces:
         None
         if r.reconstructions is None
         else r.templates.fslr(r.cifti or "91k", folds=r.folds is not None),
-        None if r.cifti is None else r.templates.head(BELOW, int(GRAYORDINATES[r.cifti][3])),
+        None
+        if r.cifti is None
+        else r.templates.below_cortex(r.cifti, once=not r.settings.reproduce),
         _surfaces(r),
         _labels(r),
     )

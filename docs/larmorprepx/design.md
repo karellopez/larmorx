@@ -88,10 +88,10 @@ one-thread result; fMRIPrep ran ANTs on 4 to 8 threads, where ANTs' own result c
 
 ## The surface part, step by step
 
-With `--fs-reconall` larmorprepx reconstructs the cortex itself; with `--fs-subjects-dir FOLDER` the participants' finished FreeSurfer reconstructions (`FOLDER/sub-01`, ...) are used; with both, those that are missing there are
-made ("`recon-all` inside larmorprepx", below). The brain mask is then refined by FreeSurfer's before the tissues and the normalisation
-read it, and every functional run is registered on the cortex' boundary. Without `--fs-reconall` a participant whose reconstruction is missing or not finished is left out, with the files that are missing named. "Exact" as above; the numbers are in
-[comparison.md](comparison.md).
+Every participant's cortex is reconstructed, as in fMRIPrep (`--fs-no-reconall` leaves it out, and everything below with it): by larmorx's own `recon-all`, in
+`OUTPUT/sourcedata/freesurfer` or in the folder of `--fs-subjects-dir`, where a finished reconstruction, FreeSurfer's or fMRIPrep's, is used as it is ("`recon-all` inside larmorprepx", below). With `--fs-no-resume` none is made: the
+finished ones are used, and a participant without one is left out, with the files that are missing named. The brain mask is then refined by FreeSurfer's before the tissues and the normalisation read it, and every functional run is
+registered on the cortex' boundary. "Exact" as above; the numbers are in [comparison.md](comparison.md).
 
 | Step (fMRIPrep's node) | Its programs and settings | larmorprepx runs | Against fMRIPrep |
 |---|---|---|---|
@@ -127,10 +127,8 @@ The clean rooms, on every computer, whatever is installed (the user, 2026-12-24)
 `pip install "larmorx[prep]"` is enough. `--implementation replica` runs the exact replicas of the packages with their own licences
 (`larmorx-nc`, `larmorx-freesurfer`, `larmorx-gpl`). ANTs' tools, AFNI's and fMRIPrep's own steps have one port, in the main package.
 
-A program that has no clean room yet runs its replica and says so once. Without its package the pipeline stops before anything starts, and the
-message names what to install and which images ask for it. **The volume part has none left** since 2026-12-25: `mri_robust_template` (a
-participant with several T1w images) and `mri_coreg` (every BOLD run) have their clean rooms. **Neither has the surface part from a finished reconstruction on**, since 2026-12-28 (`mris_convert`, `mris_expand`): the whole command runs, CIFTI files included, with no other package
-installed. `recon-all` itself still runs as its replica (`larmorx-freesurfer`), until its clean room is there.
+A program that has no clean room yet would run its replica and say so once; without its package the pipeline stops before anything starts, and the message names what to install. **None is left**: the volume part's last came on 2026-12-25 (`mri_robust_template`,
+`mri_coreg`), the surface part's on 2026-12-28 (`mris_convert`, `mris_expand`), and `recon-all` itself on 2026-12-29. The whole command, reconstruction and CIFTI files included, runs with `pip install "larmorx[prep]"` alone: no other package, no FreeSurfer, no FSL.
 
 `--releases` is another choice: where fMRIPrep's own steps changed between releases, the newest is followed, and with `--upstream-defects reproduce` those inside fMRIPrep 25.2.6. `--releases fmriprep-25.2.6` follows
 these with the errors corrected. The one difference that is seen in the results is the field map from images of opposite phase encoding (sdcflows 2.17.1 and 2.15.1: [comparison.md](comparison.md)).
@@ -169,15 +167,14 @@ larmorprepx BIDS_DIR OUTPUT_DIR participant [--participant-label 01 02] [--sessi
             [--echo-idx N] [--me-t2s-fit-method curvefit|loglin] [--me-output-echos]
             [--return-all-components] [--fd-spike-threshold 0.5] [--dvars-spike-threshold 1.5]
             [--subject-anatomical-reference first-lex|unbiased|sessionwise]
-            [--fs-reconall] [--fs-subjects-dir FOLDER] [--fs-no-reconall] [--no-submm-recon] [--cifti-output 91k|170k] [--project-goodvoxels] [--no-msm] [--fslr-distortion gentle|moderate] [--medial-surface-nan]
+            [--fs-subjects-dir FOLDER] [--fs-no-resume] [--fs-no-reconall] [--no-submm-recon] [--cifti-output 91k|170k] [--project-goodvoxels] [--no-msm] [--fslr-distortion gentle|moderate] [--medial-surface-nan]
             [--skull-strip-t1w force|skip|auto] [--skull-strip-template OASIS30ANTs] [--random-seed N] [--sloppy]
             [--n-threads N] [--mem 16G] [--templates FOLDER] [--stop-on-first-crash] [-v] [--report-pilot] [--reports-only]
             [--implementation clean-room|replica] [--upstream-defects fix|reproduce] [--releases newest|fmriprep-25.2.6]
 ```
 
-Without `--fs-reconall` and `--fs-subjects-dir` every run is what fMRIPrep's is with `--fs-no-reconall`, the volume alone. (fMRIPrep runs `recon-all` unless it is told not to; larmorprepx will too, once `recon-all` runs without a package of another licence and without a
-FreeSurfer folder for its atlases.) `--cifti-output` needs the surfaces, and those among
-`--output-spaces` (`fsnative`, `fsaverage`, `fsaverage6`, `fsaverage5`, `fsaverage4`, `onavg:den-10k`, `fsLR:den-32k`) are left out without it, with a message. `--nprocs`, `--nthreads` and `--n-cpus` are `--n-threads`; `--omp-nthreads` is the most one tool may take.
+As in fMRIPrep, `recon-all` runs unless it is told not to; with `--fs-no-reconall` everything is processed in the volume alone. `--cifti-output` needs the surfaces, and those among
+`--output-spaces` (`fsnative`, `fsaverage`, `fsaverage6`, `fsaverage5`, `fsaverage4`, `onavg:den-10k`, `fsLR:den-32k`) are left out without them, with a message. `--nprocs`, `--nthreads` and `--n-cpus` are `--n-threads`; `--omp-nthreads` is the most one tool may take.
 Options of fMRIPrep's that make no sense here (`--notrack`, `--fs-license-file`, `--use-plugin`) are accepted and named in one line, so an
 existing command line runs. What does not exist yet (`--derivatives`, `--config-file`) is refused.
 

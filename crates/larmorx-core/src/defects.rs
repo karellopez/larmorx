@@ -511,6 +511,10 @@ defects! {
         "a head with voxels under 0.95 mm is given recon-all's -hires in its first call alone, so its first surfaces are not remeshed to triangles of 0.5 mm2 as that option asks (sMRIPrep 0.19.2)";
     PIPE_114 = "PIPE-114", "sMRIPrep init_anat_fit_wf", true,
         "the T2w image's way to the T1w, made of bbregister's to FreeSurfer's space and the head's from there, is multiplied in the wrong order (as PIPE-108's)";
+    PIPE_115 = "PIPE-115", "fMRIPrep init_bold_wf", true,
+        "--cifti-output 170k: below the cortex the functional images are interpolated twice, onto voxels of 1 mm in MNI152NLin6Asym and from these onto the CIFTI file's voxels of 1.6 mm";
+    PIPE_116 = "PIPE-116", "niworkflows GenerateCifti", true,
+        "--cifti-output 170k: the CIFTI file and its JSON file describe their volume space by an address where TemplateFlow never had a file (tpl-MNI152NLin6Asym_res-06_T1w.nii.gz)";
     PD_01 = "PD-01", "pandas read_csv", true,
         "the default float parser (precise_xstrtod) keeps at most 17 digit characters, the leading zeros of 0.00... included, accumulates them in a double and divides by one power of ten, so most values to_csv writes (their shortest repr, up to 17 significant digits) are read back as another double, one or more units in the last place off";
     PD_02 = "PD-02", "pandas to_json", true,

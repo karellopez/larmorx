@@ -247,9 +247,9 @@ class Target:
 
 @dataclass(frozen=True)
 class OnCortex:
-    """What a run's CIFTI file needs besides the participant's surfaces: ``template``: fsLR's files; ``mask``: the brain mask of
-    MNI152NLin6Asym at the file's voxel size, the grid of the structures below the cortex; ``to_template``: the way to it from the
-    T1w."""
+    """What a run's CIFTI file needs besides the participant's surfaces: ``template``: fsLR's files; ``mask``: an image in
+    MNI152NLin6Asym on whose grid the run is laid for the structures below the cortex (:meth:`.templates.Templates.below_cortex`);
+    ``to_template``: the way to it from the T1w."""
 
     template: FsLR
     mask: Path

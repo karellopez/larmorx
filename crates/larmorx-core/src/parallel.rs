@@ -37,6 +37,11 @@ pub fn at_most(limit: Option<usize>) {
     LIMIT.store(limit.unwrap_or(0), Ordering::Relaxed);
 }
 
+/// The limit that [`at_most`] set: this process is a part of a run that shares out a machine's threads and its memory.
+pub fn limit() -> Option<usize> {
+    Some(LIMIT.load(Ordering::Relaxed)).filter(|&n| n > 0)
+}
+
 thread_local! {
     /// What [`sharing`] set for what this thread starts; 0: no limit of its own.
     static SHARE: Cell<usize> = const { Cell::new(0) };
@@ -135,7 +140,7 @@ mod tests {
         assert_eq!(super::allowed(100_000), 100_000);
         at_most(Some(90_000));
         assert_eq!(super::allowed(100_000), 90_000);
-        assert_eq!(super::allowed(7), 7);
+        assert_eq!((super::allowed(7), limit()), (7, Some(90_000)));
         at_most(None);
         assert_eq!(super::allowed(100_000), 100_000);
         // (a thread's own, given back at the end)

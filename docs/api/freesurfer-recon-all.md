@@ -56,9 +56,15 @@ changed in the same way (0.42 to 0.64 and 0.18 to 0.20 mm; 0.20 mm). The table:
 `validation/investigations/freesurfer-cleanroom-recon-all/README.md`.
 
 **Refused**, before anything is written: FreeSurfer 8's own stream and its networks (`implementation="replica"` runs them with your own FreeSurfer), and the
-flags whose programs have no clean room yet (`-deface`, `-gcut`, `-multistrip`, `-rmneck`, `-use-mritotal`, `-high-myelin`, `-conf2hires`, `-lgi`, `-label-v1`,
+flags whose programs have no clean room yet (`-flirt-motioncor` with several images, `-deface`, `-gcut`, `-multistrip`, `-rmneck`, `-use-mritotal`, `-high-myelin`, `-conf2hires`, `-lgi`, `-label-v1`,
 `-label-exvivo-ec-avg`, `-stopmask-scm`, `-subfields`); each message names the program. A subject cannot be named `.` or `..` (FreeSurfer makes a subject's
-folders in `SUBJECTS_DIR` itself or above it, FS-2450). `-mail` and `-sbatch` do nothing here but say so.
+folders in `SUBJECTS_DIR` itself or above it, FS-2450). `-mail` does nothing here but say so.
+
+**On a cluster**: `-sbatch <partition>` gives the call to SLURM (`sbatch`, with the account of `-sbatch-account` or `FS_SBATCH_ACCOUNT` and as many processors as the call has
+threads) and ends; the job is this larmorx's own command, as the printed line says. `sbatch` itself has to be there; what the job prints goes to `<subjects>/sbatch/`.
+
+**`-restart <file>`** is not needed to go on after a run that stopped (a call with the steps that are left does that): it keeps the folder `mri` as it is after the atlas'
+labels, and a second call with the same file begins from there, to try the later steps again and again (a `tar` file, the same as FreeSurfer's).
 
 ## Python
 
@@ -178,5 +184,10 @@ What larmorx does about each, and FreeSurfer's behaviour with `upstream_defects=
 - **FS-2451**: recon-all parts every argument at its blanks and loses an empty one (-s 'a b' ends with 'ERROR: Flag b unrecognized.', -s '' takes the next flag for the subject), and a subject's name that begins with a dash gives an empty one after basename's own message; corrected: each argument as it was given, and an error for a name that is missing.
 - **FS-2452**: recon-all -twm <file> looks for a name given relative to the starting folder from the subject's folder, where it is not: 'cp: cannot stat', the error exit; corrected: from the starting folder, as its other files.
 - **FS-2453**: recon-all with one hemisphere and then the other in a call (-hemi lh -autorecon-hemi rh): the surface steps run the last one, mri_ca_label, mri_em_register, seg2cc and mri_relabel_hypointensities get both flags (-lh -rh); corrected: the last one's alone.
+- **FS-2454**: recon-all -sbatch names the text of the job by the year, the month, the hour and the minute (sbatch.<name>.2026.12.10.44) and leaves the day out: a subject given to the queue again at the same minute of another day of the month writes over its first text; corrected: with the day.
+- **FS-2455**: recon-all -restart <file> puts the folder of the last step before the corpus callosum into its file: with no step of the volumes in the call that is the whole subject, which the next call unpacks into the subject's mri; corrected: the folder mri.
+- **FS-2456**: recon-all -restart <file> that goes on from its file ends at the first table of mri_segstats (-wmparc, -segstats, -aparc+aseg-stats, so -all) with the shell's 'synthsegtiv: Undefined variable.', status 1, and leaves IsRunning behind; corrected: the tables are made.
+- **FS-2457**: recon-all -restart <file> with -dontrun writes or unpacks the file for real, and a file that is no archive is passed over: the run goes on with what lies in the folder and ends with status 0; corrected: nothing is written with -dontrun, and a file that cannot be read is an error.
+- **FS-2467**: recon-all takes the points of an earlier -twm (tmp/twm.dat) for control points in every later call: mri_normalize is asked for a tmp/control.dat that is not there and ends the run, and mri_ca_register is not given the points; corrected: they count for mri_ca_register alone, as in the call that gave them.
 
 Those of FreeSurfer's library that every program shares are in [the register](../findings/upstream-defects.md).

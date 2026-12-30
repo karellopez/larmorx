@@ -184,11 +184,13 @@ impl Work {
         env
     }
 
-    /// Each hemisphere in its turn; the two registrations, all of the work, at once where the threads allow it.
+    /// Each hemisphere in its turn; as a step of recon-all, which has the memory of its largest programs, the two registrations, all of the work, at
+    /// once (by itself the script holds no more than FreeSurfer's one registration).
     fn hemispheres(&self, f: &mut Frame, env: &Environment) -> Result<(), Stop> {
         let sides = self.sides();
         let due = |side: &&str| self.o.force || outdated(&self.made(side), &self.sources(side));
-        let both = sides.len() == 2 && !self.o.dry && sides.iter().all(due);
+        let within = larmorx_core::parallel::limit().is_some();
+        let both = within && sides.len() == 2 && !self.o.dry && sides.iter().all(due);
         let mut runs: Vec<Option<Turn>> = sides.iter().map(|_| None).collect();
         let mut before = None;
         if both {

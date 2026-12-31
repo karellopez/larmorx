@@ -3067,3 +3067,8 @@ stop at the same 87 and ask about the same 108 entries.
 - **The audit and ANTs** (the user, asked for a recommendation first: "Yes, add it"): the clean-room audit closes ANTs' and ITK's source and larmorx's exact ports of them to the implementers of ANTs' clean rooms, and to nobody else (rule R20); the notes written while porting and the spec writer's models too ("Sure, but we still annotate upstream oracle bugs right?": yes, the register goes on as before and stays open to them). Checked before it went in: the audit run over every
   existing record with the old and the new tool gives the same verdict and the same findings for all 40 clean rooms; on the same records the rule recognises the agents that ported ANTs.
 - FreeSurfer's `AntsN4BiasFieldCorrectionFs` and `AntsDenoiseImageFs` have clean rooms whose filters are larmorx's port of ITK's (`larmorx-image`): they are no start for the clean rooms of ANTs' `N4BiasFieldCorrection` and `DenoiseImage`, which begin at nothing.
+
+## 2026-12-31: the site may hold 700 MB; an agent a day until the week's end (the user)
+
+- "You can raise to 700": the published site's budget is 700 MB (it takes 530 today; 500 MB was the first limit, 900 MB stood in the code since 2026-12-27 without the user's word).
+- "Can we at least do one relay per day until the reset? I will like to have activity in github": one agent a day until Saturday 2027-01-02 23:00, each with a result that can be published the same day; then eight at once.

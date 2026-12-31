@@ -36,7 +36,7 @@ python -m larmorx_validation evidence all --site ../larmorx_documentation   # ev
 
 Every export ends with the **size guard**: it prints the table of `evidence sizes` and fails
 (exit status 1, naming the largest pages and examples) when the published site would exceed
-**900 MB** (GitHub Pages publishes at most 1 GB; 500 MB until 2026-12-27) or one page its budget: **40 MB**
+**700 MB** (the user, 2026-12-31; GitHub Pages publishes at most 1 GB) or one page its budget: **40 MB**
 for the pages there were on 2026-12-27 (its JSON and the images it names), **8 MB** for a newer one (aim
 at 6: some 50 programs are still to come; fewer, better chosen examples, slices, and for a surface the
 compact form, `surface.Surface(compact=True)`, a third of the room), or a

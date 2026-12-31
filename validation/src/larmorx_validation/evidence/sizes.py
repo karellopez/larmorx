@@ -18,9 +18,9 @@ import json
 import re
 from pathlib import Path
 
-#: The whole published site (GitHub Pages allows 1 GB). 500 MB until 2026-12-27, when 39 pages took 487
-#: and some 50 programs more were to come.
-SITE_BUDGET = 900_000_000
+#: The whole published site (GitHub Pages allows 1 GB): 700 MB, the user's word of 2026-12-31 (500 MB until
+#: 2026-12-27, then 900 MB for four days, which nobody had asked the user about).
+SITE_BUDGET = 700_000_000
 #: One page: its JSON and the images of its examples (about 25 tool pages fit the site budget
 #: at 20 MB on average; a page holds two or three examples as full volumes, the rest as slices).
 PAGE_BUDGET = 40_000_000

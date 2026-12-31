@@ -14,7 +14,6 @@ import re
 import subprocess
 import sys
 import tempfile
-import time
 from pathlib import Path
 
 import nibabel as nb
@@ -113,6 +112,11 @@ class Mattes:
         m = moving.data if moving_mask is None else moving.data[moving_mask.data > 0]
         self.width = (m.max() - m.min()) / (bins - 4)
         self.shift = m.min() / self.width - 2
+
+    def share(self, a: np.ndarray, b: np.ndarray) -> float:
+        """The part of the points that lie in the moving image."""
+        c = (self.x @ a.T + b) @ self.moving.to_voxel[:3, :3].T + self.moving.to_voxel[:3, 3]
+        return float(((c >= -0.5) & (c < np.array(self.moving.data.shape) - 0.5)).all(1).mean())
 
     def __call__(self, a: np.ndarray, b: np.ndarray) -> float:
         y = self.x @ a.T + b
@@ -245,9 +249,42 @@ def small() -> None:
             )
 
 
+def short(
+    folder: Path, fixed: str, moving: str, bins: str, mask: str, cf, a, b, iterations: int
+) -> tuple:
+    """An affine search on every voxel from a start (ANTs' antsRegistration), and where it ends."""
+    text = "#Insight Transform File V1.0\n#Transform 0\nTransform: AffineTransform_double_3_3\n"
+    text += "Parameters: " + " ".join(f"{v:.17g}" for v in [*a.ravel(), *(b + a @ cf - cf)])
+    text += "\nFixedParameters: " + " ".join(f"{v:.17g}" for v in cf) + "\n"
+    (folder / "s.txt").write_text(text)
+    call = [
+        str(ORACLES / "ants-2.6.5/bin/antsRegistration"),
+        "-d",
+        "3",
+        "-r",
+        "[s.txt,0]",
+        "-o",
+        "e",
+    ]
+    call += [
+        "-t",
+        "Affine[0.1]",
+        "-m",
+        f"Mattes[{fixed},{moving},1,{bins},None,1]",
+        "-f",
+        "1",
+        "-s",
+        "0vox",
+    ]
+    call += ["-c", f"[{iterations},1e-7,10]", "-x", f"[{mask},NULL]"]
+    subprocess.run(call, cwd=folder, check=True, capture_output=True)
+    return written(folder / "e0GenericAffine.mat")[:2]
+
+
 def rank(case: str, most: int) -> None:
-    """The value at every start; then a short affine search (ANTs' antsRegistration, ten iterations on every voxel) from
-    the best ``most`` of them only, beside the kept runs of antsAI, which searches from all: the values at the results."""
+    """The value at every start, a short search from the best ``most`` only, the best end, and an affine registration
+    from it: once with the value alone, as antsAI chooses, and once with the value times the share of the points that
+    lie in the image; beside the kept runs of antsAI, which searches from all."""
     import compare
 
     words = compare.words_of(case)
@@ -255,59 +292,54 @@ def rank(case: str, most: int) -> None:
     fixed, moving, bins = metric[metric.index("[") + 1 : -1].split(",")[:3]
     factor, arc = map(float, words[words.index("-s") + 1][1:-1].split(","))
     step, extent = words[words.index("-g") + 1][1:-1].split(",")
-    grid = (float(step), tuple(map(float, extent.split("x"))))
     mask = words[words.index("-x") + 1]
-    f, m = Picture(fixed), Picture(moving)
-    cf, mine = starts(f, m, factor, arc, grid)
-    value = Mattes(f, m, int(bins), Picture(mask))
-    at = time.process_time()
+    f, m, inner = Picture(fixed), Picture(moving), Picture(mask)
+    cf, mine = starts(f, m, factor, arc, (float(step), tuple(map(float, extent.split("x")))))
+    value = Mattes(f, m, int(bins), inner)
+    kind, run = compare.CASES[case]
+    where = (
+        "anat/*_desc-brain_mask.nii.gz" if kind == "ai-head" else "func/*_desc-brain_mask.nii.gz"
+    )
+    brain = Picture(compare.reg.derivative(run, where))
+    every = brain.points()[:: 27 if kind == "ai-head" else 1]
+    true = brain.data.ravel("F")[:: 27 if kind == "ai-head" else 1] > 0
+
+    def laid(a, b) -> float:
+        on, inside = inner.read((every - b) @ np.linalg.inv(a).T)
+        got = np.zeros(len(every), bool)
+        got[inside] = on > 0.5
+        return float(2 * (got & true).sum() / (got.sum() + true.sum()))
+
     before = np.array([value(a, b) for a, b in mine])
-    at = (time.process_time() - at) / len(mine)
-    order = np.argsort(before)
-    ends = []
+    shares = np.array([value.share(a, b) for a, b in mine])
+    print(f"{case}: {len(mine)} starts on {len(value.x)} voxels", flush=True)
     with tempfile.TemporaryDirectory() as t:
         folder = Path(t)
-        for k in order[:most]:
-            a, b = mine[k]
-            text = "#Insight Transform File V1.0\n#Transform 0\nTransform: AffineTransform_double_3_3\n"
-            text += "Parameters: " + " ".join(f"{v:.17g}" for v in [*a.ravel(), *(b + a @ cf - cf)])
-            text += "\nFixedParameters: " + " ".join(f"{v:.17g}" for v in cf) + "\n"
-            (folder / "s.txt").write_text(text)
-            call = [
-                str(ORACLES / "ants-2.6.5/bin/antsRegistration"),
-                "-d",
-                "3",
-                "-r",
-                "[s.txt,0]",
-                "-o",
-                "e",
-                "-t",
-                "Affine[0.1]",
-            ]
-            call += [
-                "-m",
-                f"Mattes[{fixed},{moving},1,{bins},None,1]",
-                "-c",
-                "[10,1e-6,10]",
-                "-f",
-                "1",
-                "-s",
-                "0vox",
-                "-x",
-                f"[{mask},NULL]",
-            ]
-            subprocess.run(call, cwd=folder, check=True, capture_output=True)
-            ends.append(value(*written(folder / "e0GenericAffine.mat")[:2]))
-    theirs = {
-        p.name: value(*written(p / "start.mat")[:2])
-        for p in sorted((compare.WORK / case).glob("ants*"))
-        if (p / "start.mat").exists()
-    }
-    said = ", ".join(f"{v:.4f}" for v in theirs.values())
-    ends = np.array(ends)
-    print(f"{case}: {len(mine)} starts on {len(value.x)} voxels; antsAI's results {said}; from the best 1, 3, 5, {most} starts "
-          f"{ends[0]:.4f}, {ends[:3].min():.4f}, {ends[:5].min():.4f}, {ends.min():.4f} (from place {int(ends.argmin()) + 1}); "
-          f"{at * 1000:.0f} ms a value", flush=True)  # fmt: skip
+
+        def tell(name: str, a, b, place: str = "") -> None:
+            end = short(folder, fixed, moving, bins, mask, cf, a, b, 100)
+            print(
+                f"  {name:22} value {value(a, b):8.4f}, {100 * value.share(a, b):3.0f} % inside, brain {laid(a, b):.3f}; after a "
+                f"registration {value(*end):8.4f}, {100 * value.share(*end):3.0f} % inside, brain {laid(*end):.3f} {place}",
+                flush=True,
+            )
+
+        for name, order in (("the value", before), ("the value x the share", before * shares)):
+            best = []
+            for k in np.argsort(order)[:most]:
+                a, b = short(folder, fixed, moving, bins, mask, cf, *mine[k], 10)
+                e = value(a, b)
+                best.append((e if name == "the value" else e * value.share(a, b), a, b))
+            ends = np.array([v[0] for v in best])
+            n = int(ends.argmin())
+            tell(
+                name,
+                *best[n][1:],
+                f"(the end of start {n + 1} of {most}; of the first 5: {ends[:5].min() / ends.min():.3f} of its value)",
+            )
+        for p in sorted((compare.WORK / case).glob("ants*")):
+            if (p / "start.mat").exists() and p.name not in ("ants-p1", "ants-t1", "ants-t8"):
+                tell(f"antsAI {p.name}", *written(p / "start.mat")[:2])
 
 
 if __name__ == "__main__":

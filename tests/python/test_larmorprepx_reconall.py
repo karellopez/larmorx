@@ -104,6 +104,8 @@ def test_steps_begin_again_when_they_cannot_go_on(tmp_path, caplog):
     _three(tmp_path, ran)
     assert ran == []
     _put(tmp_path / "sub/a.txt", "a dono")
+    # (its own time: Windows' file times move every 16 ms, and the whole test may lie within one: GitHub, 2026-12-31)
+    os.utime(tmp_path / "sub/a.txt", (2, 2))
     _three(tmp_path, ran)
     assert ran == ["a", "b", "c"] and "a.txt is not as it was left" in caplog.text
     ran.clear()

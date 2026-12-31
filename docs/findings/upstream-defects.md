@@ -242,6 +242,10 @@ to add (since 2026-10-25: "Random testing's gaps", below); – = nothing to do. 
 | ANTS-236 | ImageMath `ClusterThresholdVariate` | ClusterThresholdVariate removes no cluster at all when the mask's first voxel is below 0 | c | none | the clusters where the mask is above 0 (2026-12-25) | – |
 | ANTS-237 | ImageMath `ThreeTissueConfounds`, `CompCorrAuto` | ThreeTissueConfounds and CompCorrAuto write outside their histogram and die when a voxel's variance over time is beyond single precision | a | none | the signals; infinity falls into the last bin (2026-12-25) | the crash is an error with `reproduce` |
 | ANTS-238 | ImageMath `CorrelationUpdate` | CorrelationUpdate writes zeros, and ends well, without having read its second image, where the first is too thin for its neighbourhoods | e | none | an error (2026-12-25) | – |
+| ANTS-239 | N4BiasFieldCorrection | an image, or a region of it that is used, of one value gets a bias field out of a division by 0 (a constant 7 becomes 0.45 to 0.88, the field 8 to 15.7) | c | none (no call has such an image) | the clean room: a field of 1 (its specification); the port: still ANTs' result in both modes, to be corrected in its next relay (2026-12-31) | – |
+| ANTS-240 | Atropos `-k LogEuclideanGaussian` | from the first iteration on, a class's spread is divided by the number of voxels instead of the sum of its weights: it comes out too small by the class's share of the mask | c | none (no call uses tensors) | the clean room: the weighted mean (its specification); the port: still ANTs' result in both modes, to be corrected in its next relay (2026-12-31) | – |
+| ANTS-242 | antsAI | the start with the smallest metric wins however few of its points lie in the image, and mutual information over few points is large: a functional reference can get a start with 3 % of the template's brain inside it and a two-hundredth of its volume | c | the functional reference's skull stripping (`init_aff`): ds000228 with 2 of 3 seeds (fMRIPrep's own seed escapes); behind PIPE-101 (3 of 26 runs on record) | the clean room: an end counts only when at least half as many points lie inside as at the best covered start (its specification); the port: still ANTs' result in both modes (2026-12-31) | – |
+| ANTS-241 | Atropos `-s` | partial-volume sets without `--use-partial-volume-likelihoods 1` change nothing, although the help says that the Markov random field then takes them into account | e | none (no call uses the option) | as ANTs in both modes; rule D: whether the neighbours' signs help the tissues is not measured; a clean room says that the option has no effect (2026-12-31) | – |
 | ITK-01 | ITK `Math::Floor` | 0 instead of −1 for tiny negative values | c | none seen | corrected by default (`upstream_defects`, 2026-10-12); the notice is missing in antsRegistration's displacement-field lookups (random testing, 2026-10-25) | notice (registration) |
 | ITK-02 | ITK reader | a file with more dimensions than `D` loses its direction | c | none seen | corrected by default (`upstream_defects`, 2026-10-12) | – |
 | ITK-03 | ITK relabelling | float labels stop at 2^24 | c | latent | corrected by default (`upstream_defects`, 2026-10-12) | – |
@@ -367,6 +371,7 @@ to add (since 2026-10-25: "Random testing's gaps", below); – = nothing to do. 
 | ITK-175 | ITK `TIFFImageIO` (libtiff 4.0.3) | a TIFF picture of 1 bit in CCITT's codes whose rows begin at 16-bit words (compression 32771) loses a word after some rows: wrong rows, or a file refused | c | none | every row from its own word (2026-12-25) | – |
 | ITK-176 | ITK `TIFFImageIO` (libtiff 4.0.3) | a TIFF picture packed with PackBits whose runs go on from one row to the next is read with every run cut at the row's end: wrong values, or a file refused | c | none | the runs go on (2026-12-25) | – |
 | ITK-177 | ITK `TIFFImageIO` (libtiff 4.0.3) | a damaged tile in CCITT's codes in a TIFF picture is taken for a whole one: what follows the damage stays empty, without an error | e | none | an error (2026-12-25) | – |
+| ITK-178 | ITK `ShrinkImageFilter` (N4BiasFieldCorrection's `-s`) | when a shrunk image's middle falls between two voxels (a matrix that is a multiple of 4 shrunk by 4), rounding errors in millimetres decide which of the two is taken, on each axis: the last bit of the header's directions changes the result; N4's field on a field map's magnitude changes its shape by about 10 % | c | N4's calls without a spline distance: the field maps' magnitudes (about 10 % on both measured) and several T1w images before they are averaged (1 to 8 % on two heads); the calls with `-b [200]` are lengthened to a size without a tie | as ITK in the port, both modes (rule C: neither voxel is the right one); a clean room takes the later one always; a smaller shrink factor for the magnitudes is worth measuring (rule D; larmorprepx's functional reference has 2 already, PIPE-97) (2026-12-31) | – |
 | FS-01 | FreeSurfer 8.2.0, the library's error messages (most programs) | the error messages most of FreeSurfer's library prints end with a NUL byte before their newline, on standard error and in the error log, so recon-all.log and other logs that capture them read as binary files to grep and text tools | f (message) | a log that captures them (`recon-all.log`) reads as a binary file to text tools | no such byte (rule A), noted; `reproduce` the byte | – |
 | FS-02 | FreeSurfer 8.2.0, the `PROFILE` environment variable | a PROFILE environment variable beyond the 32-bit integer range, or NaN, sets the profiling level -2147483648 | a (an undefined conversion) | none (neither recon-all nor fMRIPrep sets it) | kept within the range, NaN 0 (rule A), noted; `reproduce` -2147483648 | – |
 | FS-03 | FreeSurfer 8.2.0 internal assertions | a failed internal assertion ends the program with a segmentation fault (exit status 139) after its message; with FREESURFER_HANG_ON_ASSERT set it first waits for ever | a (crash) | none known | exit status 1 after the message (rule A), noted; `reproduce` status 139 | the endless wait not reproduced |
@@ -6108,6 +6113,34 @@ ANTs v2.6.5 and ITK v5.4.5 unless stated. Details in [ants-cli.md](ants-cli.md),
 - **larmorx:** an error (2026-12-25).
 - **D13 / gap:** none.
 
+### ANTS-239 N4BiasFieldCorrection: an image, or a region of it that is used, of one value gets a bias field out of a division by 0 — (c)
+- **What:** With one value everywhere the histogram has no width, the bin of every voxel is 0/0, and the sharpened values, the residual and the field are what that leaves: the whole image is divided by a smooth field that is not there.
+- **Evidence:** observed (`N4BiasFieldCorrection -d 3 -i flat.nii.gz -s 2 -c [3x2,0]` on 24 x 24 x 24 voxels of 7: corrected 0.446 to 0.880, field 7.96 to 15.71, status 0; larmorx's port the same in `reproduce` and by default), `validation/investigations/ants-head-compare/command_line.py N4BiasFieldCorrection --case "a constant image"`.
+- **fMRIPrep:** none (no call has such an image).
+- **larmorx:** the clean room: a field of 1 (its specification); the port: still ANTs' result in both modes, to be corrected in its next relay (2026-12-31).
+- **D13 / gap:** the port has no switch for it yet.
+
+### ANTS-240 Atropos `-k LogEuclideanGaussian`: from the first iteration on, a class's spread is divided by the number of voxels instead of the sum of its weights: it comes out too small by the class's share of the mask — (c)
+- **What:** The weighted sum of the squared log-Euclidean distances is divided by the number of samples; the mean tensor beside it is divided by the sum of the weights. At the start all weights are 1 and the two agree.
+- **Evidence:** validated on tensors with a known spread of 0.06 in classes of 70 % and 30 %: ANTs prints 0.0607 and 0.0583 before the first iteration, 0.0415 and 0.0176 after it (`validation/investigations/ants-atropos-spec-check/log_euclidean.py`).
+- **fMRIPrep:** none (no call uses tensors).
+- **larmorx:** the clean room: the weighted mean (its specification); the port: still ANTs' result in both modes, to be corrected in its next relay (2026-12-31).
+- **D13 / gap:** the port has no switch for it yet.
+
+### ANTS-242 antsAI: the start with the smallest metric wins however few of its points lie in the image — (c)
+- **What:** the metric is taken over the points that fall into the moving image; a search that runs off to where only a few do gets a large mutual information from them, and the smallest value of all 243 searches is taken without a look at how many points it rests on.
+- **Evidence:** validated on fMRIPrep's calls (`validation/investigations/ants-ai-spec-check/model.py rank ai-bold-ds000228`): seed 2 ends with 5 % of the template's brain inside the image, seed 3 with 3 % (determinant 0.005, singular values 1.29, 0.29, 0.01), and an affine registration from there stays there; fMRIPrep's seed 50495 ends with 86 %. On ds002422's reference (a part of the brain, 24 slices) every seed ends 64 to 96 mm away, with 24 to 48 % inside.
+- **fMRIPrep:** the brain mask of the functional reference: the start of its registration (`enhance_and_skullstrip_bold_wf/init_aff`); the T1w's calls were never hit (four heads, three seeds). PIPE-101 is what comes of it.
+- **larmorx:** the port as ANTs in both modes; the clean room refuses such ends, and by trying every start's value first never met one in eight calls (`specs/antsAI.md`, 4.4 and 6.3). ds002422 stays wrong with either.
+- **D13 / gap:** the port has no switch for it yet.
+
+### ANTS-241 Atropos `-s`: partial-volume sets without `--use-partial-volume-likelihoods 1` change nothing, although the help says that the Markov random field then takes them into account — (e)
+- **What:** The number of mixed classes is set to 0 unless their likelihoods are asked for, and the neighbours' signs depend on that number.
+- **Evidence:** observed: the labels and the three posteriors with `-s 1x2 -s 2x3` are the same files as without, byte for byte (ANTs and larmorx's port).
+- **fMRIPrep:** none (no call uses the option).
+- **larmorx:** as ANTs in both modes; rule D: whether the neighbours' signs help the tissues is not measured; a clean room says that the option has no effect (2026-12-31).
+- **D13 / gap:** the port has no switch for it yet.
+
 ### ITK-170 ITK `MovingHistogramMorphologyImageFilter` (ImageMath `GD`, `GE`, `GO`, `GC`, `NeighborhoodStats`): NaN in a four-dimensional image, or with a radius of 0, makes the grayscale dilation, eros — (c)
 - **What:** NaN in a four-dimensional image, or with a radius of 0, makes the grayscale dilation, erosion, opening and closing count wrong: values that are nowhere in the ball.
 - **Evidence:** validated (`ants-image-math`: `golden cli.ants.ImageMath.thin`; 12,000 random images). [ants-morphology.md](ants-morphology.md).
@@ -6163,6 +6196,13 @@ ANTs v2.6.5 and ITK v5.4.5 unless stated. Details in [ants-cli.md](ants-cli.md),
 - **fMRIPrep:** none (it reads NIfTI).
 - **larmorx:** an error (2026-12-25).
 - **D13 / gap:** none.
+
+### ITK-178 ITK `ShrinkImageFilter` (N4BiasFieldCorrection's `-s`): rounding errors decide which voxels a shrunk image takes — (c)
+- **What:** the shrunk grid shares its middle with the image; with `n - 1 - f (floor(n/f) - 1)` odd (112, 64, 24, 256, 192 voxels shrunk by 4) the first voxel lies exactly between two, the place is worked out in millimetres through the direction cosines and comes out as 1.4999999999999970 or 1.5000000000000070, and rounding takes the one or the other.
+- **Evidence:** validated: 16 runs of ANTs' N4 with the header's directions turned by 1 to 16 thousandths of a radian (N4 does not look at directions), the voxels the same: on ds005454's and ds002422's field-map magnitudes the fields fall into groups up to 12 % and 14 % apart (standard deviation of the logarithm over the head; 99th percentile 39 % and 44 %); a model that takes the later voxel meets some of the runs within 0.02 % (`validation/investigations/ants-head-compare/compare.py run n4-fmap --turn K`, `ants-n4-spec-check/`). With N4's defaults on two heads of 1 mm the model's four other choices change the field by 1.3 % to 8.3 % (standard deviation). With `-b [200]` the image is lengthened to 201 or 401 voxels, whose middle is a voxel: no tie.
+- **fMRIPrep:** sdcflows' magnitudes (`-s 4` on 2 to 3 mm) and sMRIPrep's correction before the anatomical template; not the brain extraction's nor the functional reference's calls.
+- **larmorx:** the port as ITK, in both modes; the clean room of N4 the later voxel (`specs/N4BiasFieldCorrection.md`, 4.1).
+- **D13 / gap:** none (no switch).
 
 ### ITK-18 The joint-histogram MI swaps its marginals — (c)
 - **What:** `JointHistogramMutualInformationImageToImageMetricv4::InitializeForIteration` sums

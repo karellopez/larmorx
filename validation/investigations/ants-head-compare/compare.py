@@ -12,7 +12,7 @@ beside ANTs' own runs (open: it holds nothing of ANTs' source; ANTs is run as a 
 ANTs, the oracle's build); ``{threads}`` in it is the thread count, ``{program}`` the program's name. A tag that begins
 with ``ants`` is a run of ANTs with the recorded settings: the table makes ANTs' own spread from all of a case's ``ants``
 runs and lays every candidate beside it. ``--perturb K``: the image changed by at most half a unit of its last digit
-(a floating-point image: a millionth)."""
+(a floating-point image, a field map's magnitude: a millionth)."""
 
 import argparse
 import importlib.util
@@ -109,13 +109,13 @@ def image_of(case: str, words: list[str]) -> str:
     return words[words.index(option) + 1]
 
 
-def perturbed(source: Path, seed: int, out: Path) -> Path:
-    """The image with noise where it is not 0: at most half a unit of a whole number's last digit, a millionth of a
-    floating-point value."""
+def perturbed(source: Path, seed: int, out: Path, whole: bool) -> Path:
+    """The image with noise where it is not 0: at most half a unit of a whole number's last digit (``whole``), a
+    millionth of a floating-point value."""
     import nibabel as nb
 
     image = nb.load(source)
-    if image.get_data_dtype().kind in "iu":
+    if whole and image.get_data_dtype().kind in "iu":
         return reg.perturbed(source, seed, out)
     data = np.asarray(image.dataobj, np.float32)
     noise = np.random.default_rng(seed).random(data.shape, np.float32) - 0.5
@@ -137,6 +137,29 @@ def positive_only(words: list[str], image: str, out: Path) -> list[str]:
     return [w for w in words if w != "-r"] + ["-x", out.name, "-r", "0"]
 
 
+def elsewhere(words: list[str], k: int, folder: Path) -> tuple[list[str], list[Path]]:
+    """The call with its images turned by ``k`` thousandths of a radian in the header alone: N4 does not look at
+    directions, but ANTs' rounding does (``specs/N4BiasFieldCorrection.md``, 4.1)."""
+    import nibabel as nb
+
+    made = []
+    for option in ("--input-image", "--weight-image", "-x"):
+        if option in words:
+            at = words.index(option) + 1
+            image = nb.load(folder / words[at])
+            affine = image.affine.copy()
+            a = k * 1e-3
+            turn = np.array([[np.cos(a), -np.sin(a), 0], [np.sin(a), np.cos(a), 0], [0, 0, 1]])
+            affine[:3, :3] = turn @ affine[:3, :3]
+            header = image.header.copy()
+            header.set_sform(affine, 1)
+            header.set_qform(affine, 1)
+            made.append(folder / f"turned{at}.nii")
+            nb.save(nb.Nifti1Image(np.asanyarray(image.dataobj), None, header), made[-1])
+            words = [*words[:at], made[-1].name, *words[at + 1 :]]
+    return words, made
+
+
 def run(case: str, a: argparse.Namespace) -> None:
     folder = WORK / case / a.tag
     if (folder / "run.json").exists() and not a.again:
@@ -152,7 +175,9 @@ def run(case: str, a: argparse.Namespace) -> None:
         words = positive_only(words, image_of(case, words), folder / "positive.nii.gz")
     if a.perturb is not None:
         old = image_of(case, words)
-        new = str(perturbed(Path(old), a.perturb, folder / "perturbed.nii"))
+        # a magnitude's background is 1, 2, 3: half a unit there is no small change
+        whole = CASES[case][0] != "n4-fmap"
+        new = str(perturbed(Path(old), a.perturb, folder / "perturbed.nii", whole))
         words = [w.replace(old, new) for w in words]
     for edit in a.edit:
         old, new = edit.split("=>")
@@ -160,6 +185,9 @@ def run(case: str, a: argparse.Namespace) -> None:
         if old not in text:
             raise SystemExit(f"{case}: no {edit!r} in its words")
         words = text.replace(old, new.replace(" ", "\0")).split("\0")
+    made: list[Path] = []
+    if a.turn:
+        words, made = elsewhere(words, a.turn, folder)
     name = KINDS[CASES[case][0]][0]
     program = a.program or str(ORACLES / "ants-2.6.5/bin/{program}")
     program = program.replace("{threads}", str(a.threads)).replace("{program}", name)
@@ -174,7 +202,8 @@ def run(case: str, a: argparse.Namespace) -> None:
         _, status, used = os.wait4(p.pid, 0)
         p.returncode = os.waitstatus_to_exitcode(status)
     seconds = time.perf_counter() - start
-    (folder / "perturbed.nii").unlink(missing_ok=True)
+    for path in (folder / "perturbed.nii", *made):
+        path.unlink(missing_ok=True)
     facts = {
         "case": case,
         "tag": a.tag,
@@ -183,6 +212,7 @@ def run(case: str, a: argparse.Namespace) -> None:
         "seed": a.seed,
         "perturb": a.perturb,
         "edits": a.edit,
+        "turned": a.turn,
         "status": p.returncode,
         "seconds": round(seconds, 2),
         "peak_mib": round(used.ru_maxrss / 1024),
@@ -299,7 +329,11 @@ def land(case: str, folder: Path) -> dict[str, float]:
     call += ["-f", "1", "-s", "0vox"]
     if "-x" in words:
         call += ["-x", f"[{words[words.index('-x') + 1]},NULL]"]
-    env = {**os.environ, "ANTS_RANDOM_SEED": "1", "ITK_GLOBAL_DEFAULT_NUMBER_OF_THREADS": "8"}
+    env = {
+        **os.environ,
+        "ANTS_RANDOM_SEED": "1",
+        "ITK_GLOBAL_DEFAULT_NUMBER_OF_THREADS": os.environ.get("LANDING_THREADS", "8"),
+    }
     program = str(ORACLES / "ants-2.6.5/bin/antsRegistration")
     p = subprocess.run(
         [program, *call], cwd=folder, env=env, capture_output=True, text=True, check=False
@@ -333,10 +367,19 @@ def table(cases: list[str], a: argparse.Namespace) -> None:
             v = [f[key] for f in fits.values()]
             rows[key] = [min(v), max(v)]
             print(f"  {key:22} {min(v):11.6g} to {max(v):.6g}")
+        turned = [p for p in done if p.name.startswith("turned")]
         for tag in a.candidate or []:
             folder = root / tag
+            alone = one(case, folder)
             got = [pair(case, folder, x) for x in ours]
-            mine = {k: float(np.mean([g[k] for g in got])) for k in got[0]} | one(case, folder)
+            if turned:  # which voxels ANTs takes is chance here: the nearest run counts
+                near = min([*ours, *turned], key=lambda x: pair(case, folder, x)["shape_sd_%"])
+                facts = pair(case, folder, near)
+                print(
+                    f"  {tag}, nearest run {near.name}: "
+                    + ", ".join(f"{k} {v:.5g}" for k, v in facts.items())
+                )
+            mine = {k: float(np.mean([g[k] for g in got])) for k in got[0]} | alone
             rows[tag] = mine
             print(f"  {tag}: " + ", ".join(f"{k} {v:.5g}" for k, v in mine.items()))
         everything[case] = rows
@@ -354,6 +397,9 @@ def main() -> None:
     p.add_argument("--seed", type=int, default=50495)
     p.add_argument("--perturb", type=int)
     p.add_argument("--edit", action="append", default=[])
+    p.add_argument(
+        "--turn", type=int, default=0, help="N4: the images turned a little in their headers"
+    )
     p.add_argument("--again", action="store_true")
     p.add_argument(
         "--as-recorded", action="store_true", help="N4: without the mask of the voxels above 0"

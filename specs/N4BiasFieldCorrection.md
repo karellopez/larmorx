@@ -70,7 +70,9 @@ it can be: it asks which intensity each voxel most probably had before a narrow 
 ### 4.1 The grid
 1. **Spline distance** `D` (`-b [200]`). Per axis with `n` voxels of size `s`: length `L = (n - 1) s`, spans `K = ceil(L/D)`; the image is lengthened by `e = floor((K D - L)/s + 1/2)` voxels, `floor(e/2)` of them before the first, so that `K` spans of `D` cover it. The new
    voxels are never used in the fit (weight 0). MUST: the field depends on where the spans lie. (`L`, `K`, `e` in single precision. Copying the image into a larger one is not needed: FREE.) With spans given or without `-b`: nothing is added, `K` as given or 1.
-2. **Shrinking** by `f`: `n' = max(1, floor(n/f))` voxels per axis, **taken, not averaged**: voxel `o + f k`, `k = 0 .. n'-1`, with `o = floor((n - 1 - f (n'-1))/2 + 1/2)`; when `p` voxels were added before the first, at least `o = p - f floor(p/f)`. MUST. In 4D the last axis is not shrunk.
+2. **Shrinking** by `f`: `n' = max(1, floor(n/f))` voxels per axis, **taken, not averaged**: voxel `o + f k`, `k = 0 .. n'-1`, with `o = floor((n - 1 - f (n'-1))/2 + 1/2)` (the two grids share their middle; between two voxels the later one); when `p` voxels were added before the first, at least `o = p - f floor(p/f)`. MUST. In 4D the last axis is not shrunk.
+   **In ANTs chance decides between the two voxels.** With `n` a multiple of 4 (the usual matrix) and `f = 4` the middle falls exactly between them, ANTs works the place out in millimetres, and the last bit of the header's directions sends it one way or the other, on each axis for itself (**observed**: a header turned by a thousandth of a radian, which N4 does not look at, changes the answer). On a head at 1 mm that is
+   nothing; on the magnitudes and one functional reference, where one voxel in 64 carries the fit, **the field's shape changes by about 10 %** (7.3). New: ITK-178, kept in the port; a clean room takes the later voxel always.
 3. **The voxels used**, `Ω`: mask not 0, weight above 0, **and value above 0**. (ANTs keeps voxels of 0 and below in `Ω` with their value in place of its logarithm: ANTS-40, corrected by default; it changes the field's shape by 0.6 to 36 % on the
    pipelines' images.) `w`: the weight, 1 without one. From here on everything happens on the shrunk grid.
 
@@ -126,10 +128,22 @@ When the range begins at 0 or below: `Warning:  Your input image contains nonpos
 ## 6. Speed
 
 ### 6.1 Where the time goes
-<<TIMES>>
+Whole calls, seconds, on a quiet machine (2026-12-31, one run at a time; the port started through Python, about 0.2 s of it):
+
+| Call | ANTs, 1, 4, 8 threads | larmorx's port, 1, 4, 8 threads |
+|---|---|---|
+| First correction, `ds000228` (176 × 192 × 192 voxels of 1 mm) | 31.3, 9.0, 5.6 | 1.6, 0.8, 0.7 |
+| First correction, `ds004884` (192 × 256 × 256 voxels of 1 mm) | 63.7, 18.1, 11.1 | 3.4, 1.7, 1.4 |
+| Final correction, `ds000228`, `ds004884` | 8.5, 3.1, 2.3; 15.9, 5.8, 4.2 | 1.1, 0.5, 0.5; 2.2, 1.0, 0.9 |
+| Functional reference (four) | 0.2 to 0.5 | 0.1 |
+| Field map's magnitude, `ds005454` | 3.0, 1.0, 0.7 | 0.1 (4 threads) |
+
+- **ANTs**: more than nine tenths of a first correction is the loop of 200 iterations: in every one each of the 64 to 125 control points around each voxel is visited, with its weights computed anew, for the fit and for the surface. Without the loop (one iteration a level) `ds004884` takes 4.5 s (1 thread) and 2.3 (4).
+- **The port** keeps the weights of a level: 3.4 s and 1.7, of which 1.8 and 0.8 are reading, the full-size field and writing.
+- Largest memory: ANTs 0.34 to 1.2 GiB for the heads, the port a quarter less.
 
 ### 6.2 The goal
-<<GOAL>>
+The loop has little left to give in the pipelines: **a whole call at most two thirds of the port's time at 1, 4 and 8 threads**, the loop itself under a tenth of a second for a head on 4 threads. The spec writer's model, numpy on one thread, needs 0.3 to 0.9 s for a whole recorded call of `ds000228` or `ds000005` (reading and 200 to 250 iterations; nothing written): the loop is no longer the cost.
 
 ### 6.3 Where a faster method is free
 The voxels lie on a grid, and so every weight is a product of one factor per axis. **Measured** with the spec writer's model (a few lines of numpy, double precision), which meets ANTs as 9 says:
@@ -156,15 +170,25 @@ After that the reading, the full-size surface with its exponential and the writi
 
 ### 7.2 The rule
 `d(x) = ln(bias_candidate/bias_ANTs)` on the bright part of the head (above a fifth of the image's 98th percentile); its median is the **scale**, its spread about the median the **shape**.
-1. Shape: standard deviation at most **0.1 %** and 99th percentile at most **0.3 %**, or at most those of ANTs' two furthest runs where that is more.
-2. Scale: at most **0.1 %**, or ANTs' two furthest runs'.
+1. **The head's calls** (`n4-first`, `n4-final`), beside every kept run of ANTs: shape: standard deviation at most **0.02 %**, 99th percentile at most **0.1 %**; scale at most **0.05 %**.
+2. **The functional reference and the magnitudes** (`n4-bold`, `n4-fmap`), beside the **nearest** of ANTs' runs, the turned ones included (7.3): standard deviation at most **0.3 %**, 99th percentile at most **1 %**, scale at most **0.5 %**.
 3. Evenness (the spread of the corrected white matter, or of the brighter half of a functional image, as a robust coefficient of variation): at most **0.05** percentage points above ANTs' worst run.
 4. The same bits on 1, 4 and 8 threads. Memory at most 110 % of ANTs'. Speed: 6.2.
 
-These limits were written with ANTs' own runs in view and before any clean room's result; **they do not change after one**.
+These limits were written with ANTs' own runs and the port's in view and before any clean room's result; **they do not change after one**.
 
 ### 7.3 ANTs' own spread **(observed)**
-<<SPREAD>>
+Four heads (`ds000005`, `ds000228`, `ds002422`, `ds004884`) with 1, 4 and 8 threads and with the image changed in its last digit; the largest of all pairs, in per cent of the field:
+
+| Calls | Scale | Shape: standard deviation | 99th percentile | Evenness | The port beside ANTs' runs: shape |
+|---|---:|---:|---:|---|---:|
+| `n4-first-*` | 0.0011 | 0.0002 | 0.0007 | 3.60, 5.36, 5.45, 6.00 (the same in every run to 0.0002) | 0.0005 at most |
+| `n4-final-*` | 0.0020 | 0.0004 | 0.0011 | 2.88, 3.01, 3.24, 3.65 | 0.0002 |
+| `n4-bold-*` | 0.018; `ds002422` 0.043 | 0.011; 0.056 | 0.047; 0.13 | 10.1, 10.6, 15.4, 22.0 | 0.006; 0.12 |
+| `n4-fmap-*` | 0.0012 | 0.0013 | 0.0035 | 9.13, 11.87 | 0.0006 |
+| the same calls, headers turned by 1 to 16 thousandths of a radian (4.1) | `n4-fmap`: 8 and 29; `n4-bold-ds002422`: 0.27 | **12 and 14**; 0.26; the three other references 0.014 at most | 39 and 44; 0.58 | | |
+
+So for a magnitude ANTs has up to eight answers about 10 % apart, and the header's last bit picks one; between runs that take the same voxels it is steady. `turned-*` keeps 16 such runs of each functional reference and magnitude: with the exact rule of 4.1 the model meets some of them within 0.02 %.
 
 ## 8. The rest of the program
 
@@ -199,6 +223,7 @@ The same mathematics with 2 or 4 axes. In 4D the time axis is not shrunk but has
 | ANTS-39 | 64, 128, 256 bins: an array twice as long | 4.3's `P` |
 | ANTS-40 | voxels of 0 and below inside the histogram and the fit | left out |
 | ANTS-162 | lattice and padding sized from the header's millimetres without a limit: an image in metres fills the machine | the memory needed is computed first, and refused beyond the machine's or `LARMORX_MEMORY_LIMIT` |
+| **new (ITK-178)** | which voxels a shrunk image takes hangs on rounding errors when two are as near (4.1) | the later one |
 | **new (ANTS-239)** | an image of one value (or `Ω` of one value): a field out of a division by 0 (a constant 7 becomes 0.45 to 0.88, the field 8 to 15.7, observed) | the field is 1 |
 
 A clean room gives the default column, and says on standard error, as larmorx's programs do, when a corrected defect changed the result (`docs/api/upstream-defects.md`). `reproduce` is the replica's.
@@ -206,4 +231,4 @@ A clean room gives the default column, and says on standard error, as larmorx's 
 ## 9. How the mathematics was checked
 The spec writer's model of 4.1 to 4.6, written from this text (the fit axis by axis), beside ANTs on one thread, the largest relative difference of the field: ten calls on made images of 30 × 34 × 28 voxels (defaults, spans given, a distance of 40 and of 200 mm, a weight, a mask, a mask with halves, other sharpening, order 2, zeros kept
 as ANTs keeps them): 4e-7 to 3e-4, and 1.4e-3 with the defaults, where the last level has more control points than voxels and ANTs' single precision decides; the convergence values agree within 5e-4 of themselves.
-<<REAL>>
+On fMRIPrep's calls, with ANTs on 1 and 4 threads: the shape of the field within 0.0002 % (first correction), 0.0005 to 0.002 % (final), 0.0001 to 0.007 % (three functional references), 0.2 % (`n4-bold-ds002422`, which moves as much by itself); the two magnitudes within 0.02 % of the turned runs that take the same voxels, and 10 % from the others.

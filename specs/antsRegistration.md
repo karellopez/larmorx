@@ -122,7 +122,7 @@ it at `T(x)`. "Forward" files hold `T`, "inverse" files its inverse.
   field, 2 the inverse affine (a new affine with the matrix `A⁻¹`, the same centre and the translation that belongs to it).
 - The warped image (`-o [prefix,warped]`): the moving image **as given** (not prepared, section 4.2) read at `T(x)` for every voxel of the fixed image as given, by `-n`'s interpolation (`LanczosWindowedSinc`: a sinc windowed by Lanczos' window, three
   voxels each way), 0 outside; 32-bit floats with `--float 1`, else 64-bit. A third name: the fixed image laid on the moving one.
-- larmorx already has readers and writers of all these files. Whether a clean room may call them as a library without reading their source is the orchestrator's word (section 9, question 1).
+- **Our library** (decided 2026-12-30): `larmorx-io` reads and writes images, `.mat` and `.h5` files: it is called, its source is open. The interpolation of the warped images and everything of section 4 the clean room writes itself: `larmorx-interp`, `-image`, `-transform` and `-registration` are ports of ITK, closed and not called.
 
 ## 4. The method
 
@@ -462,8 +462,7 @@ A clean room gives the default column. `reproduce` is the replica's (`--implemen
 
 ## 9. Open points
 
-1. **May the clean room call larmorx's own readers and writers** (NIfTI, `.mat`, `.h5`, the interpolations of `antsApplyTransforms`), which are ports of ITK's, as a library through their documented interface, without reading their source? The licence allows it (ITK and ANTs are Apache-2.0); the
-   method of the clean room is the orchestrator's to decide. The spec writer's advice: yes for files and for the warped image, no for anything of section 4.
+1. Our own library in the clean room: decided, section 3.
 2. **Not measured**: the brain extraction and the distortion with every voxel, the brain extraction with its inversions carried on (the trials were stopped with the relay).
 3. `brain-*` needs more of ANTs' runs before 7.2's item 1 can decide there: seeds 3 to 6 on the four heads, about 6 minutes each at 4 threads. All times of 6.1 want a quiet machine.
 4. Not yet in this specification: 8.5's deformable transforms and point-set metrics, 8.6, the 2D and 4D particulars, the exact text of ANTs' help.

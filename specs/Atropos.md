@@ -93,10 +93,18 @@ Without `-v 1` nothing. With it (observed; MUST): a blank line, `Running Atropos
 ## 6. Speed
 
 ### 6.1 Where the time goes
-<<TIMES>>
+The whole call, seconds, on a quiet machine (2026-12-31, one run at a time; the port started through Python, about 0.2 s of it):
+
+| | Voxels in the mask | ANTs, 1, 4, 8 threads | larmorx's port, 1, 4, 8 threads |
+|---|---:|---|---|
+| `atropos-ds000228` | 1,190,000 | 8.0, 6.1, 5.8 | 3.0, 1.6, 1.4 |
+| `atropos-ds004884` | 1,600,000 | 12.7, 9.6, 9.2 | 4.5, 2.7, 2.2 |
+| `ds000005`, `ds002422` (4 threads) | 796,000; 1,726,000 | 4.3; 9.6 | 1.2; 2.4 |
+
+One iteration in place of three (`ds004884`): ANTs 9.7 s on one thread and 7.9 on 4, the port 3.4 and 2.3: **more than half of the call is not the iterations** but the k-means on a tree of all voxels, reading and writing. Largest memory: ANTs 0.44 to 0.86 GiB, the port 0.33 to 0.39.
 
 ### 6.2 The goal
-<<GOAL>>
+**At most half of the port's time** at 1, 4 and 8 threads: under a second for a head on 4 threads. With sorted values the k-means costs a few hundredths of a second, an iteration some 26 additions, three Gaussians and a few tables per voxel; reading and writing five files is then most of it. (In a whole run of larmorprepx this is one to two seconds.)
 
 ### 6.3 Where a faster method is free
 | Freedom | What it gives |
@@ -116,14 +124,24 @@ Without `-v 1` nothing. With it (observed; MUST): a blank line, `Running Atropos
 
 ### 7.2 The rule
 Beside every kept run of ANTs, on every head of 7.3:
-1. Each class's overlap (Dice) with ANTs' labels at least **0.9995**, or at least that of ANTs' two furthest runs where that is less.
-2. The mean difference of the posteriors at most **1e-4**, or ANTs' two furthest runs'. (The largest single difference is reported, not judged: one voxel at the border of two basins.)
-3. The same bits on 1, 4 and 8 threads. Memory at most 110 % of ANTs'. Speed: 6.2.
+1. Each class's overlap (Dice) with ANTs' labels at least **0.998** with every run.
+2. The mean difference of the posteriors at most **5e-4** with every run. (The largest single difference is reported, not judged: one voxel at the border of two basins.)
+3. Without sweeps (`-g 0` in place of the default; `compare.py run ... --edit` or a small image) nothing is drawn: every label the same as ANTs', the posteriors within 1e-5. This, not 1 and 2, shows a mistake.
+4. The same bits on 1, 4 and 8 threads. Memory at most 110 % of ANTs'. Speed: 6.2.
 
-These limits were written with ANTs' own runs in view and before any clean room's result; **they do not change after one**.
+These limits were written with ANTs' own runs in view (7.3: the furthest pair 0.9982 and 3.6e-4) and before any clean room's result; **they do not change after one**.
 
 ### 7.3 ANTs' own spread **(observed)**
-<<SPREAD>>
+ANTs gives the same files on 1, 4 and 8 threads, and with the image changed by a millionth the same labels: only the order of the sweeps moves it. Runs with the fixed seed and three with the clock's; least and average of the pairs that differ in the order.
+
+| Case | Labels that differ: average, most | Overlap, least: fluid, grey, white | Posteriors, mean difference: average, most | Largest single difference | The model of section 4 with eight fixed groups, beside the fixed seed |
+|---|---|---|---|---:|---|
+| `atropos-ds000005` | 305, 372 | 0.99934, 0.99943, 0.99977 | 0.98e-4, 1.2e-4 | 0.19 | 312 labels, 1.0e-4 |
+| `atropos-ds000228` | 542, 627 | 0.99865, 0.99954, 0.99968 | 1.2e-4, 1.3e-4 | 0.35 | 544, 1.2e-4 |
+| `atropos-ds002422` | 1,419, 1,612 | 0.99976, 0.99841, 0.99913 | 2.5e-4, 2.8e-4 | 0.31 | 1,427, 2.5e-4 |
+| `atropos-ds004884` | 1,705, 2,040 | 0.99916, 0.99823, 0.99888 | 3.1e-4, 3.6e-4 | 0.42 | 1,618, 3.0e-4 |
+
+**A fixed order is one more of ANTs' own runs**: as far from them as they are from each other. The port with `reproduce` gives the fixed seed's labels, every one.
 
 ## 8. The rest of the program
 Everything here must be there before the clean room is called complete; nothing of it stands in the way of larmorprepx.
@@ -202,4 +220,4 @@ ITK-50 (4.1), ITK-51 (8.5), ANTS-90 to ANTS-107 (the register's entries are open
 
 ## 9. How the mathematics was checked
 The spec writer's model of section 4, written from this text, beside ANTs on made images of 32 × 30 × 26 voxels: four calls without sweeps (nothing is drawn there), three with one or five sweeps in the model's own fixed order: every label the same in all seven, the posteriors within 2e-7 (single precision's last digit), once 4e-6.
-<<REAL>>
+On fMRIPrep's four recorded calls: 7.3's last column.

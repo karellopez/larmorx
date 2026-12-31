@@ -88,7 +88,7 @@ def sharpen(v: np.ndarray, fwhm: float, noise: float, bins: int) -> np.ndarray:
 
 
 def n4(image, spacing, mask=None, weight=None, *, shrink=4, levels=(50,) * 4, threshold=0.0, distance=None, mesh=None,
-       order=3, fwhm=0.15, noise=0.01, bins=200, rescale=True, positive=False, trace=None):  # fmt: skip
+       order=3, fwhm=0.15, noise=0.01, bins=200, rescale=True, positive=False, trace=None, ties=None):  # fmt: skip
     dims = image.ndim
     x = image.astype(np.float64)
     use = np.ones(x.shape) if mask is None else (mask != 0).astype(float)
@@ -111,6 +111,8 @@ def n4(image, spacing, mask=None, weight=None, *, shrink=4, levels=(50,) * 4, th
         m = max(n // f, 1)
         first = math.floor((n - 1 - f * (m - 1)) / 2 + 0.5)
         first = max(first, f * math.ceil(-lower[d] / f) + lower[d])
+        if ties is not None and (n - 1 - f * (m - 1)) % 2 == 1:
+            first -= ties[d]
         take.append(first + f * np.arange(m))
     small, w = x[np.ix_(*take)], use[np.ix_(*take)]
     if positive:

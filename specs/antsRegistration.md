@@ -339,7 +339,7 @@ A candidate is laid beside **every** kept run of ANTs of the same case and the d
 And everywhere: the same result, bit for bit, on 1, 4 and 8 threads; the seed without effect unless a sample is drawn; times and memory by 6.2 and 6.1.
 
 **What the rule says of runs that are not ANTs** (it was written with these numbers in view, except for the 0.2, 0.5 and 0.97 of PLAN.md): larmorx's port passes in all 13 cases, in one of them only since item 2 allows ANTs' own furthest pair, as item 1 does
-(`norm-ds004884`, grey matter: the port 0.9696 on average, ANTs' furthest pair 0.9682; without that clause a run of ANTs would fail against another. The clause was added after the port had missed 0.97 by 0.0004); every voxel in the linear stages passes (two heads and the three small calls it was tried on); the inversions carried on, the second inversion left out and the last level left out all fail.
+(`norm-ds004884`, grey matter: the port 0.9696 on average, ANTs' furthest pair of three runs 0.9682; without that clause a run of ANTs would fail against another. The clause was added after the port had missed 0.97 by 0.0004); every voxel in the linear stages passes (two heads and the three small calls it was tried on); the inversions carried on, the second inversion left out and the last level left out all fail.
 The brain extraction with fewer linear iterations passes on both heads it was tried on (0.285 and 0.216 mm on average, 95 %: 0.70 and 0.51).
 
 **The limits are fixed** (2026-12-31, before any clean room's result: six runs of ANTs per head for the brain extraction, seven for the lesion head). Where "ANTs' two furthest runs" is more than 0.2 and 0.5 mm, or less than 0.97, item 1 and 2 mean these numbers:

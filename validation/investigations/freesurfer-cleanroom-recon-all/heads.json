@@ -551,9 +551,67 @@
      1,
      316
     ],
-    "stats/lh.w-g.pct.stats": [
+    "stats/rh.BA_exvivo.stats": [
      1,
-     280
+     135
+    ],
+    "stats/rh.BA_exvivo.thresh.stats": [
+     1,
+     135
+    ],
+    "stats/rh.aparc.DKTatlas.stats": [
+     1,
+     289
+    ],
+    "stats/rh.aparc.a2009s.stats": [
+     1,
+     676
+    ],
+    "stats/rh.aparc.pial.stats": [
+     1,
+     316
+    ],
+    "stats/rh.aparc.stats": [
+     1,
+     316
+    ],
+    "stats/wmparc.stats": [
+     1,
+     496
+    ]
+   },
+   "others": []
+  },
+  "ds000114-test": {
+   "files": 209,
+   "tables": {
+    "stats/aseg.stats": [
+     3,
+     335
+    ],
+    "stats/lh.BA_exvivo.stats": [
+     1,
+     135
+    ],
+    "stats/lh.BA_exvivo.thresh.stats": [
+     1,
+     135
+    ],
+    "stats/lh.aparc.DKTatlas.stats": [
+     1,
+     289
+    ],
+    "stats/lh.aparc.a2009s.stats": [
+     1,
+     667
+    ],
+    "stats/lh.aparc.pial.stats": [
+     1,
+     316
+    ],
+    "stats/lh.aparc.stats": [
+     1,
+     316
     ],
     "stats/rh.BA_exvivo.stats": [
      1,
@@ -579,13 +637,443 @@
      1,
      316
     ],
-    "stats/rh.w-g.pct.stats": [
+    "stats/wmparc.stats": [
      1,
-     280
+     496
+    ]
+   },
+   "others": []
+  },
+  "ds000114-retest": {
+   "files": 209,
+   "tables": {
+    "stats/aseg.stats": [
+     3,
+     335
+    ],
+    "stats/lh.BA_exvivo.stats": [
+     1,
+     135
+    ],
+    "stats/lh.BA_exvivo.thresh.stats": [
+     1,
+     135
+    ],
+    "stats/lh.aparc.DKTatlas.stats": [
+     1,
+     289
+    ],
+    "stats/lh.aparc.a2009s.stats": [
+     1,
+     676
+    ],
+    "stats/lh.aparc.pial.stats": [
+     1,
+     316
+    ],
+    "stats/lh.aparc.stats": [
+     1,
+     316
+    ],
+    "stats/rh.BA_exvivo.stats": [
+     1,
+     135
+    ],
+    "stats/rh.BA_exvivo.thresh.stats": [
+     1,
+     135
+    ],
+    "stats/rh.aparc.DKTatlas.stats": [
+     1,
+     289
+    ],
+    "stats/rh.aparc.a2009s.stats": [
+     1,
+     676
+    ],
+    "stats/rh.aparc.pial.stats": [
+     1,
+     316
+    ],
+    "stats/rh.aparc.stats": [
+     1,
+     316
     ],
     "stats/wmparc.stats": [
      1,
      496
+    ]
+   },
+   "others": []
+  },
+  "ds000228-sub-pixar008": {
+   "files": 209,
+   "tables": {
+    "stats/aseg.stats": [
+     3,
+     335
+    ],
+    "stats/lh.BA_exvivo.stats": [
+     1,
+     135
+    ],
+    "stats/lh.BA_exvivo.thresh.stats": [
+     1,
+     135
+    ],
+    "stats/lh.aparc.DKTatlas.stats": [
+     1,
+     289
+    ],
+    "stats/lh.aparc.a2009s.stats": [
+     1,
+     676
+    ],
+    "stats/lh.aparc.pial.stats": [
+     1,
+     316
+    ],
+    "stats/lh.aparc.stats": [
+     1,
+     316
+    ],
+    "stats/rh.BA_exvivo.stats": [
+     1,
+     135
+    ],
+    "stats/rh.BA_exvivo.thresh.stats": [
+     1,
+     135
+    ],
+    "stats/rh.aparc.DKTatlas.stats": [
+     1,
+     289
+    ],
+    "stats/rh.aparc.a2009s.stats": [
+     1,
+     676
+    ],
+    "stats/rh.aparc.pial.stats": [
+     1,
+     316
+    ],
+    "stats/rh.aparc.stats": [
+     1,
+     316
+    ],
+    "stats/wmparc.stats": [
+     1,
+     496
+    ]
+   },
+   "others": []
+  },
+  "ds000256-sub-CTS203": {
+   "files": 213,
+   "tables": {
+    "stats/aseg.stats": [
+     3,
+     335
+    ],
+    "stats/lh.BA_exvivo.stats": [
+     1,
+     135
+    ],
+    "stats/lh.BA_exvivo.thresh.stats": [
+     1,
+     135
+    ],
+    "stats/lh.aparc.DKTatlas.stats": [
+     1,
+     289
+    ],
+    "stats/lh.aparc.a2009s.stats": [
+     1,
+     676
+    ],
+    "stats/lh.aparc.pial.stats": [
+     1,
+     316
+    ],
+    "stats/lh.aparc.stats": [
+     1,
+     316
+    ],
+    "stats/rh.BA_exvivo.stats": [
+     1,
+     135
+    ],
+    "stats/rh.BA_exvivo.thresh.stats": [
+     1,
+     135
+    ],
+    "stats/rh.aparc.DKTatlas.stats": [
+     1,
+     289
+    ],
+    "stats/rh.aparc.a2009s.stats": [
+     1,
+     676
+    ],
+    "stats/rh.aparc.pial.stats": [
+     1,
+     316
+    ],
+    "stats/rh.aparc.stats": [
+     1,
+     316
+    ],
+    "stats/wmparc.stats": [
+     1,
+     496
+    ]
+   },
+   "others": []
+  },
+  "ds002422-sub-02": {
+   "files": 209,
+   "tables": {
+    "stats/aseg.stats": [
+     3,
+     335
+    ],
+    "stats/lh.BA_exvivo.stats": [
+     1,
+     135
+    ],
+    "stats/lh.BA_exvivo.thresh.stats": [
+     1,
+     135
+    ],
+    "stats/lh.aparc.DKTatlas.stats": [
+     1,
+     289
+    ],
+    "stats/lh.aparc.a2009s.stats": [
+     1,
+     676
+    ],
+    "stats/lh.aparc.pial.stats": [
+     1,
+     316
+    ],
+    "stats/lh.aparc.stats": [
+     1,
+     316
+    ],
+    "stats/rh.BA_exvivo.stats": [
+     1,
+     135
+    ],
+    "stats/rh.BA_exvivo.thresh.stats": [
+     1,
+     135
+    ],
+    "stats/rh.aparc.DKTatlas.stats": [
+     1,
+     289
+    ],
+    "stats/rh.aparc.a2009s.stats": [
+     1,
+     676
+    ],
+    "stats/rh.aparc.pial.stats": [
+     1,
+     316
+    ],
+    "stats/rh.aparc.stats": [
+     1,
+     316
+    ],
+    "stats/wmparc.stats": [
+     1,
+     496
+    ]
+   },
+   "others": []
+  },
+  "ds004173-sub-603309": {
+   "files": 209,
+   "tables": {
+    "stats/aseg.stats": [
+     3,
+     335
+    ],
+    "stats/lh.BA_exvivo.stats": [
+     1,
+     135
+    ],
+    "stats/lh.BA_exvivo.thresh.stats": [
+     1,
+     135
+    ],
+    "stats/lh.aparc.DKTatlas.stats": [
+     1,
+     289
+    ],
+    "stats/lh.aparc.a2009s.stats": [
+     1,
+     676
+    ],
+    "stats/lh.aparc.pial.stats": [
+     1,
+     316
+    ],
+    "stats/lh.aparc.stats": [
+     1,
+     316
+    ],
+    "stats/rh.BA_exvivo.stats": [
+     1,
+     135
+    ],
+    "stats/rh.BA_exvivo.thresh.stats": [
+     1,
+     135
+    ],
+    "stats/rh.aparc.DKTatlas.stats": [
+     1,
+     289
+    ],
+    "stats/rh.aparc.a2009s.stats": [
+     1,
+     676
+    ],
+    "stats/rh.aparc.pial.stats": [
+     1,
+     316
+    ],
+    "stats/rh.aparc.stats": [
+     1,
+     316
+    ],
+    "stats/wmparc.stats": [
+     1,
+     496
+    ]
+   },
+   "others": []
+  },
+  "ds005003-sub-RS001": {
+   "files": 209,
+   "tables": {
+    "stats/aseg.stats": [
+     3,
+     335
+    ],
+    "stats/lh.BA_exvivo.stats": [
+     1,
+     135
+    ],
+    "stats/lh.BA_exvivo.thresh.stats": [
+     1,
+     135
+    ],
+    "stats/lh.aparc.DKTatlas.stats": [
+     1,
+     289
+    ],
+    "stats/lh.aparc.a2009s.stats": [
+     1,
+     676
+    ],
+    "stats/lh.aparc.pial.stats": [
+     1,
+     316
+    ],
+    "stats/lh.aparc.stats": [
+     1,
+     316
+    ],
+    "stats/rh.BA_exvivo.stats": [
+     1,
+     135
+    ],
+    "stats/rh.BA_exvivo.thresh.stats": [
+     1,
+     135
+    ],
+    "stats/rh.aparc.DKTatlas.stats": [
+     1,
+     289
+    ],
+    "stats/rh.aparc.a2009s.stats": [
+     1,
+     676
+    ],
+    "stats/rh.aparc.pial.stats": [
+     1,
+     316
+    ],
+    "stats/rh.aparc.stats": [
+     1,
+     316
+    ],
+    "stats/wmparc.stats": [
+     1,
+     496
+    ]
+   },
+   "others": []
+  },
+  "ds005454-sub-16": {
+   "files": 209,
+   "tables": {
+    "stats/aseg.stats": [
+     3,
+     335
+    ],
+    "stats/lh.BA_exvivo.stats": [
+     1,
+     135
+    ],
+    "stats/lh.BA_exvivo.thresh.stats": [
+     1,
+     135
+    ],
+    "stats/lh.aparc.DKTatlas.stats": [
+     1,
+     289
+    ],
+    "stats/lh.aparc.a2009s.stats": [
+     1,
+     676
+    ],
+    "stats/lh.aparc.pial.stats": [
+     1,
+     316
+    ],
+    "stats/lh.aparc.stats": [
+     1,
+     316
+    ],
+    "stats/rh.BA_exvivo.stats": [
+     1,
+     135
+    ],
+    "stats/rh.BA_exvivo.thresh.stats": [
+     1,
+     135
+    ],
+    "stats/rh.aparc.DKTatlas.stats": [
+     1,
+     280
+    ],
+    "stats/rh.aparc.a2009s.stats": [
+     1,
+     658
+    ],
+    "stats/rh.aparc.pial.stats": [
+     1,
+     307
+    ],
+    "stats/rh.aparc.stats": [
+     1,
+     307
+    ],
+    "stats/wmparc.stats": [
+     1,
+     489
     ]
    },
    "others": []

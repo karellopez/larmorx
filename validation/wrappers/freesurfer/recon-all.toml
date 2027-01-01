@@ -75,18 +75,21 @@ labels) from its own data cache, and fetches those that are not there once: 757 
 **The log.** Under `program versions used` FreeSurfer writes a line about the build of each of its programs. None of them runs here: larmorx's log has its own
 version there and the names of the programs that are its own.
 
-**A whole head** (ds000005), from its image to the last table, first estimates on a machine busy with other work: 6 min 42 s with one thread, 3 min 26 s with four
-and 2 min 47 s with eight; with four threads and one step after the other 3 min 40 s, run at the same moment. All its processes together hold 0.9 to 1.6 GiB
-(FreeSurfer's largest program alone: 2.1 GB). FreeSurfer's own steps take 9,304, 5,307 and 4,710 s on a quiet machine, where larmorx's add up to 264, 102 and 79 s
-(`validation/investigations/freesurfer-recon-all-times`). What is left is mostly one program, `mri_ca_register`, beside which nothing can run.
-On four threads a head with a FLAIR image takes 4 min 16 s and 2.1 GiB, one whose voxels of 0.8 mm are kept (`-hires`) 5 min 17 s and 1.5 GiB.
+**A whole head** (ds000005), from its image to the last table, on a machine with nothing else to do (a laptop, AMD Ryzen 9 7945HX, 2027-01-01): 197 s with one
+thread, 81 s with four and 66 s with eight. All its processes together hold 0.8 to 1.4 GiB (FreeSurfer's largest program alone: 2.1 GB). FreeSurfer's own steps
+take 9,304, 5,307 and 4,710 s there (`validation/investigations/freesurfer-recon-all-times`).
+On four threads and a busy machine (first estimates) a head with a FLAIR image takes 4 min 16 s and 2.1 GiB, one whose voxels of 0.8 mm are kept (`-hires`) 5 min 17 s and 1.5 GiB.
 
-**How near.** (Measured before `mri_ca_register`'s quick way of 2026-12-30, which lies a little nearer to FreeSurfer's morph; to be measured again with it.) Nine heads from their images alone beside FreeSurfer's own runs, by default: `aseg.mgz` differs in 0.22 to 0.39 % of the voxels on seven of them, the
-white surface lies 0.07 to 0.16 mm from FreeSurfer's on average and the outer one 0.09 to 0.22 mm (from a point to the nearest place on the other surface), the
-thickness of a region differs by 0.02 to 0.06 mm. FreeSurfer's own surfaces lie 0.09 and 0.11 mm apart, and its regions 0.03 mm, when 1 % of the image's voxels
-are one gray level brighter or darker (measured on one of the heads). Two heads that moved in the scanner lie farther away (white surface 0.45 to 0.50 and 0.23 to 0.26 mm),
-and one region table of a head whose right side is hard to segment (0.19 mm on average): there larmorx's own answer moves as much when the image is
-changed in the same way (0.42 to 0.64 and 0.18 to 0.20 mm; 0.20 mm). The table:
+**With `upstream_defects="reproduce"` a whole head is FreeSurfer's.** Nine heads from their images alone: every volume, surface, map of values, annotation and label holds FreeSurfer's
+numbers, and so do the tables but for one value, the estimated intracranial volume, which comes from larmorx's own Talairach step (on ds000005 1,269,064 in place of 1,269,109 mm³). This
+mode takes longer: 8 min 50 s on four threads beside other work.
+
+**How near by default.** The default goes quicker ways in several programs and corrects defects, so it ends at other vertices. The same nine heads beside FreeSurfer's own runs:
+`aseg.mgz` differs in 0.21 to 0.38 % of the voxels on seven of them, the white surface lies 0.06 to 0.16 mm from FreeSurfer's on average and the outer one 0.09 to 0.22 mm (from a point
+to the nearest place on the other surface), the thickness of a region differs by 0.02 to 0.06 mm. FreeSurfer's own surfaces lie 0.09 and 0.11 mm apart, and its regions 0.03 mm, when 1 %
+of the image's voxels are one gray level brighter or darker (measured on ds000005, where larmorx's lie 0.08 and 0.10 mm from FreeSurfer's and its regions 0.03 mm). Two heads that moved in
+the scanner lie farther away (white surface 0.40 to 0.43 and 0.21 to 0.25 mm), and so does one region table of a head whose right side is hard to segment (0.14 mm on average): there
+larmorx's own answer moves almost as much or more when the image is changed in the same way (0.33 to 0.36 and 0.20 to 0.21 mm; 0.17 mm). The table:
 `validation/investigations/freesurfer-cleanroom-recon-all/README.md`.
 
 **Refused**, before anything is written: FreeSurfer 8's own stream and its networks (`implementation="replica"` runs them with your own FreeSurfer), and the

@@ -186,7 +186,8 @@ def table(a: Path, b: Path) -> dict:
         "kind": "table",
         "values": len(keys),
         "only_one": len(set(x) ^ set(y)),
-        "differ": sum(x[k] != y[k] for k in keys),
+        # (a region without a vertex has no number in both runs)
+        "differ": sum(x[k] != y[k] and not (x[k] != x[k] and y[k] != y[k]) for k in keys),
     }
     if relative:
         out |= {

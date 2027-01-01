@@ -654,6 +654,12 @@ PAGES = [
             ("clean room", "freesurfer-mri-ca-register-clean-room", "experimental", None, None),
         ],
     ),
+    (
+        "/evidence/freesurfer-recon-all/",
+        "recon-all, a whole head",
+        "freesurfer",
+        [("clean room", "freesurfer-recon-all-clean-room", "experimental", None, None)],
+    ),
 ]
 STATE = {
     "identical": "bit-identical",

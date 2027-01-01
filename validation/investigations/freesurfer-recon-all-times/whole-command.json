@@ -1,0 +1,66 @@
+{
+ "date": "2027-01-01",
+ "commit": "6781be03e",
+ "whole": [
+  {
+   "name": "ds000005, a laptop",
+   "what": "AMD Ryzen 9 7945HX, 16 cores",
+   "freesurfer": {
+    "1": 9304,
+    "4": 5307,
+    "8": 4710
+   },
+   "clean_room": {
+    "1": 197,
+    "4": 81,
+    "8": 66
+   },
+   "clean_room_runs": {
+    "1": [
+     197.4
+    ],
+    "4": [
+     80.9,
+     82.7
+    ],
+    "8": [
+     66.4,
+     66.2
+    ]
+   },
+   "clean_room_mib": {
+    "1": 842,
+    "4": 1062,
+    "8": 1387
+   }
+  },
+  {
+   "name": "ds000005, a server",
+   "what": "AMD EPYC 7702P, 64 cores",
+   "freesurfer": {
+    "1": 16999,
+    "4": 10074,
+    "8": 9275
+   },
+   "clean_room": {
+    "1": 473,
+    "4": 185,
+    "8": 126
+   }
+  }
+ ],
+ "note": "Nothing else ran on either computer, but on the server FreeSurfer's runs went side by side, each on cores of its own. The laptop: the clean room's whole command, 2027-01-01, on 4 and 8 threads the better of two runs; FreeSurfer's 192 steps one after the other, each from its recorded files, 2026-12-28, without what its script does between them. The server: the whole command of both, 2026-12-29, one run each; the clean room's `mri_ca_register` took twice as long then.",
+ "mri_ca_register": {
+  "ds000005-sub-01": {
+   "1": 59.2,
+   "4": 23.8,
+   "8": 19.4
+  },
+  "ds000228-sub-pixar008": {
+   "1": 55.1,
+   "4": 20.4,
+   "8": 18.1
+  }
+ },
+ "steps_note": "One head (ds000005) on a laptop with nothing else to do (AMD Ryzen 9 7945HX, 16 cores), every step once from FreeSurfer's recorded files, all calls of a program together: 2026-12-28, the clean room's `mri_ca_register` 2027-01-01. In the whole command the clean room runs steps side by side, so that it ends sooner than the last row says."
+}

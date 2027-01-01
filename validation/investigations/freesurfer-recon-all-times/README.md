@@ -14,6 +14,9 @@ minutes**: 35 times as long. On eight threads it is **77 seconds** against **1 h
 
 - **The heaviest step**, `mri_ca_register`: FreeSurfer 3,863 s, 1,750 s and 1,449 s; ours 110 s, 37 s and 28 s. Without
   it: 5,441 s, 3,558 s and 3,261 s against 153 s, 63 s and 49 s (35, 56 and 66 times).
+- **Since 2026-12-30 `mri_ca_register` goes a quicker way by default**: 59.2, 23.8 and 19.4 s on 1, 4 and 8 threads (the child's head below:
+  55.1, 20.4 and 18.1 s), measured on 2027-01-01 on the same quiet machine with the program of commit 6781be03e. With it the 192 steps
+  add up to 212, 87 and 69 s. The tables here and the two `.csv` files keep the times of 2026-12-28.
 - **No step of ours is slower** than FreeSurfer's, on any thread count. The smallest gain on one thread among FreeSurfer's
   steps of 20 s or more is `mris_curvature`: 23.6 s against 2.3 s.
 - **The largest gain was checked by hand** (batch 180): `mri_segstats` for `wmparc.stats`, 77 s against 0.1 s. On a copy
@@ -43,6 +46,13 @@ FreeSurfer's own steps, run again, gave the recorded data on both heads.
 **With FreeSurfer's faults kept** (`--upstream-defects reproduce`, `times.py --defects reproduce`, 8 threads, both heads):
 189 steps have FreeSurfer's data, `defect2seg` where it is deterministic, and two have other values: `talairach_avi` and
 `mri_ca_register`. The 192 steps take 225 s (adult) and 203 s (child) in this mode.
+
+## The whole command on this computer (2027-01-01)
+
+`larmorx freesurfer recon-all -s sub-01 -i <ds000005's T1w image> -all -no-v8 -openmp N` with the program of commit 6781be03e, on its own files from the
+image to the last table, its steps side by side, nothing else running: **197 s on one thread, 81 s on four (a second run 83 s), 66 s on eight (66 s)**;
+all its processes together hold 0.8 to 1.4 GiB. FreeSurfer's whole command was not timed here: its 192 steps add up to 9,304, 5,307 and 4,710 s (above).
+`whole-command.json` holds these figures, and the server's below, for the evidence page of recon-all.
 
 ## The whole command, from the T1w image to the last table, on two other computers (2026-12-29)
 

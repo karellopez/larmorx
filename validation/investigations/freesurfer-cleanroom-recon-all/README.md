@@ -52,31 +52,44 @@ checks hold that up:
 A surface is measured from its points to the nearest place ON the other surface (`to_surface` in `chain.py`, checked against every triangle). Until 2026-12-29
 the nearest POINT was taken, which adds the spacing of the points: 0.32 mm for a white surface that lies 0.09 mm away.
 
-Nine heads from their images alone, default mode, beside FreeSurfer's recorded runs:
+Nine heads from their images alone, default mode, beside FreeSurfer's recorded runs (2027-01-01, commit 6781be03e, in which `mri_ca_register` goes its quick
+way; before it most heads lay as far away within a few hundredths of a millimetre, `sub-CTS203` 0.1 mm farther: this file's history):
 
 | Head | `aseg`: voxels that differ, % | Dice, mean | White surface, mm (left / right) | 95 % | Outer surface, mm | 95 % | Thickness by region, mean difference, mm | bias, mm | r | Volumes in `aseg.stats`, median, % |
 |---|---|---|---|---|---|---|---|---|---|---|
-| ds000005 sub-01 | 0.25 | 0.888 | 0.086 / 0.089 | 0.25 / 0.26 | 0.110 / 0.108 | 0.35 / 0.34 | 0.037 / 0.024 | -0.026 / +0.008 | 0.9951 | 0.94 |
-| ds000114 sub-01, test | 0.22 | 0.914 | 0.083 / 0.082 | 0.26 / 0.25 | 0.092 / 0.096 | 0.29 / 0.29 | 0.028 / 0.032 | -0.016 / -0.014 | 0.9943 | 1.42 |
-| ds000114 sub-01, retest | 0.22 | 0.930 | 0.076 / 0.080 | 0.24 / 0.24 | 0.105 / 0.110 | 0.31 / 0.33 | 0.057 / 0.045 | +0.040 / +0.035 | 0.9801 | 1.45 |
-| ds000228 sub-pixar008 (3.5 years) | 0.22 | 0.941 | 0.065 / 0.087 | 0.22 / 0.29 | 0.096 / 0.101 | 0.30 / 0.31 | 0.035 / 0.038 | -0.012 / +0.002 | 0.9903 | 2.17 |
-| ds000256 sub-CTS203 (with a T2w image) | 0.97 | 0.909 | 0.498 / 0.452 | 2.26 / 2.03 | 0.471 / 0.434 | 1.91 / 1.69 | 0.107 / 0.091 | +0.079 / +0.017 | 0.8188 | 1.64 |
-| ds002422 sub-02 | 0.36 | 0.896 | 0.142 / 0.139 | 0.46 / 0.45 | 0.118 / 0.120 | 0.42 / 0.43 | 0.058 / 0.040 | -0.011 / +0.009 | 0.9852 | 1.89 |
-| ds004173 sub-603309 | 0.60 | 0.896 | 0.229 / 0.260 | 0.67 / 0.86 | 0.213 / 0.253 | 0.72 / 0.88 | 0.067 / 0.072 | +0.040 / +0.044 | 0.9701 | 3.25 |
-| ds005003 sub-RS001 | 0.39 | 0.834 | 0.105 / 0.081 | 0.31 / 0.25 | 0.132 / 0.086 | 0.41 / 0.27 | 0.035 / 0.021 | -0.010 / +0.001 | 0.9947 | 1.44 |
-| ds005454 sub-16 | 0.29 | 0.940 | 0.116 / 0.158 | 0.45 / 0.82 | 0.169 / 0.219 | 0.72 / 1.16 | 0.044 / 0.186 | -0.015 / +0.015 | 0.9009 | 1.82 |
-| ds000114, base | 0.34 | 0.879 | 0.142 / 0.141 | 0.35 / 0.34 | 0.154 / 0.145 | 0.38 / 0.35 | 0.048 / 0.047 | +0.045 / +0.012 | 0.9851 | 1.44 |
-| ds000114, test, longitudinal | 0.38 | 0.862 | 0.149 / 0.147 | 0.38 / 0.36 | 0.159 / 0.156 | 0.41 / 0.40 | 0.034 / 0.050 | +0.017 / +0.001 | 0.9815 | 1.57 |
+| ds000005 sub-01 | 0.25 | 0.903 | 0.083 / 0.084 | 0.24 / 0.24 | 0.105 / 0.103 | 0.33 / 0.32 | 0.035 / 0.022 | -0.027 / +0.003 | 0.9952 | 1.12 |
+| ds000114 sub-01, test | 0.25 | 0.875 | 0.083 / 0.084 | 0.26 / 0.26 | 0.096 / 0.095 | 0.29 / 0.30 | 0.032 / 0.033 | -0.018 / +0.009 | 0.9939 | 2.95 |
+| ds000114 sub-01, retest | 0.22 | 0.924 | 0.076 / 0.087 | 0.23 / 0.26 | 0.093 / 0.112 | 0.28 / 0.33 | 0.036 / 0.043 | +0.019 / +0.017 | 0.9920 | 1.52 |
+| ds000228 sub-pixar008 (3.5 years) | 0.21 | 0.944 | 0.064 / 0.084 | 0.21 / 0.29 | 0.097 / 0.098 | 0.30 / 0.30 | 0.027 / 0.041 | -0.007 / +0.012 | 0.9927 | 1.72 |
+| ds000256 sub-CTS203 (with a T2w image) | 0.88 | 0.901 | 0.403 / 0.430 | 1.74 / 1.99 | 0.398 / 0.428 | 1.63 / 1.73 | 0.099 / 0.126 | +0.052 / -0.053 | 0.8076 | 2.44 |
+| ds002422 sub-02 | 0.38 | 0.917 | 0.141 / 0.148 | 0.47 / 0.49 | 0.116 / 0.124 | 0.42 / 0.44 | 0.046 / 0.056 | +0.008 / +0.043 | 0.9884 | 2.11 |
+| ds004173 sub-603309 | 0.58 | 0.912 | 0.214 / 0.246 | 0.67 / 0.80 | 0.210 / 0.230 | 0.73 / 0.81 | 0.054 / 0.065 | +0.008 / +0.044 | 0.9775 | 1.93 |
+| ds005003 sub-RS001 | 0.37 | 0.921 | 0.105 / 0.079 | 0.31 / 0.25 | 0.131 / 0.086 | 0.39 / 0.27 | 0.039 / 0.022 | -0.013 / -0.012 | 0.9939 | 1.42 |
+| ds005454 sub-16 | 0.30 | 0.926 | 0.116 / 0.157 | 0.46 / 0.82 | 0.164 / 0.219 | 0.73 / 1.17 | 0.047 / 0.144 | -0.012 / +0.026 | 0.9060 | 2.18 |
+| ds000114, base | 0.34 | 0.875 | 0.142 / 0.139 | 0.34 / 0.34 | 0.150 / 0.144 | 0.37 / 0.35 | 0.043 / 0.049 | +0.031 / +0.002 | 0.9861 | 1.73 |
+| ds000114, test, longitudinal | 0.39 | 0.882 | 0.151 / 0.146 | 0.39 / 0.36 | 0.163 / 0.162 | 0.42 / 0.42 | 0.034 / 0.061 | +0.030 / -0.030 | 0.9838 | 1.60 |
 | **FreeSurfer against itself, ds000005** | 0.26 | 0.891 | 0.088 / 0.089 | 0.26 / 0.27 | 0.103 / 0.108 | 0.35 / 0.34 | 0.027 / 0.030 | -0.001 / -0.008 | 0.9952 | 1.47 |
-| larmorx against itself, ds000005 | 0.30 | 0.912 | 0.089 / 0.104 | 0.26 / 0.30 | 0.106 / 0.154 | 0.34 / 0.47 | 0.038 / 0.068 | +0.002 / -0.062 | 0.9909 | 1.34 |
-| the same, sub-CTS203 | 1.12 | 0.855 | 0.420 / 0.635 | 1.79 / 3.07 | 0.427 / 0.554 | 1.66 / 2.18 | 0.166 / 0.172 | +0.119 / -0.135 | 0.6994 | 2.94 |
-| the same, sub-603309 | 0.52 | 0.901 | 0.201 / 0.179 | 0.63 / 0.57 | 0.194 / 0.197 | 0.66 / 0.68 | 0.050 / 0.045 | -0.017 / +0.011 | 0.9858 | 1.97 |
-| the same, sub-16 | 0.43 | 0.919 | 0.295 / 0.196 | 1.50 / 1.03 | 0.363 / 0.270 | 2.17 / 1.55 | 0.053 / 0.196 | -0.011 / +0.012 | 0.8708 | 2.20 |
+| larmorx against itself, ds000005-sub-01 | 0.29 | 0.903 | 0.089 / 0.094 | 0.26 / 0.28 | 0.111 / 0.125 | 0.35 / 0.38 | 0.043 / 0.054 | -0.016 / -0.047 | 0.9897 | 1.73 |
+| larmorx against itself, ds000256-sub-CTS203 | 0.87 | 0.871 | 0.329 / 0.360 | 1.31 / 1.45 | 0.380 / 0.383 | 1.43 / 1.42 | 0.099 / 0.117 | -0.035 / -0.028 | 0.8488 | 2.49 |
+| larmorx against itself, ds004173-sub-603309 | 0.56 | 0.903 | 0.212 / 0.204 | 0.72 / 0.70 | 0.207 / 0.208 | 0.72 / 0.72 | 0.059 / 0.051 | +0.021 / -0.018 | 0.9809 | 2.17 |
+| larmorx against itself, ds005454-sub-16 | 0.46 | 0.908 | 0.294 / 0.197 | 1.46 / 1.03 | 0.362 / 0.276 | 2.17 / 1.59 | 0.032 / 0.166 | -0.006 / -0.030 | 0.8884 | 2.81 |
 
 The last lines are the yardstick: FreeSurfer's own run on `ds000005` with a hundredth of the image's voxels one unit up or down, and larmorx's on four heads moved in
 the same way, beside larmorx's on the image itself. Three heads lie farther from FreeSurfer's than the others: a child who moved (`sub-CTS203`), a person who moved
-(`sub-603309`) and a head whose right side is hard to segment (`sub-16`). On these a change of one unit in a hundredth of the voxels moves larmorx's own surfaces as
-much: it is the image that leaves the answer open. FreeSurfer's own spread on them is not measured (some hours each).
+(`sub-603309`) and a head whose right side is hard to segment (`sub-16`). On these a change of one unit in a hundredth of the voxels moves larmorx's own surfaces almost
+as much or more: it is the image that leaves the answer open. FreeSurfer's own spread on them is not measured (some hours each).
+
+## With `reproduce`: FreeSurfer's heads
+
+The same nine heads with `--upstream-defects reproduce`, each from its image alone on its own files (2027-01-01, commit 6781be03e): **every volume, surface, map of values,
+annotation and label holds FreeSurfer's numbers**, on all nine. `chain.py` compares 209 files a head (213 with the T2w image): `mri/*.mgz`, the surfaces and
+maps of `surf/`, the annotations and labels, the tables of `stats/`; not the transforms and the logs. In 14 of the tables one value is another (in `aseg.stats` with its two ratios): the
+estimated intracranial volume, which comes from larmorx's own Talairach step (1,269,064 in place of 1,269,109 mm³ on `ds000005`). 7 to 17 minutes a head on four threads, six
+heads at once. `heads.json` holds all of these numbers, for the evidence page; it is made by
+
+```
+python -P heads.py <name>=<near.json> ... --spread <name>=<file> --own <name>=<file> ... --reproduce <name>=<file> ... --json heads.json
+```
 
 ## Other images
 

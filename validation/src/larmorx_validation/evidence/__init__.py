@@ -48,6 +48,7 @@ TOOLS: dict[str, str] = {
     "nifti-io": "nifti_io",
     "confounds": "confounds",
     # FreeSurfer's pages: the pilot of 2026-12-24 (mri_normalize, mris_sphere), whose form the user approved
+    "freesurfer-recon-all": "freesurfer_recon_all",
     "freesurfer-mri-edit-wm-with-aseg": "freesurfer_edit_wm",
     "freesurfer-mri-fill": "freesurfer_mri_fill",
     "freesurfer-mri-normalize": "freesurfer_mri_normalize",

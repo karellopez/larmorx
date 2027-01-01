@@ -1,9 +1,12 @@
 # SPDX-License-Identifier: Apache-2.0
 """Several heads that recon-all made in a chain on its own files, beside FreeSurfer's: a line for each, from the tables of ``chain.py --out``.
 
-    python -P heads.py <name>=<file.json> ... [--spread <name>=<file.json>]
+    python -P heads.py <name>=<file.json> ... [--spread <name>=<file.json>] [--own <name>=<file.json> ...] [--reproduce <name>=<file.json> ...] [--json heads.json --about <key>=<words> ...]
 
-``--spread``: a table made with ``--against``, whose second half (FreeSurfer's own runs beside each other) is the yardstick, in the last line."""
+``--spread``: a table made with ``--against``, whose second half (FreeSurfer's own runs beside each other) is the yardstick, in the last line.
+``--own``: larmorx's run on an image with a hundredth of its voxels moved (``moved.py``) beside its run on the image itself. ``--reproduce``: runs with ``--upstream-defects reproduce``, which files
+hold FreeSurfer's numbers. ``--json``: the same numbers
+for the evidence page of recon-all; ``--about``: words that it keeps (``date``, ``commit``, ...)."""
 
 from __future__ import annotations
 
@@ -14,24 +17,56 @@ from pathlib import Path
 import numpy as np
 
 
-def of(files: dict) -> list[str]:
-    """The segmentation, the surfaces, the thickness and the volumes of a head in short."""
+def numbers(files: dict) -> dict:
+    """The segmentation, the surfaces, the thickness and the volumes of a head as numbers (left and right where there are two)."""
 
     def one(name: str) -> dict:
         return files.get(name, {"kind": "none"})
 
     aseg = one("mri/aseg.mgz")
-    out = [f"{100 * aseg['differ'] / aseg['voxels']:.2f}", f"{aseg['dice']['mean']:.3f}"]
-    for surface in ("white", "pial.T1"):
+    out = {"aseg": 100 * aseg["differ"] / aseg["voxels"], "dice": aseg["dice"]["mean"]}
+    for name, surface in (("white", "white"), ("outer", "pial.T1")):
         both = [one(f"surf/{h}.{surface}") for h in ("lh", "rh")]
-        out.append(" / ".join(f"{s['mean_mm']:.3f}" for s in both))
-        out.append(" / ".join(f"{s['p95_mm']:.2f}" for s in both))
-    regions = [one(f"stats/{h}.aparc.stats").get("thickness") for h in ("lh", "rh")]
-    out.append(" / ".join(f"{t['mean_mm']:.3f}" for t in regions))
-    out.append(" / ".join(f"{t['bias_mm']:+.3f}" for t in regions))
-    out.append(f"{np.mean([t['correlation'] for t in regions]):.4f}")
-    out.append(f"{one('stats/aseg.stats')['volumes_median_percent']:.2f}")
+        out[name] = [s["mean_mm"] for s in both]
+        out[f"{name}95"] = [s["p95_mm"] for s in both]
+    regions = [one(f"stats/{h}.aparc.stats")["thickness"] for h in ("lh", "rh")]
+    out["thickness"] = [t["mean_mm"] for t in regions]
+    out["bias"] = [t["bias_mm"] for t in regions]
+    out["r"] = float(np.mean([t["correlation"] for t in regions]))
+    out["volumes"] = one("stats/aseg.stats")["volumes_median_percent"]
     return out
+
+
+def alike(c: dict) -> bool:
+    """Whether a file of both runs holds the same numbers (``chain.py``'s answer for it)."""
+    kind = c["kind"]
+    if kind == "surface":
+        return c["mesh"] == "the same" and c["largest_mm"] == 0
+    if kind == "label":
+        return c["common"] == c["vertices"][0] == c["vertices"][1]
+    if kind == "table":
+        return not c["differ"] and not c["only_one"]
+    return c.get("differ") == 0
+
+
+def same(files: dict) -> dict:
+    """How many files of a run hold the same numbers, and in which tables how many values do not."""
+    other = {k: c for k, c in files.items() if not alike(c)}
+    tables = {k: [c["differ"], c["values"]] for k, c in other.items() if c["kind"] == "table"}
+    return {"files": len(files), "tables": tables, "others": sorted(set(other) - set(tables))}
+
+
+def of(files: dict) -> list[str]:
+    """The same in short, a cell each."""
+    n = numbers(files)
+
+    def two(key: str, form: str) -> str:
+        return " / ".join(format(v, form) for v in n[key])
+
+    return [
+        f"{n['aseg']:.2f}", f"{n['dice']:.3f}", two("white", ".3f"), two("white95", ".2f"), two("outer", ".3f"), two("outer95", ".2f"),
+        two("thickness", ".3f"), two("bias", "+.3f"), f"{n['r']:.4f}", f"{n['volumes']:.2f}",
+    ]  # fmt: skip
 
 
 COLUMNS = [
@@ -53,16 +88,34 @@ def main() -> int:
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("heads", nargs="+")
     p.add_argument("--spread")
+    p.add_argument("--own", nargs="*", default=[])
+    p.add_argument("--reproduce", nargs="*", default=[])
+    p.add_argument("--json", type=Path)
+    p.add_argument("--about", nargs="*", default=[])
     a = p.parse_args()
     print("| " + " | ".join(COLUMNS) + " |\n|" + "---|" * len(COLUMNS))
-    for word in a.heads:
+    kept: dict = {"about": dict(w.split("=", 1) for w in a.about), "heads": {}, "own": {}}
+
+    def line(word: str, half: str, form: str) -> tuple[str, dict]:
         name, _, file = word.partition("=")
-        table = json.loads(Path(file).read_text())["ours"]
-        print("| " + " | ".join([name, *of(table["files"])]) + " |")
+        files = json.loads(Path(file).read_text())[half]["files"]
+        print("| " + " | ".join([form.format(name), *of(files)]) + " |")
+        return name, {"numbers": numbers(files)}
+
+    for word in a.heads:
+        name, row = line(word, "ours", "{}")
+        kept["heads"][name] = row
     if a.spread:
-        name, _, file = a.spread.partition("=")
-        table = json.loads(Path(file).read_text())["freesurfer"]
-        print("| " + " | ".join([f"**{name}**", *of(table["files"])]) + " |")
+        _, kept["freesurfer"] = line(a.spread, "freesurfer", "**{}**")
+    for word in a.own:
+        name, row = line(word, "ours", "larmorx against itself, {}")
+        kept["own"][name] = row
+    for word in a.reproduce:
+        name, _, file = word.partition("=")
+        kept.setdefault("reproduce", {})[name] = said = same(json.loads(Path(file).read_text())["ours"]["files"])  # fmt: skip
+        print(f"{name}, reproduce: {said['files']} files compared, other numbers in {said['others'] or 'none'}, in the tables {said['tables']}")
+    if a.json:
+        a.json.write_text(json.dumps(kept, indent=1) + "\n", encoding="utf-8")
     return 0
 
 

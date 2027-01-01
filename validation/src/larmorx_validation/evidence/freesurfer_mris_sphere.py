@@ -34,7 +34,7 @@ HEADS = {
     "ds000005-sub-01": "an adult, 3 T",
     "ds000228-sub-pixar008": "a child of three and a half years",
     "ds002422-sub-02": "an adult, 1.5 T",
-    "ds004173-sub-603309": "an adult, still",
+    "ds004173-sub-603309": "an adult who moved",
     "ds005003-sub-RS001": "an adult with a glioma",
     "ds005454-sub-16": "an adult, 7 T",
 }

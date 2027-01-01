@@ -542,3 +542,6 @@ other records are the port's or the clean-room original's.
 
 <!-- the eighth clean-room chain, relay 10: into "Unreleased", after relay 9's line on recon-all -->
 - recon-all's clean room finishes with a file of expert options (`-expert`, which larmorprepx gives for voxels below 1 mm): it ended at the registration of the surfaces. `larmorx --n-threads` counts for `recon-all` where neither `-openmp` nor `-parallel` is given, and a job given to a queue says it itself.
+
+<!-- the eighth clean-room chain, relay 11: into "Unreleased", after relay 10's line on recon-all -->
+- recon-all's clean room, whole heads: with `--upstream-defects reproduce` nine heads from their images alone end at FreeSurfer 8.2.0's numbers in every volume, surface, map, annotation and label (in the tables one value is LARMORX's own, the estimated intracranial volume). By default a head takes 197, 81 and 66 s on 1, 4 and 8 threads of a laptop with nothing else to do. Its evidence page is on the site.

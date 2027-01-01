@@ -17,7 +17,7 @@ from larmorx_validation.figures.core import sha256
 HEADS = {
     "ds000005-sub-01": "an adult, 3 T",
     "ds005003-sub-RS001": "an adult with a glioma",
-    "ds004173-sub-603309": "an adult, still",
+    "ds004173-sub-603309": "an adult who moved",
     "ds000228-sub-pixar008": "a child of three and a half years",
     "ds000256-sub-CTS203": "a child, with a T2-weighted image",
     "ds000114-sub-01": "an adult scanned twice",

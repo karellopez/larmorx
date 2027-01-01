@@ -371,7 +371,7 @@ def every_head(ctx: core.Context) -> dict:
         ["Head", {"label": "aseg: voxels with another label", "num": True}, {"label": "white surface, mm, left / right", "num": True}, {"label": "outer surface, mm", "num": True},
          {"label": "thickness of a region, mm", "num": True}, {"label": "volume of a structure", "num": True}, "Beside the yardstick", "With reproduce: volumes, surfaces, maps, labels"],
         rows, "The clean room by default, both runs on their own files from the first step to the last. Surfaces: the average distance from a vertex to the nearest place on the other surface, both ways; the outer one as the T1-weighted image alone gives it. Thickness: the average size of the difference "
-        "over the 34 regions of `aparc.stats`. Volume: the median difference over the structures of `aseg.stats`. FreeSurfer's own spread takes some hours a head: so far it is measured on one. The yardstick's column takes the average of both hemispheres. The last column: the clean room's second run on each head, with `--upstream-defects reproduce`; its volumes, surfaces, maps, annotations and labels hold FreeSurfer's numbers, every one. So do its tables but for one value, the estimated intracranial volume (in `aseg.stats` with its two ratios), which comes from LARMORX's own Talairach step. ds000114 states no licence for its images; its numbers alone are shown.",
+        "over the 34 regions of `aparc.stats`. Volume: the median difference over the structures of `aseg.stats`. FreeSurfer's own spread takes some hours a head: so far it is measured on one. The yardstick's column looks at the labels, the surfaces and the thickness, each as the average of both hemispheres. The last column: the clean room's second run on each head, with `--upstream-defects reproduce`; its volumes, surfaces, maps, annotations and labels hold FreeSurfer's numbers, every one. So do its tables but for one value, the estimated intracranial volume (in `aseg.stats` with its two ratios), which comes from LARMORX's own Talairach step. ds000114 states no licence for its images; its numbers alone are shown.",
     )  # fmt: skip
 
 
@@ -443,7 +443,7 @@ def export(ctx: core.Context) -> dict:
     child = Spread.of(data["heads"]["ds000256-sub-CTS203"])
     made = [
         segmentation(ctx, "ds000005-sub-01-classic", title="The structures of a head",
-                     summary="From the image alone recon-all names every voxel of the brain: some forty structures, white matter and cortex on both sides. Some forty programs work on the image before this volume is finished.",
+                     summary="From the image alone recon-all names every voxel of the brain: some forty structures, white matter and cortex on both sides. The cortex in it comes from the finished surfaces, so that most of the stream stands behind this one volume.",
                      shows="With `reproduce` every voxel has FreeSurfer's label. By default the clean room's volume has another one at {part} % of the head's voxels. FreeSurfer's own volume changes at {own} % when a hundredth of the image's voxels are one grey level brighter or darker."),
         hemisphere(ctx, "ds000005-sub-01-classic", SIDES, near=inside(Spread.of(data["heads"]["ds000005-sub-01"]), own), title="Two borders of the cortex, its thickness and its regions",
                    summary="The white surface runs between white and grey matter, the outer one along the brain's edge; the thickness is the way between them. Each region is a part of the surface, named by the folds.",

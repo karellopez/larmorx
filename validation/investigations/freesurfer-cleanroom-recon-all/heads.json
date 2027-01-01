@@ -522,6 +522,7 @@
  "reproduce": {
   "ds000005-sub-01": {
    "files": 209,
+   "stats": 19,
    "tables": {
     "stats/aseg.stats": [
      3,
@@ -584,6 +585,7 @@
   },
   "ds000114-test": {
    "files": 209,
+   "stats": 19,
    "tables": {
     "stats/aseg.stats": [
      3,
@@ -646,6 +648,7 @@
   },
   "ds000114-retest": {
    "files": 209,
+   "stats": 19,
    "tables": {
     "stats/aseg.stats": [
      3,
@@ -708,6 +711,7 @@
   },
   "ds000228-sub-pixar008": {
    "files": 209,
+   "stats": 19,
    "tables": {
     "stats/aseg.stats": [
      3,
@@ -770,6 +774,7 @@
   },
   "ds000256-sub-CTS203": {
    "files": 213,
+   "stats": 19,
    "tables": {
     "stats/aseg.stats": [
      3,
@@ -832,6 +837,7 @@
   },
   "ds002422-sub-02": {
    "files": 209,
+   "stats": 19,
    "tables": {
     "stats/aseg.stats": [
      3,
@@ -894,6 +900,7 @@
   },
   "ds004173-sub-603309": {
    "files": 209,
+   "stats": 19,
    "tables": {
     "stats/aseg.stats": [
      3,
@@ -956,6 +963,7 @@
   },
   "ds005003-sub-RS001": {
    "files": 209,
+   "stats": 19,
    "tables": {
     "stats/aseg.stats": [
      3,
@@ -1018,6 +1026,7 @@
   },
   "ds005454-sub-16": {
    "files": 209,
+   "stats": 19,
    "tables": {
     "stats/aseg.stats": [
      3,

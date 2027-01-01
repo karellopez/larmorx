@@ -221,9 +221,10 @@ def segmentation(ctx: core.Context, run: str, *, title: str, summary: str, shows
     return ex, entry
 
 
-def hemisphere(ctx: core.Context, run: str, sides: list[Side], *, title: str, summary: str, shows: str, near: bool, why: str) -> tuple[dict, object]:  # fmt: skip
+def hemisphere(ctx: core.Context, run: str, sides: list[Side], *, title: str, summary: str, shows: str, near: bool, why: str, both: bool = True) -> tuple[dict, object]:  # fmt: skip
     """The left hemisphere's two surfaces, thickness and regions: FreeSurfer's, and the clean room's read at the place of its surface that is
-    nearest to each of FreeSurfer's vertices (two runs never end with the same vertices)."""
+    nearest to each of FreeSurfer's vertices (two runs that part anywhere end with other vertices). ``both``: the outer surface and the
+    thickness too, else the white surface alone."""
     import nibabel.freesurfer as nfs
 
     entry = whole(ctx, run, SIDES)
@@ -247,11 +248,13 @@ def hemisphere(ctx: core.Context, run: str, sides: list[Side], *, title: str, su
         runs[s.label] = {"position": white.astype("<f4"), "thickness": thick.astype("<f4"), "region": region.astype("<f4")}  # fmt: skip
         outer[s.label] = pial.astype("<f4")
     own = runs["fs"]
+    thick_enough = own["thickness"] > 1.5
     same = {k: 100 * float((v["region"] == own["region"]).mean()) for k, v in runs.items()}
-    sf = cortex_page.compact(ctx, m)
-    sf.shape("pial-fs", "FreeSurfer's outer surface", outer["fs"])
-    sf.shape("pial-clean", "the clean room's outer surface", outer["clean-fix"])
-    sf.paint("thickness", "Thickness", None, 4.5, "sequential", "mm", "from the white to the outer surface, in each run", instead="folds")  # fmt: skip
+    sf = cortex_page.compact(ctx, m, exact=("region",))
+    if both:
+        sf.shape("pial-fs", "FreeSurfer's outer surface", outer["fs"])
+        sf.shape("pial-clean", "the clean room's outer surface", outer["clean-fix"])
+        sf.paint("thickness", "Thickness", None, 4.5, "sequential", "mm", "from the white to the outer surface, in each run", instead="folds")  # fmt: skip
     colors = {k: (*(int(c) for c in table[k][:3]), names[k].decode()) for k in range(len(names)) if (own["region"] == k).any() and names[k] != b"unknown"}  # fmt: skip
     sf.paint("region", "Regions", None, 1.0, "regions", "", "the regions of the Desikan-Killiany atlas, in each run", instead="folds", colors=colors)  # fmt: skip
     m.fold(sf)
@@ -262,30 +265,38 @@ def hemisphere(ctx: core.Context, run: str, sides: list[Side], *, title: str, su
         "regions": f"{same['clean-fix']:.0f}", "thick": f"{np.abs(runs['clean-fix']['thickness'] - own['thickness'])[cortex_].mean():.2f}", "white": millimetres(ours.white),
     }  # fmt: skip
 
-    def judge(x: dict) -> dict:
+    def judge(x: dict) -> dict | None:
+        if all(q["identical"] for q in x["metrics"].values()):
+            return None
         if x["kind"] == "check":
             return {"verdict": "within-variability" if near else "open", "reason": "With `reproduce` the surface is FreeSurfer's, so this is the comparison with FreeSurfer once more: what the default's quicker ways and corrected defects change along some 190 steps."}  # fmt: skip
         mm = x["maps"]["position"]["mean"]
         return {"verdict": "within-variability" if near else "open", "reason": f"The white surfaces lie {mm:.2f} mm apart on average over this hemisphere. {why}"}  # fmt: skip
 
-    box = [outer["fs"], outer["clean-fix"]]
+    box = [outer["fs"], outer["clean-fix"]] if both else [own["position"], runs["clean-fix"]["position"]]  # fmt: skip
+    borders = [surface_cut.Line("shapes:pial-fs", "FreeSurfer, outer surface", "original"), surface_cut.Line("shapes:pial-clean", "clean room, outer surface", "clean-room")]  # fmt: skip
     cut = surface_cut.Cut(
         [surface_cut.Image("T1", "The head", "FreeSurfer's evened image of the head (`T1.mgz`), within 5 mm of the brain", d / "in/T1.mgz", (0.0, 130.0), brain=d / "in/brainmask.mgz")],
-        [surface_cut.Line("fs", "FreeSurfer, white surface", "original"), surface_cut.Line("clean-fix", "clean room, white surface", "clean-room"),
-         surface_cut.Line("shapes:pial-fs", "FreeSurfer, outer surface", "original"), surface_cut.Line("shapes:pial-clean", "clean room, outer surface", "clean-room")],
-        fields=(40, 90), note="Both borders of the cortex on the head itself: the inner line between white and grey matter, the outer one at the brain's edge.", around=box,
+        [surface_cut.Line("fs", "FreeSurfer, white surface", "original"), surface_cut.Line("clean-fix", "clean room, white surface", "clean-room"), *(borders if both else [])],
+        fields=(40, 90), around=box,
+        note="Both borders of the cortex on the head itself: the inner line between white and grey matter, the outer one at the brain's edge." if both else "The border between white and grey matter as each run placed it, on the head itself.",
     )  # fmt: skip
     outs = [
         cortex.Out("position", f"surf/{HEMI}.white", "position", "White surface", "mm", "its place in the head", "How far the other run's white surface lies from each vertex"),
         cortex.Out("thickness", f"surf/{HEMI}.thickness", "value", "Thickness", "mm", "the cortex's thickness there", "The two thicknesses' difference, A − B"),
     ]  # fmt: skip
-    wanted = np.where(cortex_ & (own["thickness"] > 1.5), far["clean-fix"], 0)
+    if not both:
+        outs = outs[:1]
+        for x in runs.values():
+            del x["thickness"]
+    paint = "thickness" if both else "region"
+    wanted = np.where(cortex_ & thick_enough, far["clean-fix"], 0)
     ex = cortex.example(
         ctx, ex_id=ex_id, program=SCRIPT, tool=TOOL, entry=entry, sides=sides, head=head, hemi=HEMI, faces=m.faces, sf=sf,
-        source=("the folds", "FreeSurfer's hemisphere, inflated", {}, "inflated"), outs=outs, runs=runs, effect=None, shape="inflated", paint="thickness",
+        source=("the folds", "FreeSurfer's hemisphere, inflated", {}, "inflated"), outs=outs, runs=runs, effect=None, shape="inflated", paint=paint,
         vertex=clean.facing(m, wanted if not near else np.where(wanted > 0, 1.0, 0.0)), title=title, summary=summary, shows="", command=command(run),
-        note=f"FreeSurfer's {len(m.white):,} vertices; the clean room's surface has others, so it is read at its place nearest to each of them: Δ is that place less the vertex, or the thickness there less the vertex's. The table of the heads measures both ways, over both hemispheres.",
-        caption="The left hemisphere, inflated, from its outer side, painted with the cortex's thickness.",
+        note=f"FreeSurfer's {len(m.white):,} vertices; the clean room's surface has others, so it is read at its place nearest to each of them: Δ is that place less the vertex{", or the thickness there less the vertex's" if both else ""}. With `reproduce` the vertices are FreeSurfer's own. The table of the heads measures both ways, over both hemispheres.",
+        caption=f"The left hemisphere, inflated, from its outer side, painted with {'the thickness of the cortex' if both else 'the regions of the atlas'}.",
         facts=[{"label": "Regions", "text": f"{same['clean-fix']:.1f} % of the vertices have the same region of the Desikan-Killiany atlas in both runs"}],
         where={"label": "Call", "text": "the whole of recon-all's classic stream: FreeSurfer's own recorded run, and the clean room's one call on its own files"},
         cut=cut, judge=judge, times="Both programs: [speed](#speed)",
@@ -312,6 +323,11 @@ ROWS = (
 )
 
 
+#: What the record's groups of calls hold, in words (those whose name does not say it).
+GROUPS = {"alone": "each flag by itself", "all2": "each flag after `-all`", "flags": "the rarer flags, by themselves and after `-all`", "edits": "heads with a person's own corrections",
+          "batch": "`-sbatch`, the call given to a cluster's queue", "restart": "`-restart`, the later steps again from a kept folder", "age": "files of other ages: what is done again"}  # fmt: skip
+
+
 def two(v: tuple[float, float], digits: int = 2) -> dict:
     return {"text": f"{v[0]:.{digits}f} / {v[1]:.{digits}f}"}
 
@@ -335,7 +351,7 @@ def every_head(ctx: core.Context) -> dict:
         own = Spread.of(data["own"][key]) if key in data["own"] else None
         near = inside(ours, yard)
         if key == "ds000005-sub-01":
-            said = "nearer than" if near else "farther than"
+            said = "no farther than" if near else "farther than"
             said += " FreeSurfer's own spread on this head, below"
         elif near:
             said = "no farther than FreeSurfer's own spread on ds000005"
@@ -345,7 +361,7 @@ def every_head(ctx: core.Context) -> dict:
             said = "a little farther than FreeSurfer's own spread on ds000005"
         rep = data["reproduce"].get(key)
         exact = rep is not None and not rep["others"]
-        rows.append({"head": key.replace("-", " ", 1), "sub": what, "cells": [*cells(ours), {"text": said}, {"text": f"{rep['files'] - len(rep['tables'])} of {rep['files']} files" if rep else "not run"}],
+        rows.append({"head": key.replace("-", " ", 1), "sub": what, "cells": [*cells(ours), {"text": said}, {"text": f"all {rep['files'] - rep['stats']} files" if rep else "not run"}],
                      **({"verdict": "bit-identical" if exact else "open"} if rep else {})})  # fmt: skip
     rows.append({"head": "**FreeSurfer against itself**", "sub": "ds000005, the yardstick", "cells": [*cells(yard), {"text": "a hundredth of the image's voxels one grey level up or down"}, {"text": ""}]})  # fmt: skip
     for key, row in data["own"].items():
@@ -353,9 +369,9 @@ def every_head(ctx: core.Context) -> dict:
     return common.table(
         "heads", f"Every head from its image alone, clean room against the original: {ORIGINAL}",
         ["Head", {"label": "aseg: voxels with another label", "num": True}, {"label": "white surface, mm, left / right", "num": True}, {"label": "outer surface, mm", "num": True},
-         {"label": "thickness of a region, mm", "num": True}, {"label": "volume of a structure", "num": True}, "Beside the yardstick", "With `reproduce`: FreeSurfer's numbers in"],
+         {"label": "thickness of a region, mm", "num": True}, {"label": "volume of a structure", "num": True}, "Beside the yardstick", "With reproduce: volumes, surfaces, maps, labels"],
         rows, "The clean room by default, both runs on their own files from the first step to the last. Surfaces: the average distance from a vertex to the nearest place on the other surface, both ways; the outer one as the T1-weighted image alone gives it. Thickness: the average size of the difference "
-        "over the 34 regions of `aparc.stats`. Volume: the median difference over the structures of `aseg.stats`. FreeSurfer's own spread takes some hours a head: so far it is measured on one. The last column: the clean room's second run on each head, with `--upstream-defects reproduce`: every volume, surface, map, annotation, label and table compared. The tables among them that are not counted hold one value of their own, the estimated intracranial volume (in `aseg.stats` with its two ratios), which comes from LARMORX's own Talairach step. ds000114 states no licence for its images; its numbers alone are shown.",
+        "over the 34 regions of `aparc.stats`. Volume: the median difference over the structures of `aseg.stats`. FreeSurfer's own spread takes some hours a head: so far it is measured on one. The yardstick's column takes the average of both hemispheres. The last column: the clean room's second run on each head, with `--upstream-defects reproduce`; its volumes, surfaces, maps, annotations and labels hold FreeSurfer's numbers, every one. So do its tables but for one value, the estimated intracranial volume (in `aseg.stats` with its two ratios), which comes from LARMORX's own Talairach step. ds000114 states no licence for its images; its numbers alone are shown.",
     )  # fmt: skip
 
 
@@ -373,7 +389,7 @@ def whole_times(ctx: core.Context) -> dict:
     return common.table(
         "times", f"Seconds from the image to the last table, clean room against the original: {ORIGINAL}",
         ["Head and computer", *({"label": f"{who}{n} thread{'s' if n > 1 else ''}", "num": True} for who in ("FreeSurfer, ", "clean room, ", "faster on ") for n in THREADS)],
-        rows, times(ctx)["note"],
+        rows, "The same runs as above, on four threads too.",
     )  # fmt: skip
 
 
@@ -428,17 +444,20 @@ def export(ctx: core.Context) -> dict:
     made = [
         segmentation(ctx, "ds000005-sub-01-classic", title="The structures of a head",
                      summary="From the image alone recon-all names every voxel of the brain: some forty structures, white matter and cortex on both sides. Some forty programs work on the image before this volume is finished.",
-                     shows="At {part} % of the head's voxels the clean room's volume has another label than FreeSurfer's. FreeSurfer's own volume changes at {own} % when a hundredth of the image's voxels are one grey level brighter or darker."),
+                     shows="With `reproduce` every voxel has FreeSurfer's label. By default the clean room's volume has another one at {part} % of the head's voxels. FreeSurfer's own volume changes at {own} % when a hundredth of the image's voxels are one grey level brighter or darker."),
         hemisphere(ctx, "ds000005-sub-01-classic", SIDES, near=inside(Spread.of(data["heads"]["ds000005-sub-01"]), own), title="Two borders of the cortex, its thickness and its regions",
                    summary="The white surface runs between white and grey matter, the outer one along the brain's edge; the thickness is the way between them. Each region is a part of the surface, named by the folds.",
-                   shows="The two white surfaces lie {mean} mm apart on average in the cortex, half of it under {half} mm; the voxels of the image are 1 mm wide. The thickness differs by {thick} mm on average at a vertex, and {regions} % of the vertices have the same region.",
+                   shows="With `reproduce` every vertex is FreeSurfer's. By default the two white surfaces lie {mean} mm apart on average in the cortex, half of it under {half} mm; the voxels of the image are 1 mm wide. The thickness differs by {thick} mm on average at a vertex, and {regions} % of the vertices have the same region.",
                    why=f"Over both hemispheres, measured both ways, FreeSurfer's own run on the image with a hundredth of its voxels one grey level up or down lies {millimetres(own.white)} from its run on the image itself."),
         hemisphere(ctx, "ds000256-sub-CTS203-classic-t2pial", SIDES, near=False, title="A head that leaves the answer open: a child who moved",
-                   summary="Movement in the scanner blurs the image: the border of the white matter is torn in places, and where a fold is not to be seen each program has to guess. The cut is placed where the two runs lie farthest apart.",
-                   shows="The two white surfaces lie {mean} mm apart on average in the cortex, {most} % of it under half a millimetre; the rest lies where one run follows a fold that the other closes.",
-                   why=f"Over both hemispheres, measured both ways, it is {millimetres(child.white)}. The clean room's own surfaces move by {millimetres(far.white)} when a hundredth of this image's voxels change by one grey level: the image decides so little here that any change of arithmetic leads elsewhere. FreeSurfer's own spread on this head is not measured, so the difference stays open."),
+                   summary="Movement in the scanner blurs the image: the border of the white matter is lost in places, and there each run has to guess. The cut is placed where the two runs lie far apart.",
+                   shows="With `reproduce` every vertex is FreeSurfer's. By default the two white surfaces lie {mean} mm apart on average in the cortex, {most} % of it under half a millimetre; most of the rest lies at the base of the frontal lobe and in the temporal lobe, where one run follows white matter that the other leaves out, as in the cut below.",
+                   why=f"Over both hemispheres, measured both ways, it is {millimetres(child.white)}. The clean room's own surfaces move by {millimetres(far.white)} when a hundredth of this image's voxels change by one grey level: here the image leaves the answer open, and small changes of arithmetic lead elsewhere. FreeSurfer's own spread on this head is not measured, so the difference stays open.", both=False),
     ]  # fmt: skip
     doc = clean.document(ctx, TOOL, "recon-all", PROGRAMS, examples=[e for e, _ in made], entries=[c for _, c in {id(c): (e, c) for e, c in made}.values()], tables=[every_head(ctx), whole_times(ctx), step_times(ctx)], times="validation/none.json")  # fmt: skip
+    for c in doc["cases"]:
+        c["description"] = re.sub(r"calls of the group (\w+)", lambda g: f"calls: {GROUPS[g[1]]}" if g[1] in GROUPS else g[0], c["description"])  # fmt: skip
+    doc["category_labels"] = {**doc["category_labels"], "calls": "chosen calls, in groups"}
     doc["speed"] = speed(ctx)
     doc["provenance"]["benchmarks"] = [{"path": p, "sha256": sha256(ctx.repo / p)} for p in (HEADS, WHOLE, f"{TIMES}/ds000005-sub-01.csv")]  # fmt: skip
     return doc

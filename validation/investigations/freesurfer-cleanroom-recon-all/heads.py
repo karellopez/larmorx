@@ -53,7 +53,13 @@ def same(files: dict) -> dict:
     """How many files of a run hold the same numbers, and in which tables how many values do not."""
     other = {k: c for k, c in files.items() if not alike(c)}
     tables = {k: [c["differ"], c["values"]] for k, c in other.items() if c["kind"] == "table"}
-    return {"files": len(files), "tables": tables, "others": sorted(set(other) - set(tables))}
+    every = sum(c["kind"] == "table" for c in files.values())
+    return {
+        "files": len(files),
+        "stats": every,
+        "tables": tables,
+        "others": sorted(set(other) - set(tables)),
+    }
 
 
 def of(files: dict) -> list[str]:
@@ -113,7 +119,9 @@ def main() -> int:
     for word in a.reproduce:
         name, _, file = word.partition("=")
         kept.setdefault("reproduce", {})[name] = said = same(json.loads(Path(file).read_text())["ours"]["files"])  # fmt: skip
-        print(f"{name}, reproduce: {said['files']} files compared, other numbers in {said['others'] or 'none'}, in the tables {said['tables']}")
+        print(
+            f"{name}, reproduce: {said['files']} files compared, other numbers in {said['others'] or 'none'}, in the tables {said['tables']}"
+        )
     if a.json:
         a.json.write_text(json.dumps(kept, indent=1) + "\n", encoding="utf-8")
     return 0
